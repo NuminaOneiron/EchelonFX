@@ -30,32 +30,53 @@ remains part of Common/Platform.
 #pragma once
 #include "EchelonFX_Common.fxh"
 
-// Transfer helpers for legacy working-domain paths. LDR back buffers use a
-// gamma-2.2 approximation in both directions. HDR back buffers are preserved
-// unchanged: this is linear-light for scRGB, but PQ (ST 2084) and HLG remain
-// nonlinear, display-referred encodings. The identity branch is retained for
-// compatibility; it does NOT linearize PQ/HLG. Physical HDR calculations on
-// those encodings require the matching PQ EOTF or HLG OETF/OOTF and the
-// Rec.2020 colorimetry. Both directions share the same compile-time branch
-// so the legacy HDR pass-through remains an exact round trip.
+// Exact sRGB transfer functions shared by perceptual grading and the optional
+// SDR working-domain path. The branchless selects retain finite behavior for
+// negative inputs by clamping before the nonlinear power operation.
+float3 EFX_SRGBToLinear(float3 encoded)
+{
+    float3 c = max(encoded, 0.0);
+    float3 linearLow = c / 12.92;
+    float3 linearHigh = pow(max((c + 0.055) / 1.055, 0.0), 2.4);
+    return lerp(linearLow, linearHigh, step(0.04045, c));
+}
+float3 EFX_LinearToSRGB(float3 linear)
+{
+    float3 c = max(linear, 0.0);
+    float3 displayLow = 12.92 * c;
+    float3 displayHigh = 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+    return lerp(displayLow, displayHigh, step(0.0031308, c));
+}
+
+// Optional transfer precision for SDR. Disabled by default to preserve the
+// existing gamma-2.2 approximation in every consuming effect. scRGB is already
+// linear; PQ and HLG remain encoded in this compatibility path and are not
+// converted here. A physically correct PQ/HLG working space also needs the
+// display EOTF/OOTF parameters and Rec.2020 colorimetry.
+uniform bool EFX_LinearHDR_ExactSRGB < ui_category = "Color Management"; ui_label = "Exact sRGB Transfer"; ui_tooltip =
+        "Optional piecewise sRGB transfer for SDR buffers. Off keeps\n"
+        "the existing gamma-2.2 approximation. Ignored for scRGB,\n"
+        "PQ and HLG; those formats are not decoded by this control.\n"
+        ""; > = false;
+
 float3 EFX_ToLinearHDR(float3 c)
 {
 #if EFX_BUFFER_IS_HDR
-    // scRGB is linear. PQ/HLG remain encoded in this compatibility path;
-    // they are not converted to linear light here.
+    // scRGB is linear; PQ/HLG remain encoded in this compatibility path.
     return c;
 #else
-    // sRGB to linear: the display-referred [0,1] gamma-encoded signal to
-    // linear-light.
+    if (EFX_LinearHDR_ExactSRGB)
+        return EFX_SRGBToLinear(c);
     return pow(max(c, 0.0), 2.2);
 #endif
 }
 float3 EFX_FromLinearHDR(float3 c)
 {
 #if EFX_BUFFER_IS_HDR
-    return c; // inverse of the identity above - the round-trip stays exact
+    return c; // exact inverse of the identity branch above
 #else
-    // Linear to sRGB: the inverse gamma, for display output.
+    if (EFX_LinearHDR_ExactSRGB)
+        return EFX_LinearToSRGB(c);
     return pow(max(c, 0.0), 1.0 / 2.2);
 #endif
 }
