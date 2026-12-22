@@ -377,28 +377,19 @@ uniform int EFX_LC_Debug <
 // systems).
 // ---------------------------------------------------------------------------
 
-// Highlight/shadow protection gates from the shared contract thresholds,
-// resolving through the shared Common-core EFX_ToneGate (the mathematical
-
-// this wrapper binds the effect's uniform pair to the shared form).
+// Bind the effect's highlight and shadow thresholds to the shared tone gate.
 float EFX_LC_ToneGate(float lumaCenter)
 {
     return EFX_ToneGate(lumaCenter, EFX_LC_HighlightThreshold, EFX_LC_ShadowThreshold);
 }
 
-// The quality-scaled, Detail-biased analysis neighborhood is the shared
-// EFX_RingNeighborhood in Core/EchelonFX_Common.fxh (identical ring structure
-
-// color so the implementations below never re-sample the same taps).
-
-// Amplitude-band gain transfer (adaptive-IIR local contrast methodology):
-// the gain rises from 0 at 1/255 to the full peak at 7/255 (quarter-wave
-// cosine ramp), then decays smoothly back to half the peak at 21/255 and
-// settles there beyond the band, so sub-noise and extreme-amplitude detail
-// are damped while mid-amplitude texture gets the full response. The three
-
-// 21/255 and then jumped straight to half the peak - a response cliff that
-// popped on high-detail regions as their amplitude crossed the boundary).
+// Local Contrast and Sharpening share the quality-scaled ring neighborhood.
+ // The helper returns sampled colors and per-band means so callers can reuse
+ // taps without fetching the same neighborhood twice.
+ //
+ // Smooth amplitude response: it rises from the near-noise floor (1/255)
+ // to a peak around 7/255, then eases to half gain by 21/255. The smooth
+ // falloff avoids a hard response change in textured regions.
 float EFX_LC_AmplitudeGain(float amplitude, float peak)
 {
     const float bandA = 1.0 / 255.0;
@@ -440,11 +431,7 @@ float4 EFX_LC_StatsPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
               : ((statsQuality == 2) ? 8
               : ((statsQuality == 1) ? 6 : 4));
     float halfBlock = (float)block * 0.5;
-    // Half-float range sentinels (the target format's representable span):
-
-    // that window, contradicting the documented unclamped extended-range
-    // contract above (scRGB luma above 2.0 read as min = 2.0 on bright HDR
-    // content, mis-anchoring the block-range normalization normalization).
+    // Initialize extrema to the finite RGBA16F representable endpoints.
     float lmin = 65504.0;
     float lmax = -65504.0;
     [loop]
@@ -459,10 +446,8 @@ float4 EFX_LC_StatsPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
             lmax = max(lmax, l);
         }
     }
-    // Unclamped store: the RGBA16F target represents the full measured range
-    // (values above 1.0 and slightly negative out-of-gamut luma included), so
-    // the block-range normalization remap normalizes against real block bounds on extended-range
-    // back buffers instead of bounds clamped at display white.
+    // Preserve measured bounds in RGBA16F, including extended-range luma
+    // above 1.0 and slightly negative out-of-gamut values.
     return float4(lmin, lmax, 0.0, 1.0);
 }
 
@@ -549,22 +534,17 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // consumes it; each branch adds its own response character on top.
     float responseGain = lerp(0.25, 1.75, EFX_LC_Intensity);
     // Edge Protection scales edge-aware suppression. Implementations 1-2
-    // use this coefficient directly; guided filtering, block-range normalization, Kuwahara and
-    // exposure fusion apply their method-specific edge handling.
+    // use this coefficient directly; guided filtering, block-range
+    // normalization, Kuwahara and exposure fusion apply their own edge handling.
     float edgeCoeff = max(0.0, 0.7 + (EFX_LC_EdgeProtection - 0.5) * 4.0);
     float3 result = c;
     float3 diagnostic = 0.0.xxx;
 
-    // Uniform-coherent response gate (the strength and selector are uniform
-    // for a draw, so these conditions never diverge per pixel): the Strength-0
-    // exact-identity bypass above already returned for the neutral
-    // configuration in every blend mode; below it each response term
-    // multiplies or blends by the strength - and the block-range normalization
-    // implementation never reads
-    // the analysis neighborhood, so the shared fetch (4-24 back-buffer
-    // taps) and the response branches fold out entirely unless there is
-    // response or diagnostic work to do. The zero-initialized fallbacks are
-    // only ever read behind the same predicate that assigns them.
+    // Strength and Implementation are draw-uniform. Strength 0 returns
+    // earlier except in diagnostic view 6. Block-range normalization reads
+    // its own block statistics; the other implementations consume the shared
+    // pixel neighborhood. Zero-initialized tap outputs are read only when
+    // their producer runs.
     const bool lcResponse = (amount > 0.0) || (debugMode == 6);
     float3 n3 = 0.0.xxx, s3 = 0.0.xxx, e3 = 0.0.xxx, w3 = 0.0.xxx;
     float3 ne3 = 0.0.xxx, nw3 = 0.0.xxx, se3 = 0.0.xxx, sw3 = 0.0.xxx;
@@ -628,39 +608,14 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 
     if (lcResponse && EFX_LC_Implementation == 0)
     {
-        // Local Contrast: wide-radius unsharp driven by a guided-filter
-        // variance gate (He et al. 2010 — the state-of-the-art edge-aware
-        // local contrast mechanism). The guided filter's linear coefficient
-        //   a = localVar / (localVar + eps)
-        // bounds the filter's output within the local input range by
-        // construction, so the detail extracted (1 - a) * highPass cannot
-        // create halos across edges: a -> 1 on edges (gate -> 0, no
-        // amplification across the edge), a -> 0 on flat regions (gate -> 1,
-        // full amplification of genuine local detail). This supersedes the
-
-        // was an ad-hoc approximation of the same property without the
-        // variance-domain derivation.
-        // The variance is the TRUE ring-1 variance over the taps already in
-
-        // over-estimates every textured distribution with an outlier by >= 2x,
-        // clamping the gate near zero on textured regions the guided model
-        // should enhance - while on true edges (a two-point distribution at
-        // span extremes) the bound IS the true variance, so edge protection is
-        // unchanged. The regularization eps is scaled by
-        // Edge Protection: large eps at EP -> 0 (loose gating, full
-        // enhancement up to the edge — the contract's "0 disables edge
-        // gating" maps to the EP <= 0 special case which bypasses the guided
-        // gate entirely, gate = 1.0); small eps at EP -> 1 (tight gating,
-        // strong halo suppression). The calibration matches the shipped
-        // range-gate response at the 0.5 reference (eps ~0.05 reproduces the
-
-        // renders close to the default behavior while the slider endpoints
-        // deliver the full SOTA range. Intensity shapes the gate softness AND
-        // scales the response (preserved).
-
-        // Estimate local variance from the ring-1 taps: the axial four always, the
-        // diagonal four at Balanced and above (Performance's ring is
-        // axial-only). Zero extra fetches - the taps are already in registers.
+        // Guided-detail residual. The local variance controls
+        // a = variance / (variance + epsilon): near strong structure a
+        // approaches 1 and suppresses amplification; in flatter areas it
+        // approaches 0 and preserves the local detail residual. Performance
+        // uses the four axial samples; higher tiers add the diagonal samples
+        // already returned by the shared neighborhood fetch. Edge Protection
+        // increases regularization, and the epsilon floor keeps the reciprocal
+        // finite.
         float lumaSum = dot(axialLuma, 1.0.xxxx);
         float lumaSqSum = dot(axialLuma, axialLuma);
         float lumaCount = 4.0;
@@ -823,7 +778,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // stabilizes nearly flat blocks, while a bounded stretch ratio
         // prevents excessive amplification. An optional smooth S-curve shapes
         // normalized luma; a bounded luma ratio preserves the original chroma.
-        // This is block min/max normalization, not histogram-based block-range normalization.
+        // This is block min/max normalization, not histogram/CDF equalization.
         float4 stats = tex2Dlod(EFX_LC_BlockStatsSampler, float4(uv, 0.0, 0.0));
         float mn = stats.r;
         float mx = stats.g;

@@ -133,18 +133,12 @@ uniform float EFX_Relief_LightElevation < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "even shading.\n"
         ""; > = 0.8;
 
-// The emboss halo-guard limit is now the user-tunable Halo Guard control
-// below (default = the shipped 0.15 constant); the light direction is the
-
+// Directional and smart emboss share the user-controlled Halo Guard limit.
 static const float2 EFX_RELIEF_LIGHT_DIRECTION = float2(-0.4, -0.3);
 
-// Shared Height amplitude contract: an exponential slope/amplitude gain that
-// every gain-driven implementation resolves (1.0x - the shipped response -
-// at the 0.5 reference, 0.25x at 0, 4x at 1). Each gain-driven path applies
-// it to its own height-driven quantity (gradient slope or emboss amplitude);
-// the directional-emboss luma pedestal
-
-// produces a perceptible, monotonic response in every implementation.
+// Shared exponential Height response: 1x at the 0.5 reference, 0.25x at
+ // 0 and 4x at 1. Gradient-based and emboss-based implementations apply
+ // the gain to their respective height-driven responses.
 float EFX_Relief_HeightGain()
 {
     return exp2(lerp(-2.0, 2.0, EFX_Relief_Height));

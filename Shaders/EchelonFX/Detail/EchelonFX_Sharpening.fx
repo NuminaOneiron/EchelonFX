@@ -454,12 +454,11 @@ static const float EFX_Sharp_NW[9] = {
 // dense recombination: out = h+ * 1.15 + h- * 0.85  (asymmetric response —
 // bright overshoot damped less than dark undershoot, an empirically robust ratio)
 
-// The quality-scaled, Detail-biased analysis neighborhood is the shared
-// EFX_RingNeighborhood in Core/EchelonFX_Common.fxh (identical ring structure
-
-// every fetched color so implementations can reuse taps without re-sampling).
-
-// Bounded nonlinear detail remap against a four-tap axial base.
+// Sharpening and Local Contrast share the quality-scaled ring neighborhood.
+ // Returned tap colors and band means let each implementation reuse samples
+ // instead of fetching the same offsets more than once.
+ //
+ // Bounded nonlinear detail remap against a four-tap axial base.// Bounded nonlinear detail remap against a four-tap axial base.
 // The input clamp keeps the sin+tanh curve in a finite operating range.
 float3 EFX_Sharp_LocalDetailRemap(float3 x, float3 gaussian, float strength)
 {

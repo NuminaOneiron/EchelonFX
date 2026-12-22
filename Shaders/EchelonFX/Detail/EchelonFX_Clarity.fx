@@ -313,19 +313,11 @@ uniform int EFX_Clarity_Debug < ui_category = "Debug"; ui_label = "Debug View"; 
 // effects' kernels).
 // ---------------------------------------------------------------------------
 
-// Feathered midtone key window: the photo-editor BlendIf model where each
-// bound is the half-opacity point of a feather whose width is 20% of the
-// bound (the clarity control reference's +-20% feather). Both boundary forms
-// skip exactly (Low 0 lifts the low exclusion, High 1 lifts the high
-// exclusion) and the window
-// is order-normalized so hand-edited presets can never reverse the ramps.
-// Both ramps are also EDGE-ORDERED: hand-edited presets can push a bound so
-// close to its skip value that the raw 20%-of-bound feather would collapse
-// or invert (High 0 puts the raw ramp at smoothstep(1e-4, 0.0) - reversed
-// edges, undefined per the HLSL smoothstep spec), so the upper edge is
-// floored just above the lower one. A window collapsed to a point yields a
-// small bounded bump (the two ramps multiply), never a NaN and never an
-// implementation-defined value.
+// Feather the low and high luma boundaries independently. A low bound of
+ // 0 disables shadow exclusion; a high bound of 1 disables highlight
+ // exclusion. Bounds are order-normalized, and each upper edge is forced
+ // above its lower edge so smoothstep never receives reversed boundaries.
+ // A collapsed window remains finite and produces a bounded response.
 float EFX_Clarity_MidKey(float luma)
 {
     float lo = min(EFX_Clarity_MidtoneLow, EFX_Clarity_MidtoneHigh);
@@ -348,13 +340,10 @@ float EFX_Clarity_Quintic(float x)
     return x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
 }
 
-// Shaped clarity mask: the clarity control reference's carrier form
-// (luma + (1 - wide luma)) / 2, exact-neutral at 0.5 wherever the pixel
-// equals its wide local average,
-// skewed by the Halo Balance dial through the quintic curve (0 keys the
-// curve to the darkening side, 1 to the brightening side, 0.5 applies it
-// symmetrically). Saturate keeps the carrier in [0, 1] for extended-range
-// inputs so the curve and the soft-light consumer stay in their domains.
+// Shape the deviation between center luma and the wide local band. Halo
+ // Balance skews the quintic response toward darkening or brightening; 0.5
+ // keeps it symmetric. Saturation keeps the curve and its soft-light
+ // consumer within their intended domains.
 float EFX_Clarity_ShapedMask(float lumaC, float bandLuma)
 {
     float s = saturate((lumaC + (1.0 - bandLuma)) * 0.5);
