@@ -2502,10 +2502,14 @@ def validate(root: Path) -> dict[str, Any]:
     diffusion_source = diffusion_path.read_text(encoding="utf-8") if diffusion_path.is_file() else ""
     diffusion_composite = diffusion_source.split("float4 EFX_Diffusion_CompositePS", 1)[-1].split("technique EchelonFX_Diffusion", 1)[0]
     check(diffusion_composite.count("EFX_Diffusion_RingGather(") == 2
-          and "[loop]\n        for (int gatherIndex = 0; gatherIndex < 2; ++gatherIndex)" in diffusion_composite
-          and "[loop]\n        for (int channel = 0; channel < 3; ++channel)" in diffusion_composite
+          and "[loop]\n        for (int gatherIndex = 0; gatherIndex < gatherCount; ++gatherIndex)" in diffusion_composite
+          and "[loop]\n        for (int channel = 0; channel < halationGatherCount; ++channel)" in diffusion_composite
+          and "const int gatherCount = !gatherImplementation ? 0" in diffusion_composite
+          and "const int halationGatherCount = (spectral > 0.0) ? 3 : 1;" in diffusion_composite
+          and "if (gatherIndex < gatherCount)" not in diffusion_composite
+          and "if (channel < halationGatherCount)" not in diffusion_composite
           and "float3 softWash = 0.0.xxx;" in diffusion_composite,
-          "Diffusion must share full/half-radius implementation gathers and flat/spectral halation through two rolled RingGather call sites")
+          "Diffusion must share full/half-radius and flat/spectral gathers with quality-bounded rolled loops")
 
     dof_path = group / "Cinematic" / "EchelonFX_DepthOfField.fx"
     dof_source = dof_path.read_text(encoding="utf-8") if dof_path.is_file() else ""
