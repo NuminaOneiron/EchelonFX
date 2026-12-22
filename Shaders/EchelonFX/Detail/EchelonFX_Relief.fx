@@ -573,34 +573,10 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // The residual Strength gate below the bypass: the diagnostic view (6)
     // evaluates every body at its unit-strength readout, exactly as before.
     const bool reliefResponse = (EFX_Relief_Strength > 0.0) || (debugMode == 6);
-    // Hoisted center-depth fetch shared by the depth gate and the depth-
-    // consuming implementation (1 = Depth-Gradient Relief): under a named
-    // depth-range preset every pixel already pays one depth sample for the
-    // shared gate, so that implementation consumes the gate's sample instead
-    // of re-fetching the same texel. The fetch is
-    // uniform-coherent: Full Screen with a ZERO baseline keeps its zero depth
-    // cost for the depth-free implementations (the gate collapses and ignores
-    // d, the documented bit-identical equivalence of the two gate forms). A
-    // POSITIVE framework baseline changes that contract: the pre-sampled-depth
-    // gate floors its near boundary at the baseline, so Full Screen behaves
-    // like Custom Range [baseline, 1] and the gate consumes d - the caller
-    // MUST fetch (the EFX_Kernel_DepthGateD header documents this caller-side
-    // obligation). Omitting the baseline term here used to suppress the
-    // depth-free implementations entirely under the framework's shipped 80
-    // percent baseline (d = 0 always fell below the floored near bound). The
-    // fetch predicate carries exactly the gate-consumes-d conditions (the
-    // DepthGateD caller-side obligation: the gate must see the real depth
-    // whenever it consumes d, regardless of the effect's response amount); the
-    // Strength-0 bypass folds the response term out so the only cost at
-    // Strength 0 is the gate's own sample where the gate consumes d (named
-    // presets or a positive baseline) - matching the documented DepthGateD
-    // bit-identical equivalence where the gate collapses (Full Screen + zero
-    // baseline: no fetch). The Clarity composite implements the same
-    // obligation through its gateNeedsDepth predicate. The implementation
-    // term (the center-depth consumer 1) additionally folds behind the
-    // response gate: with the response folded out its branch never runs,
-    // so the collapsed-gate + Strength-0 combination no longer pays the
-    // fetch (bit-identical: nothing consumed it).
+    // Reuse the gate's depth sample for the depth-gradient implementation.
+    // Named depth layers and positive baselines make the shared gate depend on
+    // depth. Full Screen with a zero baseline needs no sample for depth-free
+    // implementations; the depth-gradient path samples when its response is active.
     const bool gateFetched = depthState.usable
         && (depthState.layer > 0 || depthState.baseline > 0.0
             || (reliefResponse && EFX_Relief_Implementation == 1));
@@ -781,16 +757,12 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // luminance^2 guard, floored by Intensity).
         float guard = saturate(lumaC * lumaC) * lerp(0.6, 1.0, EFX_Relief_Intensity);
 
-        // Height-driven pedestal (linear in Height, identity at the 0.5 default;
-
-        // was too weak; clamped to 0 below 0.33 so Height 0 still removes the
-        // pedestal). Stays linear-in-Height per the documented contract.
+        // The linear pedestal activates above Height = one-third; at zero
+        // Height it contributes no luminance offset.
         float pedestal = (lumaC - 0.5) * EFX_Relief_Strength * max(0.0, 3.0 * EFX_Relief_Height - 1.0);
         float3 embossed = src.rgb - (emboss * (1.0 - guard)).xxx + pedestal.xxx;
         rawRGB = EFX_Relief_HaloGuard(embossed, src.rgb);
-        // Debug view 6 shows the emboss response at unit strength (the
-        // always-live diagnostic policy the bypass comment above promises;
-        // the strength-scaled form read black at Strength 0).
+        // Diagnostic view 6 displays the emboss response independently of Strength.
         diagnostic = saturate(embossBase * 4.0).xxx;
     }
     else if (reliefResponse && EFX_Relief_Implementation == 3)

@@ -27,65 +27,15 @@ Enhances local detail with spatial sharpening and shared edge protection.
 ===============================================================================*/
 
 /*
- * EchelonFX Sharpening — pure spatial sharpening in a dedicated single-pass
- * detail effect. Nine implementations:
- *   0. Adaptive Contrast              - gated unsharp mask
- *   1. High-Pass Residual             - plain unsharp amplification
- *   2. Edge-Adaptive Amplification    - contrast-adaptive (CAS-style) filter
- *   3. Weighted Neural-Style Residual - fixed hand-derived 3x3 weight set
- *   4. Directional Edge Sharpening    - orientation-selective 5-tap unsharp
- *                                       with local-contrast-increase gating
- *                                       and luma-scaled strength (the directional
- *                                       edge-sharpening lineage)
- *   5. Multi-Scale Residual           - fine + coarse Gaussian frequency
- *                                       bands with edge response and shadow
- *                                       recovery (residual decomposition
- *                                       methodology)
- *   6. Robust Contrast Adaptive (RCAS) - FSR clip-solved negative-lobe
- *                                       sharpener with a built-in noise
- *                                       gate; cannot ring or overshoot by
- *                                       construction, so the dedicated
- *                                       anti-ringing/anti-haloing limiters
- *                                       are superseded by its own clip solve
- *   7. Variable-Sigma (NVGFE)        - NVIDIA GFE image-sharpening
- *                                       methodology (original implementation):
- *                                       variable-sigma 3x3 convolution with
- *                                       a squared-range denoise gate and
- *                                       highlight/shadow falloff
- *   8. Local-Laplacian Sharpen       - per-tap sin+tanh remap of the detail
- *                                       band against its Gaussian base
- *                                       (bounded detail reshaping; the
- *                                       dedicated Remap Strength slider is
- *                                       its response character)
- * semantics; 4-8 are original EchelonFX implementations following the studied
- * methodologies of the NVIDIA Image Scaling sharpen pass, multi-band
- * residual sharpening, AMD FSR RCAS, NVIDIA GFE image sharpening, and
- * local-Laplacian pyramid reshaping without copying any third-party code.
- * All local-contrast
- * and general-contrast functionality lives in the separate
- * EchelonFX_LocalContrast.fx effect file.
+ * Spatial detail sharpening with nine selectable implementations:
+ * high-pass, adaptive contrast, edge-adaptive, weighted neural-style,
+ * directional, multi-scale, variable-sigma, RCAS and local-Laplacian.
  *
- * The unified contract controls reach each implementation as documented in
- * their tooltips: Strength and Radius reach every implementation through
- * documented compatibility mappings; Edge Protection reaches every
- * implementation except RCAS (the neural-style mode consumes it through its
- * quality-stage artifact-suppression cross, 0.5 the shipped reference
- * coefficient), while Intensity reaches every implementation through the
- * shared response scale and Detail through the per-implementation character
- * mappings each tooltip names - RCAS consumes neither Detail nor Edge
- * Protection, because its clip-solved lobe supersedes both by construction. Dedicated anti-ringing and anti-haloing
- * limiters bound the shared residual, and Strength 0 is exactly neutral
- * for every implementation in every blend mode (the shared Detail
- * exact-identity bypass returns the untouched source before any analysis
- * fetch or response math; the effect diagnostic view 6 alone keeps them
- * alive and evaluates the response at unit strength so the edge / residual
- * mask stays tunable before enabling - view 6 discards the composite, so
- * the rendered output stays exactly neutral).
- * The Quality selector scales the analysis neighborhood (dilation rings and
- * per-implementation refinement stages); Global follows the framework quality
- * level. Original EchelonFX implementation; no copied third-party shader
- * code. Requires ReShade 5.0+. Full-screen single-pass filter, no private
- * texture. No chromatic aberration: a detail/structural effect carries none.
+ * Stable-ID mapping preserves saved presets. Strength 0 returns the source
+ * before analysis; diagnostic view 6 remains available for tuning. Quality
+ * scales neighborhood support and Global follows Framework. RCAS uses its
+ * clip-solving response and bypasses the shared anti-ringing limiters.
+ * This is a single-pass effect with no private render target.
  */
 
 #include "../Core/EchelonFX_Kernel.fxh"
@@ -618,10 +568,8 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // behavior - at the 0.5 reference, 1.75x at 1). Every implementation
     // consumes it; each branch adds its own response character on top.
     float responseGain = lerp(0.25, 1.75, EFX_Sharp_Intensity);
-    // Edge Protection edge-gate coefficient: identity at the 0.5 default (0.7);
-
-    // range was too weak - EP 0..1 only attenuated the residual ~14% at typical
-    // contrast; this ~doubles the leverage). Clamped >= 0 so EP=0 = no gating.
+    // Edge Protection controls the nonnegative edge gate; 0.5 is the
+    // reference setting (coefficient 0.7), and 0 disables gating.
     float edgeCoeff = max(0.0, 0.7 + (EFX_Sharp_EdgeProtection - 0.5) * 4.0);
     // Center-anchored envelope fallback for the bypass below (the shared
     // fetch overwrites both when it runs; the fallback keeps the envelope at
@@ -1058,9 +1006,8 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
             neighborMean = lerp(neighborMean, axialSum * 0.25, (EFX_Sharp_Detail - 0.5) * 2.0);
         // Variable sigma: scales with the local dynamic range (ring), clamped
         // to a stable operating ceiling that Edge Protection tightens.
-        // Variable sigma ceiling: identity at the 0.5 default (0.325); widened
-
-        // lerp(0.5, 0.15) range was too weak). Clamped >= 0.05 for stability.
+        // Edge Protection lowers the sigma ceiling; the floor keeps the
+        // response stable when the local neighborhood range is very small.
         float sigmaCeil = max(0.05, 0.325 + (0.5 - EFX_Sharp_EdgeProtection) * 0.55);
         float sigma = saturate(ring * 2.0) * sigmaCeil + 0.05;
         // Squared-range denoise gate: smooth onset so flat/noise areas stay flat.

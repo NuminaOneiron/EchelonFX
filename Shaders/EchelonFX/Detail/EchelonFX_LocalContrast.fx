@@ -552,16 +552,9 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // behavior - at the 0.5 reference, 1.75x at 1). Every implementation
     // consumes it; each branch adds its own response character on top.
     float responseGain = lerp(0.25, 1.75, EFX_LC_Intensity);
-    // Edge Protection leverage matches Sharpening's (max(0, 0.7 + (EP-0.5)*4)):
-
-    // reference; the upper half (0.5->1.0) widens to 2.7 so the slider has
-
-    // was too weak — EP 0..1 only attenuated the residual ~14% at typical
-    // contrast; this ~doubles the leverage, consistent with Sharpening).
-    // Implementations 1-2 consume it as their edge gate; implementation 0
-    // resolves its gate through the shared guided-filter coefficients
-    // instead, and the CLAHE/Kuwahara/fusion implementations gate through
-    // their own response shapes.
+    // Edge Protection scales edge-aware suppression. Implementations 1-2
+    // use this coefficient directly; guided filtering, CLAHE, Kuwahara and
+    // exposure fusion apply their method-specific edge handling.
     float edgeCoeff = max(0.0, 0.7 + (EFX_LC_EdgeProtection - 0.5) * 4.0);
     float3 result = c;
     float3 diagnostic = 0.0.xxx;
@@ -669,8 +662,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // deliver the full SOTA range. Intensity shapes the gate softness AND
         // scales the response (preserved).
 
-        // it fed was superseded by the variance-confidence form below.)
-        // True variance from the ring-1 taps: the axial four always, the
+        // Estimate local variance from the ring-1 taps: the axial four always, the
         // diagonal four at Balanced and above (Performance's ring is
         // axial-only). Zero extra fetches - the taps are already in registers.
         float lumaSum = dot(axialLuma, 1.0.xxxx);

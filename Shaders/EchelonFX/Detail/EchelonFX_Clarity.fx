@@ -447,37 +447,14 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Clarity_OverrideDD, EFX_Clarity_DebandMode, EFX_Clarity_DebandStrength, EFX_Clarity_DebandThreshold, EFX_Clarity_DebandSampling, EFX_Clarity_DitherMode, EFX_Clarity_DitherStrength, EFX_Clarity_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    // Strength-0 bypass: with the master Strength at zero the composite
-    // output is exactly the untouched source, so the gathers are skipped.
-    // The buffer diagnostics 6-8 keep their full computation; the shared
-    // debug views and the Debanding and Dithering diagnostics stay available
-    // through the shared contract.
-    // NOTE (do not unify): this file holds TWO EFX_Kernel_DebandDither call
-    // sites - one in the bypass below, one in the main path further down. They
-    // are mutually exclusive per pixel (the early return ends this path). The
-    // bypass keeps the EXACT-IDENTITY contract in every blend mode: what was
-
-    // source unblended) is now the provably identical direct source return -
-    // see the comment inside the bypass. The sibling Detail files (Local
-    // Contrast, Sharpening, Relief) hold the SAME two-site shape for the same
-    // reason: their Strength-0 bypasses were aligned to this exact-identity
-
-    // a non-identity output for a neutral setting). Unifying the DD call
-    // sites (or routing a bypass back through the compositor) would silently
-    // break the shared exact-identity contract.
-    const bool strengthActive = (EFX_Clarity_Strength > 0.0) || (debugMode >= 6 && debugMode <= 8); // pinned: the Strength-0 bypass keeps the buffer diagnostics 6-8 alive
+    // Keep buffer diagnostics available at Strength 0. Normal rendering
+    // returns the original source before local gathers or compositing.
+    const bool strengthActive = (EFX_Clarity_Strength > 0.0) || (debugMode >= 6 && debugMode <= 8);
     if (!strengthActive)
     {
 
-        // EFX_CompositeMasked machinery (including the artistic blend modes'
-        // src-with-src recombination and the 23-mode dispatch) and then provably
-        // discarded every result - with sourceColor == rawColor, region 0.0 and a
-        // zero grain delta, every compositor branch returns sourceColor
-        // bit-identically (Normal: lerp(src, src, 0); artistic:
-        // lerp(src, blend(src, src), 0); opacity tail: lerp(src, src, opacity)),
-        // which is exactly the exact-identity-in-every-blend-mode contract the
-        // NOTE above pins. Returning the source directly keeps that contract
-        // while skipping the dead blend evaluation.
+        // Strength 0 makes the effect contribution neutral. Return the source
+        // directly instead of evaluating blend modes that cannot change it.
         float4 finalColor = src;
         // Strength-0 bypass: the effect has no active regions, so with Override
         // Debanding & Dithering enabled the region-restricted APPLICATION is
