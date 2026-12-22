@@ -475,24 +475,16 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         historyMin = min(historyMin, min(min(ne2, nw2), min(se2, sw2)));
         historyMax = max(historyMax, max(max(ne2, nw2), max(se2, sw2)));
     }
-    // Tier 2 wiring: the resolve-time variance clamp (opt-in), sourced from
-    // the shared EFX_NeighborhoodMoments core (the same guarded 3x3 moments
-    // the denoiser family consumes) and the exact variance-moments box law
-    // the store-time History Clamp's Variance Moments mode applies (mean -/+
-    // gamma*sigma + relax*|mean|, the shared EFX_RT_TEMPORAL_MOMENT_GAMMA /
-    // EFX_RT_TEMPORAL_MOMENT_RELAX constants; the dial scales the gamma so 0
-
-    // the moments box only ever TIGHTENS the quality-ladder box (never
-    // widens it), so the clamp stays a conservative ghost cure at every dial.
+    // Optional variance clamp: intersect the quality-ladder bounds with a
+    // 3x3 moments box (mean +/- gamma*sigma plus a relaxed mean term). A zero
+    // setting leaves the existing neighborhood clamp unchanged; positive
+    // values can only tighten the history interval.
     if (EFX_TAA_VarianceClamp > 0.0)
     {
         float3 momentsMean, momentsVar, momentsLo, momentsHi;
-        // The moments come from the SAME center as the quality-ladder box:
-        // with Motion-Aligned Clamp Box on, both statistics describe the
-
-        // intersected a history-aligned box with the background surface's
-        // moments - tightening the box against the wrong surface's
-        // statistics exactly on the moving edges the aligned box exists for.
+        // Use the same sample center as the quality-ladder bounds. When
+        // motion alignment is enabled, both statistics then describe the
+        // reprojected surface rather than mixing current and historical regions.
         EFX_NeighborhoodMoments(ReShade::BackBuffer, clampCenter, momentsMean, momentsVar, momentsLo, momentsHi);
         float3 momentsSigma = sqrt(momentsVar);
         float3 gammaScale = 1.0.xxx + EFX_TAA_VarianceClamp;
@@ -518,7 +510,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     float colorAgreement = saturate(1.0 - colorDelta * EFX_TAA_ColorReject);
     float depthAgreement = 1.0;
 
-    // form re-fetched texels 0 and 1 here under different local names.
+    // Current depth is sampled only when depth-based history rejection is active.
     if (EFX_TAA_UseDepth && EFX_Kernel_DepthUsable(EFX_TAA_DepthAvailable, EFX_FWActiveR, EFX_FW1R))
     {
         float currentDepth = EFX_SampleDepth(uv);
@@ -559,7 +551,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         float varianceConfidence = saturate(variance * 200.0);
         historyWeight *= lerp(1.0, 0.7, varianceConfidence * EFX_TAA_AdaptiveFeedback);
     }
-    // Tier 2 wiring: the shared motion-distance decay (opt-in). Fast apparent
+    // Optional motion-distance decay. Fast apparent
     // motion drops the history weight along the shared contract's law (the
     // velocity magnitude in pixels per frame from EFX_Motion_VelocityPixels,
     // normalized by the same EFX_RT_TEMPORAL_MOTION_PIXELS reference the
@@ -572,7 +564,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // temporal-supersampling lineage). Applied last so it
     // modulates the final history contribution: a stale bright history pixel
     // cannot keep a bright trail alive through the neighborhood clamp. The
-    // Uniform default skips this entirely and stays bit-identical.
+    // The zero default skips this path and preserves the base weighting.
     if (EFX_TAA_HistoryWeighting == 1)
         historyWeight *= rcp(1.0 + max(EFX_Luma(historyClamped), 0.0));
     float3 resolvedRGB = lerp(src.rgb, historyClamped, saturate(historyWeight));
