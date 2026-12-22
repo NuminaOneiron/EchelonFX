@@ -1010,11 +1010,9 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // layer equals the source, which an artistic mode would otherwise blend
     // with itself (Add doubles the untouched frame, Difference blacks it).
     // The user's opacity applies as-is: the raw layer already carries the
-
-    // that folded the presence into the opacity under Override Blending
-    // applied the presence twice wherever both gates were active (the
-    // squared-presence defect) and dimmed legitimately active bloom at
-    // partial coverage.
+    // bloom contribution. Folding presence into opacity as well would apply
+    // the factor twice under Override Blending and dim valid bloom at partial
+    // coverage.
     float bloomPresence = saturate(max(bloom.r, max(bloom.g, bloom.b)) * 4.0);
     float effectiveOpacity, effectiveRegion, grainPresence;
     EFX_CompositeScoping(blendMode, opacity, region, bloomPresence,
