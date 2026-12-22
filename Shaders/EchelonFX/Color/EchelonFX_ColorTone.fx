@@ -918,12 +918,8 @@ float3 EFX_ColorTone_ACESFit(float3 x)
     return saturate((x * (2.51 * x + 0.03)) / max(x * (2.43 * x + 0.59) + 0.14, EFX_EPSILON));
 }
 
-// Piecewise Filmic tonemapper (the Holland lineage, simplified): a 3-segment
-// power-curve operator with independent toe/mid/shoulder control. The toe
-// region (0 to toeLength) uses a power curve; the mid region (toeLength to
-// shoulderLength) is linear; the shoulder region (shoulderLength to 1+)
-// uses a power curve with optional overshoot. The junctions are C0-continuous
-// (the simplified form; the full Holland solver adds C1-continuity).
+// Three-segment filmic curve with independently controlled toe, linear
+// midrange and shoulder. The simplified junctions are C0-continuous.
 float3 EFX_ColorTone_Piecewise(float3 x)
 {
     float toeLen = saturate(EFX_ColorTone_PiecewiseToeLength);
@@ -1229,8 +1225,8 @@ float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
     c *= float3(1.0 - 0.04 * EFX_ColorTone_Tint, 1.0 + 0.08 * EFX_ColorTone_Tint, 1.0 - 0.04 * EFX_ColorTone_Tint);
     // Shadow/midtone/highlight split-tone through smooth luminance band weights.
     float yb = saturate(EFX_Luma(saturate(c)));
-    // #4 Split-tone balance (the REGRADE lineage): shift the
-
+    // Positive balance shifts the transition toward lower luminance and
+    // widens the highlight band; negative balance widens the shadow band.
     float bal = EFX_ColorTone_SplitBalance * 0.3;
     // `- bal` (not `+ bal`): positive SplitBalance must widen the HIGHLIGHT zone
 
@@ -1244,9 +1240,7 @@ float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
     c = lerp(c, c * EFX_ColorTone_ShadowColor, 0.5 * wShadow);
     c = lerp(c, c * EFX_ColorTone_MidtoneColor, 0.5 * wMid);
     c = lerp(c, c * EFX_ColorTone_HighlightColor, 0.5 * wHigh);
-    // Per-zone SMH exposure + contrast (the reference grading-suite lineage): the zone masks
-    // (wShadow/wMid/wHigh) are already computed above for the split-tone.
-    // At default (exposure=0, contrast=1) this is bit-identical.
+    // Apply per-zone exposure and contrast using the split-tone weights.
     float smExp = wShadow * EFX_ColorTone_ShadowExposure + wMid * EFX_ColorTone_MidtoneExposure + wHigh * EFX_ColorTone_HighlightExposure;
     c = max(c + smExp * 0.5, 0.0);
     float smContrast = wShadow * EFX_ColorTone_ShadowContrast + wMid * EFX_ColorTone_MidtoneContrast + wHigh * EFX_ColorTone_HighlightContrast;
@@ -1255,8 +1249,7 @@ float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
         float3 cs2 = saturate(c);
         c = lerp(c, cs2 * cs2 * (3.0 - 2.0 * cs2) + (c - cs2), saturate(smContrast - 1.0));
     }
-    // LiftGammaGain (the REGRADE lineage): the ASC-CDL slope-offset-power form
-    // with per-channel RGB color. At strength 0 (default) bit-identical.
+    // Lift, gamma and gain apply per-channel offset, power and slope.
     if (EFX_ColorTone_LGGStrength > 0.0)
     {
         float3 lift = (EFX_ColorTone_LiftColor - 0.5) * 2.0;   // [-1,1] offset
