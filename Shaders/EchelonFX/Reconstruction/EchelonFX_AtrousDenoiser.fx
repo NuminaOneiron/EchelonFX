@@ -307,12 +307,8 @@ void EFX_ATR_AccumTap(sampler2D source, float2 uv, float2 offset, float kernel, 
     // Neighbor luminance, resolved once per tap and shared by the bilateral
     // weight, the edge response and the variance accumulator.
     float neighborLuma = EFX_Luma(neighbor);
-    // If-guard, not a select: the depth fetch folds out of the depth-unusable
-    // path (the same fold policy the center depth fetch and the normal-aware
-    // cross apply).
-    // The neighbor depth is fetched for EITHER stop: the plain
-    // depth-difference stop (depthValid) or the plane-distance normal stop
-    // (depthUsable, which works independently of the plain stop's toggle).
+    // Fetch neighbor depth only when the basic depth stop or the optional
+    // plane-aware normal stop consumes it.
     float neighborDepth = 0.0;
     if (depthValid || depthUsable)
         neighborDepth = EFX_SampleDepth(suv);
@@ -450,9 +446,8 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
     // is computed from the color samples already fetched for the bilateral
     // weights). The base filter is unchanged when VarianceGuided is off.
 
-    // unsaturated form reached 1.15 in flat regions at high Strength, so lerp
-    // extrapolated past the filtered result - amplifying and inverting the
-    // residual noise instead of smoothing it.
+    // Saturating the adaptive blend keeps it within the source-to-filtered
+    // interval, preventing extrapolation and residual-noise amplification.
     float effectiveBlend = blendWeight;
     if (EFX_ATR_VarianceGuided && tapsNeeded)
     {
@@ -503,11 +498,8 @@ float4 EFX_ATR_Step2(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 src = EFX_SampleColor(uv);
-    // One shared framework-resolution fetch for the whole pass: the filter's
-    // quality tier, the diagnostic-live debug mode, the depth-edge-protection
-
-    // the resolver, the filter and this pass each re-fetched 2-3 control
-    // texels - 8 control fetches per composite pixel, now 5).
+    // Resolve framework quality, debug and depth controls once for this
+    // pass and reuse the resulting values throughout the composite.
     float4 EFX_FW0, EFX_FW1, EFX_FW2;
     int resolvedQuality, debugMode;
     bool EFX_FWActive, fwDepthValid;
