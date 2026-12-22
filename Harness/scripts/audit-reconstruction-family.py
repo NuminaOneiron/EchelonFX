@@ -868,9 +868,9 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     _expect(
         "currentDepthFetched" in motion_override
-        and "if(!currentDepthFetched)" in motion_override_compact
-        and taa_resolve_compact.count("if(!currentDepthFetched)") >= 2,
-        "TemporalStabilization: motion rescue, region gating and depth rejection must reuse one center-depth sample", errors,
+        and "if(overrideRegionNeedsDepth&&!currentDepthFetched)" in motion_override_compact
+        and taa_resolve_compact.count("if(!currentDepthFetched)") == 1,
+        "TemporalStabilization: rescue, region gating and depth rejection must reuse one cached center-depth sample", errors,
     )
     taa_uniforms = parse_uniforms(taa)
     override_motion = taa_uniforms.get("EFX_TAA_OverrideMotion")
