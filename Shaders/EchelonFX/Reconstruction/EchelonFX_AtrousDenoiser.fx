@@ -72,9 +72,9 @@ uniform bool EFX_ATR_UseDepth < ui_category = "Multi-Pass Atrous"; ui_label = "E
         ""; > = true;
 uniform float EFX_ATR_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Overall blend from the source to the reconstructed result.\n"
-        "0 bypasses all filtering and preserves the input exactly.\n"
-        "The per-iteration blend is controlled by Quality and the\n"
-        "optional Final Iteration Strength below.\n"
+        "0 preserves the input; Debug View 6 still computes its edge\n"
+        "response analysis on demand. The per-iteration blend is\n"
+        "controlled by Quality and the optional final refinement.\n"
         ""; > = 0.65;
 uniform float EFX_ATR_FinalIterationStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Final Iteration Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Optional full-resolution à-trous refinement at 4x the base\n"
