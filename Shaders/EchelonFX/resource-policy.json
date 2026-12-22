@@ -845,15 +845,18 @@
       "qualityProfiles": {
         "Performance": {
           "axisSamples": 4,
-          "diagonalSamples": 0
+          "diagonalSamples": 0,
+          "sampleDilation": 1
         },
         "Balanced": {
           "axisSamples": 4,
-          "diagonalSamples": 0
+          "diagonalSamples": 0,
+          "sampleDilation": 1.25
         },
         "Quality": {
           "axisSamples": 4,
-          "diagonalSamples": 4
+          "diagonalSamples": 4,
+          "sampleDilation": 2
         },
         "Ultra": {
           "axisSamples": 4,
@@ -862,7 +865,81 @@
         }
       },
       "assets": [],
-      "notes": "Single pass; samples source only. Depth sampling is conditional on ReShade reporting a ready depth buffer and the user enabling depth weighting."
+      "notes": "Single pass; samples source only. Depth sampling is conditional on ReShade reporting a ready depth buffer and the user enabling depth weighting.",
+      "implementationProfiles": {
+        "Cross-Bilateral 5-Tap": {
+          "Performance": {
+            "totalSamples": 5,
+            "sampleDilation": 1
+          },
+          "Balanced": {
+            "totalSamples": 5,
+            "sampleDilation": 1.25
+          },
+          "Quality": {
+            "totalSamples": 5,
+            "sampleDilation": 2
+          },
+          "Ultra": {
+            "totalSamples": 5,
+            "sampleDilation": 3
+          }
+        },
+        "Atrous-Inspired 9-Tap": {
+          "Performance": {
+            "totalSamples": 9,
+            "sampleDilation": 1
+          },
+          "Balanced": {
+            "totalSamples": 9,
+            "sampleDilation": 1.25
+          },
+          "Quality": {
+            "totalSamples": 13,
+            "sampleDilation": 2
+          },
+          "Ultra": {
+            "totalSamples": 17,
+            "sampleDilation": 3
+          }
+        },
+        "Impulse / Firefly Clamp": {
+          "Performance": {
+            "totalSamples": 5,
+            "sampleDilation": 1
+          },
+          "Balanced": {
+            "totalSamples": 5,
+            "sampleDilation": 1.25
+          },
+          "Quality": {
+            "totalSamples": 5,
+            "sampleDilation": 2
+          },
+          "Ultra": {
+            "totalSamples": 5,
+            "sampleDilation": 3
+          }
+        },
+        "Variance-Guided Adaptive Filter": {
+          "Performance": {
+            "momentSamples": 5,
+            "sampleDilation": 1
+          },
+          "Balanced": {
+            "momentSamples": 5,
+            "sampleDilation": 1.25
+          },
+          "Quality": {
+            "momentSamples": 9,
+            "sampleDilation": 2
+          },
+          "Ultra": {
+            "momentSamples": 13,
+            "sampleDilation": 3
+          }
+        }
+      }
     },
     {
       "id": "EchelonFX_GlobalIllumination",
@@ -1112,19 +1189,99 @@
       "textures": [],
       "qualityProfiles": {
         "Performance": {
-          "edgeSamples": 4
+          "neighborColorFetches": 4
         },
         "Balanced": {
-          "edgeSamples": 4
+          "neighborColorFetches": 4
         },
         "Quality": {
-          "edgeSamples": 4
+          "neighborColorFetches": 8
         },
         "Ultra": {
-          "edgeSamples": 4
+          "neighborColorFetches": 12
         }
       },
-      "assets": []
+      "assets": [],
+      "implementationProfiles": {
+        "Luma Edge AA": {
+          "Performance": {
+            "neighborColorFetches": 4
+          },
+          "Balanced": {
+            "neighborColorFetches": 4
+          },
+          "Quality": {
+            "neighborColorFetches": 8
+          },
+          "Ultra": {
+            "neighborColorFetches": 12
+          }
+        },
+        "Color Edge AA": {
+          "Performance": {
+            "neighborColorFetches": 4
+          },
+          "Balanced": {
+            "neighborColorFetches": 4
+          },
+          "Quality": {
+            "neighborColorFetches": 8
+          },
+          "Ultra": {
+            "neighborColorFetches": 12
+          }
+        },
+        "Soft Spatial AA": {
+          "Performance": {
+            "neighborColorFetches": 4
+          },
+          "Balanced": {
+            "neighborColorFetches": 4
+          },
+          "Quality": {
+            "neighborColorFetches": 8
+          },
+          "Ultra": {
+            "neighborColorFetches": 12
+          }
+        },
+        "Directional 8-Tap Resolve": {
+          "Performance": {
+            "neighborColorFetches": 4,
+            "diagonalBlendScale": 0
+          },
+          "Balanced": {
+            "neighborColorFetches": 8,
+            "diagonalBlendScale": 0.35
+          },
+          "Quality": {
+            "neighborColorFetches": 8,
+            "diagonalBlendScale": 0.4
+          },
+          "Ultra": {
+            "neighborColorFetches": 8,
+            "diagonalBlendScale": 0.45
+          }
+        },
+        "SMAA-Style Edge Detect": {
+          "Performance": {
+            "neighborColorFetches": 4,
+            "additionalPatternTaps": 0
+          },
+          "Balanced": {
+            "neighborColorFetches": 6,
+            "additionalPatternTaps": 2
+          },
+          "Quality": {
+            "neighborColorFetches": 8,
+            "additionalPatternTaps": 4
+          },
+          "Ultra": {
+            "neighborColorFetches": 12,
+            "additionalPatternTaps": 8
+          }
+        }
+      }
     },
     {
       "id": "EchelonFX_Relief",
