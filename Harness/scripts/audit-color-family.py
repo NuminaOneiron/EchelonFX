@@ -155,9 +155,9 @@ def audit(root):
   if len(grain_state_calls)==1 and len(grain_state_calls[0])==12:
    grain_args=grain_state_calls[0]
    neutral_grain_texel="float4(0.0,0.0,0.0,0.0)"
-   ck(re.sub(r"\\s+","",grain_args[-2])==neutral_grain_texel
-      and re.sub(r"\\s+","",grain_args[-1])==neutral_grain_texel
-      and not re.search(r"EFX_Kernel_Texel\\s*\\(\\s*(?:10|11)\\s*\\)",cb),
+   ck(re.sub(r"\s+","",grain_args[-2])==neutral_grain_texel
+      and re.sub(r"\s+","",grain_args[-1])==neutral_grain_texel
+      and not re.search(r"EFX_Kernel_Texel\s*\(\s*(?:10|11)\s*\)",cb),
       f"{family}: redundant Framework grain-control fetches must stay absent")
   scoped=calls(cb,"EFX_Kernel_DebandDitherScoped");ck(bool(scoped),f"{family}: no region-scoped local DD call")
   for aa in scoped:
@@ -521,3 +521,4 @@ def main():
  if e:print(f"Color-family audit: {n-len(e)} passed, {len(e)} failed",file=sys.stderr);return 1
  print(f"Color-family audit: {n} checks passed");return 0
 if __name__=="__main__":raise SystemExit(main())
+
