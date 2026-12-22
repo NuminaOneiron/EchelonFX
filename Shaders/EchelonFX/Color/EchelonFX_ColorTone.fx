@@ -1161,7 +1161,14 @@ float3 EFX_ColorTone_RgbToHsv(float3 c)
     {
         s = chroma / maxc;
         float h6;
-        if (maxc == c.r) h6 = frac((c.g - c.b) / chroma);
+        if (maxc == c.r)
+        {
+            // The red-sector offset spans [-1, 1]. Wrap negative values
+            // into [5, 6] before normalization; frac(-1) incorrectly maps
+            // magenta to red and folds the red-to-magenta hue interval.
+            h6 = (c.g - c.b) / chroma;
+            if (h6 < 0.0) h6 += 6.0;
+        }
         else if (maxc == c.g) h6 = (c.b - c.r) / chroma + 2.0;
         else h6 = (c.r - c.g) / chroma + 4.0;
         h = frac(h6 / 6.0);

@@ -208,6 +208,11 @@ def audit(root):
      and "Oklab/Lab keep exact SDR transfer." in ct
      and "tone curves receive encoded data, while AgX assumes" in ct,
      "ColorTone: tone-map tooltip must distinguish its SDR option, Oklab/Lab transfer and PQ/HLG behavior")
+  hsv=fn(ct,"EFX_ColorTone_RgbToHsv") or ""
+  ck("h6 = (c.g - c.b) / chroma;" in hsv
+     and "if (h6 < 0.0) h6 += 6.0;" in hsv
+     and "frac((c.g - c.b) / chroma)" not in hsv,
+     "ColorTone: RGB-to-HSV must wrap negative red-sector hues into the magenta range")
   piecewise=fn(ct,"EFX_ColorTone_Piecewise") or ""
   ck("float shldrStr = max(EFX_ColorTone_PiecewiseShoulderStrength, 0.0);" in piecewise
      and "float shldrExponent = (shldrStr > 0.0) ? shldrStr : 1.0;" in piecewise
@@ -535,6 +540,20 @@ def selftest():
  ok(abs(srgb_decode(0.04045)-0.04045/12.92)<1.0e-12
     and abs(srgb_encode(0.0031308)-12.92*0.0031308)<1.0e-12,
     "exact sRGB piecewise breakpoint values")
+ def rgb_to_hue(rgb):
+  maximum=max(rgb);minimum=min(rgb);chroma=maximum-minimum
+  if chroma<=1.0e-5 or maximum<=1.0e-5:return 0.0
+  if maximum==rgb[0]:
+   h6=(rgb[1]-rgb[2])/chroma
+   if h6<0.0:h6+=6.0
+  elif maximum==rgb[1]:h6=(rgb[2]-rgb[0])/chroma+2.0
+  else:h6=(rgb[0]-rgb[1])/chroma+4.0
+  return (h6/6.0)%1.0
+ ok(abs(rgb_to_hue((1.0,0.0,0.0))-0.0)<1.0e-12
+    and abs(rgb_to_hue((1.0,1.0,0.0))-1.0/6.0)<1.0e-12
+    and abs(rgb_to_hue((1.0,0.0,1.0))-5.0/6.0)<1.0e-12
+    and abs(rgb_to_hue((0.5,0.0,1.0))-0.75)<1.0e-12,
+    "RGB-to-HSV hue sectors: red, yellow, magenta and violet references")
  def shoulder_response(t,strength):
   exponent=strength if strength>0.0 else 1.0
   t=min(max(t,0.0),1.0)
