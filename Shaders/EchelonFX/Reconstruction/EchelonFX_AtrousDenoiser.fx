@@ -195,12 +195,8 @@ uniform int EFX_ATR_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_t
 
 float EFX_ATR_Weight(float centerLuma, float neighborLuma, float centerDepth, float neighborDepth, float kernelWeight, bool depthValid)
 {
-    // Rational bilateral weight on precomputed luminances: the caller resolves
-    // the center luma once per pass and the neighbor luma once per tap (the
-
-    // times per tap and relied on compiler CSE to deduplicate them). The
-    // weight math is unchanged: rational bilateral form, no exp() in the tap
-    // loop, smooth for LDR and HDR values.
+    // Rational bilateral weight on precomputed luminances; neither the
+    // center nor neighbor luminance is recomputed inside the weight expression.
     float delta = abs(centerLuma - neighborLuma);
     float w = kernelWeight * rcp(1.0 + delta * EFX_ATR_ColorSigma);
     if (depthValid)
@@ -258,15 +254,8 @@ float EFX_ATR_QualityScale(int quality)
     return (quality == 0) ? 0.75 : ((quality == 3) ? 1.0 : ((quality == 2) ? 0.92 : 0.85));
 }
 
-// The shared per-pass framework resolution (one trio fetch per pass). Quality
-// resolves through the shared EFX_Kernel_Quality mechanism (the Global entry
-
-// Global to the Balanced fallback regardless of the framework's global level,
-// contradicting the Quality tooltip); the debug mode drives the diagnostic-
-// live policy; the depth-edge-protection validity comes from texel 1
-
-// returned so the Output pass resolves its whole framework contract from the
-// same single fetch instead of re-fetching the trio.
+// Resolve framework quality, debug and depth state once per pass. The
+// Output pass reuses this snapshot for its filter and final composite.
 void EFX_ATR_ResolvePass(out float4 fw0, out float4 fw1, out float4 fw2,
                          out bool frameworkActive,
                          out int quality, out int debugMode, out bool depthValid,
