@@ -1168,21 +1168,17 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // nothing); with the framework inactive the guard is inert.
     if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
         debugMode = 0;
-    // Pooled control-texel fetches (the Bloom/Diffusion lazy pattern): the
-    // DD pair folds into the Override-DD/diagnostic consumption condition and
-    // the grain pair into the Override-Grain condition - the default
-    // no-override frame skips all four control fetches (bit-identical: the
-    // states the skipped fetches would resolve are never consumed).
+    // DD texels 4/5 are fetched only when a local override or an on-demand
+    // shared diagnostic consumes them. Local grain always uses this effect's
+    // own controls when enabled; when disabled, Framework has already applied
+    // its full-screen grain pass. No Framework grain texels are consumed here.
     const bool ddNeeded = EFX_HDR_OverrideDD || (debugMode >= 10 && debugMode <= 12);
-    const bool grainNeeded = EFX_HDR_OverrideGrain && debugMode < 6;
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_HDR_OverrideDD, EFX_HDR_DebandMode, EFX_HDR_DebandStrength, EFX_HDR_DebandThreshold, EFX_HDR_DebandSampling, EFX_HDR_DitherMode, EFX_HDR_DitherStrength, EFX_HDR_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    float4 EFX_FW10 = grainNeeded ? EFX_Kernel_Texel(10) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_HDR_OverrideGrain, EFX_HDR_Grain, EFX_HDR_GrainAmount, EFX_HDR_GrainSize,
                                                             EFX_HDR_GrainAnchor, EFX_HDR_GrainShadowReach, EFX_HDR_GrainHighlightReach,
-                                                            EFX_HDR_GrainDecorrelation, EFX_HDR_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_HDR_GrainDecorrelation, EFX_HDR_GrainAnimationSpeed, EFX_FWActive, float4(0.0, 0.0, 0.0, 0.0), float4(0.0, 0.0, 0.0, 0.0));
 
     // 1. Exposure stage. The adapted state feeds auto exposure, the guided
     //    scene mean and the auto-exposure debug view; skip the fetch when
