@@ -25,6 +25,15 @@ POOL={
 
 def strip(s):
  return re.sub(r'("(?:\\.|[^"\\])*")|(/\*[\s\S]*?\*/|//[^\r\n]*)',lambda m:m.group(1) if m.group(1)!=None else re.sub(r"[^\r\n]"," ",m.group(2)),s)
+def has_stale_comment(s):
+ # Ignore quoted shader strings; inspect actual line and block comments only.
+ source=re.sub(r'"(?:\\.|[^"\\])*"',"",s)
+ comments=re.findall(r'//[^\r\n]*|/\*[\s\S]*?\*/',source)
+ markers=("tooltip disclosed","previous fix","(updated)")
+ return any(any(marker in comment.lower() for marker in markers)
+            or re.search(r"^\s*//\s*control\):",comment,re.I)
+            or re.search(r"\brevision\s*#?\s*\d+",comment,re.I)
+            for comment in comments)
 def body(s,start):
  if start<0 or s[start]!="{": return None
  d=1; q=e=False
@@ -122,7 +131,9 @@ def audit(root):
   stem,comp,qname,iname,mapname,impl,mapexpected,expected_passes,master,presence,depth=spec
   path=root/f"Shaders/EchelonFX/Color/EchelonFX_{stem}.fx"
   if not path.is_file():ck(False,f"{family}: missing effect file");continue
-  src=strip(path.read_text(encoding="utf-8"));ck(True,f"{family}: source exists")
+  raw=path.read_text(encoding="utf-8")
+  src=strip(raw);ck(True,f"{family}: source exists")
+  ck(not has_stale_comment(raw),f"{family}: remove stale revision and fix-history comments")
   for inc in re.findall(r'^\s*#include\s+["<]([^">]+)[">]',src,re.M):ck((path.parent/inc).resolve().is_file(),f"{family}: unresolved include {inc}")
   tech=block(src,rf"\btechnique\s+EchelonFX_{stem}\b[^{{]*\{{")
   found=re.findall(r"\bpass\s+(\w+)\s*\{",tech) if tech is not None else None
@@ -366,6 +377,9 @@ def selftest():
  def ok(x,msg):
   nonlocal tests;tests+=1
   if not x:raise AssertionError(msg)
+ ok(has_stale_comment("// (updated) - historical note"),"detect stale updated comments")
+ ok(has_stale_comment("// the tooltip disclosed this previous fix"),"detect stale fix-history comments")
+ ok(not has_stale_comment("// The history textures persist between frames."),"allow current behavior comments")
  src='technique T { pass A {} pass B {} }';t=block(src,r"\btechnique\s+T\b[^{}]*\{")
  ok(re.findall(r"\bpass\s+(\w+)\s*\{",t)==["A","B"],"pass parser")
  ok(items('uniform int Q < ui_category = "Group"; ui_items = "Performance\\0Balanced\\0Quality\\0Ultra\\0Global\\0"; ui_tooltip = "contains; semicolons"; > = 1;','Q')==QUALITY,"selector parser with multi-property annotation")
