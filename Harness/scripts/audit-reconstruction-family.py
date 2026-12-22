@@ -651,7 +651,12 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "secondMomentDelta-meanDelta*meanDelta" in re.sub(r"\s+", "", dn_pixel),
         "SpatialDenoiser: variance guidance must use center-relative moments", errors,
     )
-    checks += 3
+    _expect(
+        dn_pixel.count("if (quality >= 2)") >= 2
+        and dn_pixel.count("if (quality >= 3)") >= 2,
+        "SpatialDenoiser: Quality and Ultra must add their documented outer sample rings", errors,
+    )
+    checks += 4
 
     atr = (root / EFFECTS["AtrousDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
     atr_uniforms = parse_uniforms(atr)
