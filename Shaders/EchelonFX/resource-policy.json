@@ -1346,13 +1346,13 @@
           "historyClampSamples": 5
         },
         "Balanced": {
-          "historyClampSamples": 5
-        },
-        "Quality": {
           "historyClampSamples": 9
         },
-        "Ultra": {
+        "Quality": {
           "historyClampSamples": 13
+        },
+        "Ultra": {
+          "historyClampSamples": 17
         }
       },
       "assets": [],
@@ -1394,20 +1394,24 @@
       ],
       "qualityProfiles": {
         "Performance": {
-          "strengthScale": 0.75
+          "strengthScale": 0.75,
+          "finalIterationNeighborSamples": 8
         },
         "Balanced": {
-          "strengthScale": 0.85
+          "strengthScale": 0.85,
+          "finalIterationNeighborSamples": 8
         },
         "Quality": {
-          "strengthScale": 0.92
+          "strengthScale": 0.92,
+          "finalIterationNeighborSamples": 24
         },
         "Ultra": {
-          "strengthScale": 1
+          "strengthScale": 1,
+          "finalIterationNeighborSamples": 48
         }
       },
       "assets": [],
-      "notes": "Three edge-aware iterations using two ceil-half-resolution RGBA16F scratch targets; about one quarter the scratch storage of full resolution. Alternative to single-pass spatial denoiser."
+      "notes": "Two half-resolution edge-aware à-trous iterations execute using the two pooled RGBA16F scratch targets. An optional full-resolution 4x refinement reuses the existing final output pass and adds no render target; Final Iteration Strength defaults to 0, so the refinement's 8/24/48 neighbor taps per Performance/Balanced, Quality and Ultra are bypassed unless explicitly enabled. Declared resource budgets include both pooled scratch textures and do not credit pooling savings."
     },
     {
       "id": "EchelonFX_AdaptiveLens",
