@@ -82,37 +82,37 @@ float3 EFX_RingGather(sampler2D src, float2 uv, float2 stepPx, int quality, floa
     // color and optional depth sampling; unrolling that helper duplicates its
     // sampling tree at every caller. The four iterations retain their exact
     // tap order and coordinates: axial, diagonal, wide axial, wide diagonal.
+    const int ringCount = clamp(quality, 0, 3) + 1;
     [loop]
-    for (int ring = 0; ring < 4; ++ring)
+    for (int ring = 0; ring < ringCount; ++ring)
     {
-        if (ring == 0 || ring <= quality)
+        
+        const float ringScale = (ring == 2) ? 2.0 : ((ring == 3) ? 2.8 : 1.0);
+        const float ringWeight = (ring < 2) ? w1 : ((ring == 2) ? w2 : w3);
+        const bool diagonal = (ring == 1 || ring == 3);
+        const float2 ringStep = stepPx * ringScale;
+        [loop]
+        for (int tap = 0; tap < 4; ++tap)
         {
-            const float ringScale = (ring == 2) ? 2.0 : ((ring == 3) ? 2.8 : 1.0);
-            const float ringWeight = (ring < 2) ? w1 : ((ring == 2) ? w2 : w3);
-            const bool diagonal = (ring == 1 || ring == 3);
-            const float2 ringStep = stepPx * ringScale;
-            [loop]
-            for (int tap = 0; tap < 4; ++tap)
+            float2 offset;
+            if (diagonal)
             {
-                float2 offset;
-                if (diagonal)
-                {
-                    offset = (tap == 0) ? float2( ringStep.x,  ringStep.y)
-                            : (tap == 1) ? float2(-ringStep.x,  ringStep.y)
-                            : (tap == 2) ? float2( ringStep.x, -ringStep.y)
-                                         : float2(-ringStep.x, -ringStep.y);
-                }
-                else
-                {
-                    offset = (tap == 0) ? float2( ringStep.x, 0.0)
-                            : (tap == 1) ? float2(-ringStep.x, 0.0)
-                            : (tap == 2) ? float2(0.0,  ringStep.y)
-                                         : float2(0.0, -ringStep.y);
-                }
-                EFX_KernelTap(src, uv, offset, ringWeight, 0.0, edgeProtection,
-                              depthEdge, centerDepth, centerColor, accum, weightSum);
+                offset = (tap == 0) ? float2( ringStep.x,  ringStep.y)
+                        : (tap == 1) ? float2(-ringStep.x,  ringStep.y)
+                        : (tap == 2) ? float2( ringStep.x, -ringStep.y)
+                                     : float2(-ringStep.x, -ringStep.y);
             }
+            else
+            {
+                offset = (tap == 0) ? float2( ringStep.x, 0.0)
+                        : (tap == 1) ? float2(-ringStep.x, 0.0)
+                        : (tap == 2) ? float2(0.0,  ringStep.y)
+                                     : float2(0.0, -ringStep.y);
+            }
+            EFX_KernelTap(src, uv, offset, ringWeight, 0.0, edgeProtection,
+                          depthEdge, centerDepth, centerColor, accum, weightSum);
         }
+    
     }
     return accum / max(weightSum, EFX_EPSILON);
 }

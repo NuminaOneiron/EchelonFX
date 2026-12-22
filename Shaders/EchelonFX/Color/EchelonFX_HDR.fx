@@ -913,52 +913,50 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
     float logSum = 0.0;
     float weightSum = 0.0;
     [loop]
-    for (int y = 0; y < 16; ++y)
+    for (int y = 0; y < grid; ++y)
     {
-        if (y < grid)
+        
+        [loop]
+        for (int x = 0; x < grid; ++x)
         {
-            [loop]
-            for (int x = 0; x < 16; ++x)
+            
+            float2 sampleUV = (float2((float)x, (float)y) + 0.5) / float(grid);
+            // Linear-light metering (the shared EFX_ToLinearHDR
+            // conversion; identity on scRGB/HDR10 buffers): the key
+            // and the adapted geometric mean must live in the same
+            // domain the composite's linear-light comparisons consume.
+            float3 c = max(EFX_ToLinearHDR(EFX_SampleColor(sampleUV).rgb), 0.0);
+            float2 offset = sampleUV - clamp(EFX_HDR_MeteringCenter, 0.0, 1.0);
+            offset.x *= (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
+            float tapWeight = lerp(1.0, exp(-3.0 * dot(offset, offset)), meterWeight);
+            // SOTA: Gaussian low-key weight on the luma (sigma 0.15
+            // so a luma-1 tap gets exp(-1/0.15) ~ 0.0013 weight -
+            // effectively excluded - at the full bias, halving at
+            // luma ~0.1: exp(-0.1/0.15) ~ 0.51).
+            float lumaTap = saturate(EFX_Luma(c));
+            tapWeight *= lerp(1.0, exp(-lumaTap / 0.15), lowKeyBias);
+            weightSum += tapWeight;
+            logSum += tapWeight * log2(max(EFX_Luma(c), 1.0e-4));
+            // Tier 2 wiring: the split-metering band accumulators
+            // (the shared EFX_Meter_HighlightBand / EFX_Meter_ShadowBand
+            // percentile bands and the EFX_Meter_LogKey log-key domain).
+            // Zero extra fetches (the tap color and luma are already in
+            // register); the accumulators are dead values at the default
+            // dial (bit-identical output) and the uniform-coherent gate
+            // keeps their arithmetic out of the disabled path.
+            if (splitWeight > 0.0)
             {
-                if (x < grid)
-                {
-                    float2 sampleUV = (float2((float)x, (float)y) + 0.5) / float(grid);
-                    // Linear-light metering (the shared EFX_ToLinearHDR
-                    // conversion; identity on scRGB/HDR10 buffers): the key
-                    // and the adapted geometric mean must live in the same
-                    // domain the composite's linear-light comparisons consume.
-                    float3 c = max(EFX_ToLinearHDR(EFX_SampleColor(sampleUV).rgb), 0.0);
-                    float2 offset = sampleUV - clamp(EFX_HDR_MeteringCenter, 0.0, 1.0);
-                    offset.x *= (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
-                    float tapWeight = lerp(1.0, exp(-3.0 * dot(offset, offset)), meterWeight);
-                    // SOTA: Gaussian low-key weight on the luma (sigma 0.15
-                    // so a luma-1 tap gets exp(-1/0.15) ~ 0.0013 weight -
-                    // effectively excluded - at the full bias, halving at
-                    // luma ~0.1: exp(-0.1/0.15) ~ 0.51).
-                    float lumaTap = saturate(EFX_Luma(c));
-                    tapWeight *= lerp(1.0, exp(-lumaTap / 0.15), lowKeyBias);
-                    weightSum += tapWeight;
-                    logSum += tapWeight * log2(max(EFX_Luma(c), 1.0e-4));
-                    // Tier 2 wiring: the split-metering band accumulators
-                    // (the shared EFX_Meter_HighlightBand / EFX_Meter_ShadowBand
-                    // percentile bands and the EFX_Meter_LogKey log-key domain).
-                    // Zero extra fetches (the tap color and luma are already in
-                    // register); the accumulators are dead values at the default
-                    // dial (bit-identical output) and the uniform-coherent gate
-                    // keeps their arithmetic out of the disabled path.
-                    if (splitWeight > 0.0)
-                    {
-                        float tapKey = EFX_Meter_LogKey(lumaTap);
-                        float shadowTapW = tapWeight * EFX_Meter_ShadowBand(lumaTap, EFX_HDR_SPLIT_ANCHOR, EFX_HDR_SPLIT_SHADOW_REACH);
-                        float highlightTapW = tapWeight * EFX_Meter_HighlightBand(lumaTap, EFX_HDR_SPLIT_ANCHOR, EFX_HDR_SPLIT_HIGHLIGHT_REACH);
-                        shadowKeySum += shadowTapW * tapKey;
-                        shadowWeightSum += shadowTapW;
-                        highlightKeySum += highlightTapW * tapKey;
-                        highlightWeightSum += highlightTapW;
-                    }
-                }
+                float tapKey = EFX_Meter_LogKey(lumaTap);
+                float shadowTapW = tapWeight * EFX_Meter_ShadowBand(lumaTap, EFX_HDR_SPLIT_ANCHOR, EFX_HDR_SPLIT_SHADOW_REACH);
+                float highlightTapW = tapWeight * EFX_Meter_HighlightBand(lumaTap, EFX_HDR_SPLIT_ANCHOR, EFX_HDR_SPLIT_HIGHLIGHT_REACH);
+                shadowKeySum += shadowTapW * tapKey;
+                shadowWeightSum += shadowTapW;
+                highlightKeySum += highlightTapW * tapKey;
+                highlightWeightSum += highlightTapW;
             }
+        
         }
+    
     }
     float meanLogLuma = logSum / max(weightSum, 1.0e-6);
     // Tier 2 wiring: the split-metering blend (opt-in). The two band-weighted
@@ -1067,36 +1065,34 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // values (e.g. a preset storing -1) keep a valid cell divisor and a
     // non-degenerate neighborhood, mirroring the metering-grid bound; every
     // in-contract value (0-3) resolves identically.
-    const int taps = 1 + max(quality, 0);
+    const int taps = clamp(1 + max(quality, 0), 1, 4);
     float2 cell = floor(uv * 32.0);
     float3 acc = float3(1000.0, 1000.0, 1000.0);
     [loop]
-    for (int ty = 0; ty < 4; ++ty)
+    for (int ty = 0; ty < taps; ++ty)
     {
-        if (ty < taps)
+        
+        [loop]
+        for (int tx = 0; tx < taps; ++tx)
         {
-            [loop]
-            for (int tx = 0; tx < 4; ++tx)
-            {
-                if (tx < taps)
-                {
-                    float2 cellUV = (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
-                    // Linear-light domain (the shared EFX_ToLinearHDR
-                    // contract): the Adaptive Normalization apply step
-                    // stretches the LINEAR pre-exposure signal against these
-                    // bounds (the composite routes it through
-                    // EFX_ToLinearHDR), so the stats must measure the same
-                    // domain - the metering grid and the GuidedBase taps
+            
+            float2 cellUV = (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
+            // Linear-light domain (the shared EFX_ToLinearHDR
+            // contract): the Adaptive Normalization apply step
+            // stretches the LINEAR pre-exposure signal against these
+            // bounds (the composite routes it through
+            // EFX_ToLinearHDR), so the stats must measure the same
+            // domain - the metering grid and the GuidedBase taps
 
-                    // shifted every non-endpoint bound (display 0.5 measured
-                    // as 0.5 linear instead of 0.217) crushing mid-tones
-                    // toward black on sRGB buffers. Identity on scRGB/HDR10
-                    // (the pair is the identity there), so HDR10 measurements
-                    // are unchanged.
-                    acc = min(acc, max(EFX_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
-                }
-            }
+            // shifted every non-endpoint bound (display 0.5 measured
+            // as 0.5 linear instead of 0.217) crushing mid-tones
+            // toward black on sRGB buffers. Identity on scRGB/HDR10
+            // (the pair is the identity there), so HDR10 measurements
+            // are unchanged.
+            acc = min(acc, max(EFX_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
+        
         }
+    
     }
     return float4(acc, 1.0);
 }
@@ -1111,28 +1107,26 @@ float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     if (EFX_HDR_Implementation != 2) return float4(1.0, 1.0, 1.0, 1.0); // identity max
     // Same lower bound as the min pass above (hand-edited quality guard).
-    const int taps = 1 + max(quality, 0);
+    const int taps = clamp(1 + max(quality, 0), 1, 4);
     float2 cell = floor(uv * 32.0);
     float3 acc = float3(0.0, 0.0, 0.0);
     [loop]
-    for (int ty = 0; ty < 4; ++ty)
+    for (int ty = 0; ty < taps; ++ty)
     {
-        if (ty < taps)
+        
+        [loop]
+        for (int tx = 0; tx < taps; ++tx)
         {
-            [loop]
-            for (int tx = 0; tx < 4; ++tx)
-            {
-                if (tx < taps)
-                {
-                    float2 cellUV = (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
-                    // Linear-light domain (see the min pass above): the
-                    // apply step's bounds are consumed against the linear
-                    // pre-exposure signal, so the max statistics measure the
-                    // same domain.
-                    acc = max(acc, max(EFX_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
-                }
-            }
+            
+            float2 cellUV = (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
+            // Linear-light domain (see the min pass above): the
+            // apply step's bounds are consumed against the linear
+            // pre-exposure signal, so the max statistics measure the
+            // same domain.
+            acc = max(acc, max(EFX_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
+        
         }
+    
     }
     return float4(acc, 1.0);
 }

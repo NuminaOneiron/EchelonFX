@@ -649,19 +649,18 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             ? max(EFX_Diffusion_Falloff * 1.2, 0.25)
             : EFX_Diffusion_Falloff;
         [loop]
-        for (int gatherIndex = 0; gatherIndex < 2; ++gatherIndex)
+        for (int gatherIndex = 0; gatherIndex < gatherCount; ++gatherIndex)
         {
-            if (gatherIndex < gatherCount)
-            {
-                const float gatherScale = (gatherIndex == 1) ? 0.5 : 1.0;
-                const float3 gatherSample = EFX_Diffusion_RingGather(
-                    EFX_Diffusion_SourceSampler, uv, spacing * gatherScale, quality,
-                    gatherFalloff, false, 0.0, diffuseCenter);
-                if (gatherIndex == 0)
-                    wide = gatherSample;
-                else
-                    softWash = gatherSample;
-            }
+            
+            const float gatherScale = (gatherIndex == 1) ? 0.5 : 1.0;
+            const float3 gatherSample = EFX_Diffusion_RingGather(
+                EFX_Diffusion_SourceSampler, uv, spacing * gatherScale, quality,
+                gatherFalloff, false, 0.0, diffuseCenter);
+            if (gatherIndex == 0)
+                wide = gatherSample;
+            else
+                softWash = gatherSample;
+        
         }
         if (EFX_Diffusion_Implementation == 0)
         {
@@ -829,25 +828,24 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
         float3 hal3 = 0.0.xxx;
         const int halationGatherCount = (spectral > 0.0) ? 3 : 1;
         [loop]
-        for (int channel = 0; channel < 3; ++channel)
+        for (int channel = 0; channel < halationGatherCount; ++channel)
         {
-            if (channel < halationGatherCount)
+            
+            const float radiusScale = (channel == 0) ? 1.0
+                : (channel == 1) ? lerp(1.0, 0.78, spectral)
+                                 : lerp(1.0, 0.6, spectral);
+            const float3 channelGather = EFX_Diffusion_RingGather(
+                EFX_Diffusion_SourceSampler, uv, halSpacing * radiusScale,
+                quality, 1.0, false, 0.0, diffuseCenter);
+            if (spectral > 0.0)
             {
-                const float radiusScale = (channel == 0) ? 1.0
-                    : (channel == 1) ? lerp(1.0, 0.78, spectral)
-                                     : lerp(1.0, 0.6, spectral);
-                const float3 channelGather = EFX_Diffusion_RingGather(
-                    EFX_Diffusion_SourceSampler, uv, halSpacing * radiusScale,
-                    quality, 1.0, false, 0.0, diffuseCenter);
-                if (spectral > 0.0)
-                {
-                    if (channel == 0) hal3.r = channelGather.r;
-                    else if (channel == 1) hal3.g = channelGather.g;
-                    else hal3.b = channelGather.b;
-                }
-                else
-                    hal3 = channelGather;
+                if (channel == 0) hal3.r = channelGather.r;
+                else if (channel == 1) hal3.g = channelGather.g;
+                else hal3.b = channelGather.b;
             }
+            else
+                hal3 = channelGather;
+        
         }
         // Flat and spectral paths share the same post-gather bright-mass ramp.
         hal3 *= smoothstep(0.0, max(EFX_Diffusion_Knee, 0.05), EFX_Luma(hal3));
