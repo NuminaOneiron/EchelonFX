@@ -40,9 +40,9 @@ float3 EFX_SRGBToLinear(float3 encoded)
     float3 linearHigh = pow(max((c + 0.055) / 1.055, 0.0), 2.4);
     return lerp(linearLow, linearHigh, step(0.04045, c));
 }
-float3 EFX_LinearToSRGB(float3 linear)
+float3 EFX_LinearToSRGB(float3 linearRGB)
 {
-    float3 c = max(linear, 0.0);
+    float3 c = max(linearRGB, 0.0);
     float3 displayLow = 12.92 * c;
     float3 displayHigh = 1.055 * pow(c, 1.0 / 2.4) - 0.055;
     return lerp(displayLow, displayHigh, step(0.0031308, c));
