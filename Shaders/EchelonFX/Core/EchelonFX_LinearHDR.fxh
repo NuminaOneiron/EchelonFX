@@ -50,35 +50,42 @@ float3 EFX_LinearToSRGB(float3 linearRGB)
     return lerp(displayLow, displayHigh, highMask);
 }
 
-// Optional transfer precision for SDR. Disabled by default to preserve the
-// existing gamma-2.2 approximation in every consuming effect. scRGB is already
-// linear; PQ and HLG remain encoded in this compatibility path and are not
-// converted here. A physically correct PQ/HLG working space also needs the
-// display EOTF/OOTF parameters and Rec.2020 colorimetry.
-uniform bool EFX_LinearHDR_ExactSRGB < ui_category = "Color Management"; ui_label = "Exact sRGB Transfer"; ui_tooltip =
-        "Optional piecewise sRGB transfer for SDR buffers. Off keeps\n"
-        "the existing gamma-2.2 approximation. Ignored for scRGB,\n"
-        "PQ and HLG; those formats are not decoded by this control.\n"
-        ""; > = false;
-
+// Existing working-domain conversion. Keep this pair unchanged for callers
+// that rely on the suite-wide gamma-2.2 SDR approximation.
 float3 EFX_ToLinearHDR(float3 c)
 {
 #if EFX_BUFFER_IS_HDR
     // scRGB is linear; PQ/HLG remain encoded in this compatibility path.
     return c;
 #else
-    if (EFX_LinearHDR_ExactSRGB)
-        return EFX_SRGBToLinear(c);
     return pow(max(c, 0.0), 2.2);
 #endif
 }
 float3 EFX_FromLinearHDR(float3 c)
 {
 #if EFX_BUFFER_IS_HDR
-    return c; // exact inverse of the identity branch above
+    return c;
 #else
-    if (EFX_LinearHDR_ExactSRGB)
-        return EFX_LinearToSRGB(c);
     return pow(max(c, 0.0), 1.0 / 2.2);
+#endif
+}
+
+// Opt-in callers may select the exact piecewise sRGB transfer on SDR. These
+// functions preserve the existing HDR identity path; PQ/HLG still require
+// their display EOTF/OOTF and Rec.2020 colorimetry for physical-light work.
+float3 EFX_ToLinearHDRExactSRGB(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return c;
+#else
+    return EFX_SRGBToLinear(c);
+#endif
+}
+float3 EFX_FromLinearHDRExactSRGB(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return c;
+#else
+    return EFX_LinearToSRGB(c);
 #endif
 }
