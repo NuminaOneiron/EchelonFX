@@ -496,7 +496,7 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         average = smaaSum / max(wsum, EFX_EPSILON);
         edge = smaaEdge;
     }
-    else if (EFX_AA_Implementation == 0)
+    else if (EFX_AA_Implementation == 0 || EFX_AA_Implementation == 1)
     {
         // Luma/Color Edge AA resolve (the plain weighted spatial average).
         // Quality ladder: Balanced and Performance keep the shipped
