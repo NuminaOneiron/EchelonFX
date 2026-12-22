@@ -36,14 +36,9 @@ sampler2D EFX_ATR_Step1Sampler { Texture = EFX_ATR_Step1Tex; AddressU = CLAMP; A
 sampler2D EFX_ATR_Step2Sampler { Texture = EFX_ATR_Step2Tex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = LINEAR; MagFilter = LINEAR; };
 
 uniform int EFX_ATR_Implementation < ui_category = "Multi-Pass Atrous"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Conservative 0.75/1.5/3\0Standard 1/2/4\0Wide 2/4/8\0"; ui_tooltip =
-        "Dilation schedule for the same three-pass edge-aware à-trous\n"
-        "filter.\n"
-        "Conservative uses the smallest iteration spacing, Standard\n"
-        "uses the baseline 1/2/4 progression, and Wide reaches larger\n"
-        "spatial separations. These are coverage trade-offs, not\n"
-        "different denoising algorithms.\n"
-        "\n"
-        "";  ui_category_closed = 1;> = 1;
+        "Three-pass dilation schedule: Conservative uses 0.75/1.5/3,\n"
+        "Standard uses 1/2/4, and Wide uses 2/4/8. Larger spacing\n"
+        "reaches broader noise but can soften more detail.";  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the original dilation-schedule ID.
 int EFX_ATR_ResolveImplementation()
@@ -485,7 +480,7 @@ float4 EFX_ATR_Step1(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // If-guarded center depth (the depth fetch folds out of the
     // depth-unusable path instead of always issuing and selecting).
     float centerDepth = 0.0;
-    if (dv || duv) centerDepth = EFX_SampleDepth(uv);
+    if (EFX_ATR_Strength > 0.0 && (dv || duv)) centerDepth = EFX_SampleDepth(uv);
 
     // the Step passes: at Strength 0 + view 6 the tap gate is off, so each
     // Step buffer's RGB output is provably the center whether the
@@ -505,7 +500,7 @@ float4 EFX_ATR_Step2(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     EFX_ATR_ResolvePass(fw0, fw1, fw2, active, q, dbg, dv, duv);
     // If-guarded center depth (see the Step1 pass).
     float centerDepth = 0.0;
-    if (dv || duv) centerDepth = EFX_SampleDepth(uv);
+    if (EFX_ATR_Strength > 0.0 && (dv || duv)) centerDepth = EFX_SampleDepth(uv);
     return EFX_ATR_FilterStep1(uv, EFX_ATR_BaseDilation() * 2.0, q, dv, duv, centerDepth,
                                EFX_ATR_Strength > 0.0,
                                saturate(EFX_ATR_QualityScale(q)));
@@ -561,7 +556,7 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // If-guarded pixel depth (the fetch folds out of the depth-unusable /
     // ungated path instead of always issuing and selecting).
     float preDepth = 0.0;
-    if (fwDepthValid || fwDepthUsable || gateNeedsDepth) preDepth = EFX_SampleDepth(uv);
+    if (gateNeedsDepth) preDepth = EFX_SampleDepth(uv);
     float4 filtered = EFX_ATR_FilterStep2(uv, EFX_ATR_BaseDilation() * 4.0, resolvedQuality, fwDepthValid, fwDepthUsable, preDepth,
                                           false,
                                           0.0);
@@ -605,29 +600,11 @@ technique EchelonFX_AtrousDenoiser <
     enabled = false;
     ui_label = "EchelonFX | Multi-Pass Atrous Denoiser";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*        EchelonFX | Multi-Pass Atrous Denoiser        *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Reduces image noise with a fixed three-pass,         *\n"
-        "* edge-aware à-trous filter.                           *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Conservative 0.75 / 1.5 / 3: Uses smaller         *\n"
-        "*    dilation steps to retain fine detail.             *\n"
-        "* 2. Standard 1 / 2 / 4: Uses the baseline three-pass  *\n"
-        "*    dilation schedule.                                *\n"
-        "* 3. Wide 2 / 4 / 8: Reaches farther spatial samples   *\n"
-        "*    and may soften more detail.                       *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* These options change the dilation schedule of the    *\n"
-        "* same filter. Depth- and normal-aware weights can     *\n"
-        "* protect edges when usable data is available.         *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Three edge-aware à-trous passes use two pooled half-\n"
+        "resolution scratch targets. Choose a compact, standard, or\n"
+        "wide dilation schedule; Quality controls the binomial kernel\n"
+        "footprint and per-pass blend. Depth and normal weighting use\n"
+        "valid depth only when their controls are enabled.";
     // Enforce the category display order so the primary group leads and the
     // spatial-only effect carries no Motion Vectors group (ReShade sorts
     // categories alphabetically by default; this annotation overrides that
