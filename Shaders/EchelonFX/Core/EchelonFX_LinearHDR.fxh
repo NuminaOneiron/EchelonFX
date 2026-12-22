@@ -22,30 +22,27 @@ SOFTWARE.
 
 EchelonFX | Linear HDR Helpers
 
-Opt-in display-domain to linear-light conversion for the measured color/lens
-consumer subset. HDR encoding detection remains part of Common/Platform.
+Transfer helpers for optional color-processing paths. HDR encoding detection
+remains part of Common/Platform.
 
 ===============================================================================*/
 
 #pragma once
 #include "EchelonFX_Common.fxh"
 
-// HDR color-space pipeline helpers: converts between the working display
-// domain and linear-light for processing residuals in physically-correct
-// linear space. On the sRGB/unknown back buffer (the common case) the
-// gamma-2.2 round-trip applies. On the extended-range encodings the pair is
-// the identity: scRGB carries scene-linear values that pow(2.2) would re-
-// distort (pow(0.5, 2.2) = 0.217, not 0.5), and the HDR10 PQ/HLG encodings
-// are absolute display-referred curves the pipeline consumes as-is. Both
-// functions branch on the same compile-time EFX_BUFFER_IS_HDR fact, so the
-// round-trip stays bit-self-consistent on every permutation and the
-// linear-light consumers see undistorted values on HDR outputs. Opt-in (the
-// caller gates on a slider; at 0 these are unused).
+// Transfer helpers for legacy working-domain paths. LDR back buffers use a
+// gamma-2.2 approximation in both directions. HDR back buffers are preserved
+// unchanged: this is linear-light for scRGB, but PQ (ST 2084) and HLG remain
+// nonlinear, display-referred encodings. The identity branch is retained for
+// compatibility; it does NOT linearize PQ/HLG. Physical HDR calculations on
+// those encodings require the matching PQ EOTF or HLG OETF/OOTF and the
+// Rec.2020 colorimetry. Both directions share the same compile-time branch
+// so the legacy HDR pass-through remains an exact round trip.
 float3 EFX_ToLinearHDR(float3 c)
 {
 #if EFX_BUFFER_IS_HDR
-    // scRGB is already linear; PQ/HLG are consumed in their native
-    // display-referred encoding (a gamma re-application would distort).
+    // scRGB is linear. PQ/HLG remain encoded in this compatibility path;
+    // they are not converted to linear light here.
     return c;
 #else
     // sRGB to linear: the display-referred [0,1] gamma-encoded signal to
