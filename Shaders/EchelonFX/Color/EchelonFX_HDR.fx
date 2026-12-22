@@ -34,7 +34,6 @@ luminance.
 #include "../Core/EchelonFX_FilmGrain.fxh"
 
 #include "../Core/EchelonFX_ExposureMetering.fxh"
-#include "../Core/EchelonFX_Motion.fxh"
 
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:
 // each effect declares its own hidden source uniforms - ReShade merges nothing;
