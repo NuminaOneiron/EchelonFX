@@ -714,13 +714,30 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         motionPublished = EFX_Motion_Published(EFX_TAA_FrameCount);
         motion = EFX_Motion_Sample(uv);
     }
-    bool motionUsable = motionPublished && EFX_Motion_IsValid(motion) && motion.b > 0.0;
-    const bool filteredBlurActive = EFX_TAA_OutputMode == 2 && motionUsable
-        && motion.b > 0.03 && EFX_TAA_MotionBlurStrength > 0.0;
     const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
     float regionDepth = 0.0;
-    if (gateNeedsDepth || (filteredBlurActive && EFX_TAA_UseDepth && depthState.usable))
+    bool regionDepthFetched = false;
+    if (gateNeedsDepth)
+    {
         regionDepth = EFX_SampleDepth(uv);
+        regionDepthFetched = true;
+    }
+    // The local confidence gate applies to every motion consumer, but only
+    // inside the same resolved Framework region used by the final composite.
+    // The provider's publication and base validity checks remain mandatory.
+    const float region = EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0);
+    const bool overrideRegionActive = region > 0.0;
+    bool motionUsable = motionPublished && EFX_Motion_IsValid(motion) && motion.b > 0.0;
+    if (EFX_TAA_OverrideMotion && overrideRegionActive && motionUsable
+        && EFX_Motion_Confidence(motion) < EFX_TAA_MotionConfidence)
+        motionUsable = false;
+    const bool filteredBlurActive = EFX_TAA_OutputMode == 2 && motionUsable
+        && motion.b > 0.03 && EFX_TAA_MotionBlurStrength > 0.0;
+    if (filteredBlurActive && EFX_TAA_UseDepth && depthState.usable && !regionDepthFetched)
+    {
+        regionDepth = EFX_SampleDepth(uv);
+        regionDepthFetched = true;
+    }
 
     if (EFX_TAA_OutputMode == 1 && motionUsable && motion.b > 0.03 && EFX_TAA_MotionBlurStrength > 0.0)
     {
@@ -791,7 +808,6 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         }
         raw = float4(lerp(src.rgb, blurSum / max(blurWeight, EFX_EPSILON), motion.b), src.a);
     }
-    float region = EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, 0.0.xxx);
     // Shared Debanding & Dithering stage: the effect-specific diagnostics 6-11
     // (motion trio + temporal trio) bypass it (their content never reaches the
@@ -874,21 +890,16 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         if (EFX_TAA_ResetHistory || EFX_TAA_FrameCount <= 0) return float4(0.5.xxx, 1.0);
         if (!motionPublished) return float4(1.0, 0.0, 1.0, 1.0);
         if (!EFX_Motion_IsValid(motion) || motion.b <= 0.0) return float4(1.0, 0.0, 0.0, 1.0);
-        // Consumer-side confidence-threshold rejection (active only while
-        // Override Motion Vectors is enabled): the vector is valid and
-        // published, but its confidence sits below the local threshold, so
-        // the resolve takes the current-frame fallback at this gate - a
-        // distinct reason from the color/depth-agreement rejection below
-
-        // rejection cause).
-        float confidenceThresholdDebug = EFX_TAA_OverrideMotion ? EFX_TAA_MotionConfidence : -1.0;
-        if (confidenceThresholdDebug >= 0.0 && EFX_Motion_Confidence(motion) < confidenceThresholdDebug)
-            return float4(1.0, 0.6, 0.8, 1.0);
         float2 previousUV = EFX_Motion_PreviousUV(uv, motion);
         float2 halfTexel = ReShade::PixelSize * 0.5;
         if (previousUV.x < halfTexel.x || previousUV.y < halfTexel.y ||
             previousUV.x > 1.0 - halfTexel.x || previousUV.y > 1.0 - halfTexel.y)
             return float4(0.2, 0.4, 1.0, 1.0);
+        // The local confidence threshold follows the same gate order as the
+        // resolve and is active only within the resolved Framework region.
+        if (EFX_TAA_OverrideMotion && overrideRegionActive
+            && EFX_Motion_Confidence(motion) < EFX_TAA_MotionConfidence)
+            return float4(1.0, 0.6, 0.8, 1.0);
         float4 storedHistory = EFX_TAA_StoredHistoryTexel(previousUV);
         float2 storedDepthEpoch = tex2D(EFX_TAA_HistoryDepthSampler, previousUV).rg;
         // The freshness comparison reads THIS frame's tags: the technique's
