@@ -333,12 +333,10 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     const bool EFX_FWActiveR = EFX_Kernel_FrameworkActive(EFX_FW0R, EFX_TAA_FrameCount);
     const int quality = EFX_Kernel_Quality(EFX_TAA_Quality, EFX_FWActiveR, (int)EFX_FW2R.z, EFX_KERNEL_QUALITY);
 
-    // Shared provider consumption. The publication must be current-frame
-    // (frame-tag check) and the vector explicitly valid; the provider's raw
-    // confidence stays separate from this effect's own agreement gates below.
-    // The consumer-side confidence threshold applies only while Override
-    // Motion Vectors is enabled (-1 sentinel selects the contract default:
-    // rely on the provider's publish-side gate).
+    // Provider publication and base validity are always required. A stricter
+    // consumer confidence threshold is evaluated only after in-frame
+    // reprojection, only inside the active Framework depth region, and only
+    // when the toggle is enabled with a threshold greater than zero.
     if (!EFX_Motion_Published(EFX_TAA_FrameCount))
         return float4(src.rgb, 0.0);
     float4 motion = EFX_Motion_Sample(uv);
@@ -883,7 +881,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // History Rejection Reasons, mirroring the resolve pass' gate order:
         // gray accumulation bypassed (ResetHistory / first frame), magenta no
         // current-frame publication, red untrusted vector, pink rejected by
-        // the consumer confidence threshold (Override Motion Vectors active),
+        // the nonzero local confidence threshold inside the Framework region,
         // blue off-screen reprojection, white unseeded/stale history (the
         // tag+epoch freshness rejection - press F9 to reseed), orange
         // rejected by color/depth agreement (weight<=0), green accepted.
