@@ -454,8 +454,8 @@ void EFX_Bloom_LineTaps(sampler2D src, float2 uv, float2 axis, int quality,
     const float firefly = EFX_Bloom_FireflyCoeff();
     if (EFX_Bloom_SymmetricKernel)
     {
-        // Paired positive/negative offsets give the separable kernel a zero
-        // centroid. The shared helper consumes one offset per invocation.
+        // Paired offsets keep the tap layout centered. Content-aware edge
+        // and firefly weights may still adapt independently per sample.
         const float2 offset1 = axis;
         const float2 offset2 = axis * 2.0;
         const float weight1 = EFX_Bloom_GaussianWeight(1.0, sigma);
