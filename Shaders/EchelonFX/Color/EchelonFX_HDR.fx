@@ -1122,16 +1122,9 @@ float4 EFX_HDR_NormStoreMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
 float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 src = EFX_SampleColor(uv);
-    // Defog cast removal (the tonemap reference lineage): subtracts a
-    // user-specified fog color from the source before HDR processing. 0 (the
-    // default) is bit-identical (no subtraction). Gated on the exposure
-    // stage being enabled or Strength above 0 - the pre-conditioning stage
-    // reaches the output through the reconstruction alone, so a disabled
-    // reconstruction must not defog the passthrough frame (the documented
-
-    // the frame even at the neutral configuration). The Guided ring and the
-    // Highlight Expansion peak taps gate their defog-aware taps on this
-    // exact condition.
+    // Defog subtracts the selected fog tint before HDR processing. It is
+    // active only when exposure or reconstruction contributes, preserving
+    // the untouched passthrough when both stages are inactive.
     if (EFX_HDR_Defog > 0.0 && (EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0))
         src.rgb = max(src.rgb - EFX_HDR_Defog * EFX_HDR_FogColor, 0.0);
     // EchelonFX framework control resolution: each per-system Override toggle
