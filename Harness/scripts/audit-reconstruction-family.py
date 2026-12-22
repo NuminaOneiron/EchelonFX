@@ -657,7 +657,14 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and aa_policy.get("qualityProfiles", {}).get("Ultra", {}).get("neighborColorFetches") == 12,
         "resource-policy: SpatialAA default quality profile must match its Luma/Color/Soft schedule", errors,
     )
-    checks += 5
+    aa_uniforms = parse_uniforms(aa)
+    aa_quality_tip = aa_uniforms.get("EFX_AA_Quality", {}).get("tooltip", "").lower()
+    _expect(
+        "4/4/8/12" in aa_quality_tip and "0/2/4/8" in aa_quality_tip
+        and "directional" in aa_quality_tip and "framework quality" in aa_quality_tip,
+        "SpatialAA: Quality tooltip must describe implementation-specific sampling behavior", errors,
+    )
+    checks += 6
 
     dn = (root / EFFECTS["SpatialDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
     dn_pixel = function_body(dn, "EFX_DN_Pixel")
@@ -715,7 +722,8 @@ def audit(root: Path) -> tuple[int, list[str]]:
     _expect(
         "cross-bilateral and impulse remain 5-tap" in dn_quality_tip
         and "9/9/13/17" in dn_quality_tip
-        and "5/5/9/13" in dn_quality_tip,
+        and "5/5/9/13" in dn_quality_tip
+        and "framework quality" in dn_quality_tip,
         "SpatialDenoiser: Quality tooltip must describe implementation-specific tap schedules", errors,
     )
     checks += 7
