@@ -32,7 +32,7 @@ adjustment.
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_DetailAnalysis.fxh"
 
-// Low-resolution block statistics for the CLAHE Luma Normalization
+// Low-resolution block statistics for the Adaptive Block-Range Normalization
 // implementation (4): R = block min luma, G = block max luma (B/A unused,
 
 // Fixed quarter-resolution storage; the analyzed block size is a
@@ -52,12 +52,12 @@ sampler2D EFX_LC_BlockStatsSampler { Texture = EFX_LC_BlockStats; AddressU = CLA
  */
 uniform int EFX_LC_Implementation <
     ui_category = "Local Contrast"; ui_label = "Implementation"; ui_type = "combo";
-    ui_items = "Local Contrast\0Contrast-Adaptive Detail Clamp\0Noise-Aware Detail Recovery\0Amplitude-Gated Contrast\0Edge-Protective Kuwahara\0CLAHE Luma Normalization\0Exposure-Fusion Contrast\0";
+    ui_items = "Local Contrast\0Contrast-Adaptive Detail Clamp\0Noise-Aware Detail Recovery\0Amplitude-Gated Contrast\0Edge-Protective Kuwahara\0Adaptive Block-Range Normalization\0Exposure-Fusion Contrast\0";
     ui_tooltip =
-        "Selects the local-contrast method, from guided\n"
-        "residual enhancement through adaptive edge/noise control,\n"
-        "Kuwahara filtering, CLAHE and exposure fusion.\n"
-        "CLAHE is intended for SDR-range input.\n";
+        "Selects guided residual, adaptive edge/noise control,\n"
+        "sector-based Kuwahara, block-range normalization and\n"
+        "exposure fusion. Block-range mode uses local min/max\n"
+        "bounds, not histogram equalization.\n";
  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
@@ -96,7 +96,7 @@ uniform float EFX_LC_Strength < __UNIFORM_SLIDER_FLOAT1
         "residual; each implementation shapes the gain differently.\n"
         "0 is exactly neutral for every implementation in every\n"
         "blend mode: the composite returns the untouched source\n"
-        "before any analysis neighborhood, CLAHE block-statistics\n"
+        "before any analysis neighborhood or block-statistics\n"
         "pass, response math or composite work runs.\n"
         "";
 > = 0.4;
@@ -112,8 +112,8 @@ uniform float EFX_LC_DetailRadius < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Radius (Pixels)"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.5;
     ui_tooltip =
         "Scales the pixel offsets of the analysis neighborhood for\n"
-        "every implementation except CLAHE Luma Normalization\n"
-        "(which analyzes fixed quarter-resolution block statistics\n"
+        "every implementation except Adaptive Block-Range\n"
+        "Normalization (which uses fixed quarter-resolution block\n"
         "instead). 1.0 is a classic per-texel neighborhood; larger\n"
         "values widen the contrast band the enhancement reacts to,\n"
         "shifting from fine texture toward large-scale local\n"
@@ -140,7 +140,7 @@ uniform float EFX_LC_EdgeProtection < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
         "Controls edge and halo suppression in implementations that\n"
-        "use edge gating. CLAHE and Exposure-Fusion use their own\n"
+        "use edge gating. Block-Range and Exposure-Fusion use their\n"
         "tonal and exposure-based protection.\n"
         "";
 > = 0.5;
@@ -367,7 +367,7 @@ uniform int EFX_LC_Debug <
     ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Detail / Luma Mask\0Banding Detection\0Debanding Contribution\0Dithering Signal\0";
     ui_tooltip =
         "Selects diagnostic views for the detail residual, noise\n"
-        "gate, Kuwahara mask, CLAHE gain, fusion weights, depth,\n"
+        "gate, Kuwahara mask, block-range gain, fusion weights, depth,\n"
         "and debanding/dithering.\n"
         "";
  ui_category_closed = 1;> = 0;
@@ -412,7 +412,7 @@ float EFX_LC_AmplitudeGain(float amplitude, float peak)
 }
 
 // ---------------------------------------------------------------------------
-// Pass 1: block statistics for the CLAHE implementation. Quarter-resolution
+// Pass 1: block statistics for the block-range normalization implementation. Quarter-resolution
 // storage; each stat texel summarizes a quality-scaled BLOCK x BLOCK source
 // region. Neutral output while another implementation is selected.
 // ---------------------------------------------------------------------------
@@ -424,7 +424,7 @@ float4 EFX_LC_StatsPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_LC_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_LC_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    // CLAHE statistics are consumed only by the CLAHE implementation.
+    // block-range normalization statistics are consumed only by the block-range normalization implementation.
     // Strength 0 skips the block scan; diagnostic view 6 keeps it active.
     // The fixed technique still schedules this quarter-resolution pass, which
     // writes a neutral sentinel whenever the statistics are not needed.
@@ -444,7 +444,7 @@ float4 EFX_LC_StatsPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
 
     // that window, contradicting the documented unclamped extended-range
     // contract above (scRGB luma above 2.0 read as min = 2.0 on bright HDR
-    // content, mis-anchoring the CLAHE normalization).
+    // content, mis-anchoring the block-range normalization normalization).
     float lmin = 65504.0;
     float lmax = -65504.0;
     [loop]
@@ -461,7 +461,7 @@ float4 EFX_LC_StatsPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     }
     // Unclamped store: the RGBA16F target represents the full measured range
     // (values above 1.0 and slightly negative out-of-gamut luma included), so
-    // the CLAHE remap normalizes against real block bounds on extended-range
+    // the block-range normalization remap normalizes against real block bounds on extended-range
     // back buffers instead of bounds clamped at display white.
     return float4(lmin, lmax, 0.0, 1.0);
 }
@@ -549,7 +549,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // consumes it; each branch adds its own response character on top.
     float responseGain = lerp(0.25, 1.75, EFX_LC_Intensity);
     // Edge Protection scales edge-aware suppression. Implementations 1-2
-    // use this coefficient directly; guided filtering, CLAHE, Kuwahara and
+    // use this coefficient directly; guided filtering, block-range normalization, Kuwahara and
     // exposure fusion apply their method-specific edge handling.
     float edgeCoeff = max(0.0, 0.7 + (EFX_LC_EdgeProtection - 0.5) * 4.0);
     float3 result = c;
@@ -559,7 +559,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // for a draw, so these conditions never diverge per pixel): the Strength-0
     // exact-identity bypass above already returned for the neutral
     // configuration in every blend mode; below it each response term
-    // multiplies or blends by the strength - and the CLAHE
+    // multiplies or blends by the strength - and the block-range normalization
     // implementation never reads
     // the analysis neighborhood, so the shared fetch (4-24 back-buffer
     // taps) and the response branches fold out entirely unless there is
@@ -589,13 +589,13 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     {
         // Shared neighborhood fetch: every tap color is returned so the axial and
         // diagonal envelopes below reuse them in-register (no re-sampling).
-        // Impl 4 (CLAHE) reads the quarter-res block statistics instead, so it
+        // Impl 4 (block-range normalization) reads the quarter-res block statistics instead, so it
         // never pays the 4-24-tap fetch.
         EFX_RingNeighborhood(uv, px, quality, EFX_LC_Detail, average, axialSum, axialLuma, diagLuma,
                              n3, s3, e3, w3, ne3, nw3, se3, sw3, lumaMin, lumaMax,
                              lcRing1Average, lcDilatedAverage);
         // Impl-scoped envelopes (uniform-coherent selector gates; the fetch above
-        // stays common because every non-CLAHE implementation reads its taps, but
+        // stays common because every non-block-range implementation reads its taps, but
         // each derived envelope below feeds only ONE implementation family, so
         // gating it on the selector folds the unused min/max chains out for the
         // others instead of keeping them live on every composite pixel):
@@ -818,19 +818,12 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     }
     else if (lcResponse && EFX_LC_Implementation == 4)
     {
-        // CLAHE Luma Normalization: per-block min/max luma range stretch with
-        // a contrast floor AND a true clip limit (the state-of-the-art CLAHE
-        // methodology — the contrast limit caps the maximum stretch factor so
-        // high-variance blocks do not over-amplify, the same property the
-        // histogram clip limit enforces in the full CLAHE algorithm),
-        // bilinearly interpolated between blocks, plus an optional smoothstep
-        // S-curve. Chroma is preserved through a bounded luma-ratio
-        // reconstruction (CLAHE methodology, original implementation).
-
-        // pixel-center uv domain it is the identity, and its full-res
-        // half-texel clamp is a no-op against this quarter-res texture with
-        // CLAMP addressing - the first stats texel center sits far inside the
-        // clamp bound.)
+        // Adaptive Block-Range Normalization: stretch local luma using
+        // bilinearly sampled per-block minima and maxima. A minimum span
+        // stabilizes nearly flat blocks, while a bounded stretch ratio
+        // prevents excessive amplification. An optional smooth S-curve shapes
+        // normalized luma; a bounded luma ratio preserves the original chroma.
+        // This is block min/max normalization, not histogram-based block-range normalization.
         float4 stats = tex2Dlod(EFX_LC_BlockStatsSampler, float4(uv, 0.0, 0.0));
         float mn = stats.r;
         float mx = stats.g;
@@ -838,30 +831,19 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // (small floor), gentle broad normalization at 0 (large floor); the
         // 0.5 reference reproduces the shipped floor exactly.
         float rangeFloor = lerp(0.5, 0.05, EFX_LC_Detail);
-        // Original block span (clamped to a tiny epsilon to avoid 0/0 on
-        // perfectly flat blocks). The clip limit compares the stretched span
-        // against this original — the CLAHE contract is "limit the
-        // amplification of the local histogram", which in the min/max form
-        // is exactly the stretch factor.
+        // Keep the measured span separate from the minimum span used for
+        // normalization; the epsilon protects perfectly flat blocks.
         float originalSpan = max(mx - mn, EFX_EPSILON);
         float span = max(mx - mn, rangeFloor);
         float mid = (mn + mx) * 0.5;
-        // CLAHE clip limit: cap the stretch factor at a user-tunable ceiling
-        // (2x at Detail 0 -> 8x at Detail 1, the same control that owns the
-        // range floor — together they shape the local adaptation strength).
-        // High-variance blocks (mx - mn large) are unaffected because the
-        // stretch factor is already <= 1 (the range floor does not engage);
-        // low-variance blocks (mx - mn small) are bounded to the clip ceiling
-        // instead of being stretched by the full rangeFloor/(mx-mn) ratio.
-
-        // stretch factor is below the clip ceiling (bit-identical for
-        // in-contract block statistics where span == max(mx-mn, rangeFloor)
-        // and the resulting stretch is <= the ceiling).
-        float clipCeiling = lerp(2.0, 8.0, saturate(EFX_LC_Detail));
+        // Bound low-contrast expansion to 2x..8x. High-contrast blocks
+        // remain unchanged; low-contrast blocks cannot be stretched beyond
+        // the selected ratio, avoiding excessive amplification of noise.
+        float stretchLimit = lerp(2.0, 8.0, saturate(EFX_LC_Detail));
         float stretchFactor = span / originalSpan;
-        if (stretchFactor > clipCeiling)
+        if (stretchFactor > stretchLimit)
         {
-            span = originalSpan * clipCeiling;
+            span = originalSpan * stretchLimit;
         }
         mn = mid - span * 0.5;
         mx = mid + span * 0.5;
@@ -931,7 +913,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // SDR contract, reachable on extended-range back buffers) the epsilon
         // guard would amplify by 1/EFX_EPSILON with an inverted sense (huge
         // finite blowout), so the pixel passes through unmodified instead.
-        // Bounded-ratio contract (shared with the CLAHE and Exposure-Fusion
+        // Bounded-ratio contract (shared with the block-range normalization and Exposure-Fusion
         // modes): the additive form renders 1 + rel as the effective luma
         // ratio, and although shaped itself is gain-normalized, lumaC can sit
         // arbitrarily close to zero, which would let the ratio replace a
@@ -986,7 +968,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             }
         }
         float fusedLuma = (weightSum > EFX_EPSILON) ? fuseSum / weightSum : lumaC;
-        // Symmetric ratio regularization (see the CLAHE branch): direction-
+        // Symmetric ratio regularization (see the block-range normalization branch): direction-
         // preserving below the 0.05 knee, exactly neutral at black.
         float ratio = clamp((fusedLuma + 0.05) / (lumaC + 0.05), 0.25, 4.0);
         result = lerp(c, c * ratio, saturate(amount * 0.5) * toneGate);

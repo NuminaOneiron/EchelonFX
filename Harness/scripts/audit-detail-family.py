@@ -34,7 +34,7 @@ SPECS = {
             "Noise-Aware Detail Recovery",
             "Amplitude-Gated Contrast",
             "Edge-Protective Kuwahara",
-            "CLAHE Luma Normalization",
+            "Adaptive Block-Range Normalization",
             "Exposure-Fusion Contrast",
         ],
         "ids": {0: 0, 1: 1, 2: 2, 3: 5, 4: 3, 5: 4, 6: 6},
@@ -62,7 +62,7 @@ SPECS = {
             "Multi-Scale Residual",
             "Variable-Sigma (NVGFE)",
             "Robust Contrast Adaptive (RCAS)",
-            "Local-Laplacian Sharpen",
+            "Laplacian-Inspired Detail Remap",
         ],
         "ids": {0: 1, 1: 0, 2: 2, 3: 3, 4: 4, 5: 5, 6: 7, 7: 6, 8: 8},
         "debug_base": 7,
@@ -743,16 +743,16 @@ def audit(root: Path) -> tuple[int, list[str]]:
         stats_decl is not None
         and re.search(r"\bpooled\s*=\s*true\b", stats_decl.group(1), re.I) is not None
         and re.search(r"\bFormat\s*=\s*RGBA16F\b", stats_decl.group(2), re.I) is not None,
-        "Local Contrast CLAHE block-statistics texture must remain pooled RGBA16F",
+        "Local Contrast block-range normalization block-statistics texture must remain pooled RGBA16F",
     )
     stats_pixel = function_body(lc, "EFX_LC_StatsPixel") or ""
     ck("EFX_Kernel_Quality(EFX_LC_Quality" in stats_pixel
        and "statsQuality==3)?10" in compact(stats_pixel)
        and "statsQuality==2)?8" in compact(stats_pixel)
        and "statsQuality==1)?6:4" in compact(stats_pixel),
-       "Local Contrast CLAHE statistics must use the resolved 4/6/8/10 block-size quality ladder")
+       "Local Contrast block-range normalization statistics must use the resolved 4/6/8/10 block-size quality ladder")
     ck("if(EFX_LC_Implementation!=4)" in compact(stats_pixel),
-       "Local Contrast CLAHE statistics must skip analysis for non-CLAHE implementations")
+       "Local Contrast block-range normalization statistics must skip analysis for non-block-range normalization implementations")
 
     sharp_pixel = function_body(sharp, "EFX_Sharp_Pixel") or ""
     ck("ringQuality=(EFX_Sharp_Implementation==6)?min(quality,1):quality" in compact(sharp_pixel),

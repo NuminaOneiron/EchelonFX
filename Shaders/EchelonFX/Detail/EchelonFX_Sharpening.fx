@@ -48,11 +48,11 @@ Enhances local detail with spatial sharpening and shared edge protection.
  */
 uniform int EFX_Sharp_Implementation <
     ui_category = "Sharpening"; ui_label = "Implementation"; ui_type = "combo";
-    ui_items = "High-Pass Residual\0Adaptive Contrast\0Edge-Adaptive Amplification\0Weighted Neural-Style Residual\0Directional Edge Sharpening\0Multi-Scale Residual\0Variable-Sigma (NVGFE)\0Robust Contrast Adaptive (RCAS)\0Local-Laplacian Sharpen\0";
+    ui_items = "High-Pass Residual\0Adaptive Contrast\0Edge-Adaptive Amplification\0Weighted Neural-Style Residual\0Directional Edge Sharpening\0Multi-Scale Residual\0Variable-Sigma (NVGFE)\0Robust Contrast Adaptive (RCAS)\0Laplacian-Inspired Detail Remap\0";
     ui_tooltip =
         "Selects a sharpening kernel, from high-pass residuals\n"
         "through directional and multi-scale filters to RCAS and\n"
-        "local-Laplacian remapping.\n";
+        "a Laplacian-inspired local detail remap.\n";
  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the original shader implementation ID.
@@ -111,7 +111,7 @@ uniform float EFX_Sharp_Radius < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Radius (Pixels)"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.5;
     ui_tooltip =
         "Scales the pixel offsets of the analysis neighborhood for\n"
-        "every implementation (including the Local-Laplacian base\n"
+        "every implementation (including the detail-remap base\n"
         "taps, jointly with the shared quality scale). 1.0 is the\n"
         "classic per-texel sharpening footprint; larger values\n"
         "widen the frequency band the sharpening reacts to.\n"
@@ -229,13 +229,12 @@ uniform float EFX_Sharp_FireflySuppression < __UNIFORM_SLIDER_FLOAT1 ui_category
 // ever documented.) The depth-edge mask still multiplies the residual before
 // the composite exactly as before; the residual diagnostic keeps its plain
 // display-referred read.
-uniform float EFX_Sharp_LaplacianRemapStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Local-Laplacian Remap Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Per-tap remap strength for Local-Laplacian Sharpen:\n"
-        "controls the sin+tanh bump function applied to the center\n"
-        "pixel against its 4-tap Gaussian base (the remapped center\n"
-        "minus the base forms the residual). Higher = more\n"
-        "aggressive detail reshaping. Only consumed by the\n"
-        "Local-Laplacian Sharpen implementation.\n"
+uniform float EFX_Sharp_LaplacianRemapStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Detail Remap Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Controls the bounded sin+tanh remap of the center pixel\n"
+        "relative to its four-tap axial base. 0 disables the\n"
+        "remap; higher values reshape local detail more strongly.\n"
+        "This is a single-scale Laplacian-inspired remap, not a\n"
+        "full Laplacian-pyramid filter.\n"
         ""; > = 0.5;
 
 // Blending group (Override toggle first; inherits the framework globals while OFF).
@@ -460,17 +459,9 @@ static const float EFX_Sharp_NW[9] = {
 
 // every fetched color so implementations can reuse taps without re-sampling).
 
-// Local-Laplacian per-tap remap (the adaptive-sharpening reference lineage):
-// The bump shape is a sin+tanh pair whose input range scales with strength
-// (the bsx clamp width). The output magnitude is the 0.7 fixed bump amplitude
-// the unnormalized form `strength * 0.7 * (...) / max(strength, 0.01)` cancelled
-// the strength factor for every strength > 0.01 (a misleading no-op that hid
-// the strength's true role: shaping the bump's input range, not its output
-// height). The simplified form is bit-identical for every strength > 0.01 and
-// at strength = 0 (bsx = 0 collapses sin + tanh to 0). Numerically stable:
-// strength only enters through the bsx clamp, which is bounded to the
-// sin+tanh domain; no division remains.
-float3 EFX_Sharp_LocalLaplacianRemap(float3 x, float3 gaussian, float strength)
+// Bounded nonlinear detail remap against a four-tap axial base.
+// The input clamp keeps the sin+tanh curve in a finite operating range.
+float3 EFX_Sharp_LocalDetailRemap(float3 x, float3 gaussian, float strength)
 {
     float3 bsx = clamp(0.7 * strength * (x - gaussian), -1.5707963, 1.5707963);
     float3 curve = 0.7 * (sin(bsx * 3.14159) + tanh(bsx * 4.0));
@@ -605,7 +596,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     {
 
         // file-local version). The axial color taps feed the CAS per-channel
-        // envelope (Ultra), the RCAS min/max solve and the Local-Laplacian
+        // envelope (Ultra), the RCAS min/max solve and the Laplacian-inspired
         // Gaussian base; the diagonal taps and the aggregates feed the
         // remaining residuals; the ring luma envelope feeds the limiters.
         // RCAS (implementation 6) consumes only the axial cross and the
@@ -1017,12 +1008,9 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         float3 hp = c - neighborMean;
         residual = hp * sigma * denoiseGate * toneFalloff * amountEval * responseGain;
     }
-    // Local-Laplacian Sharpen (implementation 8, the adaptive-sharpening reference lineage):
-    // per-tap remap via the sin+tanh bump, producing halo-free detail.
-    // Consumes the shared analysis fetch's own axial ring (w3/e3/n3/s3 -
-
-    // explicit re-fetch was the same four taps a second time) and applies
-    // the EFX_Sharp_LocalLaplacianRemap function.
+    // Laplacian-inspired detail remap (implementation 8): reuse the four
+    // axial samples already returned by the shared analysis pass and apply
+    // a bounded per-pixel nonlinear curve against their local mean.
     else if (EFX_Sharp_Implementation == 8 && amountEval > 0.0)
     {
         // Radius and the shared quality scale set the base-tap offsets exactly
@@ -1031,7 +1019,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         // shared neighborhood fetch above (same gate, same offsets - no
         // duplicate fetches).
         float3 gaussian8 = (w3 + e3 + n3 + s3) * 0.25;
-        float3 remappedC = EFX_Sharp_LocalLaplacianRemap(c, gaussian8, EFX_Sharp_LaplacianRemapStrength);
+        float3 remappedC = EFX_Sharp_LocalDetailRemap(c, gaussian8, EFX_Sharp_LaplacianRemapStrength);
         // Remapping the base against itself is the identity (the bump is zero
         // at zero deviation), so the reference term is the base itself.
         residual = (remappedC - gaussian8) * amountEval * responseGain;
