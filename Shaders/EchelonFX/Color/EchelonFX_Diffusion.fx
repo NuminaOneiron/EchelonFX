@@ -718,11 +718,8 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             float wideLuma = EFX_Luma(wide);
             float key = EFX_Diffusion_HighlightKey(wideLuma);
             // The warm red-orange tint: the silver-halide spectral response.
-            // Max-channel normalization: the tint keeps its hue with its
-            // brightest channel at 1.0 (white = the neutral untinted
-
-            // length, so a white tint collapsed to a 0.577 gray (a 42%
-            // dimmer backscatter for the "no tint" setting).
+            // Enforce the film-stock's warm red-orange floor, then normalize
+            // to a unit maximum so the tint does not change overall gain.
             float3 tint = max(EFX_Diffusion_HalationTint, float3(1.0, 0.55, 0.35));
             tint /= max(max(tint.r, tint.g), tint.b);
             float3 bloomPart = wide * key;

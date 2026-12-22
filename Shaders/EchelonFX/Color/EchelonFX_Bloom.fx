@@ -443,9 +443,9 @@ float2 EFX_Bloom_BlurSpacing(float wideMul, int quality)
     return ReShade::PixelSize * (2.0 * EFX_Bloom_Radius * EFX_QualityScale(quality) * EFX_Bloom_RadiusFactor() * wideMul);
 }
 
-// Gaussian tap weight. The line kernel adds each radius on both sides of the
-// center and divides by the accumulated weights, preserving a constant field
-// while reducing the long tails of the previous broad bell approximation.
+// Gaussian tap weight. The line kernel pairs offsets around the center and
+// normalizes by the accumulated weights, preserving constant fields across
+// the finite sampling footprint.
 float EFX_Bloom_GaussianWeight(float tap, float sigma)
 {
     float s2 = max(2.0 * sigma * sigma, 1.0e-6);
@@ -875,35 +875,16 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     }
     else if (EFX_Bloom_Implementation == 2)
     {
-        // Orton Glow: threshold-free photographic effect. The wide/tight glow
-        // balance uses the fixed curve-mean constant (1.0). The screen
-        // algebra is an SDR [0,1] operator: on extended-range buffers the
-        // exact form 1-(1-src)(1-screened) reduces to src + (1-src)*screened,
-        // whose (1-src) factor turns NEGATIVE above white (scRGB inverse
-        // range) and clamped the Orton contribution to exactly 0 on the very
-        // highlights the effect exists to glow - while the other
-        // implementations bloom them. The preserve operand folds onto
-        // saturate(src) with the above-white excess passed through
-        // untouched: the excess is already at or beyond the screen
-        // operator's ceiling, so the glow term now matches the other
-        // implementations' energy there (bit-identical below white).
+        // Orton Glow is threshold-free. Its screen-style curve is defined
+        // over [0,1], so clamp the glow and source operands before applying
+        // it. The original source remains untouched by this shaping, while
+        // only a nonnegative glow delta is added to the extended-range frame.
         float wideMix = saturate(0.35 + 0.3 * 1.0);
         float3 wide = lerp(bloomA, bloomB, wideMix);
-        // The screen operator is an SDR [0,1] algebra on BOTH operands: the
-        // preserve side folds onto saturate(src) above; the glow side folds
-
-        // bright-pass's inverse-Reinhard expansion push `wide` past 1 (the
-        // shipped ceiling puts bloomA/B at ~12 on white cores), where
-        // 1-(1-wide)^2 folds back DOWN (screened goes negative at wide >= 2)
-        // and 1-(1-src)(1-screened) collapsed to <= src - the Orton
-        // contribution died to exactly 0 on the halo ring around every
-        // bright core while surviving on the wide < 2 mid field (the same
-        // The source-side clamp alone does not protect this operand.
-        // it did not cover). saturate is bit-identical below wide = 1, so
-        // every in-domain configuration renders exactly as before; above it
-        // the glow now saturates at the screen operator's own ceiling
-        // (screened = 1, the maximal legitimate contribution) instead of
-        // inverting away.
+        // Saturating the glow operand prevents the quadratic screen curve
+        // from folding extended-range values back toward zero. Keeping the
+        // source operand in the same [0,1] algebra and taking a nonnegative
+        // delta preserves highlights above white in the original frame.
         float3 wideClamped = saturate(wide);
         float3 screened = 1.0 - (1.0 - wideClamped) * (1.0 - wideClamped);
         float3 srcClamped = saturate(src.rgb);
@@ -916,25 +897,11 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // bloom-curve mix of the two pooled scales and the third-scale
         // reconstruction (its own half-resolution pass; see
         // EFX_Bloom_Scale3PS).
-        // The mix is evaluated in the numerically stable factored form: the
-        // raw Gaussian weights underflow for narrow spreads (spread 0.05 at
-        // center 0.5 gives exp(-50) ~ 1.9e-22 per weight), and normalizing by
-        // max(sum, EFX_EPSILON) then collapsed the valid mix toward black
-        // because the epsilon floor mis-fires far above the true in-domain
-        // weight sum. Factoring the nearest curve's weight out of the ratio
-        // (subtract the smallest squared distance before exponentiating)
-        // leaves the identical convex combination exactly representable: the
-        // nearest scale always has weight exactly 1, so the denominator is
-        // >= 1 and no epsilon guard is needed. Bit-identical to the raw form
-        // whenever the center sits exactly on a scale (mean 0/1/2, including
-        // the shipped default 1.0). The mean/spread constants (1.0 / 0.45)
-        // are the shipped defaults (CurveSpread was re-exposed as the
-        // implementation centers at 1.0 except impl 3's pinned 0.75).
-        // HDR Highlight Bloom centers its Gaussian mix at 0.75 (the
-        // highlight-biased scale weighting); every other implementation
-        // centers at 1.0 (the neutral curve through scale B). The
-
-        // the 0.75 constant.
+        // Factor the minimum squared distance out of all Gaussian
+        // exponents. The nearest scale then has weight 1, keeping the
+        // normalized sum finite for narrow spreads without an epsilon floor.
+        // Bloom centers the mix at scale B (1.0); HDR Highlight Bloom uses
+        // a highlight-biased center at 0.75.
         float mean = (EFX_Bloom_Implementation == 3) ? max(1.0 - 0.25, 0.0) : 1.0;
         float spread = EFX_Bloom_CurveSpread;
         float spreadSq = 2.0 * max(spread * spread, 1.0e-6);

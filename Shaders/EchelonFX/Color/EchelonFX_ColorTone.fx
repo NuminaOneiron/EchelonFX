@@ -1256,15 +1256,10 @@ float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
     c *= float3(1.0 - 0.04 * EFX_ColorTone_Tint, 1.0 + 0.08 * EFX_ColorTone_Tint, 1.0 - 0.04 * EFX_ColorTone_Tint);
     // Shadow/midtone/highlight split-tone through smooth luminance band weights.
     float yb = saturate(EFX_Luma(saturate(c)));
-    // Positive balance shifts the transition toward lower luminance and
-    // widens the highlight band; negative balance widens the shadow band.
+    // Positive balance moves both luminance boundaries downward, widening
+    // the highlight region; negative balance moves them upward, widening
+    // the shadow region. Zero leaves the default band positions unchanged.
     float bal = EFX_ColorTone_SplitBalance * 0.3;
-    // `- bal` (not `+ bal`): positive SplitBalance must widen the HIGHLIGHT zone
-
-    // `+ bal` form shifted both bounds upward, widening the shadow zone instead
-    // (the exact opposite). The sign flip makes positive bal shift bounds
-    // downward (highlight starts sooner) and negative bal shift upward (shadow
-    // extends further). Default 0.0 is bit-identical.
     float wShadow = 1.0 - smoothstep(0.05 - bal, 0.55 - bal, yb);
     float wHigh = smoothstep(0.45 - bal, 0.95 - bal, yb);
     float wMid = saturate(1.0 - wShadow - wHigh);
@@ -1495,10 +1490,9 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     }
     else if (debugMode == 10)
     {
-        // View-10 tuning exemption under Implementation Off: populate the
-        // LUT stage output alone (parts 1 and 2 stay bypassed - postTM and
-        // postGrade keep the passthrough), so LUT Contribution shows the
-        // real LUT delta instead of the flat mid-gray the bypass produced.
+        // Under Implementation Off, evaluate only the LUT stage from the
+        // nonnegative stage input. Tone mapping, grading and gamut mapping
+        // remain bypassed while the LUT Contribution diagnostic stays usable.
         postLUT = EFX_ColorTone_ApplyLUT(max(postTM, 0.0), quality);
     }
 
