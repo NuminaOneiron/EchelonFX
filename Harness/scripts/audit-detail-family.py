@@ -425,6 +425,9 @@ def audit(root: Path) -> tuple[int, list[str]]:
         # documented exception) before neighborhood work and composition.
         ck(spec["strength_bypass"] in composite,
            f"{family}: missing exact-neutral Strength-0 early-out")
+        if family == "Clarity":
+            ck("if(!strengthActive)" in compact(composite),
+               "Clarity: Strength-0 bypass must return before gather/composite work")
 
         # Blending, depth and grain remain local only when their override is on;
         # otherwise the Kernel resolves the Framework values/fallbacks.
@@ -444,7 +447,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         # region == 0, but binary presence leaves partial-region weighting to
         # EFX_CompositeMasked, preventing the region mask from being squared.
         grain_calls = call_args(composite, "EFX_Kernel_FilmGrainDelta")
-        expected_grain_gate = "region>0.0?1.0:0.0"
+        expected_grain_gate = "(region>0.0&&opacity>0.0)?1.0:0.0"
         ck(
             len(grain_calls) == 1
             and len(grain_calls[0]) == 7
@@ -459,7 +462,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         ck(
             len(scoped_calls) == 1
             and len(scoped_calls[0]) == 7
-            and compact(scoped_calls[0][6]) == "saturate(region)",
+            and compact(scoped_calls[0][6]) == "saturate(region)*saturate(opacity)",
             f"{family}: local Debanding & Dithering must use the scoped helper",
         )
         if scoped_calls:
@@ -497,8 +500,9 @@ def audit(root: Path) -> tuple[int, list[str]]:
         ck("lerp(composite.rgb,processed.rgb,scope)" in compact(scoped),
            "Kernel scoped DD must apply partial region weight once")
         quality_resolver = function_body(kernel, "EFX_Kernel_Quality") or ""
-        ck("localQuality>=4" in compact(quality_resolver)
-           and "frameworkActive?clamp(globalQuality,0,3):fallback" in compact(quality_resolver),
+        ck("local=clamp(localQuality,0,EFX_QUALITY_GLOBAL)" in compact(quality_resolver)
+           and "clamp(frameworkActive?globalQuality:fallback,0,EFX_QUALITY_GLOBAL-1)" in compact(quality_resolver)
+           and "if(local!=EFX_QUALITY_GLOBAL)resolved=local" in compact(quality_resolver),
            "Kernel Quality Global entry must resolve to Framework quality with framework-off fallback")
         pick_i = function_body(kernel, "EFX_Kernel_PickI") or ""
         pick_f = function_body(kernel, "EFX_Kernel_PickF") or ""
@@ -577,13 +581,11 @@ def audit(root: Path) -> tuple[int, list[str]]:
     ck("EFX_Sharp_Implementation==6" in sharp_pixel
        and "if(EFX_Sharp_Implementation!=6)" in sharp_pixel,
        "Sharpening RCAS implementation and its native limiter exemption must both remain wired")
-    ck("ddx(chainDepth)" in sharp_pixel and "ddy(chainDepth)" in sharp_pixel,
-       "Sharpening depth-edge mask must use screen derivatives of its pre-sampled depth")
-    ck("ddx" not in compact(re.search(r"if\s*\(\s*maskNeedsDepth\s*\)\s*([^{}]*)", sharp_pixel).group(1))
-       if re.search(r"if\s*\(\s*maskNeedsDepth\s*\)\s*([^{}]*)", sharp_pixel) else False,
-       "Sharpening depth derivatives must stay outside dynamically divergent branches")
+    ck("if(maskNeedsDepth)depthEdge=abs(ddx(chainDepth))+abs(ddy(chainDepth));" in compact(sharp_pixel)
+       and "constboolmaskNeedsDepth=depthState.usable&&EFX_Sharp_DepthEdgeMask>0.0&&amountEval>0.0;" in compact(sharp_pixel),
+       "Sharpening depth derivatives must be guarded only by the draw-uniform usable-depth/mask predicate")
 
-    ck("clamp(quality,0,3)+1" in compact(clarity)
+    ck("EFX_RingGather(ReShade::BackBuffer" in clarity
        and "spacing*4.0" in clarity
        and "guidedA=deviation/(deviation+bandDisagreement*4.0+1.0e-4)" in compact(clarity),
        "Clarity octave and guided halo suppression contracts are incomplete")
