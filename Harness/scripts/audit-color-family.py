@@ -261,7 +261,13 @@ def audit(root):
    declaration_start=option_src.find(f"uniform bool {option} <")
    declaration_end=option_src.find("> = false;", declaration_start)
    declaration=(declaration_start >= 0 and declaration_end > declaration_start
-                and 'ui_label = "Exact sRGB Transfer"' in option_src[declaration_start:declaration_end])
+                and 'ui_label = "Exact sRGB Transfer"' in option_src[declaration_start:declaration_end]
+                and 'ui_category = "Color Management"' in option_src[declaration_start:declaration_end]
+                and "ui_category_closed = 1;" in option_src[declaration_start:declaration_end])
+   to_wrapper_start=option_src.find(f"float3 {to_name}(", declaration_end)
+   from_wrapper_start=option_src.find(f"float3 {from_name}(", declaration_end)
+   ck(declaration and to_wrapper_start > declaration_end and from_wrapper_start > declaration_end,
+      f"{effect}: Exact sRGB must be collapsed by default and declared before wrappers reference it")
    ck(declaration,
       f"{effect}: exact sRGB option must be effect-local and disabled by default")
    ck(f"{option} ?" in to_wrapper and "EFX_ToLinearHDRExactSRGB(c)" in to_wrapper
@@ -337,7 +343,7 @@ def audit(root):
   "(quality == 3) ? 1.50", "1.0;                   // Balanced")),
     "quality scaling: Performance/Balanced/Quality/Ultra must use the ordered 0.75/1.0/1.25/1.50 radius ladder")
  bloom_source=strip((root/"Shaders/EchelonFX/Color/EchelonFX_Bloom.fx").read_text(encoding="utf-8"))
-  ck("uses gamma-2.2 for SDR unless Exact sRGB Transfer is on;" in bloom_source
+ ck("uses gamma-2.2 for SDR unless Exact sRGB Transfer is on;" in bloom_source
      and "scRGB is linear and PQ/HLG remain encoded" in bloom_source,
      "Bloom: threshold tooltip must describe the optional exact SDR transfer and encoded PQ/HLG path")
  bloom_taps=fn(bloom_source,"EFX_Bloom_LineTaps") or ""
