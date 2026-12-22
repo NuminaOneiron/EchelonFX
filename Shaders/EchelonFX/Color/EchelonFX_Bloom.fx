@@ -822,14 +822,12 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
                                depthState.cull, depthState.usable);
     }
 
-    // One depth fetch shared by the composite depth gate (the chain gather
-    // no longer consumes depth - per-tap depth-edge rejection and the in-chain
-
-    // gateNeedsDepth carries the positive-baseline term: the pre-sampled-depth
-    // gate floors its near boundary at the framework baseline, so Full Screen
-    // consumes d whenever a baseline is published (the DepthGateD caller-side
-    // obligation) - omitting the term suppressed the whole effect under the
-    // framework's shipped 80 percent baseline.
+    // Sample depth only when the resolved composite gate needs it. Bloom
+    // gathers are depth-independent; the shared depth mask is applied once
+    // during composition rather than rejecting individual blur taps.
+    // Full Screen mode also needs the sample when the Framework publishes a
+    // positive depth baseline, because the gate applies that baseline to the
+    // near boundary.
     const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
     const float chainDepth = gateNeedsDepth ? EFX_SampleDepth(uv) : 0.0;
 
