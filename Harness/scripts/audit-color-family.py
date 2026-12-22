@@ -215,6 +215,20 @@ def audit(root):
          and f"EFX_Bloom_WeightTap(src, uv, -offset{i}, weight{i}," in bloom_taps)
         for i in range(1, 8)),
     "Bloom: every Gaussian radius must sample mirrored positive/negative offsets with equal weights")
+ symmetric_match=re.search(r"if\\s*\\(\\s*EFX_Bloom_SymmetricKernel\\s*\\)\\s*\\{",bloom_taps)
+ symmetric=body(bloom_taps,bloom_taps.find("{",symmetric_match.start())) if symmetric_match else None
+ after_symmetric=bloom_taps[symmetric_match.end():] if symmetric_match else ""
+ else_match=re.search(r"\\belse\\s*\\{",after_symmetric)
+ legacy=body(after_symmetric,after_symmetric.find("{",else_match.start())) if else_match else None
+ ck(re.search(r"\\buniform\\s+bool\\s+EFX_Bloom_SymmetricKernel\\b[\\s\\S]*?>\\s*=\\s*false\\s*;",bloom_source) is not None
+    and symmetric is not None
+    and legacy is not None
+    and all(f"EFX_Bloom_WeightTap(src, uv,  offset{i}, weight{i}," in symmetric
+            and f"EFX_Bloom_WeightTap(src, uv, -offset{i}, weight{i}," in symmetric
+            for i in range(1, 8))
+    and all(f"axis * {i}.0" in legacy for i in range(1, 8))
+    and "-axis" not in legacy and "-offset" not in legacy,
+    "Bloom: symmetric tap enhancement must be opt-in with a false default and retain the legacy one-sided path when disabled")
  diff_spacing=fn(strip(diff_source),"EFX_Diffusion_Spacing") or ""
  ck("EFX_QualityScale(quality)" in diff_spacing
     and "clamp(quality, 0, 3) + 1" in core_gather,
