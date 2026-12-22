@@ -215,12 +215,12 @@ def audit(root):
          and f"EFX_Bloom_WeightTap(src, uv, -offset{i}, weight{i}," in bloom_taps)
         for i in range(1, 8)),
     "Bloom: every Gaussian radius must sample mirrored positive/negative offsets with equal weights")
- symmetric_match=re.search(r"if\\s*\\(\\s*EFX_Bloom_SymmetricKernel\\s*\\)\\s*\\{",bloom_taps)
+ symmetric_match=re.search(r"if\s*\(\s*EFX_Bloom_SymmetricKernel\s*\)\s*\{",bloom_taps)
  symmetric=body(bloom_taps,bloom_taps.find("{",symmetric_match.start())) if symmetric_match else None
  after_symmetric=bloom_taps[symmetric_match.end():] if symmetric_match else ""
- else_match=re.search(r"\\belse\\s*\\{",after_symmetric)
+ else_match=re.search(r"\belse\s*\{",after_symmetric)
  legacy=body(after_symmetric,after_symmetric.find("{",else_match.start())) if else_match else None
- ck(re.search(r"\\buniform\\s+bool\\s+EFX_Bloom_SymmetricKernel\\b[\\s\\S]*?>\\s*=\\s*false\\s*;",bloom_source) is not None
+ ck(re.search(r"\buniform\s+bool\s+EFX_Bloom_SymmetricKernel\b[\s\S]*?>\s*=\s*false\s*;",bloom_source) is not None
     and symmetric is not None
     and legacy is not None
     and all(f"EFX_Bloom_WeightTap(src, uv,  offset{i}, weight{i}," in symmetric
