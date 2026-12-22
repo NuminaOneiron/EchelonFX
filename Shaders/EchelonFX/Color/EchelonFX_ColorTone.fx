@@ -169,8 +169,10 @@ uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = 
         "filmic and fitted curves (Filmic Shoulder and ACES-Fit),\n"
         "then parameterized/advanced filmic operators (Parametric\n"
         "Filmic, AgX Base, Piecewise Filmic). Off bypasses the stage.\n"
-        "PQ/HLG note: HDR inputs stay encoded in this compatibility path;\n"
-        "tone curves receive encoded data, while AgX assumes linear sRGB.\n"
+        "SDR tone-mapping uses gamma-2.2 unless Exact sRGB Transfer\n"
+        "is enabled. Oklab/Lab keep exact SDR transfer. PQ/HLG remain\n"
+        "encoded; tone curves receive encoded data, while AgX assumes\n"
+        "linear sRGB.\n"
         "\n"
         "";  ui_category_closed = 1;> = 0;
 
