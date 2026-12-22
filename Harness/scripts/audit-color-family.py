@@ -129,6 +129,20 @@ def audit(root):
    scope=re.sub(r"\s+","",aa[-1]) if aa else ""
    ck("region" in scope and presence.lower() in scope.lower(),f"{family}: DD scope must combine region and {presence}: {scope}")
    ck(scope not in ("1","1.0","1.0f"),f"{family}: local DD cannot be full-screen")
+  composite_scopes=calls(cb,"EFX_CompositeScoping")
+  ck(len(composite_scopes)==1,f"{family}: composite scoping must be resolved exactly once")
+  if len(composite_scopes)==1:
+   scope_args=composite_scopes[0]
+   ck(len(scope_args)==7 and presence.lower() in scope_args[3].lower(),
+      f"{family}: composite presence must use {presence}")
+   ck(len(scope_args)==7 and re.sub(r"\\s+","",scope_args[6])=="grainPresence",
+      f"{family}: composite scoping must return the shared grainPresence value")
+  grain_calls=calls(cb,"EFX_Kernel_FilmGrainDelta")
+  ck(len(grain_calls)==1,f"{family}: local film grain must be resolved exactly once")
+  if len(grain_calls)==1:
+   grain_args=grain_calls[0]
+   ck(len(grain_args)==7 and re.sub(r"\\s+","",grain_args[4])=="grainPresence",
+      f"{family}: local film grain must use contribution-scoped grainPresence")
   if master:
    m=re.search(rf"if\s*\(\s*!{master}\s*\(\)",cb);bp=body(cb,cb.find("{",m.end())) if m else None
    ck(bp is not None,f"{family}: missing zero-contribution fast path")
@@ -163,6 +177,18 @@ def audit(root):
     ck(signature in generator,f"ColorTone: generator is missing {signature}")
    ck("nearestOverride" in catalog and "nearestOverride" in generator,
       "ColorTone: nearest sampling must propagate through generated dispatch")
+ core_kernel=(root/"Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh").read_text(encoding="utf-8")
+ pick_f=fn(core_kernel,"EFX_Kernel_PickF") or ""
+ pick_i=fn(core_kernel,"EFX_Kernel_PickI") or ""
+ ck("return useLocal ? localValue : (frameworkActive ? globalValue : fallback);" in pick_f
+    and "return useLocal ? localValue : (frameworkActive ? globalValue : fallback);" in pick_i,
+    "shared overrides: disabled local overrides must resolve Framework values, then framework-off fallbacks")
+ grain_source=(root/"Shaders/EchelonFX/Core/EchelonFX_FilmGrain.fxh").read_text(encoding="utf-8")
+ grain_delta=fn(grain_source,"EFX_Kernel_FilmGrainDelta") or ""
+ ck("overrideGrain && debugMode < 6" in grain_delta
+    and "presence <= 0.0" in grain_delta
+    and "delta *= saturate(presence)" in grain_delta,
+    "shared film grain: local synthesis must be skipped at zero presence and weighted by the contribution region")
  core_gather=(root/"Shaders/EchelonFX/Core/EchelonFX_GatherKernels.fxh").read_text(encoding="utf-8")
  ck("const int ringCount = clamp(quality, 0, 3) + 1;" in core_gather
     and "for (int ring = 0; ring < ringCount; ++ring)" in core_gather
@@ -321,6 +347,10 @@ def selftest():
  ok(pool("texture2D T < pooled=false; > { Width=1; };","T") is False,"history parser")
  ok(pool("texture2D T { Width=1; };","T") is False,"implicit pool is not assumed")
  ok("region" in calls("F(a,saturate(region*bloomPresence))","F")[0][-1],"scope expression parser")
+ scope_sample=calls("EFX_CompositeScoping(mode,opacity,region,bloomPresence,outOpacity,outRegion,grainPresence);","EFX_CompositeScoping")
+ ok(len(scope_sample)==1 and len(scope_sample[0])==7 and scope_sample[0][3]=="bloomPresence" and scope_sample[0][6]=="grainPresence","composite presence/grain resolver parser")
+ grain_sample=calls("EFX_Kernel_FilmGrainDelta(overrideGrain,state,pixelPos,rawColor,grainPresence,time,debugMode);","EFX_Kernel_FilmGrainDelta")
+ ok(len(grain_sample)==1 and len(grain_sample[0])==7 and grain_sample[0][4]=="grainPresence","film-grain contribution scope parser")
  ok(fn("float4 PS(float2 uv){return 0;}","PS")=="return 0;","function parser")
  pq_guard="#if defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE >= 3)\nfallback;\n#else\nOklab;\n#endif"
  ok(guarded_pq_fallback(pq_guard,"fallback;","Oklab"),"PQ/HLG luminance fallback guard")
