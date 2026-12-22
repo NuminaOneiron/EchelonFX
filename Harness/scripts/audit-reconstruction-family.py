@@ -727,7 +727,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "TemporalStabilization: history and resolve textures must retain non-pooled lifetime",
         errors,
     )
-    checks += 5
+    checks += 6
 
     # The four structural reconstruction effects inherit the Framework's
     # global depth range and do not expose local blending, grain or RT groups.
