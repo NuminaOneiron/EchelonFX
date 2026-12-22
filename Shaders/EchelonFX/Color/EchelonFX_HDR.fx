@@ -473,24 +473,21 @@ uniform int EFX_HDR_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_t
         "Contribution and the Depth Buffer layer view).\n"
         "";  ui_category_closed = 1;> = 0;
 
-// One-pixel exposure statistics/adaptation state. All three textures remain
-// unpooled per the resource policy (ExposureStatsTex is per-frame scratch
-// rewritten by the ExposureStatistics pass; ExposureAdaptedTex and
-// ExposureHistoryTex persist across frames for the adaptation loop).
-texture2D EFX_HDR_ExposureStatsTex { Width = 1; Height = 1; Format = RGBA16F; };
-texture2D EFX_HDR_ExposureAdaptedTex { Width = 1; Height = 1; Format = RGBA16F; };
+// Per-frame one-pixel exposure scratch. Both targets are rewritten each frame;
+// only ExposureHistoryTex retains the previous frame and remains unpooled.
+texture2D EFX_HDR_ExposureStatsTex < pooled = true; > { Width = 1; Height = 1; Format = RGBA16F; };
+texture2D EFX_HDR_ExposureAdaptedTex < pooled = true; > { Width = 1; Height = 1; Format = RGBA16F; };
 texture2D EFX_HDR_ExposureHistoryTex < pooled = false; > { Width = 1; Height = 1; Format = RGBA16F; };
 sampler2D EFX_HDR_ExposureStatsSampler { Texture = EFX_HDR_ExposureStatsTex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
 sampler2D EFX_HDR_ExposureAdaptedSampler { Texture = EFX_HDR_ExposureAdaptedTex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
 sampler2D EFX_HDR_ExposureHistorySampler { Texture = EFX_HDR_ExposureHistoryTex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
 
-// Adaptive Normalization statistics. The two 32x32 grids are pooled scratch
-// (rebuilt every frame); the four 1x1 adapted/history textures persist across
-// frames and are therefore never pooled (same policy as the exposure trio).
+// Adaptive Normalization grids and adapted outputs are frame-local scratch;
+// only min/max history textures retain prior-frame state and remain unpooled.
 texture2D EFX_HDR_NormMinTex < pooled = true; > { Width = 32; Height = 32; Format = RGBA16F; };
 texture2D EFX_HDR_NormMaxTex < pooled = true; > { Width = 32; Height = 32; Format = RGBA16F; };
-texture2D EFX_HDR_NormAdaptedMinTex { Width = 1; Height = 1; Format = RGBA16F; };
-texture2D EFX_HDR_NormAdaptedMaxTex { Width = 1; Height = 1; Format = RGBA16F; };
+texture2D EFX_HDR_NormAdaptedMinTex < pooled = true; > { Width = 1; Height = 1; Format = RGBA16F; };
+texture2D EFX_HDR_NormAdaptedMaxTex < pooled = true; > { Width = 1; Height = 1; Format = RGBA16F; };
 texture2D EFX_HDR_NormHistoryMinTex < pooled = false; > { Width = 1; Height = 1; Format = RGBA16F; };
 texture2D EFX_HDR_NormHistoryMaxTex < pooled = false; > { Width = 1; Height = 1; Format = RGBA16F; };
 sampler2D EFX_HDR_NormMinSampler { Texture = EFX_HDR_NormMinTex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };

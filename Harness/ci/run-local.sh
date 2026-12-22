@@ -134,6 +134,9 @@ echo "== Lighting family controls, implementation and resource audit =="
 echo "== Cinematic family controls, override-scope and resource audit =="
 "$PYTHON_BIN" "$ROOT/scripts/audit-cinematic-family.py" --self-test
 "$PYTHON_BIN" "$ROOT/scripts/audit-cinematic-family.py" --root "$CODEBASE_ROOT"
+echo "== Color family controls, implementation, override-scope and resource audit =="
+"$PYTHON_BIN" "$ROOT/scripts/audit-color-family.py" --self-test
+"$PYTHON_BIN" "$ROOT/scripts/audit-color-family.py" --root "$CODEBASE_ROOT"
 echo "== EchelonFX eight-effect requirements audit =="
 "$PYTHON_BIN" "$ROOT/scripts/audit-effects-requirements.py" --self-test
 "$PYTHON_BIN" "$ROOT/scripts/audit-effects-requirements.py" --root "$CODEBASE_ROOT"

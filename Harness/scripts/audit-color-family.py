@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Static contracts for EchelonFX Color shaders (not a compiler or renderer)."""
+from __future__ import annotations
+import argparse, re, sys
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[2]
+QUALITY=["Performance","Balanced","Quality","Ultra","Global"]
+S={
+"Bloom":("Bloom","EFX_Bloom_CompositePS","EFX_Bloom_Quality","EFX_Bloom_Implementation","EFX_Bloom_Implementation_Stable",["Dual-Filter Bloom","Multi-Scale Bloom","Orton Glow","HDR Highlight Bloom"],{0:1,1:0,2:2,3:3},["Extract","BloomA1","BloomA2","BloomB1","BloomB2","BloomScale3","Composite"],"EFX_Bloom_MasterActive","bloomPresence","EFX_Kernel_DepthState"),
+"Diffusion":("Diffusion","EFX_Diffusion_CompositePS","EFX_Diffusion_Quality","EFX_Diffusion_Implementation","EFX_Diffusion_Implementation_Stable",["Black Pro-Mist","Pro-Mist / Soft FX","Vintage Film Halation","Optical Printing Glow"],{0:1,1:0,2:2,3:3},["Source","Composite"],"EFX_Diffusion_MasterActive","diffusionPresence","EFX_Diffusion_EffectDepthState"),
+"HDR":("HDR","EFX_HDR_Pixel","EFX_HDR_Quality","EFX_HDR_Implementation","EFX_HDR_Implementation_Stable",["Highlight Expansion","Adaptive Normalization","Guided Range Recovery"],{0:1,1:2,2:0},["ExposureStatistics","AdaptExposure","StoreExposureHistory","NormMin","NormMax","NormAdaptMin","NormAdaptMax","NormStoreMin","NormStoreMax","GuidedBase","Composite"],None,"hdrPresence","EFX_Kernel_DepthState"),
+"ColorTone":("ColorTone","EFX_ColorTone_Pixel","EFX_ColorTone_Quality","EFX_ColorTone_Implementation","EFX_ColorTone_Implementation_Stable",["Off","LUT-Only","Custom Pipeline"],{0:0,1:2,2:1},["Composite"],None,"colorTonePresence","EFX_Kernel_DepthState")}
+POOL={"EFX_HDR_ExposureStatsTex":True,"EFX_HDR_ExposureAdaptedTex":True,"EFX_HDR_NormAdaptedMinTex":True,"EFX_HDR_NormAdaptedMaxTex":True,"EFX_HDR_ExposureHistoryTex":False,"EFX_HDR_NormHistoryMinTex":False,"EFX_HDR_NormHistoryMaxTex":False}
+def strip(s):
+ return re.sub(r'("(?:\\.|[^"\\])*")|(/\*[\s\S]*?\*/|//[^\r\n]*)',lambda m:m.group(1) if m.group(1)!=None else re.sub(r"[^\r\n]"," ",m.group(2)),s)
+def body(s,start):
+ if start<0 or s[start]!="{": return None
+ d=1; q=e=False
+ for i in range(start+1,len(s)):
+  c=s[i]
+  if q:
+   if e:e=False
+   elif c=="\\":e=True
+   elif c=='"':q=False
+  elif c=='"':q=True
+  elif c=="{":d+=1
+  elif c=="}":
+   d-=1
+   if d==0:return s[start+1:i]
+ return None
+def block(s,p):
+ m=re.search(p,s,re.S|re.M)
+ return body(s,s.find("{",m.start(),m.end())) if m else None
+def fn(s,n): return block(s,rf"\b(?:float|float[234]|bool|int|void)\s+{re.escape(n)}\s*\([^;]*?\)\s*\{{")
+def items(s,n):
+ m=re.search(rf"\buniform\s+int\s+{re.escape(n)}\b([\s\S]*?);",s)
+ q=re.search(r'ui_items\s*=\s*"([^"]*)"',m.group(1)) if m else None
+ return [x for x in q.group(1).replace(r"\0","\0").split("\0") if x] if q else None
+def stable(s,n):
+ b=fn(s,n)
+ return {int(k):int(v) for k,v in re.findall(r"case\s+(\d+)\s*:\s*return\s+(-?\d+)\s*;",b)} if b is not None else None
+def argsplit(s):
+ out=[]; st=d=0; q=e=False
+ for i,c in enumerate(s):
+  if q:
+   if e:e=False
+   elif c=="\\":e=True
+   elif c=='"':q=False
+  elif c=='"':q=True
+  elif c in "([{":d+=1
+  elif c in ")]}":d-=1
+  elif c=="," and d==0:out.append(s[st:i].strip());st=i+1
+ out.append(s[st:].strip());return out
+def calls(s,n):
+ out=[]
+ for m in re.finditer(rf"\b{re.escape(n)}\s*\(",s):
+  st=m.end();d=1;q=e=False
+  for i in range(st,len(s)):
+   c=s[i]
+   if q:
+    if e:e=False
+    elif c=="\\":e=True
+    elif c=='"':q=False
+   elif c=='"':q=True
+   elif c=="(":d+=1
+   elif c==")":
+    d-=1
+    if d==0:out.append(argsplit(s[st:i]));break
+ return out
+def pool(s,n):
+ m=re.search(rf"\btexture\w*\s+{re.escape(n)}\s*(?:<([^>]*)>)?\s*\{{[^}}]*\}}\s*;",s,re.S)
+ if not m:return None
+ p=re.search(r"\bpooled\s*=\s*(true|false)\b",m.group(1) or "",re.I)
+ return p.group(1).lower()=="true" if p else False
+def audit(root):
+ total=0;bad=[]
+ def ck(ok,msg):
+  nonlocal total;total+=1
+  if not ok:bad.append(msg)
+ for family,spec in S.items():
+  stem,comp,qname,iname,mapname,impl,mapexpected,expected_passes,master,presence,depth=spec
+  path=root/f"Shaders/EchelonFX/Color/EchelonFX_{stem}.fx"
+  if not path.is_file():ck(False,f"{family}: missing effect file");continue
+  src=strip(path.read_text(encoding="utf-8"));ck(True,f"{family}: source exists")
+  for inc in re.findall(r'^\s*#include\s+["<]([^">]+)[">]',src,re.M):ck((path.parent/inc).resolve().is_file(),f"{family}: unresolved include {inc}")
+  tech=block(src,rf"\btechnique\s+EchelonFX_{stem}\b[^{{]*\{{")
+  found=re.findall(r"\bpass\s+(\w+)\s*\{{",tech) if tech is not None else None
+  ck(found==expected_passes,f"{family}: pass order mismatch: {found}")
+  ck(items(src,qname)==QUALITY,f"{family}: Quality tiers/order mismatch")
+  ck(items(src,iname)==impl,f"{family}: Implementation order mismatch")
+  ck(stable(src,mapname)==mapexpected,f"{family}: stable Implementation-ID map mismatch")
+  cb=fn(src,comp);ck(cb is not None,f"{family}: composite shader missing")
+  if cb is None:continue
+  ck("EFX_Kernel_Quality(" in cb,f"{family}: local/Global quality must use shared resolver")
+  ck(depth+"(" in cb,f"{family}: depth must use shared resolver {depth}")
+  for helper in ("EFX_Kernel_DebandDitherState","EFX_Kernel_GrainState","EFX_Kernel_PickI","EFX_Kernel_PickF"):
+   ck(helper+"(" in cb,f"{family}: missing shared override resolver {helper}")
+  scoped=calls(cb,"EFX_Kernel_DebandDitherScoped");ck(bool(scoped),f"{family}: no region-scoped local DD call")
+  for aa in scoped:
+   scope=re.sub(r"\s+","",aa[-1]) if aa else ""
+   ck("region" in scope and presence.lower() in scope.lower(),f"{family}: DD scope must combine region and {presence}: {scope}")
+   ck(scope not in ("1","1.0","1.0f"),f"{family}: local DD cannot be full-screen")
+  if master:
+   m=re.search(rf"if\s*\(\s*!{master}\s*\(\)",cb);bp=body(cb,cb.find("{",m.end())) if m else None
+   ck(bp is not None,f"{family}: missing zero-contribution fast path")
+   if bp is not None:
+    ck("EFX_Kernel_DebandDitherScoped" not in bp,f"{family}: local DD must be absent in zero-contribution fast path")
+    ck("else if" in bp and "EFX_Kernel_DebandDither(" in bp,f"{family}: Framework DD preview must remain unscoped only with local override off")
+ if "HDR" in S:
+  hdr=strip((root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx").read_text(encoding="utf-8"))
+  for n,want in POOL.items():ck(pool(hdr,n) is want,f"HDR: pooled policy for {n} must be {str(want).lower()}")
+ fwpath=root/"Shaders/EchelonFX/Core/EchelonFX_Framework.fx";ck(fwpath.is_file(),"Framework source missing")
+ if fwpath.is_file():
+  fw=strip(fwpath.read_text(encoding="utf-8"));ck("EFX_Framework_DebandDitherPS" in fw,"Framework global DD pass missing");ck("EFX_Framework_GrainPS" in fw,"Framework global grain pass missing")
+ return total,bad
+def selftest():
+ tests=0
+ def ok(x,msg):
+  nonlocal tests;tests+=1
+  if not x:raise AssertionError(msg)
+ src='technique T { pass A {} pass B {} }';t=block(src,r"\btechnique\s+T\b[^{}]*\{")
+ ok(re.findall(r"\bpass\s+(\w+)\s*\{",t)==["A","B"],"pass parser")
+ ok(items('uniform int Q < ui_items="Performance\\0Balanced\\0Quality\\0Ultra\\0Global\\0"; >;','Q')==QUALITY,"selector parser")
+ ok(stable("int M(){switch(x){case 0:return 2;case 1:return 0;}}","M")=={0:2,1:0},"stable map parser")
+ ok(argsplit("a,f(b,c),float2(d,e),z")==["a","f(b,c)","float2(d,e)","z"],"nested argument parser")
+ ok(pool("texture2D T < pooled=true; > { Width=1; };","T") is True,"pool parser")
+ ok(pool("texture2D T < pooled=false; > { Width=1; };","T") is False,"history parser")
+ ok(pool("texture2D T { Width=1; };","T") is False,"implicit pool is not assumed")
+ ok("region" in calls("F(a,saturate(region*bloomPresence))","F")[0][-1],"scope expression parser")
+ ok(fn("float4 PS(float2 uv){return 0;}","PS")=="return 0;","function parser")
+ ok(fn("float4 PS(float2 uv){return 0;","PS") is None,"truncation detection")
+ ok(stable("int M(){return 0;}","M")=={},"missing ID entries")
+ ok(body("{ a { b; } c; }",0)==" a { b; } c; ","nested braces")
+ ok(items('uniform int Q < ui_items="A\\0B\\0"; >;','Q')==["A","B"],"trailing null")
+ print(f"Color-family audit self-test: {tests} checks passed");return 0
+def main():
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument("--root",type=Path,default=ROOT);p.add_argument("--self-test",action="store_true");a=p.parse_args()
+ if a.self_test:return selftest()
+ n,e=audit(a.root.resolve())
+ for x in e:print("FAIL: "+x,file=sys.stderr)
+ if e:print(f"Color-family audit: {n-len(e)} passed, {len(e)} failed",file=sys.stderr);return 1
+ print(f"Color-family audit: {n} checks passed");return 0
+if __name__=="__main__":raise SystemExit(main())

@@ -577,8 +577,9 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // while Override DD is enabled or a shared DD diagnostic view is selected
     // - so their fetches fold into those conditions (bit-identical: the
     // states the skipped fetches would have resolved are never consumed).
-    const bool ddNeeded = EFX_Diffusion_OverrideDD || (debugMode >= 9 && debugMode <= 11);
-    const bool grainNeeded = EFX_Diffusion_OverrideGrain && debugMode < 6;
+    const bool ddNeeded = (EFX_Diffusion_OverrideDD && EFX_Diffusion_MasterActive())
+                       || (!EFX_Diffusion_OverrideDD && debugMode >= 9 && debugMode <= 11);
+    const bool grainNeeded = EFX_Diffusion_OverrideGrain && EFX_Diffusion_MasterActive() && debugMode < 6;
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW10 = grainNeeded ? EFX_Kernel_Texel(10) : float4(0.0, 0.0, 0.0, 0.0);
@@ -600,15 +601,15 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     if (!EFX_Diffusion_MasterActive() && !(debugMode >= 6 && debugMode <= 8))
     {
         float4 finalColor = EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx);
-        // Strength-0 bypass: with Override Debanding & Dithering enabled the
-        // local systems apply across this effect's (pass-through) output; with
-        // the override OFF the effect inherits the framework's full-screen
-        // DebandDither pass - it has already covered the frame exactly once
-        // before any EchelonFX effect runs, so the composite passes through
-        // untouched here and only the shared diagnostic views 9-11 keep their
-        // on-demand preview (the shared settings are never applied a second time).
-        if (EFX_Diffusion_OverrideDD || (debugMode >= 9 && debugMode <= 11))
-            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, 1.0);
+        // No local DD override is applied here: the effect contribution is
+        // empty, so its active region is empty. The Framework's global pass
+        // already covers normal output; an explicit diagnostic preview below
+        // remains available when this effect-local override is disabled.
+        // The bypass has no active Diffusion contribution, so local DD must not
+        // process the untouched full-screen source. Keep only the explicit
+        // Framework diagnostic preview when the local override is disabled.
+        if (!EFX_Diffusion_OverrideDD && debugMode >= 9 && debugMode <= 11)
+            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
         return EFX_DebugOutput(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
