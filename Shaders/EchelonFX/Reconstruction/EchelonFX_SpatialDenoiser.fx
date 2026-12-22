@@ -436,10 +436,8 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
                 weightSum += wN2 + wS2 + wE2 + wW2;
                 if (quality >= 3)
                 {
-                    // 2nd-order diagonal taps (Ultra only): widen the corner
-                    // coverage at 2x dilation. These share the existing
-
-                    // Gaussian sigma when nonzero.
+                    // Ultra adds diagonal taps at twice the base dilation.
+                    // Their spatial weights use the same optional Gaussian sigma.
                     float3 ne2 = EFX_SampleColor(uv + float2( ox2.x, -oy2.y)).rgb;
                     float3 nw2 = EFX_SampleColor(uv + float2(-ox2.x, -oy2.y)).rgb;
                     float3 se2 = EFX_SampleColor(uv + float2( ox2.x,  oy2.y)).rgb;
