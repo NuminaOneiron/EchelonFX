@@ -342,15 +342,10 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     if (!EFX_Motion_Published(EFX_TAA_FrameCount))
         return float4(src.rgb, 0.0);
     float4 motion = EFX_Motion_Sample(uv);
-    // Tier 2 wiring: the shared nearest-depth dilation rescue (opt-in). An
-    // invalid center vector is exactly the disocclusion case - the pixel was
-    // just revealed - so the dilated occluder vector extends the history
-    // across the edge instead of dropping the pixel to the current-frame
-    // fallback for one frame. Valid centers pass through at zero extra
-    // fetches; the rescue needs nearest-depth semantics, so it requires the
-    // unified usable-depth verdict (the same one the depth-agreement gate
-    // consumes). The dilated vector re-enters the normal validity/confidence
-    // chain below, so a rescue that found no valid neighbor still falls back.
+    // Optional disocclusion rescue: when the center vector is invalid,
+    // select the nearest-depth valid neighbor vector. Valid center vectors
+    // bypass the search; the result still passes the normal validity and
+    // confidence checks below.
     if (EFX_TAA_DisocclusionRescue && !EFX_Motion_IsValid(motion)
         && EFX_Kernel_DepthUsable(EFX_TAA_DepthAvailable, EFX_FWActiveR, EFX_FW1R))
         motion = EFX_Motion_DilateNearest(uv, EFX_SampleDepth(uv));
@@ -359,13 +354,9 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         || (confidenceThreshold >= 0.0 && EFX_Motion_Confidence(motion) < confidenceThreshold))
         return float4(src.rgb, 0.0);
 
-    // Tier 2 wiring: the frame-bounds-safe reprojection composition is the
-    // shared EFX_Motion_ReprojectionInFrame core - the identical canonical
-    // PreviousUV + half-texel-inset bounds law the whole temporal consumer
-
-    // helper writes previousUV exactly when it returns true (out-of-bounds
-    // coordinates are rejected, never wrapped), so the reject keeps the
-
+    // Use the shared reprojection helper so temporal consumers apply the
+    // same half-texel frame bounds. Out-of-frame coordinates are rejected,
+    // never wrapped.
     float2 previousUV;
     if (!EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
         return float4(src.rgb, 0.0);
@@ -545,26 +536,25 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         float lS = EFX_Luma(s);
         float lE = EFX_Luma(e);
         float lW = EFX_Luma(w);
-        float meanL = (lC + lN + lS + lE + lW) * 0.2;
-        float secondMoment = (lC*lC + lN*lN + lS*lS + lE*lE + lW*lW) * 0.2;
-        float variance = max(secondMoment - meanL * meanL, 0.0);
+        // Center the five-sample moments on the center luminance. This
+        // avoids subtracting two large, nearly equal HDR quantities.
+        float dN = lN - lC, dS = lS - lC, dE = lE - lC, dW = lW - lC;
+        float meanDelta = (dN + dS + dE + dW) * 0.2;
+        float secondMomentDelta = (dN*dN + dS*dS + dE*dE + dW*dW) * 0.2;
+        float variance = max(secondMomentDelta - meanDelta * meanDelta, 0.0);
         float varianceConfidence = saturate(variance * 200.0);
         historyWeight *= lerp(1.0, 0.7, varianceConfidence * EFX_TAA_AdaptiveFeedback);
     }
-    // Optional motion-distance decay. Fast apparent
-    // motion drops the history weight along the shared contract's law (the
-    // velocity magnitude in pixels per frame from EFX_Motion_VelocityPixels,
-    // normalized by the same EFX_RT_TEMPORAL_MOTION_PIXELS reference the
-    // Lighting family's Motion Decay uses inside the shared resolve), so the
-    // accumulation cannot trail a fast pan while slow motion keeps the full
-    // ceiling. 0 leaves the base history-weight calculation unchanged.
+    // Optional motion-distance decay reduces history retention as apparent
+    // velocity rises, limiting trails during fast pans. A zero setting keeps
+    // the base history weighting unchanged.
     if (EFX_TAA_MotionDecay > 0.0)
         historyWeight *= 1.0 - saturate(EFX_Motion_VelocityPixels(motion) / EFX_RT_TEMPORAL_MOTION_PIXELS) * EFX_TAA_MotionDecay;
     // Inverse-luminance history weighting (opt-in, the
     // temporal-supersampling lineage). Applied last so it
     // modulates the final history contribution: a stale bright history pixel
     // cannot keep a bright trail alive through the neighborhood clamp. The
-    // The zero default skips this path and preserves the base weighting.
+    // A zero setting skips this path and preserves the base weighting.
     if (EFX_TAA_HistoryWeighting == 1)
         historyWeight *= rcp(1.0 + max(EFX_Luma(historyClamped), 0.0));
     float3 resolvedRGB = lerp(src.rgb, historyClamped, saturate(historyWeight));
