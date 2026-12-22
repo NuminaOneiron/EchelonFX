@@ -530,6 +530,11 @@ def audit(root: Path) -> tuple[int, list[str]]:
             f"{rel}: local Debanding & Dithering must be scoped by the effect region",
             errors,
         )
+        _expect(
+            f"if ({override} || (" in clean,
+            f"{rel}: local Debanding & Dithering must run only for an enabled override or diagnostic",
+            errors,
+        )
         _expect("EFX_Kernel_DepthState(false" in re.sub(r"\s+", "", clean),
                 f"{rel}: Depth Buffer must inherit the Framework state, not a local override", errors)
         _expect(
@@ -570,6 +575,21 @@ def audit(root: Path) -> tuple[int, list[str]]:
     else:
         errors.append("Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh: missing shared kernel")
 
+    # The Framework applies the shared DD systems once across the full screen;
+    # effect-local applications are separately scoped by each effect region.
+    framework_path = root / "Shaders/EchelonFX/Core/EchelonFX_Framework.fx"
+    if framework_path.is_file():
+        framework = framework_path.read_text(encoding="utf-8", errors="replace")
+        framework_passes, _ = _technique_metadata(framework, "EchelonFX_Framework")
+        framework_dd = function_body(framework, "EFX_Framework_DebandDitherPS")
+        _expect(bool(framework_passes) and framework_passes[-1] == "DebandDither",
+                "Framework: global Debanding & Dithering must remain the final full-screen pass", errors)
+        _expect("EFX_Deband_Apply" in framework_dd and "EFX_Dither_Pattern" in framework_dd,
+                "Framework: the full-screen pass must apply shared debanding before dithering", errors)
+        checks += 2
+    else:
+        errors.append("Shaders/EchelonFX/Core/EchelonFX_Framework.fx: missing Framework source")
+
     # Implementation-specific invariants and numerical safety contracts.
     aa = (root / EFFECTS["SpatialAA"]["path"]).read_text(encoding="utf-8", errors="replace")
     aa_pixel = function_body(aa, "EFX_AA_Pixel")
@@ -599,6 +619,13 @@ def audit(root: Path) -> tuple[int, list[str]]:
     checks += 2
 
     atr = (root / EFFECTS["AtrousDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
+    atr_uniforms = parse_uniforms(atr)
+    final_strength = atr_uniforms.get("EFX_ATR_FinalIterationStrength")
+    _expect(
+        final_strength is not None and final_strength["type"] == "float"
+        and final_strength["default"] == "0.0",
+        "AtrousDenoiser: final refinement must be a float control disabled by default", errors,
+    )
     atr_resolve = function_body(atr, "EFX_ATR_ResolveImplementation")
     _expect(
         all(f"case {ui}: return {internal};" in atr_resolve for ui, internal in ((0, 1), (1, 0), (2, 2))),
@@ -629,7 +656,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     _expect(all(name in atr for name in ("EFX_ATR_Step1Tex", "EFX_ATR_Step2Tex"))
             and "pooled = true" in atr,
             "AtrousDenoiser: two pooled scratch targets must remain declared", errors)
-    checks += 5
+    checks += 6
 
     taa = (root / EFFECTS["TemporalStabilization"]["path"]).read_text(encoding="utf-8", errors="replace")
     taa_resolve = function_body(taa, "EFX_TAA_Resolve")
