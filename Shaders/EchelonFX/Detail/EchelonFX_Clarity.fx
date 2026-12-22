@@ -45,7 +45,6 @@ uniform bool  EFX_Clarity_DepthAvailable < source = "bufready_depth"; hidden = t
 // framework quality level), then the unified clarity control contract.
 // ---------------------------------------------------------------------------
 uniform int EFX_Clarity_Implementation < ui_category = "Clarity"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Blend-Curve Clarity\0Midtone-Keyed Gather\0Octave Punch\0"; ui_tooltip =
-        
         "Selects the clarity response: blend-curve, midtone-keyed\n"
         "gather, or multi-octave enhancement. Higher quality tiers\n"
         "increase spatial support and halo suppression.\n";  ui_category_closed = 1;> = 1;
@@ -728,7 +727,6 @@ technique EchelonFX_Clarity <
     enabled = false;
     ui_label = "EchelonFX | Clarity";
     ui_tooltip =
-        
         "Enhances local midtone contrast with wide-radius analysis\n"
         "and artifact-aware halo control.\n";
     ui_category_order = "Clarity\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";

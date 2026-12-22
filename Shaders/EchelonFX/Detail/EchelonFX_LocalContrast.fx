@@ -54,7 +54,6 @@ uniform int EFX_LC_Implementation <
     ui_category = "Local Contrast"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Local Contrast\0Contrast-Adaptive Detail Clamp\0Noise-Aware Detail Recovery\0Amplitude-Gated Contrast\0Edge-Protective Kuwahara\0CLAHE Luma Normalization\0Exposure-Fusion Contrast\0";
     ui_tooltip =
-        
         "Selects the local-contrast method, from guided\n"
         "residual enhancement through adaptive edge/noise control,\n"
         "Kuwahara filtering, CLAHE and exposure fusion.\n"
@@ -1076,7 +1075,6 @@ technique EchelonFX_LocalContrast <
     enabled = false;
     ui_label = "EchelonFX | Local Contrast";
     ui_tooltip =
-        
         "Enhances local luminance contrast with adaptive detail\n"
         "recovery. Strength 0 leaves the source unchanged.\n";
     ui_category_order = "Local Contrast\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";

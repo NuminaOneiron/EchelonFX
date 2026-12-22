@@ -100,7 +100,6 @@ uniform int EFX_Sharp_Implementation <
     ui_category = "Sharpening"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "High-Pass Residual\0Adaptive Contrast\0Edge-Adaptive Amplification\0Weighted Neural-Style Residual\0Directional Edge Sharpening\0Multi-Scale Residual\0Variable-Sigma (NVGFE)\0Robust Contrast Adaptive (RCAS)\0Local-Laplacian Sharpen\0";
     ui_tooltip =
-        
         "Selects a sharpening kernel, from high-pass residuals\n"
         "through directional and multi-scale filters to RCAS and\n"
         "local-Laplacian remapping.\n";
@@ -1284,7 +1283,6 @@ technique EchelonFX_Sharpening <
     enabled = false;
     ui_label = "EchelonFX | Sharpening";
     ui_tooltip =
-        
         "Enhances visible image detail with spatial sharpening\n"
         "and artifact control. It cannot recover missing detail.\n";
     ui_category_order = "Sharpening\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";

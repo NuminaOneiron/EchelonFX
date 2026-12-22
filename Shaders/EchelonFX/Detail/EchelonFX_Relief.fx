@@ -34,7 +34,6 @@ Adds screen-space relief shading from color or depth gradients.
  * Relief group — Implementation first, Quality second.
  */
 uniform int EFX_Relief_Implementation < ui_category = "Relief"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Directional Emboss\0Smart Emboss (Contrast-Weighted)\0Color-Derived Relief\0Depth-Gradient Relief\0Parallax Height Relief\0"; ui_tooltip =
-        
         "Selects a screen-space relief model, from directional and\n"
         "contrast-weighted embossing through color/depth gradients\n"
         "to parallax height-field displacement.\n";  ui_category_closed = 1;> = 2;
@@ -1023,19 +1022,22 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // The effect-specific diagnostic 6 bypasses it (its content never reaches
     // the composite - EFX_DebugOutput renders the diagnostic slot there), the
     // documented exemption policy the depth-of-field and bloom composites use.
-    if (debugMode != 6 && EFX_Relief_OverrideDD)
+    if (debugMode != 6)
     {
-        // Limit local Debanding & Dithering to the effect's composited contribution.
-        finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState,
-                                                   debugMode, 7,
-                                                   saturate(region) * saturate(opacity));
+        if (EFX_Relief_OverrideDD)
+        {
+            // Limit local processing to the effect's composited contribution.
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState,
+                                                       debugMode, 7,
+                                                       saturate(region) * saturate(opacity));
+        }
+        else if (debugMode >= 7 && debugMode <= 9)
+        {
+            // Preview resolved local/global settings without reapplying the full-screen stage.
+            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 7);
+        }
+        // With the override off, normal output inherits Framework full-screen processing.
     }
-    else if (debugMode != 6 && debugMode >= 7 && debugMode <= 9)
-    {
-        // Explicit preview uses the resolved local/global settings without reapplying them.
-        finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 7);
-    }
-    // With the override off, the Framework owns full-screen processing.
     float3 fallbackDiagnostic = (EFX_Relief_Implementation == 1 && !depthState.usable) ? float3(1.0, 0.0, 1.0) : diagnostic;
     return EFX_DebugOutput(src, raw, finalColor, debugMode, fallbackDiagnostic, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
@@ -1045,7 +1047,6 @@ technique EchelonFX_Relief <
     enabled = false;
     ui_label = "EchelonFX | Relief";
     ui_tooltip =
-        
         "Adds screen-space relief shading from image color or game\n"
         "depth. Parallax is an approximation; geometry is unchanged.\n";
     ui_category_order = "Relief\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
