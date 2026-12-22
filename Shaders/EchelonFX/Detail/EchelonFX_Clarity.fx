@@ -701,7 +701,11 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // result and the shared depth gate on the already-sampled chain depth
     // (fetched once above; the gate never touches the gather).
     float region = EFX_Kernel_DepthGateD(chainDepth, depthState, 1.0);
-    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Clarity_OverrideGrain, grainState, pos.xy, raw.rgb, 1.0, EFX_Clarity_Timer * 0.001, debugMode);
+    // Binary presence skips local grain outside the effective contribution;
+    // EFX_CompositeMasked applies depth region and opacity exactly once.
+    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Clarity_OverrideGrain, grainState, pos.xy, raw.rgb,
+                                                        (region > 0.0 && opacity > 0.0) ? 1.0 : 0.0,
+                                                        EFX_Clarity_Timer * 0.001, debugMode);
 float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, grainDelta);
 
     // Shared Debanding & Dithering stage: debanding first, dithering last,
@@ -715,8 +719,15 @@ float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, gr
             // the areas or regions where this effect is active - outside the region
             // the composite passes through untouched. OFF inherits the framework's
             // global full-screen settings, applied across this effect's output.
-            float4 ddProcessed = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
-            finalColor = float4(lerp(finalColor.rgb, ddProcessed.rgb, saturate(region)), finalColor.a);
+            // Scope to the actual composited contribution: depth coverage multiplied by opacity.
+
+            // The shared helper skips zero-contribution pixels and blends partial coverage once.
+
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState,
+
+                                                        debugMode, 9,
+
+                                                        saturate(region) * saturate(opacity));
         }
         else if (debugMode >= 9 && debugMode <= 11)
         {
