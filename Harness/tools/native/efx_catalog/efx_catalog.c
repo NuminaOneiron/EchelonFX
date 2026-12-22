@@ -217,7 +217,7 @@
 #define efx_chdir chdir
 #endif
 
-#define TOOL_VERSION 18
+#define TOOL_VERSION 19
 #define DIRT_STANDARD_W 1920
 #define DIRT_STANDARD_H 1080
 #define MAX_FILES 512
@@ -2231,7 +2231,7 @@ static void emit_lut_dispatch(FILE *f, const catalog *cat)
     fprintf(f, "    }\n");
     fprintf(f, "    return result;\n");
     fprintf(f, "}\n");
-    fprintf(f, "float3 EFX_Catalog_LUTSample(float3 inputColor, uint profile, int quality)\n");
+    fprintf(f, "float3 EFX_Catalog_LUTSample(float3 inputColor, uint profile, int quality, bool nearestOverride)\n");
     fprintf(f, "{\n");
     fprintf(f, "    float3 result = inputColor;\n");
     while (i < cat->lut_count) {
@@ -2258,7 +2258,7 @@ static void emit_lut_dispatch(FILE *f, const catalog *cat)
                          e->domain_max[0], e->domain_max[1], e->domain_max[2]);
                 fprintf(f, "        if (quality == %d) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT%d%s, float2(%u.0, %u.0), %d.0, %d.0, float3(%s), float3(%s), inputColor, %s);\n",
                         t, ti, pointLookup ? "P" : "L", e->pw, e->ph, e->size, e->cols, dmn, dmx,
-                        pointLookup ? "true" : "false");
+                        pointLookup ? "true" : "nearestOverride");
             }
             {
                 const lut_entry *e = &cat->lut[j - 1];
@@ -2267,7 +2267,7 @@ static void emit_lut_dispatch(FILE *f, const catalog *cat)
                          e->domain_min[0], e->domain_min[1], e->domain_min[2]);
                 snprintf(dmx, sizeof(dmx), e->builtin ? "%.1f, %.1f, %.1f" : "%.17g, %.17g, %.17g",
                          e->domain_max[0], e->domain_max[1], e->domain_max[2]);
-                fprintf(f, "        if (quality < 0 || quality > 3) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT%dL, float2(%u.0, %u.0), %d.0, %d.0, float3(%s), float3(%s), inputColor, quality == 0);\n",
+                fprintf(f, "        if (quality < 0 || quality > 3) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT%dL, float2(%u.0, %u.0), %d.0, %d.0, float3(%s), float3(%s), inputColor, quality == 0 || nearestOverride);\n",
                         j - 1, e->pw, e->ph, e->size, e->cols, dmn, dmx);
             }
         }
@@ -2322,7 +2322,7 @@ static void emit_lut_direct_block(FILE *f, const catalog *cat)
     fprintf(f, "    float3 coord = ((nearestSample ? floor(p + 0.5) : p) + 0.5) / lutSize;\n");
     fprintf(f, "    return (tex3D(tex, coord).rgb - domainMin) / domainRange;\n");
     fprintf(f, "}\n");
-    fprintf(f, "float3 EFX_Catalog_LUTSampleDirect(float3 inputColor, uint profile, int quality)\n");
+    fprintf(f, "float3 EFX_Catalog_LUTSampleDirect(float3 inputColor, uint profile, int quality, bool nearestOverride)\n");
     fprintf(f, "{\n");
     fprintf(f, "    float3 result = inputColor;\n");
     i = 0;
@@ -2337,7 +2337,7 @@ static void emit_lut_direct_block(FILE *f, const catalog *cat)
         fprintf(f, "    if (profile == %du) // %s\n", pi, cat->lut[i].label);
         fprintf(f, "    {\n");
         if (!direct_ok) {
-            fprintf(f, "        result = EFX_Catalog_LUTSample(inputColor, profile, quality); // PNG-only atlas\n");
+            fprintf(f, "        result = EFX_Catalog_LUTSample(inputColor, profile, quality, nearestOverride); // PNG-only atlas\n");
         } else {
         {
             /* quality 0-3 -> tier offsets {0,0,1,2} clamped to the detected
@@ -2356,7 +2356,7 @@ static void emit_lut_direct_block(FILE *f, const catalog *cat)
                          e->domain_max[0], e->domain_max[1], e->domain_max[2]);
                 fprintf(f, "        if (quality == %d) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT%dD%s, %d.0, float3(%s), float3(%s), inputColor, %s);\n",
                         t, ti, pointLookup ? "P" : "L", e->size, dmn, dmx,
-                        pointLookup ? "true" : "false");
+                        pointLookup ? "true" : "nearestOverride");
             }
             {
                 const lut_entry *e = &cat->lut[j - 1];
@@ -2365,7 +2365,7 @@ static void emit_lut_direct_block(FILE *f, const catalog *cat)
                          e->domain_min[0], e->domain_min[1], e->domain_min[2]);
                 snprintf(dmx, sizeof(dmx), e->builtin ? "%.1f, %.1f, %.1f" : "%.17g, %.17g, %.17g",
                          e->domain_max[0], e->domain_max[1], e->domain_max[2]);
-                fprintf(f, "        if (quality < 0 || quality > 3) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT%dDL, %d.0, float3(%s), float3(%s), inputColor, quality == 0);\n",
+                fprintf(f, "        if (quality < 0 || quality > 3) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT%dDL, %d.0, float3(%s), float3(%s), inputColor, quality == 0 || nearestOverride);\n",
                         j - 1, e->size, dmn, dmx);
             }
         }
@@ -3273,7 +3273,9 @@ static int run_self_test(void)
             CHECK(fxh_data && strstr((const char *)fxh_data, "sampler3D EFX_Catalog_LUT0DP") != NULL &&
                   strstr((const char *)fxh_data, "sampler3D EFX_Catalog_LUT0DL") != NULL,
                   "direct path declares point/linear sampler3D pairs");
-            CHECK(fxh_data && strstr((const char *)fxh_data, "float3 EFX_Catalog_LUTSampleDirect(float3 inputColor, uint profile, int quality)") != NULL &&
+            CHECK(fxh_data && strstr((const char *)fxh_data, "float3 EFX_Catalog_LUTSample(float3 inputColor, uint profile, int quality, bool nearestOverride)") != NULL &&
+                  strstr((const char *)fxh_data, "float3 EFX_Catalog_LUTSampleDirect(float3 inputColor, uint profile, int quality, bool nearestOverride)") != NULL &&
+                  strstr((const char *)fxh_data, "inputColor, nearestOverride") != NULL &&
                   strstr((const char *)fxh_data, "tex3D(tex, coord)") != NULL,
                   "direct path dispatch mirrors the atlas ladder over tex3D");
             {

@@ -126,6 +126,30 @@ def audit(root):
  if "HDR" in S:
   hdr=strip((root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx").read_text(encoding="utf-8"))
   for n,want in POOL.items():ck(pool(hdr,n) is want,f"HDR: pooled policy for {n} must be {str(want).lower()}")
+ if "ColorTone" in S:
+  ct=strip((root/"Shaders/EchelonFX/Color/EchelonFX_ColorTone.fx").read_text(encoding="utf-8"))
+  apply=fn(ct,"EFX_ColorTone_ApplyLUT") or ""
+  fetch=fn(ct,"EFX_ColorTone_LUTFetch") or ""
+  fetch_calls=calls(apply,"EFX_ColorTone_LUTFetch")
+  ck("EFX_ColorTone_LUTInterpolation == 1 || sharpened" in apply and "q = max(q, 1)" in apply,
+     "ColorTone: Sharpened must use a trilinear tier, including at Performance")
+  ck(any(args and args[-1]=="false" for args in fetch_calls) and any(args and args[-1]=="true" for args in fetch_calls),
+     "ColorTone: Sharpened must mix distinct trilinear and nearest-voxel samples")
+  ck("EFX_Catalog_LUTSampleDirect(color, profile, quality, nearestSample)" in fetch
+     and "EFX_Catalog_LUTSample(color, profile, quality, nearestSample)" in fetch,
+     "ColorTone: nearest sampling must reach both catalog storage backends")
+  catalog_path=root/"Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh"
+  generator_path=root/"Harness/tools/native/efx_catalog/efx_catalog.c"
+  if catalog_path.is_file() and generator_path.is_file():
+   catalog=catalog_path.read_text(encoding="utf-8")
+   generator=generator_path.read_text(encoding="utf-8")
+   for signature in (
+    "float3 EFX_Catalog_LUTSample(float3 inputColor, uint profile, int quality, bool nearestOverride)",
+    "float3 EFX_Catalog_LUTSampleDirect(float3 inputColor, uint profile, int quality, bool nearestOverride)"):
+    ck(signature in catalog,f"ColorTone: generated catalog is missing {signature}")
+    ck(signature in generator,f"ColorTone: generator is missing {signature}")
+   ck("nearestOverride" in catalog and "nearestOverride" in generator,
+      "ColorTone: nearest sampling must propagate through generated dispatch")
  fwpath=root/"Shaders/EchelonFX/Core/EchelonFX_Framework.fx";ck(fwpath.is_file(),"Framework source missing")
  if fwpath.is_file():
   fw=strip(fwpath.read_text(encoding="utf-8"));ck("EFX_Framework_DebandDitherPS" in fw,"Framework global DD pass missing");ck("EFX_Framework_GrainPS" in fw,"Framework global grain pass missing")
@@ -139,6 +163,9 @@ def selftest():
  ok(re.findall(r"\bpass\s+(\w+)\s*\{",t)==["A","B"],"pass parser")
  ok(items('uniform int Q < ui_category = "Group"; ui_items = "Performance\\0Balanced\\0Quality\\0Ultra\\0Global\\0"; ui_tooltip = "contains; semicolons"; > = 1;','Q')==QUALITY,"selector parser with multi-property annotation")
  ok(fn("float4 PS(float2 uv) : SV_Target { return 0; }","PS")==" return 0; ","pixel shader semantic parser")
+ sample='float3 F(float3 c, int q) { if (mode == 3) q = max(q, 1); float3 a = G(c,q,false); float3 b = G(c,q,true); return lerp(a,b,0.5); }'
+ got=calls(fn(sample,"F"),"G")
+ ok(len(got)==2 and got[0][-1]=="false" and got[1][-1]=="true","separate trilinear and nearest dispatch")
  ok(stable("int M(){switch(x){case 0:return 2;case 1:return 0;}}","M")=={0:2,1:0},"stable map parser")
  ok(argsplit("a,f(b,c),float2(d,e),z")==["a","f(b,c)","float2(d,e)","z"],"nested argument parser")
  ok(pool("texture2D T < pooled=true; > { Width=1; };","T") is True,"pool parser")

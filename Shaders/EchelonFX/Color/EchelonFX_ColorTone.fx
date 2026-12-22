@@ -839,12 +839,13 @@ float3 EFX_ColorTone_FilmLookTransform(float3 color, int look)
 // available tier, so single-size LUTs render at every quality) plus the
 // explicit domain handling for out-of-domain energy.
 // ---------------------------------------------------------------------------
-float3 EFX_ColorTone_LUTFetch(float3 color, uint profile, int quality)
+float3 EFX_ColorTone_LUTFetch(float3 color, uint profile, int quality, bool nearestSample)
 {
 #if EFX_CATALOG_LUT_DIRECT_AVAILABLE
-    if (EFX_ColorTone_LUTSource == 1) return EFX_Catalog_LUTSampleDirect(color, profile, quality);
+    if (EFX_ColorTone_LUTSource == 1)
+        return EFX_Catalog_LUTSampleDirect(color, profile, quality, nearestSample);
 #endif
-    return EFX_Catalog_LUTSample(color, profile, quality);
+    return EFX_Catalog_LUTSample(color, profile, quality, nearestSample);
 }
 float3 EFX_ColorTone_ApplyLUT(float3 color, int dispatchQuality)
 {
@@ -852,17 +853,21 @@ float3 EFX_ColorTone_ApplyLUT(float3 color, int dispatchQuality)
     if (!(EFX_ColorTone_LUTProfile == 0 || EFX_ColorTone_LUTStrength <= 0.0))
     {
         int q = dispatchQuality;
-        if (EFX_ColorTone_LUTInterpolation == 1) q = max(q, 1);
-        else if (EFX_ColorTone_LUTInterpolation == 2) q = 0;
+        const bool sharpened = EFX_ColorTone_LUTInterpolation == 3;
+        if (EFX_ColorTone_LUTInterpolation == 1 || sharpened)
+            q = max(q, 1);
+        else if (EFX_ColorTone_LUTInterpolation == 2)
+            q = 0;
         const float3 inDomain = saturate(color);
-        float3 lut = EFX_ColorTone_LUTFetch(inDomain, (uint)EFX_ColorTone_LUTProfile, q);
-        if (EFX_ColorTone_LUTInterpolation == 3)
+        float3 lut = EFX_ColorTone_LUTFetch(
+            inDomain, (uint)EFX_ColorTone_LUTProfile, q, false);
+        if (sharpened)
         {
-            // Sharpen toward the nearest voxel of the dispatched tier.
-            const float gridDiv = (q >= 3) ? 64.0 : ((q == 2) ? 32.0 : 16.0);
-            const float3 nearest = round(inDomain * gridDiv) / gridDiv;
+            // Blend trilinear filtering with a true nearest-voxel lookup from
+            // the same catalog tier. The catalog applies texel-center rounding
+            // for both atlas and direct 3D-texture storage.
             const float3 nearestLut = EFX_ColorTone_LUTFetch(
-                saturate(nearest), (uint)EFX_ColorTone_LUTProfile, q);
+                inDomain, (uint)EFX_ColorTone_LUTProfile, q, true);
             lut = lerp(lut, nearestLut, 0.5);
         }
         const float outside = max(max(color.r, max(color.g, color.b)) - 1.0, 0.0);
