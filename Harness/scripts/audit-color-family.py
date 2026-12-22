@@ -181,6 +181,12 @@ def audit(root):
       f"{family}: pooled policy for {n} must be {str(want).lower()}")
  if "ColorTone" in S:
   ct=strip((root/"Shaders/EchelonFX/Color/EchelonFX_ColorTone.fx").read_text(encoding="utf-8"))
+  piecewise=fn(ct,"EFX_ColorTone_Piecewise") or ""
+  ck("float shldrStr = max(EFX_ColorTone_PiecewiseShoulderStrength, 0.0);" in piecewise
+     and "float shldrExponent = (shldrStr > 0.0) ? shldrStr : 1.0;" in piecewise
+     and "pow(1.0 - saturate(t), shldrExponent)" in piecewise
+     and "max(EFX_ColorTone_PiecewiseShoulderStrength, 0.01)" not in piecewise,
+     "ColorTone: zero Piecewise Filmic shoulder strength must retain the linear shoulder; positive values preserve the power curve")
   apply=fn(ct,"EFX_ColorTone_ApplyLUT") or ""
   fetch=fn(ct,"EFX_ColorTone_LUTFetch") or ""
   fetch_calls=calls(apply,"EFX_ColorTone_LUTFetch")
@@ -380,6 +386,14 @@ def selftest():
  manual_scope=re.sub(r"\s+","", "float effectiveRegion = (blendMode != 0) ? region * diffusionPresence : region; const float grainPresence = (blendMode != 0) ? 1.0 : diffusionPresence;")
  ok("effectiveRegion=(blendMode!=0)?region*diffusionPresence:region;" in manual_scope and "constfloatgrainPresence=(blendMode!=0)?1.0:diffusionPresence;" in manual_scope,"Diffusion inline region/grain scope parser")
  ok(fn("float4 PS(float2 uv){return 0;}","PS")=="return 0;","function parser")
+ def shoulder_response(t,strength):
+  exponent=strength if strength>0.0 else 1.0
+  t=min(max(t,0.0),1.0)
+  return 1.0-(1.0-t)**exponent
+ ok(all(abs(shoulder_response(t,0.0)-t)<1.0e-12 for t in (0.0,0.25,0.5,0.75,1.0)),
+    "Piecewise Filmic zero shoulder strength is linear")
+ ok(shoulder_response(0.5,2.0)>shoulder_response(0.5,1.0),
+    "Piecewise Filmic positive strength retains the harder shoulder response")
  pq_guard="#if defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE >= 3)\nfallback;\n#else\nOklab;\n#endif"
  ok(guarded_pq_fallback(pq_guard,"fallback;","Oklab"),"PQ/HLG luminance fallback guard")
  bad_pq_guard=pq_guard.replace("fallback;","Oklab;")
