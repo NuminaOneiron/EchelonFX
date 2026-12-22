@@ -298,7 +298,9 @@ void EFX_ATR_AccumTap(sampler2D source, float2 uv, float2 offset, float kernel, 
     // Fetch neighbor depth only when the basic depth stop or the optional
     // plane-aware normal stop consumes it.
     float neighborDepth = 0.0;
-    if (depthValid || depthUsable)
+    const bool normalDepthActive = depthUsable
+        && EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0;
+    if (depthValid || normalDepthActive)
         neighborDepth = EFX_SampleDepth(suv);
     float w = EFX_ATR_Weight(lumaC, neighborLuma, centerDepth, neighborDepth, kernel, depthValid);
     // Plane-bilateral normal-aware edge-stop (opt-in): scales the weight by
@@ -466,7 +468,8 @@ float4 EFX_ATR_Step1(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // depth-unusable path instead of always issuing and selecting).
     float centerDepth = 0.0;
     const bool tapsNeeded = EFX_ATR_Strength > 0.0 || dbg == 6;
-    if (tapsNeeded && (dv || duv)) centerDepth = EFX_SampleDepth(uv);
+    const bool normalDepthActive = duv && EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0;
+    if (tapsNeeded && (dv || normalDepthActive)) centerDepth = EFX_SampleDepth(uv);
 
     // The edge-response diagnostic keeps its analysis taps live even when
     // Strength is zero; the normal image path remains an exact passthrough.
@@ -482,7 +485,8 @@ float4 EFX_ATR_Step2(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // If-guarded center depth (see the Step1 pass).
     float centerDepth = 0.0;
     const bool tapsNeeded = EFX_ATR_Strength > 0.0 || dbg == 6;
-    if (tapsNeeded && (dv || duv)) centerDepth = EFX_SampleDepth(uv);
+    const bool normalDepthActive = duv && EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0;
+    if (tapsNeeded && (dv || normalDepthActive)) centerDepth = EFX_SampleDepth(uv);
     return EFX_ATR_FilterStep1(uv, EFX_ATR_BaseDilation(), q, dv, duv, centerDepth,
                                tapsNeeded,
                                saturate(EFX_ATR_QualityScale(q)));
