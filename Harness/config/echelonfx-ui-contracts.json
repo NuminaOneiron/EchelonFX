@@ -2327,6 +2327,7 @@
     "Color/EchelonFX_Bloom.fx": {
       "categoryOrder": [
         "Bloom",
+        "Color Management",
         "Blending",
         "Film Grain",
         "Depth Buffer",
@@ -2443,12 +2444,19 @@
             "Debug View"
           ],
           "sections": []
+        },
+        "Color Management": {
+          "primary": [
+            "Exact sRGB Transfer"
+          ],
+          "sections": []
         }
       }
     },
     "Color/EchelonFX_ColorTone.fx": {
       "categoryOrder": [
         "Color Tone",
+        "Color Management",
         "LUTs",
         "Tone Mapping",
         "Color Grading",
@@ -2652,6 +2660,12 @@
             "Debug View"
           ],
           "sections": []
+        },
+        "Color Management": {
+          "primary": [
+            "Exact sRGB Transfer"
+          ],
+          "sections": []
         }
       }
     },
@@ -2774,6 +2788,7 @@
     "Color/EchelonFX_HDR.fx": {
       "categoryOrder": [
         "HDR",
+        "Color Management",
         "Exposure",
         "Blending",
         "Film Grain",
@@ -2897,6 +2912,12 @@
         "Debug": {
           "primary": [
             "Debug View"
+          ],
+          "sections": []
+        },
+        "Color Management": {
+          "primary": [
+            "Exact sRGB Transfer"
           ],
           "sections": []
         }
