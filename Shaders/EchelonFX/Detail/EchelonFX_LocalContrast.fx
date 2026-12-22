@@ -424,14 +424,10 @@ float4 EFX_LC_StatsPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_LC_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_LC_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    // Uniform-coherent early-out mirroring the main pass's own bypass policy:
-    // with Strength 0 the CLAHE response term saturate(amount * 0.5) is
-    // exactly 0, the response branches fold out and the main pass provably
-    // never reads the statistics. The quarter-resolution pass still runs and
-    // writes a neutral sentinel; only its per-block sampling loop is skipped
-    // unless
-    // the effect diagnostic (view 6) keeps the response alive, exactly like
-    // the main pass's own exemption.
+    // CLAHE statistics are consumed only by the CLAHE implementation.
+    // Strength 0 skips the block scan; diagnostic view 6 keeps it active.
+    // The fixed technique still schedules this quarter-resolution pass, which
+    // writes a neutral sentinel whenever the statistics are not needed.
     if (!(EFX_LC_Strength > 0.0) && debugMode != 6)
         return float4(0.5, 0.5, 0.5, 1.0);
     if (EFX_LC_Implementation != 4) return float4(0.5, 0.5, 0.5, 1.0);

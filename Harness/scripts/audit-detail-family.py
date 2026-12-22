@@ -18,6 +18,8 @@ QUALITY = ["Performance", "Balanced", "Quality", "Ultra", "Global"]
 SPECS = {
     "LocalContrast": {
         "file": "EchelonFX_LocalContrast.fx",
+        "includes": ["../Core/EchelonFX_Kernel.fxh","../Core/EchelonFX_QualityScaling.fxh","../Core/EchelonFX_FilmGrain.fxh","../Core/EchelonFX_DetailAnalysis.fxh"],
+        "resources": ["EFX_LC_BlockStats","EFX_LC_BlockStatsSampler"],
         "prefix": "EFX_LC_",
         "implementation": "EFX_LC_Implementation",
         "stable": "EFX_LC_Implementation_Stable",
@@ -41,6 +43,8 @@ SPECS = {
     },
     "Sharpening": {
         "file": "EchelonFX_Sharpening.fx",
+        "includes": ["../Core/EchelonFX_Kernel.fxh","../Core/EchelonFX_QualityScaling.fxh","../Core/EchelonFX_FilmGrain.fxh","../Core/EchelonFX_DetailAnalysis.fxh"],
+        "resources": [],
         "prefix": "EFX_Sharp_",
         "implementation": "EFX_Sharp_Implementation",
         "stable": "EFX_Sharp_Implementation_Stable",
@@ -66,6 +70,8 @@ SPECS = {
     },
     "Clarity": {
         "file": "EchelonFX_Clarity.fx",
+        "includes": ["../Core/EchelonFX_Kernel.fxh","../Core/EchelonFX_QualityScaling.fxh","../Core/EchelonFX_FilmGrain.fxh","../Core/EchelonFX_GatherKernels.fxh"],
+        "resources": [],
         "prefix": "EFX_Clarity_",
         "implementation": "EFX_Clarity_Implementation",
         "stable": "EFX_Clarity_Implementation_Stable",
@@ -85,6 +91,8 @@ SPECS = {
     },
     "Relief": {
         "file": "EchelonFX_Relief.fx",
+        "includes": ["../Core/EchelonFX_Kernel.fxh","../Core/EchelonFX_QualityScaling.fxh","../Core/EchelonFX_FilmGrain.fxh"],
+        "resources": [],
         "prefix": "EFX_Relief_",
         "implementation": "EFX_Relief_Implementation",
         "stable": "EFX_Relief_Implementation_Stable",
@@ -324,24 +332,50 @@ def has_stale_comment(source: str) -> bool:
     return False
 
 
-def parse_uniform_controls(source: str, label: str, ck) -> None:
-    """Check every visible scalar UI control has complete, bounded metadata."""
+def parse_uniform_controls(source: str, label: str, ck) -> set[str]:
+    """Validate visible UI metadata, values, layout and executable use."""
     visible_count = 0
+    categories: set[str] = set()
+    code_source = re.sub(r'"(?:\\.|[^"\\])*"', '""', source)
+    number = r"-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
+
     for match in re.finditer(
         r"\buniform\s+(float(?:[1-4])?|int|bool)\s+([A-Za-z_]\w*)\b",
         source,
     ):
         scalar_type, name = match.groups()
         annotation = uniform_annotation(source, name)
-        if annotation is None:
+        if annotation is None or re.search(r"\bhidden\s*=\s*true\b", annotation):
             continue
-        if re.search(r"\bhidden\s*=\s*true\b", annotation):
-            continue
+
         visible_count += 1
-        ck(bool(re.search(r"\bui_category\s*=", annotation)),
+        category = re.search(r'\bui_category\s*=\s*"([^"]+)"', annotation)
+        ui_label = re.search(r'\bui_label\s*=\s*"([^"]*)"', annotation)
+        tooltip = tooltip_text(annotation)
+        section_header = name.endswith("Header")
+        if category:
+            categories.add(category.group(1))
+
+        ck(category is not None,
            f"{label}: visible control {name} has no UI category")
-        ck(bool(re.search(r"\bui_tooltip\s*=", annotation)),
-           f"{label}: visible control {name} has no tooltip")
+        ck(
+            ui_label is not None and (bool(ui_label.group(1).strip()) or section_header),
+            f"{label}: visible control {name} has no readable UI label",
+        )
+        ck(
+            tooltip is not None
+            and bool(tooltip.strip())
+            and len(tooltip) <= 450
+            and len(tooltip.splitlines()) <= 9
+            and all(len(line) <= 64 for line in tooltip.splitlines()),
+            f"{label}: tooltip for {name} is missing, oversized or poorly line-broken",
+        )
+
+        # Section headers organize the menu but are deliberately not shader inputs.
+        uses = len(re.findall(rf"\b{re.escape(name)}\b", code_source))
+        ck(section_header or uses >= 2,
+           f"{label}: visible control {name} is not consumed by shader code")
+
         if re.search(r'\bui_type\s*=\s*"combo"', annotation):
             items = string_items(annotation)
             ck(bool(items), f"{label}: combo {name} has no selectable items")
@@ -350,30 +384,48 @@ def parse_uniform_controls(source: str, label: str, ck) -> None:
                 rf"\s*<[\s\S]*?>\s*=\s*(-?\d+)\s*;",
                 source,
             )
+            ck(default_match is not None,
+               f"{label}: combo {name} has no numeric default")
             if items and default_match:
                 selected = int(default_match.group(1))
                 ck(0 <= selected < len(items),
                    f"{label}: combo {name} default {selected} is outside its {len(items)} items")
         elif scalar_type.startswith("float"):
-            min_match = re.search(r"\bui_min\s*=\s*(-?(?:\d+(?:\.\d*)?|\.\d+))", annotation)
-            max_match = re.search(r"\bui_max\s*=\s*(-?(?:\d+(?:\.\d*)?|\.\d+))", annotation)
-            ck(min_match is not None and max_match is not None,
-               f"{label}: float control {name} is missing ui_min/ui_max")
-            default_match = re.search(
+            minimum = re.search(rf"\bui_min\s*=\s*({number})", annotation)
+            maximum = re.search(rf"\bui_max\s*=\s*({number})", annotation)
+            default = re.search(
                 rf"\buniform\s+{re.escape(scalar_type)}\s+{re.escape(name)}"
-                rf"\s*<[\s\S]*?>\s*=\s*(-?(?:\d+(?:\.\d*)?|\.\d+))\s*;",
+                rf"\s*<[\s\S]*?>\s*=\s*({number})\s*;",
                 source,
             )
-            if min_match and max_match and default_match:
-                minimum = float(min_match.group(1))
-                maximum = float(max_match.group(1))
-                default = float(default_match.group(1))
-                ck(minimum <= maximum,
-                   f"{label}: {name} has an inverted UI range")
-                ck(minimum <= default <= maximum,
-                   f"{label}: {name} default {default} is outside [{minimum}, {maximum}]")
-    ck(visible_count > 0, f"{label}: no visible controls were parsed")
+            ck(minimum is not None and maximum is not None,
+               f"{label}: float control {name} is missing ui_min/ui_max")
+            ck(default is not None,
+               f"{label}: float control {name} has no numeric default")
+            step = re.search(rf"\bui_step\s*=\s*({number})", annotation)
+            if step:
+                ck(float(step.group(1)) > 0.0,
+                   f"{label}: float control {name} has a non-positive ui_step")
+            if minimum and maximum and default:
+                lo, hi, value = (
+                    float(minimum.group(1)),
+                    float(maximum.group(1)),
+                    float(default.group(1)),
+                )
+                ck(lo <= hi, f"{label}: {name} has an inverted UI range")
+                ck(lo <= value <= hi,
+                   f"{label}: {name} default {value} is outside [{lo}, {hi}]")
+        elif scalar_type == "bool":
+            default = re.search(
+                rf"\buniform\s+bool\s+{re.escape(name)}"
+                rf"\s*<[\s\S]*?>\s*=\s*(true|false)\s*;",
+                source,
+            )
+            ck(default is not None,
+               f"{label}: bool control {name} has no literal true/false default")
 
+    ck(visible_count > 0, f"{label}: no visible controls were parsed")
+    return categories
 
 def audit(root: Path) -> tuple[int, list[str]]:
     checks = 0
@@ -397,11 +449,37 @@ def audit(root: Path) -> tuple[int, list[str]]:
         ck(not has_stale_comment(raw),
            f"{family}: remove obsolete revision/fix-history comments")
 
-        for include in re.findall(
+        includes = re.findall(
             r'^\s*#\s*include\s*["<]([^">]+)[">]', source, re.M
-        ):
+        )
+        ck(includes == spec["includes"],
+           f"{family}: direct include contract changed: {includes}")
+        for include in includes:
             ck((path.parent / include).resolve().is_file(),
                f"{family}: unresolved include {include}")
+
+        resources = re.findall(
+            r"^\s*(?:texture\w*|sampler\w*)\s+([A-Za-z_]\w*)",
+            source, re.M,
+        )
+        ck(resources == spec["resources"],
+           f"{family}: private resource declarations changed: {resources}")
+        executable_source = re.sub(r'"(?:\\.|[^"\\])*"', '""', source)
+        for resource in resources:
+            uses = len(re.findall(rf"\b{re.escape(resource)}\b", executable_source))
+            ck(uses >= 2, f"{family}: resource {resource} is declared but unused")
+
+        function_names = re.findall(
+            r"^\s*(?:(?:static|inline|const)\s+)*"
+            r"(?:float(?:[1-4](?:x[1-4])?)?|int(?:[1-4])?|uint|bool|void|half(?:[1-4])?)"
+            r"\s+([A-Za-z_]\w*)\s*\([^;{}]*\)\s*"
+            r"(?::\s*[A-Za-z_]\w*)?\s*\{",
+            source, re.M,
+        )
+        for function_name in function_names:
+            uses = len(re.findall(rf"\b{re.escape(function_name)}\b", executable_source))
+            ck(uses >= 2,
+               f"{family}: helper/entry-point {function_name} is declared but unreachable")
 
         technique = find_block(
             source, rf"\btechnique\s+{re.escape(spec['technique'])}\b[^{{]*\{{"
@@ -418,12 +496,21 @@ def audit(root: Path) -> tuple[int, list[str]]:
            f"{family}: Implementation UI order/items mismatch: {impl_items}")
         ck(stable_ids(source, spec["stable"]) == spec["ids"],
            f"{family}: stable Implementation-ID translation mismatch")
+        selector_branches = {
+            int(value) for value in re.findall(
+                rf"\b{re.escape(spec['implementation'])}\s*==\s*(\d+)",
+                source,
+            )
+        }
+        ck(selector_branches == set(spec["ids"].values()),
+           f"{family}: an Implementation item has no reachable stable-ID branch")
 
         quality_items = string_items(uniform_annotation(source, spec["quality"]))
         ck(quality_items == QUALITY,
            f"{family}: Quality must be Performance/Balanced/Quality/Ultra/Global")
 
         header = technique_header(source, spec["technique"])
+        categories: list[str] = []
         if header is not None:
             primary_order = re.search(
                 r'ui_category_order\s*=\s*"((?:\\.|[^"\\])*)"', header
@@ -458,7 +545,10 @@ def audit(root: Path) -> tuple[int, list[str]]:
         else:
             ck(False, f"{family}: technique metadata header is missing")
 
-        parse_uniform_controls(source, family, ck)
+        control_categories = parse_uniform_controls(source, family, ck)
+        for category in control_categories:
+            ck(category in categories,
+               f"{family}: control category {category!r} is not in the ordered category list")
 
         composite = function_body(source, spec["composite"])
         ck(composite is not None, f"{family}: composite entry point is missing")
@@ -678,6 +768,27 @@ def audit(root: Path) -> tuple[int, list[str]]:
        and "spacing*4.0" in compact(clarity)
        and "guidedA=deviation/(deviation+bandDisagreement*4.0+1.0e-4)" in compact(clarity),
        "Clarity octave and guided halo suppression contracts are incomplete")
+
+    ck(
+        "intexposureCount=(quality<=0)?2:((quality==1)?3:((quality==2)?4:5));"
+        in compact(lc),
+        "Local Contrast exposure fusion must use its 2/3/4/5 quality ladder",
+    )
+    ck(
+        "if(quality>=1)" in compact(sharp)
+        and "if(quality>=2)" in compact(sharp)
+        and "if(quality>=3)" in compact(sharp),
+        "Sharpening multi-scale refinement must add Balanced, Quality and Ultra stages",
+    )
+    ck(
+        len(call_args(clarity, "EFX_RingGather")) == 3,
+        "Clarity must keep one gather for the first two methods and two for Octave Punch",
+    )
+    ck(
+        "inttapCount=(quality<=0)?2:((quality==1)?4:((quality==2)?6:8));"
+        in compact(relief),
+        "Relief color-derived sampling must use its 2/4/6/8 quality ladder",
+    )
 
     relief_parallax = relief[relief.find("else if (reliefResponse && EFX_Relief_Implementation == 4)"):]
     ck(
