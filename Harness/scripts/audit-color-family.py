@@ -92,8 +92,8 @@ def guarded_pq_fallback(src,fallback,oklab):
    return True
  return False
 def guarded_sdr_block(src,tokens):
- pattern=(r"#if\\s+!defined\\s*\\(\\s*BUFFER_COLOR_SPACE\\s*\\)\\s*\\|\\|"
-          r"\\s*\\(\\s*BUFFER_COLOR_SPACE\\s*<\\s*3\\s*\\)(.*?)#endif")
+ pattern=(r"#if\s+!defined\s*\(\s*BUFFER_COLOR_SPACE\s*\)\s*\|\|"
+          r"\s*\(\s*BUFFER_COLOR_SPACE\s*<\s*3\s*\)(.*?)#endif")
  return any(all(token in m.group(1) for token in tokens)
             for m in re.finditer(pattern,src,re.S))
 def pool(s,n):
@@ -296,7 +296,7 @@ def selftest():
  ok(guarded_pq_fallback(pq_guard,"fallback;","Oklab"),"PQ/HLG luminance fallback guard")
  bad_pq_guard=pq_guard.replace("fallback;","Oklab;")
  ok(not guarded_pq_fallback(bad_pq_guard,"fallback;","Oklab"),"reject Oklab transform in PQ/HLG branch")
- sdr_guard="#if !defined(BUFFER_COLOR_SPACE) || (BUFFER_COLOR_SPACE < 3)\\nLab;\\n#endif"
+ sdr_guard="#if !defined(BUFFER_COLOR_SPACE) || (BUFFER_COLOR_SPACE < 3)\nLab;\n#endif"
  ok(guarded_sdr_block(sdr_guard,("Lab;",)),"SDR/scRGB processing guard")
  ok(not guarded_sdr_block(sdr_guard.replace("< 3","< 2"),("Lab;",)),"reject incomplete SDR/scRGB guard")
  ok(fn("float4 PS(float2 uv){return 0;","PS") is None,"truncation detection")
