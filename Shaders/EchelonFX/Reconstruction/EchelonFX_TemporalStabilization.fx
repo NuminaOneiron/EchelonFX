@@ -342,16 +342,21 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     if (!EFX_Motion_Published(EFX_TAA_FrameCount))
         return float4(src.rgb, 0.0);
     float4 motion = EFX_Motion_Sample(uv);
+    const bool temporalDepthUsable = EFX_Kernel_DepthUsable(
+        EFX_TAA_DepthAvailable, EFX_FWActiveR, EFX_FW1R);
+    float currentDepth = 0.0;
+    bool currentDepthFetched = false;
+
     // Optional disocclusion rescue: when the center vector is invalid,
-    // select the nearest-depth valid neighbor vector. Valid center vectors
-    // bypass the search; the result still passes the normal validity and
-    // confidence checks below.
-    if (EFX_TAA_DisocclusionRescue && !EFX_Motion_IsValid(motion)
-        && EFX_Kernel_DepthUsable(EFX_TAA_DepthAvailable, EFX_FWActiveR, EFX_FW1R))
-        motion = EFX_Motion_DilateNearest(uv, EFX_SampleDepth(uv));
-    float confidenceThreshold = EFX_TAA_OverrideMotion ? EFX_TAA_MotionConfidence : -1.0;
-    if (!EFX_Motion_IsValid(motion) || EFX_Motion_Confidence(motion) <= 0.0
-        || (confidenceThreshold >= 0.0 && EFX_Motion_Confidence(motion) < confidenceThreshold))
+    // select the nearest-depth valid neighbor vector. Reuse its center-depth
+    // sample for later depth rejection when both consumers need it.
+    if (EFX_TAA_DisocclusionRescue && !EFX_Motion_IsValid(motion) && temporalDepthUsable)
+    {
+        currentDepth = EFX_SampleDepth(uv);
+        currentDepthFetched = true;
+        motion = EFX_Motion_DilateNearest(uv, currentDepth);
+    }
+    if (!EFX_Motion_IsValid(motion) || EFX_Motion_Confidence(motion) <= 0.0)
         return float4(src.rgb, 0.0);
 
     // Use the shared reprojection helper so temporal consumers apply the
@@ -359,6 +364,30 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // never wrapped.
     float2 previousUV;
     if (!EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
+        return float4(src.rgb, 0.0);
+
+    // The local confidence override follows the same Framework depth region
+    // as the final composite. Outside that region, the shared provider's
+    // global validity/confidence contract remains authoritative.
+    bool overrideRegionActive = true;
+    if (EFX_TAA_OverrideMotion)
+    {
+        const EFX_DepthState overrideDepthState = EFX_Kernel_DepthState(
+            false, 0, 0.0, 1.0, 0.02, EFX_TAA_DepthAvailable,
+            EFX_FWActiveR, EFX_FW0R, EFX_FW1R);
+        const bool overrideRegionNeedsDepth = overrideDepthState.usable
+            && (overrideDepthState.layer > 0 || overrideDepthState.baseline > 0.0);
+        if (overrideRegionNeedsDepth && !currentDepthFetched)
+        {
+            currentDepth = EFX_SampleDepth(uv);
+            currentDepthFetched = true;
+        }
+        overrideRegionActive = EFX_Kernel_DepthGateD(
+            currentDepth, overrideDepthState, 1.0) > 0.0;
+    }
+    const float confidenceThreshold = (EFX_TAA_OverrideMotion && overrideRegionActive)
+        ? EFX_TAA_MotionConfidence : -1.0;
+    if (confidenceThreshold >= 0.0 && EFX_Motion_Confidence(motion) < confidenceThreshold)
         return float4(src.rgb, 0.0);
 
     float4 previousHistory = tex2D(EFX_TAA_HistoryColorLinear, previousUV);
@@ -501,12 +530,18 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     float colorAgreement = saturate(1.0 - colorDelta * EFX_TAA_ColorReject);
     float depthAgreement = 1.0;
 
-    // Current depth is sampled only when depth-based history rejection is active.
-    if (EFX_TAA_UseDepth && EFX_Kernel_DepthUsable(EFX_TAA_DepthAvailable, EFX_FWActiveR, EFX_FW1R))
+    // Current depth is sampled only when the region gate, disocclusion
+    // rescue or depth-based history rejection needs it. Reuse the same value
+    // across those consumers when their predicates overlap.
+    if (EFX_TAA_UseDepth && temporalDepthUsable)
     {
-        float currentDepth = EFX_SampleDepth(uv);
-        // The depth history fetch was hoisted into the freshness check above
-        // (the epoch term needed its green channel); reuse the depth value.
+        if (!currentDepthFetched)
+        {
+            currentDepth = EFX_SampleDepth(uv);
+            currentDepthFetched = true;
+        }
+        // The depth-history fetch was hoisted into the freshness check above
+        // because its epoch tag is also required there.
         float previousDepth = previousDepthEpoch.r;
         float relativeDepthDelta = abs(currentDepth - previousDepth) / max(abs(currentDepth), 0.025);
         depthAgreement = saturate(1.0 - relativeDepthDelta * EFX_TAA_DepthReject);
