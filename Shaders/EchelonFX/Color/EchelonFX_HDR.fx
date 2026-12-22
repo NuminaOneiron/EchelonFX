@@ -200,11 +200,6 @@ uniform bool EFX_HDR_UseExposure < ui_category = "Exposure"; ui_label = "Enable 
         "preserved for re-enabling.\n"
         "";  ui_category_closed = 1;> = false;
 
-// control): the Adaptive Normalization history is a 1x1 texture, so every
-// reprojected UV sampled the same texel and the toggle provably could not
-// change the output - its own tooltip disclosed this. It also paid a motion
-// fetch plus a re-sample per statistics pass while enabled. The histories
-
 uniform bool EFX_HDR_UseAutoExposure < ui_category = "Exposure"; ui_label = "Enable Auto Exposure"; ui_tooltip =
         "Single control point for auto exposure (requires 'Enable\n"
         "Exposure'): when checked, the\n"
@@ -781,18 +776,12 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     const int debugMode = EFX_Kernel_Debug(EFX_HDR_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    // Metering bypass: the quality-scaled grid only runs while a consumer
-    // exists (an active exposure stage with auto exposure on, the guided
-    // scene mean of the reconstruction implementation - whose composite
-    // consumer carries the Strength/debug-8/9 activity gate the GuidedBase
-    // pass mirrors exactly, so the grid no longer runs for an inert guided
-    // stage - or one of the exposure-dependent diagnostics). Highlight
-    // Expansion (implementation 1) consumes no scene statistics, so it does
-    // not require the grid. Otherwise the pass early-outs and
-    // carries the adapted history forward: the 1x1 adaptation pair keeps
-    // re-tagging that value, so the temporal state stays alive and fresh and
-    // enabling the stage later resumes from the last measured exposure
-    // instead of re-adapting from scratch.
+    // Metering runs only when a consumer is active: auto exposure, the
+    // Guided Range Recovery scene mean when its strength/debug gate is open,
+    // or an exposure-dependent diagnostic. Highlight Expansion does not
+    // consume scene statistics. Otherwise, return the existing history value
+    // while keeping its frame and epoch tags current, so exposure resumes
+    // without discarding the adapted state.
     bool statsNeeded = (EFX_HDR_UseExposure && EFX_HDR_UseAutoExposure)
                        || (EFX_HDR_Implementation == 0 && (saturate(EFX_HDR_Strength) > 0.0 || debugMode == 8 || debugMode == 9))
                        || debugMode == 7 || debugMode == 8 || debugMode == 9;
