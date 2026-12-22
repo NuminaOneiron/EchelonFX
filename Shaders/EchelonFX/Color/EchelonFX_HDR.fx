@@ -91,22 +91,7 @@ uniform int EFX_HDR_Quality < ui_category = "HDR"; ui_label = "Quality"; ui_type
         "";  ui_category_closed = 1;> = 1;
 
 
-float3 EFX_HDR_ToLinearHDR(float3 c)
-{
-#if EFX_BUFFER_IS_HDR
-    return EFX_ToLinearHDR(c);
-#else
-    return EFX_HDR_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
-#endif
-}
-float3 EFX_HDR_FromLinearHDR(float3 c)
-{
-#if EFX_BUFFER_IS_HDR
-    return EFX_FromLinearHDR(c);
-#else
-    return EFX_HDR_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
-#endif
-}
+
 
 uniform float EFX_HDR_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Master mix of the active HDR implementation's\n"
@@ -218,6 +203,23 @@ uniform bool EFX_HDR_ExactSRGB < ui_category = "Color Management"; ui_category_c
         "preserves the gamma-2.2 approximation. scRGB stays linear;\n"
         "PQ/HLG remain encoded and are not decoded by this option.\n"
         ""; > = false;
+
+float3 EFX_HDR_ToLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_ToLinearHDR(c);
+#else
+    return EFX_HDR_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
+#endif
+}
+float3 EFX_HDR_FromLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_FromLinearHDR(c);
+#else
+    return EFX_HDR_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
+#endif
+}
 
 uniform bool EFX_HDR_UseExposure < ui_category = "Exposure"; ui_label = "Enable Exposure"; ui_tooltip =
         "Enables the Exposure stage. When off, exposure\n"
