@@ -656,13 +656,13 @@ def audit(root: Path) -> tuple[int, list[str]]:
     _expect(step1.count("EFX_ATR_Strength > 0.0 && (dv || duv)") == 1
             and step2.count("EFX_ATR_Strength > 0.0 && (dv || duv)") == 1,
             "AtrousDenoiser: Strength zero must skip both step-pass center-depth reads", errors)
+    atr_output = function_body(atr, "EFX_ATR_Output")
     _expect(
         "EFX_ATR_BaseDilation() * 0.5" in step1
         and "EFX_ATR_FilterStep1(uv, EFX_ATR_BaseDilation()," in step2
         and "uv, EFX_ATR_BaseDilation() * 2.0, resolvedQuality" in atr_output,
         "AtrousDenoiser: full-resolution and half-resolution iterations must use 1x/2x/4x tap spacing", errors,
     )
-    atr_output = function_body(atr, "EFX_ATR_Output")
     _expect(
         "if (gateNeedsDepth || (finalIterationActive && finalFilterNeedsDepth))" in atr_output
         and "finalIterationActive = EFX_ATR_Strength > 0.0 && EFX_ATR_FinalIterationStrength > 0.0" in atr_output,
