@@ -802,24 +802,17 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // nothing); with the framework inactive the guard is inert.
     if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
         debugMode = 0;
-    // Pooled control-texel fetches: texels 4/5 (the global Debanding &
-    // Dithering pair) and texels 10/11 (the global Film Grain pair) are
-    // consumed only by their override paths - EFX_Kernel_FilmGrainDelta
-    // returns exactly 0.0.xxx while Override Film Grain is off (or an
-    // effect-specific diagnostic view is selected) and the DD stage only runs
-    // while Override DD is enabled or a shared DD diagnostic view is selected
-    // - so their fetches fold into those conditions (bit-identical: the
-    // states the skipped fetches would have resolved are never consumed).
+    // DD texels 4/5 are fetched only when a local override or an on-demand
+    // shared diagnostic consumes them. Local grain always uses this effect's
+    // own controls when enabled; when disabled, Framework has already applied
+    // its full-screen grain pass. No Framework grain texels are consumed here.
     const bool ddNeeded = (EFX_Bloom_OverrideDD && EFX_Bloom_MasterActive())
                        || (!EFX_Bloom_OverrideDD && debugMode >= 9 && debugMode <= 11);
-    const bool grainNeeded = EFX_Bloom_OverrideGrain && EFX_Bloom_MasterActive() && debugMode < 6;
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW10 = grainNeeded ? EFX_Kernel_Texel(10) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Bloom_OverrideGrain, EFX_Bloom_Grain, EFX_Bloom_GrainAmount, EFX_Bloom_GrainSize,
                                                             EFX_Bloom_GrainAnchor, EFX_Bloom_GrainShadowReach, EFX_Bloom_GrainHighlightReach,
-                                                            EFX_Bloom_GrainDecorrelation, EFX_Bloom_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_Bloom_GrainDecorrelation, EFX_Bloom_GrainAnimationSpeed, EFX_FWActive, float4(0.0, 0.0, 0.0, 0.0), float4(0.0, 0.0, 0.0, 0.0));
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Bloom_OverrideDD, EFX_Bloom_DebandMode, EFX_Bloom_DebandStrength, EFX_Bloom_DebandThreshold, EFX_Bloom_DebandSampling, EFX_Bloom_DitherMode, EFX_Bloom_DitherStrength, EFX_Bloom_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
 
     // Pass-through fast path: with the master Strength or Intensity at zero
