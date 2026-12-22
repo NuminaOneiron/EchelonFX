@@ -554,7 +554,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         _expect(not other_overrides,
                 f"{rel}: unexpected local overrides for structural reconstruction: {sorted(other_overrides)!r}",
                 errors)
-        checks += 6
+        checks += 7
 
         closure = audit_include_closure(root, path, errors)
         _expect(bool(closure), f"{rel}: dependency closure is empty", errors)
@@ -589,6 +589,19 @@ def audit(root: Path) -> tuple[int, list[str]]:
         checks += 2
     else:
         errors.append("Shaders/EchelonFX/Core/EchelonFX_Framework.fx: missing Framework source")
+
+    # The scoped local processor must blend only inside the resolved effect
+    # region; region zero is an exact passthrough and region one uses the full
+    # processed value.
+    scoped_body = function_body(kernel, "EFX_Kernel_DebandDitherScoped")
+    scoped_normalized = re.sub(r"\\s+", "", scoped_body)
+    _expect(
+        "saturate(activeRegion)" in scoped_body
+        and "if(scope>0.0)" in scoped_normalized
+        and "lerp(composite.rgb,processed.rgb,scope)" in scoped_normalized,
+        "EchelonFX_Kernel: local Debanding & Dithering must be region-scoped", errors,
+    )
+    checks += 1
 
     # Implementation-specific invariants and numerical safety contracts.
     aa = (root / EFFECTS["SpatialAA"]["path"]).read_text(encoding="utf-8", errors="replace")
