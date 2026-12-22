@@ -864,7 +864,8 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "EFX_Kernel_DepthState(false,0,0.0,1.0,0.02" in motion_override_compact
         and "EFX_Kernel_DepthGateD(currentDepth,overrideDepthState,1.0)" in motion_override_compact
         and "EFX_TAA_OverrideMotion&&EFX_TAA_MotionConfidence>0.0" in motion_override_compact
-        and "EFX_TAA_OverrideMotion&&overrideRegionActive" in motion_override_compact,
+        and "EFX_TAA_MotionConfidence>0.0&&overrideRegionActive)?EFX_TAA_MotionConfidence:-1.0;" in motion_override_compact
+        and "if(confidenceThreshold>=0.0&&EFX_Motion_Confidence(motion)<confidenceThreshold)" in motion_override_compact,
         "TemporalStabilization: local motion confidence override must follow the active Framework depth region", errors,
     )
     _expect(
@@ -876,18 +877,29 @@ def audit(root: Path) -> tuple[int, list[str]]:
     taa_uniforms = parse_uniforms(taa)
     override_motion = taa_uniforms.get("EFX_TAA_OverrideMotion")
     confidence_uniform = taa_uniforms.get("EFX_TAA_MotionConfidence")
+    # FX UI strings are often wrapped across adjacent quoted lines. Compare
+    # normalized whitespace so harmless line breaks do not change the contract.
+    override_motion_tooltip = (
+        re.sub(r"\\s+", " ", override_motion["tooltip"].lower())
+        if override_motion is not None else ""
+    )
+    confidence_tooltip = (
+        re.sub(r"\\s+", " ", confidence_uniform["tooltip"].lower())
+        if confidence_uniform is not None else ""
+    )
     _expect(
         override_motion is not None and override_motion["type"] == "bool"
         and override_motion["default"].lower() == "false"
-        and "active framework depth region" in override_motion["tooltip"].lower()
+        and "active framework depth region" in override_motion_tooltip
         and confidence_uniform is not None and confidence_uniform["type"] == "float"
         and confidence_uniform["default"] == "0.5"
-        and "active framework depth region" in confidence_uniform["tooltip"].lower(),
+        and "active framework depth region" in confidence_tooltip,
         "TemporalStabilization: local motion override must be optional and its UI must describe regional scope", errors,
     )
     _expect(
-        "provider's publication and validity gates always remain in" in override_motion["tooltip"].lower()
-        and "provider" in confidence_uniform["tooltip"].lower(),
+        "provider publication and validity gates always remain in force" in override_motion_tooltip
+        and "unpublished vectors cannot be restored" in override_motion_tooltip
+        and "provider validity still applies" in confidence_tooltip,
         "TemporalStabilization: consumer confidence threshold must not imply it replaces provider publication", errors,
     )
     taa_output = function_body(taa, "EFX_TAA_Output")
