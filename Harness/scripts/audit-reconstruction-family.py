@@ -629,7 +629,11 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "SpatialDenoiser: impulse depth agreement must use the documented relative-depth metric",
         errors,
     )
-    checks += 2
+    _expect(
+        "secondMomentDelta-meanDelta*meanDelta" in re.sub(r"\s+", "", dn_pixel),
+        "SpatialDenoiser: variance guidance must use center-relative moments", errors,
+    )
+    checks += 3
 
     atr = (root / EFFECTS["AtrousDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
     atr_uniforms = parse_uniforms(atr)
@@ -672,10 +676,18 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "EFX_ATR_FinalIterationStrength" in atr_output and "finalIterationActive" in atr_output,
         "AtrousDenoiser: optional final iteration must be wired to its zero-disabled control", errors,
     )
+    atr_filter = function_body(atr, "EFX_ATR_Filter")
+    atr_tap = function_body(atr, "EFX_ATR_AccumTap")
+    atr_filter_compact = re.sub(r"\s+", "", atr_filter)
+    _expect(
+        "lumaDeltaSum" in atr_tap and "lumaDeltaSecondMoment" in atr_tap
+        and "secondMomentDelta-meanDelta*meanDelta" in atr_filter_compact,
+        "AtrousDenoiser: variance guidance must accumulate center-relative moments", errors,
+    )
     _expect(all(name in atr for name in ("EFX_ATR_Step1Tex", "EFX_ATR_Step2Tex"))
             and "pooled = true" in atr,
             "AtrousDenoiser: two pooled scratch targets must remain declared", errors)
-    checks += 6
+    checks += 8
 
     taa = (root / EFFECTS["TemporalStabilization"]["path"]).read_text(encoding="utf-8", errors="replace")
     taa_resolve = function_body(taa, "EFX_TAA_Resolve")
@@ -685,6 +697,10 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and "historyMax = lerp(historyMax, tightenedHistoryMax, overlapMask);" in taa_resolve,
         "TemporalStabilization: variance-clamp intersection must preserve ordered bounds",
         errors,
+    )
+    _expect(
+        "secondMomentDelta-meanDelta*meanDelta" in re.sub(r"\s+", "", taa_resolve),
+        "TemporalStabilization: adaptive feedback must use center-relative moments", errors,
     )
     clamp_declaration = taa_resolve.find("const float2 clampCenter")
     clamp_sample = taa_resolve.find("clampSeed = EFX_SampleColor(clampCenter).rgb;")
