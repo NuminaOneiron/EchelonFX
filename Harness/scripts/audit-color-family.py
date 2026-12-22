@@ -211,6 +211,10 @@ def audit(root):
   r"axis\s*\*\s*5\.0", r"axis\s*\*\s*6\.0",
   r"axis\s*\*\s*7\.0")),
     "Bloom: separable kernel must increase its sampling footprint at each higher quality tier")
+ ck(all((f"EFX_Bloom_WeightTap(src, uv,  offset{i}, weight{i}," in bloom_taps
+         and f"EFX_Bloom_WeightTap(src, uv, -offset{i}, weight{i}," in bloom_taps)
+        for i in range(1, 8)),
+    "Bloom: every Gaussian radius must sample mirrored positive/negative offsets with equal weights")
  diff_spacing=fn(strip(diff_source),"EFX_Diffusion_Spacing") or ""
  ck("EFX_QualityScale(quality)" in diff_spacing
     and "clamp(quality, 0, 3) + 1" in core_gather,
