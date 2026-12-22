@@ -513,8 +513,8 @@ float3 EFX_Bloom_Extract(float3 c)
     // tonemap and the FromLinearHDR conversion at the composite tail close
     // the round-trip. Other implementations skip the conversion (their
     // tuned sRGB-domain defaults are preserved).
-    bool linearOptics = (EFX_Bloom_Implementation == 3);
-    if (linearOptics)
+    bool hdrWorkingDomain = (EFX_Bloom_Implementation == 3);
+    if (hdrWorkingDomain)
         c = EFX_ToLinearHDR(c);
     float3 expanded = EFX_BrightPass(c, EFX_Bloom_Threshold, EFX_Bloom_Knee, EFX_Bloom_MaxBrightness);
     float exLuma = EFX_Luma(expanded);
