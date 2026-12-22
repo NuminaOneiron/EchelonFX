@@ -163,25 +163,26 @@ uniform float EFX_TAA_ClampPadding < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temp
         "before the history is clamped into it - the core\n"
         "ghost-versus-shimmer tradeoff of the resolve."; > = 0.02;
 // Motion Vectors group (consumer-side temporal refinement controls). The
-// group inherits the framework's published validity and publish-side
-// confidence gate by default; the Override Motion Vectors toggle routes the
-// consumer-side confidence threshold into the resolve's rejection chain. The
+// shared provider always owns publication and base validity. The optional
+// local confidence threshold adds a stricter consumer-side rejection gate
+// inside the active Framework depth region; it cannot restore unpublished
+// vectors. The
 // Catmull-Rom History, Adaptive Feedback and History Clamp are opt-in
 // temporal refinements. Their disabled defaults preserve the base resolve;
 // enabled controls refine filtering without adding resolve/store passes.
 uniform bool EFX_TAA_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
-        "When enabled, this effect applies its own Confidence\n"
-        "Threshold to the published motion vectors instead of\n"
-        "relying on the provider's publish-side acceptance gate.\n"
-        "Disabled: the effect inherits the provider's gate so the\n"
-        "whole EchelonFX suite stays tuned from the framework's\n"
-        "Motion Vectors group.";  ui_category_closed = 1;> = false;
+        "Adds a local minimum-confidence gate to published vectors\n"
+        "inside this effect's active Framework depth region. The\n"
+        "provider's publication and validity gates always remain in\n"
+        "force; this option cannot restore unpublished vectors.\n"
+        "Disabled: the provider's published vectors are used without\n"
+        "an additional consumer-side threshold.";  ui_category_closed = 1;> = false;
 uniform float EFX_TAA_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Rejects published motion vectors whose confidence is below\n"
-        "this value; the pixel then outputs the current frame\n"
-        "unchanged for that frame. 0 accepts every published\n"
-        "vector, 1 requires near-exact matches. Active only while\n"
-        "Override Motion Vectors is enabled."; > = 0.5;
+        "Within the active Framework depth region, reject published\n"
+        "vectors whose confidence is below this value. 0 adds no\n"
+        "extra rejection; 1 requires near-exact matches. Provider\n"
+        "publication and validity checks still apply. Active only\n"
+        "while Override Motion Vectors is enabled."; > = 0.5;
 uniform float EFX_TAA_CatmullStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Contrast restore on the reprojected history: a\n"
         "Catmull-Rom-style Laplacian sharpen of the bilinear\n"
