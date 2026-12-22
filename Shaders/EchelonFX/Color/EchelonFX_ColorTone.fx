@@ -82,9 +82,9 @@ int EFX_ColorTone_Implementation_Stable()
 #define EFX_ColorTone_Implementation EFX_ColorTone_Implementation_Stable()
 
 uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Controls sampling quality for this effect. Higher tiers\n"
-        "increase sample density or filter detail where supported,\n"
-        "at higher GPU cost. Global follows Framework Quality.\n"
+        "Controls LUT sampling quality. Higher tiers select larger\n"
+        "catalog entries where available; analytic stages are\n"
+        "unchanged. Global follows Framework Quality.\n"
         ""; > = 1;
 
 // ---------------------------------------------------------------------------
@@ -107,10 +107,10 @@ uniform int EFX_ColorTone_LUTDomain < ui_category = "LUTs"; ui_label = "LUT Doma
         "boundary.\n"
         ""; > = 0;
 uniform int EFX_ColorTone_LUTInterpolation < ui_category = "LUTs"; ui_label = "LUT Interpolation Quality"; ui_type = "combo"; ui_items = "Match quality tier\0Force linear (trilinear)\0Force point (nearest)\0Sharpened (trilinear + nearest)\0"; ui_tooltip =
-        "Interpolation of the cube lookup. Match quality tier keeps\n"
-        "the generated dispatch's mapping (point on the profile's\n"
-        "smallest detected tier at Performance; trilinear from\n"
-        "Balanced up). The force entries override for every tier.\n"
+        "Match quality uses point sampling at Performance and\n"
+        "trilinear sampling above it. Force Linear or Point overrides\n"
+        "that choice. Sharpened blends trilinear with a nearest-\n"
+        "voxel lookup and raises Performance to Balanced.\n"
         ""; > = 0;
 #if EFX_CATALOG_LUT_DIRECT_AVAILABLE
 uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Source"; ui_type = "combo"; ui_items = "Atlas panels (RGBA8)\0Direct cube (RGBA32F)\0"; ui_tooltip =
@@ -270,29 +270,10 @@ uniform float EFX_ColorTone_PiecewiseShoulderAngle < __UNIFORM_SLIDER_FLOAT1 ui_
 // Gamut Mapping belongs to Lab Shift and is applied as the final grading step.
 // ---------------------------------------------------------------------------
 uniform bool EFX_ColorTone_UseColorGrading < ui_category = "Color Grading"; ui_label = "Enable Color Grading"; ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*                EchelonFX | Color Tone                *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Adjusts image tone and color with analytic grading   *\n"
-        "* controls or a 3D LUT.                                *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Off: Bypasses tone mapping, grading, and LUT      *\n"
-        "*    processing.                                       *\n"
-        "* 2. LUT-Only: Applies the selected 3D LUT without     *\n"
-        "*    analytic grading.                                 *\n"
-        "* 3. Custom Pipeline: Runs the configured tone mapper, *\n"
-        "*    grading controls, and optional LUT.               *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Choose LUT-Only to apply a profile by itself. Custom *\n"
-        "* Pipeline uses the configured grading controls and    *\n"
-        "* tone mapper.                                         *\n"
-        "*                                                      *\n"
-        "********************************************************";  ui_category_closed = 1;> = false;
+        "Enables analytical grading in Custom Pipeline. When off,\n"
+        "tone mapping and LUT processing can still run; only the\n"
+        "color-grading stage is bypassed.\n"
+        "";  ui_category_closed = 1;> = false;
 
 uniform int EFX_ColorTone_FilmLook < ui_category = "Color Grading"; ui_label = "Film Look"; ui_type = "combo"; ui_items = "Off\0Agfa Precisa 100\0Agfa Ultra Color 100\0Agfa Vista 200\0Fuji 160C\0Fuji 3510 Print\0Fuji 400H\0Fuji 800Z\0Fuji Astia 100F\0Fuji FP 100C\0Fuji Provia 100F\0Fuji Provia 400F\0Fuji Provia 400X\0Fuji Sensia 100\0Fuji Superia 1600\0Fuji Superia 400\0Fuji Superia 800\0Fuji Superia HG 1600\0Fuji Superia Reala 100\0Fuji Superia X-Tra 800\0Fuji Velvia 100\0Fuji Velvia 50\0Fuji X-Trans III Astia\0Fuji X-Trans III Classic Chrome\0Fuji X-Trans III Pro Neg Hi\0Fuji X-Trans III Pro Neg Std\0Fuji X-Trans III Provia\0Fuji X-Trans III Sepia\0Fuji X-Trans III Velvia\0Jodak Ektachrome 100VS\0Kodak 2383 Print\0Kodak 2393 Print\0Kodak E-100 GX Ektachrome 100\0Kodak Ektar 100\0Kodak Elite 100 Xpro\0Kodak Elite Chrome 200\0Kodak Elite Chrome 400\0Kodak Elite Color 200\0Kodak Elite Color 400\0Kodak Kodachrome 200\0Kodak Kodachrome 25\0Kodak Kodachrome 64\0Kodak Portra 160\0Kodak Portra 400\0Kodak Portra 800\0Lomography Redscale 100\0Lomography X-Pro Slide 200\0Polaroid 669\0Polaroid 690\0Polaroid PX-680\0Polaroid PX-70\0Polaroid Polachrome\0Polaroid Time Zero Expired\0"; ui_tooltip =
         "Creative film grades: 52 film-stock emulation looks baked\n"
@@ -1629,29 +1610,9 @@ technique EchelonFX_ColorTone <
     enabled = false;
     ui_label = "EchelonFX | Color Tone";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*                EchelonFX | Color Tone                *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Adjusts image tone and color with analytic grading   *\n"
-        "* controls or a 3D LUT.                                *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Off: Bypasses tone mapping, grading, and LUT      *\n"
-        "*    processing.                                       *\n"
-        "* 2. LUT-Only: Applies the selected 3D LUT without     *\n"
-        "*    analytic grading.                                 *\n"
-        "* 3. Custom Pipeline: Runs the configured tone mapper, *\n"
-        "*    grading controls, and optional LUT.               *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Choose LUT-Only to apply a profile by itself. Custom *\n"
-        "* Pipeline uses the configured grading controls and    *\n"
-        "* tone mapper.                                         *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Applies tone mapping, optional analytical color grading,\n"
+        "and 3D LUTs. Choose a processing path, then tune its\n"
+        "sampling quality and stage controls.";
     ui_category_order = "Color Tone\0LUTs\0Tone Mapping\0Color Grading\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

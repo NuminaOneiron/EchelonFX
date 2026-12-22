@@ -61,28 +61,11 @@ uniform bool EFX_HDR_ResetExposure < source = "key"; keycode = 0x79; mode = "pre
 // no effect on the image and exist only to visually delimit the sections.
 // ---------------------------------------------------------------------------
 uniform int EFX_HDR_Implementation < ui_category = "HDR"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Highlight Expansion\0Adaptive Normalization\0Guided Range Recovery\0"; ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*                   EchelonFX | HDR                    *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Expands highlight range and adapts tonal contrast    *\n"
-        "* using scene luminance and local detail.              *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Highlight Expansion: Adds highlight headroom      *\n"
-        "*    before display-range compression.                 *\n"
-        "* 2. Adaptive Normalization: Adapts normalization to   *\n"
-        "*    the measured scene and channel range.             *\n"
-        "* 3. Guided Range Recovery: Uses local edge-aware      *\n"
-        "*    guidance to restore tonal separation.             *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Adjust exposure separately from reconstruction       *\n"
-        "* Strength and Intensity.                              *\n"
-        "*                                                      *\n"
-        "********************************************************";  ui_category_closed = 1;> = 2;
+        "Selects the HDR reconstruction method:\n"
+        "Highlight Expansion adds neighborhood-limited headroom.\n"
+        "Adaptive Normalization remaps measured channel ranges.\n"
+        "Guided Range Recovery uses edge-aware local guidance.\n"
+        "Exposure and reconstruction Strength are independent.";  ui_category_closed = 1;> = 2;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_HDR_Implementation_Stable()
@@ -1540,28 +1523,9 @@ technique EchelonFX_HDR <
     enabled = false;
     ui_label = "EchelonFX | HDR";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*                   EchelonFX | HDR                    *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Expands highlight range and adapts tonal contrast    *\n"
-        "* using scene luminance and local detail.              *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Highlight Expansion: Adds highlight headroom      *\n"
-        "*    before display-range compression.                 *\n"
-        "* 2. Adaptive Normalization: Adapts normalization to   *\n"
-        "*    the measured scene and channel range.             *\n"
-        "* 3. Guided Range Recovery: Uses local edge-aware      *\n"
-        "*    guidance to restore tonal separation.             *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Adjust exposure separately from reconstruction       *\n"
-        "* Strength and Intensity.                              *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Expands highlight headroom and restores tonal separation\n"
+        "using scene exposure and local detail. Pair with Color Tone\n"
+        "to map extended values for display.";
     ui_category_order = "HDR\0Exposure\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

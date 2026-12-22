@@ -58,35 +58,15 @@ uniform bool  EFX_Bloom_DepthAvailable < source = "bufready_depth"; hidden = tru
 // into functional radio sub-groups: Glow Body (master mix, glow gain and the
 // spatial character of the kernels), Highlight Extraction (the bright pass),
 // Highlight Color (the highlight layer's saturation/tint pair) and Scene
-// Adaptation (the luminance-driven intensity/saturation pair). Temporal
-// the Gaussian bloom-curve recombination now uses the fixed mean/spread
-// constants (1.0 / 0.45) directly.
+// Adaptation (the luminance-driven intensity and saturation controls).
 // ---------------------------------------------------------------------------
 uniform int EFX_Bloom_Implementation < ui_category = "Bloom"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Dual-Filter Bloom\0Multi-Scale Bloom\0Orton Glow\0HDR Highlight Bloom\0"; ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*                  EchelonFX | Bloom                   *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Extracts bright scene regions and spreads them into  *\n"
-        "* a controllable highlight glow.                       *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Dual-Filter Bloom: Builds glow with paired        *\n"
-        "*    downsample and upsample filters.                  *\n"
-        "* 2. Multi-Scale Bloom: Combines blur responses at     *\n"
-        "*    several spatial scales.                           *\n"
-        "* 3. Orton Glow: Blends a softened scene with the      *\n"
-        "*    source image.                                     *\n"
-        "* 4. HDR Highlight Bloom: Adds highlight expansion and *\n"
-        "*    roll-off to multi-scale bloom.                    *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Highlight Threshold controls which areas contribute  *\n"
-        "* to the glow. Radius controls its spread.             *\n"
-        "*                                                      *\n"
-        "********************************************************";  ui_category_closed = 1;> = 1;
+        "Selects the bloom algorithm:\n"
+        "Dual-Filter uses paired downsample and upsample filters.\n"
+        "Multi-Scale combines blur responses at several scales.\n"
+        "Orton Glow blends a softened scene with the source.\n"
+        "HDR Highlight Bloom adds a highlight-focused glow with\n"
+        "controlled highlight roll-off.";  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the pre-existing shader implementation ID.
 int EFX_Bloom_Implementation_Stable()
@@ -120,12 +100,8 @@ uniform float EFX_Bloom_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"
         ""; > = 1.0;
 
 uniform float EFX_Bloom_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Gain of the bloom glow layer before the Strength mix. The\n"
-        "default 1.05 keeps the Dual-Filter chain's glow at its\n"
-        "intended magnitude now that its up stages are\n"
-        "energy-normalized (a constant field passes the chain\n"
-        "unchanged); presets tuned before that normalization may\n"
-        "want to re-tune.\n"
+        "Gain applied to the bloom layer before the Strength mix.\n"
+        "Higher values brighten the glow; 0 disables its intensity.\n"
         ""; > = 1.05;
 
 uniform int EFX_Bloom_GlowBodyHeader < ui_type = "radio"; ui_category = "Bloom"; ui_label = " "; ui_text = "\nBloom : Glow Body"; ui_tooltip =
@@ -483,8 +459,8 @@ void EFX_Bloom_WeightTap(sampler2D src, float2 uv, float2 offset, float baseWeig
 // per side). The sigma scales with quality so Ultra's 7-tap kernel spreads
 // further while staying normalized (the divisor at the call site absorbs the
 // wider footprint, so a constant field passes the chain unchanged). The
-// Gaussian replaces the shipped smoothstep bell (which fell off too slowly
-// and produced a less-defined glow) - the reference camera-bloom kernel. axis is
+// The normalized Gaussian gives the highlight layer a tighter core than a
+// broad smoothstep bell. axis is
 // the per-tap UV step. The sigma stays constant per quality ladder: the kernel
 // spacing (the per-tap UV step) already scales with the master Radius dial
 // (see EFX_Bloom_BlurSpacing), so the effective pixel-space sigma tracks the
@@ -799,11 +775,6 @@ float4 EFX_Bloom_ExtractPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 // gathers moved to the dedicated EchelonFX_Diffusion.fx effect (order it
 // after this effect).
 //
-// Temporal Accumulation Opportunity: the separable chain produces per-frame
-// noise at the wide scales. A future temporal pass on the wide-scale buffer
-// (reprojected through motion vectors with a luminance-clamped history)
-// would eliminate visible 'boiling' on wide bloom. Requires: one RGBA16F
-// history texture and one additional pass.
 // ---------------------------------------------------------------------------
 float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
@@ -1138,30 +1109,9 @@ technique EchelonFX_Bloom <
     enabled = false;
     ui_label = "EchelonFX | Bloom";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*                  EchelonFX | Bloom                   *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Extracts bright scene regions and spreads them into  *\n"
-        "* a controllable highlight glow.                       *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Dual-Filter Bloom: Builds glow with paired        *\n"
-        "*    downsample and upsample filters.                  *\n"
-        "* 2. Multi-Scale Bloom: Combines blur responses at     *\n"
-        "*    several spatial scales.                           *\n"
-        "* 3. Orton Glow: Blends a softened scene with the      *\n"
-        "*    source image.                                     *\n"
-        "* 4. HDR Highlight Bloom: Adds highlight expansion and *\n"
-        "*    roll-off to multi-scale bloom.                    *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Highlight Threshold controls which areas contribute  *\n"
-        "* to the glow. Radius controls its spread.             *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Extracts bright scene regions and spreads them into a\n"
+        "controllable highlight glow. Choose an implementation,\n"
+        "then tune its threshold, color and radius controls.";
     ui_category_order = "Bloom\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

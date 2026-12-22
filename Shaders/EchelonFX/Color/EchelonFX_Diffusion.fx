@@ -52,31 +52,11 @@ uniform bool  EFX_Diffusion_DepthAvailable < source = "bufready_depth"; hidden =
 // four film-emulsion kernels share one tuning surface.
 // ---------------------------------------------------------------------------
 uniform int EFX_Diffusion_Implementation < ui_category = "Diffusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Black Pro-Mist\0Pro-Mist / Soft FX\0Vintage Film Halation\0Optical Printing Glow\0"; ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*                EchelonFX | Diffusion                 *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Softens bright highlights with film-style diffusion  *\n"
-        "* and optional halation.                               *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Black Pro-Mist: Adds highlight diffusion with a   *\n"
-        "*    darker contrast veil.                             *\n"
-        "* 2. Pro-Mist / Soft FX: Applies highlight-keyed soft  *\n"
-        "*    diffusion.                                        *\n"
-        "* 3. Vintage Film Halation: Adds warm spectral         *\n"
-        "*    backscatter around bright highlights.             *\n"
-        "* 4. Optical Printing Glow: Builds glow from cascaded  *\n"
-        "*    multi-radius gathers.                             *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Halation is a separate layer. Adjust diffusion and   *\n"
-        "* halation independently to balance their              *\n"
-        "* contributions.                                       *\n"
-        "*                                                      *\n"
-        "********************************************************";  ui_category_closed = 1;> = 1;
+        "Selects the diffusion model:\n"
+        "Black Pro-Mist adds a darker contrast veil.\n"
+        "Pro-Mist / Soft FX creates a highlight-keyed soft veil.\n"
+        "Vintage Film Halation adds warm spectral backscatter.\n"
+        "Optical Printing Glow combines broad and tight gathers.";  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_Diffusion_Implementation_Stable()
@@ -859,10 +839,6 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // physically cannot produce the bright-halo-around-bright-object
     // signature that an additive composite would produce.
     //
-    // Temporal Reprojection Opportunity: the 4-16-tap ring gather produces
-    // noise at Quality/Ultra that debanding cannot fully hide. A temporal
-    // reprojection of the diffusion veil (through the shared motion-vector
-    // provider) would halve the per-frame tap count for the same quality.
     float3 veil = saturate(contribution);
     // Screen composite on the CLAMPED base (algebraically identical to
     // 1 - (1 - src)(1 - veil) for an SDR source): the veil lifts the [0,1]
@@ -956,31 +932,9 @@ technique EchelonFX_Diffusion <
     enabled = false;
     ui_label = "EchelonFX | Diffusion";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*                EchelonFX | Diffusion                 *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Softens bright highlights with film-style diffusion  *\n"
-        "* and optional halation.                               *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Black Pro-Mist: Adds highlight diffusion with a   *\n"
-        "*    darker contrast veil.                             *\n"
-        "* 2. Pro-Mist / Soft FX: Applies highlight-keyed soft  *\n"
-        "*    diffusion.                                        *\n"
-        "* 3. Vintage Film Halation: Adds warm spectral         *\n"
-        "*    backscatter around bright highlights.             *\n"
-        "* 4. Optical Printing Glow: Builds glow from cascaded  *\n"
-        "*    multi-radius gathers.                             *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Halation is a separate layer. Adjust diffusion and   *\n"
-        "* halation independently to balance their              *\n"
-        "* contributions.                                       *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Softens bright highlights with film-style diffusion and\n"
+        "optional halation. Tune the diffusion veil and halation\n"
+        "layer independently.";
     ui_category_order = "Diffusion\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
