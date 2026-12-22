@@ -314,6 +314,7 @@ def audit(root):
     and "if (ring == 0 || ring <= quality)" not in core_gather,
     "shared gather: quality must bound the rolled ring loop")
 
+ diff_source=(root/"Shaders/EchelonFX/Color/EchelonFX_Diffusion.fx").read_text(encoding="utf-8")
  diff_threshold_ui=annotation(diff_source,"EFX_Diffusion_Threshold") or ""
  diff_shadow_ui=annotation(diff_source,"EFX_Diffusion_ShadowVeil") or ""
  ck("core diffusion veil" in diff_threshold_ui
@@ -325,7 +326,6 @@ def audit(root):
     and "Optical Printing" in diff_shadow_ui
     and "does not use this" in diff_shadow_ui,
     "Diffusion: Shadow Veil tooltip must identify the implementations that consume it")
- diff_source=(root/"Shaders/EchelonFX/Color/EchelonFX_Diffusion.fx").read_text(encoding="utf-8")
  diff_master=fn(strip(diff_source),"EFX_Diffusion_MasterActive") or ""
  ck("EFX_Diffusion_Amount > 0.0" in diff_master
     and "EFX_Diffusion_UseHalation && EFX_Diffusion_HalationStrength > 0.0" in diff_master
