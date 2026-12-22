@@ -439,22 +439,22 @@ def audit(root: Path) -> tuple[int, list[str]]:
                    f"{family}: missing ordered UI category {category}")
             ck("ui_label" in header and "ui_tooltip" in header,
                f"{family}: technique label/tooltip is missing")
-             implementation_tooltip = tooltip_text(
-                 uniform_annotation(source, spec["implementation"])
-             )
-             technique_tooltip_text = tooltip_text(header)
-             for tooltip_label, tooltip in (
-                 ("Implementation", implementation_tooltip),
-                 ("technique", technique_tooltip_text),
-             ):
-                 ck(
-                     tooltip is not None
-                     and len(tooltip) <= 240
-                     and len(tooltip.splitlines()) <= 5
-                     and all(len(line) <= 64 for line in tooltip.splitlines())
-                     and not any(line.strip().startswith("*****") for line in tooltip.splitlines()),
-                     f"{family}: {tooltip_label} tooltip must be concise and line-broken",
-                 )
+            implementation_tooltip = tooltip_text(
+                uniform_annotation(source, spec["implementation"])
+            )
+            technique_tooltip_text = tooltip_text(header)
+            for tooltip_label, tooltip in (
+                ("Implementation", implementation_tooltip),
+                ("technique", technique_tooltip_text),
+            ):
+                ck(
+                    tooltip is not None
+                    and len(tooltip) <= 240
+                    and len(tooltip.splitlines()) <= 5
+                    and all(len(line) <= 64 for line in tooltip.splitlines())
+                    and not any(line.strip().startswith("*****") for line in tooltip.splitlines()),
+                    f"{family}: {tooltip_label} tooltip must be concise and line-broken",
+                )
         else:
             ck(False, f"{family}: technique metadata header is missing")
 
