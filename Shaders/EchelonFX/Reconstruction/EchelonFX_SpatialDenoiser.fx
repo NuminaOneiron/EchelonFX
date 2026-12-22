@@ -212,12 +212,9 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_DN_OverrideDD, EFX_DN_DebandMode, EFX_DN_DebandStrength, EFX_DN_DebandThreshold, EFX_DN_DebandSampling, EFX_DN_DitherMode, EFX_DN_DitherStrength, EFX_DN_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     float dilation = (quality == 0) ? 1.0 : ((quality == 1) ? 1.25 : ((quality == 2) ? 2.0 : 3.0));
-    // Uniform-coherent Strength-0 fold (the Detail-family early-bypass
-    // policy): with Strength 0 every response lerp resolves to the untouched
-    // source, so the 4-8 neighbor color fetches and up to 9 depth fetches
-    // fold out entirely - except under the effect diagnostic view 6, whose
-    // edge/depth readouts are strength-independent and stay live (the same
-    // Strength-or-diagnostic shape the Detail effects document).
+    // A zero-strength resolve is the identity, so neighbor color/depth
+    // fetches are skipped except when the strength-independent edge
+    // diagnostic is selected.
     const bool dnActive = EFX_DN_Strength > 0.0 || debugMode == 6;
     float2 ox = float2(px.x * dilation, 0.0);
     float2 oy = float2(0.0, px.y * dilation);
@@ -263,13 +260,8 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 
     else if (gateNeedsDepth)
     {
-        // The neutral fold (Strength 0 outside the diagnostic view) still
-        // resolves the composite's region gate for the shared debug contract:
-        // fetch the center depth exactly once here so the DepthGateD form
-        // below never consumes the zero-initialized value (a latent wrong
-        // region under a restricted range or a positive baseline - harmless
-        // while the neutral composite is the identity, poisonous the moment
-        // the composite path changes).
+        // A restricted Framework depth range still needs its center sample
+        // at zero strength because the composite region gate consumes it.
         dc = EFX_SampleDepth(uv);
     }
 
@@ -318,8 +310,12 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // samples the Atrous-Inspired implementation uses) for a more robust
         // variance estimate on diagonal noise patterns.
         float ln = EFX_Luma(n), ls = EFX_Luma(s), le = EFX_Luma(e), lw = EFX_Luma(w);
-        float mean = (lumaCenter + ln + ls + le + lw) * 0.2;
-        float secondMoment = (lumaCenter * lumaCenter + ln * ln + ls * ls + le * le + lw * lw) * 0.2;
+        // Accumulate moments around the center luminance to avoid the
+        // cancellation in E[x*x] - E[x]^2 on high-dynamic-range pixels.
+        float dN = ln - lumaCenter, dS = ls - lumaCenter;
+        float dE = le - lumaCenter, dW = lw - lumaCenter;
+        float meanDelta = (dN + dS + dE + dW) * 0.2;
+        float secondMomentDelta = (dN*dN + dS*dS + dE*dE + dW*dW) * 0.2;
         if (quality >= 2)
         {
             // Quality+ widens the moments' neighborhood with the four
@@ -331,8 +327,11 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             float3 se = EFX_SampleColor(uv + float2( px.x,  px.y) * dilation).rgb;
             float3 sw = EFX_SampleColor(uv + float2(-px.x,  px.y) * dilation).rgb;
             float lne = EFX_Luma(ne), lnw = EFX_Luma(nw), lse = EFX_Luma(se), lsw = EFX_Luma(sw);
-            mean = (mean * 5.0 + lne + lnw + lse + lsw) * (1.0 / 9.0);
-            secondMoment = (secondMoment * 5.0 + lne * lne + lnw * lnw + lse * lse + lsw * lsw) * (1.0 / 9.0);
+            float dne = lne - lumaCenter, dnw = lnw - lumaCenter;
+            float dse = lse - lumaCenter, dsw = lsw - lumaCenter;
+            meanDelta = (meanDelta * 5.0 + dne + dnw + dse + dsw) * (1.0 / 9.0);
+            secondMomentDelta = (secondMomentDelta * 5.0
+                + dne*dne + dnw*dnw + dse*dse + dsw*dsw) * (1.0 / 9.0);
             if (quality >= 3)
             {
                 float2 px2 = px * dilation * 2.0;
@@ -341,11 +340,14 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
                 float3 e2 = EFX_SampleColor(uv + float2(px2.x, 0.0)).rgb;
                 float3 w2 = EFX_SampleColor(uv - float2(px2.x, 0.0)).rgb;
                 float ln2 = EFX_Luma(n2), ls2 = EFX_Luma(s2), le2 = EFX_Luma(e2), lw2 = EFX_Luma(w2);
-                mean = (mean * 9.0 + ln2 + ls2 + le2 + lw2) * (1.0 / 13.0);
-                secondMoment = (secondMoment * 9.0 + ln2 * ln2 + ls2 * ls2 + le2 * le2 + lw2 * lw2) * (1.0 / 13.0);
+                float dn2 = ln2 - lumaCenter, ds2 = ls2 - lumaCenter;
+                float de2 = le2 - lumaCenter, dw2 = lw2 - lumaCenter;
+                meanDelta = (meanDelta * 9.0 + dn2 + ds2 + de2 + dw2) * (1.0 / 13.0);
+                secondMomentDelta = (secondMomentDelta * 9.0
+                    + dn2*dn2 + ds2*ds2 + de2*de2 + dw2*dw2) * (1.0 / 13.0);
             }
         }
-        float variance = max(secondMoment - mean * mean, 0.0);
+        float variance = max(secondMomentDelta - meanDelta * meanDelta, 0.0);
         float varianceConfidence = saturate(variance * 120.0);
         float edgeConfidence = saturate(1.0 - edgeMagnitude * EFX_DN_ColorSigma * 0.025);
         float adaptiveStrength = EFX_DN_Strength * lerp(0.85, 0.35, varianceConfidence) * edgeConfidence;
