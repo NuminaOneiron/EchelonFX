@@ -262,7 +262,7 @@ def audit(root):
    declaration_end=option_src.find("> = false;", declaration_start)
    declaration=(declaration_start >= 0 and declaration_end > declaration_start
                 and 'ui_label = "Exact sRGB Transfer"' in option_src[declaration_start:declaration_end])
-   ck(declaration is not None,
+   ck(declaration,
       f"{effect}: exact sRGB option must be effect-local and disabled by default")
    ck(f"{option} ?" in to_wrapper and "EFX_ToLinearHDRExactSRGB(c)" in to_wrapper
       and "EFX_ToLinearHDR(c)" in to_wrapper,
@@ -305,7 +305,7 @@ def audit(root):
  hdr_path=root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx"
  hdr_raw=hdr_path.read_text(encoding="utf-8")
  hdr_source=strip(hdr_raw)
-  ck("SDR uses gamma-2.2 unless Exact sRGB Transfer is enabled." in hdr_source
+ ck("SDR uses gamma-2.2 unless Exact sRGB Transfer is enabled." in hdr_source
      and "scRGB remains linear; PQ/HLG stay encoded" in hdr_source,
      "HDR: implementation tooltip must describe the optional SDR transfer and encoded PQ/HLG path")
  ck('../Core/EchelonFX_Motion.fxh' not in hdr_raw and 'EFX_Motion_' not in hdr_raw,
