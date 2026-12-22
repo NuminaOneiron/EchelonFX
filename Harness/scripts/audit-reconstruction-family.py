@@ -633,7 +633,24 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and "quality >= 1" in aa_pixel,
         "SpatialAA: quality tiers must reach progressively wider implementation paths", errors,
     )
-    checks += 3
+    aa_policy = resource_effects.get("Reconstruction/EchelonFX_SpatialAA.fx", {})
+    aa_profiles = aa_policy.get("implementationProfiles", {})
+    expected_aa_counts = {
+        "Luma Edge AA": (4, 4, 8, 12),
+        "Color Edge AA": (4, 4, 8, 12),
+        "Soft Spatial AA": (4, 4, 8, 12),
+        "Directional 8-Tap Resolve": (4, 8, 8, 8),
+        "SMAA-Style Edge Detect": (4, 6, 8, 12),
+    }
+    _expect(
+        all(
+            tuple(aa_profiles.get(name, {}).get(tier, {}).get("neighborColorFetches")
+                  for tier in ("Performance", "Balanced", "Quality", "Ultra")) == counts
+            for name, counts in expected_aa_counts.items()
+        ),
+        "resource-policy: SpatialAA implementation sample schedules must match source branches", errors,
+    )
+    checks += 4
 
     dn = (root / EFFECTS["SpatialDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
     dn_pixel = function_body(dn, "EFX_DN_Pixel")
@@ -656,7 +673,26 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and dn_pixel.count("if (quality >= 3)") >= 2,
         "SpatialDenoiser: Quality and Ultra must add their documented outer sample rings", errors,
     )
-    checks += 4
+    dn_policy = resource_effects.get("Reconstruction/EchelonFX_SpatialDenoiser.fx", {})
+    dn_profiles = dn_policy.get("implementationProfiles", {})
+    expected_dn_counts = {
+        "Cross-Bilateral 5-Tap": (5, 5, 5, 5),
+        "Atrous-Inspired 9-Tap": (9, 9, 13, 17),
+        "Impulse / Firefly Clamp": (5, 5, 5, 5),
+        "Variance-Guided Adaptive Filter": (5, 5, 9, 13),
+    }
+    _expect(
+        all(
+            tuple(
+                dn_profiles.get(name, {}).get(tier, {}).get("totalSamples",
+                    dn_profiles.get(name, {}).get(tier, {}).get("momentSamples"))
+                for tier in ("Performance", "Balanced", "Quality", "Ultra")
+            ) == counts
+            for name, counts in expected_dn_counts.items()
+        ),
+        "resource-policy: SpatialDenoiser implementation sample schedules must match source branches", errors,
+    )
+    checks += 5
 
     atr = (root / EFFECTS["AtrousDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
     atr_uniforms = parse_uniforms(atr)
@@ -792,7 +828,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     _expect(
         "EFX_Kernel_DepthState(false, 0, 0.0, 1.0, 0.02" in motion_override
         and "EFX_Kernel_DepthGateD(currentDepth, overrideDepthState, 1.0)" in motion_override
-        and "EFX_TAA_OverrideMotion && overrideRegionActive" in motion_override_compact,
+        and "EFX_TAA_OverrideMotion&&overrideRegionActive" in motion_override_compact,
         "TemporalStabilization: local motion confidence override must follow the active Framework depth region", errors,
     )
     _expect(
