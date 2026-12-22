@@ -840,12 +840,9 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // signature that an additive composite would produce.
     //
     float3 veil = saturate(contribution);
-    // Screen composite on the CLAMPED base (algebraically identical to
-    // 1 - (1 - src)(1 - veil) for an SDR source): the veil lifts the [0,1]
-    // part of the source by veil * (1 - base) while the above-white excess
-
-    // form inverted into a REDUCTION for src > 1 (10.0 linear with veil 0.5
-    // became 5.5 - the diffusion darkened the highlights it should veil).
+    // Screen-composite the clamped [0,1] part of the source while preserving
+    // any above-white excess unchanged. Applying the screen term to values
+    // above 1 would turn a positive veil into a reduction of HDR highlights.
     float4 raw = float4(src.rgb + veil * (1.0 - saturate(src.rgb)), src.a);
 
     float region = EFX_Kernel_DepthGateD(chainDepth, depthState, 1.0);
@@ -855,15 +852,11 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // keeps the per-effect override from re-blending, re-gating or re-dithering
     // the unblurred parts of the image - matching DoF/AdaptiveLens/Fog/Dust.
     float diffusionPresence = saturate(max(diffuseLayer.r, max(diffuseLayer.g, diffuseLayer.b)) * 4.0);
-    // Composite scoping (the suite-wide rule): the user's opacity applies as-is
-    // (the raw layer carries the veil's own fade), and the presence scopes the
-    // composite REGION under the artistic blend modes only - with the stages
-    // idle (Amount 0, halation off) the raw layer equals the source, which an
-    // artistic mode would otherwise blend with itself (Add doubles the frame,
-    // Difference blacks it); under Normal the raw layer IS the source wherever
-
-    // opacity under the override as well (a squared presence) and left the
-    // artistic modes blending the source with itself while idle.
+    // Composite scoping: the raw layer already carries the veil fade, so user
+    // opacity remains independent of presence. Under artistic blend modes,
+    // presence gates the composite region to keep an idle veil from blending
+    // the source with itself. Under Normal, the blend remains a direct
+    // interpolation and region is gated only by the resolved depth range.
     float effectiveOpacity = opacity;
     float effectiveRegion = (blendMode != 0) ? region * diffusionPresence : region;
     // Grain presence: applied exactly once, keyed on the SAME condition the
@@ -872,12 +865,9 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // delta by that region - pre-scaling the delta by the presence again
     // would fade the grain quadratically (presence squared) at partial
     // coverage. Under Normal the region carries no presence, so the delta
-    // keeps its own presence scale (the grain rides exactly the areas where
-
-    // gates on different conditions (region on blendMode, delta on
-    // OverrideDepth), which produced presence-squared grain in artistic
-    // modes without the depth override and unscoped grain in Normal mode
-    // with it.
+    // keeps its own presence scale, so the grain follows only the veil's
+    // contribution. Separating region and delta presence avoids multiplying
+    // the factor twice in artistic modes or dropping it in Normal mode.
     const float grainPresence = (blendMode != 0) ? 1.0 : diffusionPresence;
     float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Diffusion_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_Diffusion_Timer * 0.001, debugMode);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
