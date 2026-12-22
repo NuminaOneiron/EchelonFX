@@ -763,6 +763,21 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "secondMomentDelta-meanDelta*meanDelta" in re.sub(r"\s+", "", taa_resolve),
         "TemporalStabilization: adaptive feedback must use center-relative moments", errors,
     )
+    _expect(
+        all(f"if (quality >= {tier})" in taa_resolve for tier in (1, 2, 3)),
+        "TemporalStabilization: Balanced, Quality and Ultra must widen history validation", errors,
+    )
+    taa_policy = resource_effects.get("Reconstruction/EchelonFX_TemporalStabilization.fx", {})
+    expected_history_samples = {
+        "Performance": 5, "Balanced": 9, "Quality": 13, "Ultra": 17,
+    }
+    _expect(
+        {
+            tier: taa_policy.get("qualityProfiles", {}).get(tier, {}).get("historyClampSamples")
+            for tier in expected_history_samples
+        } == expected_history_samples,
+        "resource-policy: temporal history samples must match the shader's 5/9/13/17 ladder", errors,
+    )
     clamp_declaration = taa_resolve.find("const float2 clampCenter")
     clamp_sample = taa_resolve.find("clampSeed = EFX_SampleColor(clampCenter).rgb;")
     _expect(
@@ -788,7 +803,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "TemporalStabilization: history and resolve textures must retain non-pooled lifetime",
         errors,
     )
-    checks += 6
+    checks += 8
 
     # The four structural reconstruction effects inherit the Framework's
     # global depth range and do not expose local blending, grain or RT groups.
