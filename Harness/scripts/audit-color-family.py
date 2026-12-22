@@ -169,6 +169,12 @@ def audit(root):
     and "if (ring == 0 || ring <= quality)" not in core_gather,
     "shared gather: quality must bound the rolled ring loop")
  diff_source=(root/"Shaders/EchelonFX/Color/EchelonFX_Diffusion.fx").read_text(encoding="utf-8")
+ diff_master=fn(strip(diff_source),"EFX_Diffusion_MasterActive") or ""
+ ck("EFX_Diffusion_Amount > 0.0" in diff_master
+    and "EFX_Diffusion_UseHalation && EFX_Diffusion_HalationStrength > 0.0" in diff_master
+    and "EFX_Diffusion_Strength > 0.0" in diff_master
+    and "EFX_Diffusion_Intensity > 0.0" in diff_master,
+    "Diffusion: master activity must bypass all work when both wide glow and halation stages are inactive")
  ck("for (int gatherIndex = 0; gatherIndex < gatherCount; ++gatherIndex)" in diff_source
     and "if (gatherIndex < gatherCount)" not in diff_source
     and "for (int channel = 0; channel < halationGatherCount; ++channel)" in diff_source
