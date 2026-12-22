@@ -1427,21 +1427,18 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // nothing); with the framework inactive the guard is inert.
     if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
         debugMode = 0;
-    // Pooled control-texel fetches (the Bloom/Diffusion lazy pattern): the
-    // DD pair folds into the Override-DD/diagnostic consumption condition and
-    // the grain pair into the Override-Grain condition - the default
-    // no-override frame skips all four control fetches (bit-identical: the
-    // states the skipped fetches would resolve are never consumed).
+    // DD texels 4/5 are fetched only when a local override or an on-demand
+    // shared diagnostic consumes them. Local grain uses this effect's own
+    // controls when enabled; otherwise Framework has already applied its
+    // full-screen grain pass, so no Framework grain texels are needed here.
     const bool ctDDNeeded = EFX_ColorTone_OverrideDD || (debugMode >= 12 && debugMode <= 14);
-    const bool ctGrainNeeded = EFX_ColorTone_OverrideGrain && debugMode < 6;
     float4 EFX_FW4 = ctDDNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ctDDNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_ColorTone_OverrideDD, EFX_ColorTone_DebandMode, EFX_ColorTone_DebandStrength, EFX_ColorTone_DebandThreshold, EFX_ColorTone_DebandSampling, EFX_ColorTone_DitherMode, EFX_ColorTone_DitherStrength, EFX_ColorTone_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    float4 EFX_FW10 = ctGrainNeeded ? EFX_Kernel_Texel(10) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW11 = ctGrainNeeded ? EFX_Kernel_Texel(11) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_ColorTone_OverrideGrain, EFX_ColorTone_Grain, EFX_ColorTone_GrainAmount, EFX_ColorTone_GrainSize,
                                                             EFX_ColorTone_GrainAnchor, EFX_ColorTone_GrainShadowReach, EFX_ColorTone_GrainHighlightReach,
-                                                            EFX_ColorTone_GrainDecorrelation, EFX_ColorTone_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_ColorTone_GrainDecorrelation, EFX_ColorTone_GrainAnimationSpeed, EFX_FWActive,
+                                                            float4(0.0, 0.0, 0.0, 0.0), float4(0.0, 0.0, 0.0, 0.0));
 
     // Implementation gate. Off (0) leaves every stage output at the input -
     // the composite below then resolves to the exact passthrough (raw = src,
@@ -1452,11 +1449,8 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     float3 postGamut = stageInput;
     float3 postLUT = stageInput;
     float3 filmDelta = 0.0.xxx;
-    // Operator resolution: the Custom Pipeline and LUT-Only implementations
-
-    // ACES-Fit, AgX Base - are now picked directly through the selector).
-    // Resolved once here so the composite and the tone-mapping diagnostic
-    // share the exact same operator.
+    // Resolve the tone operator once so the processing stage and its
+    // diagnostic use exactly the same selector value.
     int tmOperator = EFX_ColorTone_TMOperator;
     if (EFX_ColorTone_Implementation != 0)
     {
@@ -1473,9 +1467,8 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         //    exemption policy - and the tuning path also works while
         //    LUT-Only is selected).
         const bool gradeRuns = (EFX_ColorTone_Implementation != 2 && EFX_ColorTone_UseColorGrading) || debugMode == 8 || debugMode == 9 || debugMode == 11;
-        // Hoisted once: the clamped tone-mapped base feeds the bypass
-
-        // the gradeRuns call).
+        // Reuse the clamped tone-mapped base for both grading and the
+        // neutral bypass; this avoids repeating the clamp expression.
         float3 tmClamped = max(postTM, 0.0);
         postGrade = tmClamped;
         postGamut = postGrade;
@@ -1541,8 +1534,8 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // enabled, their effects are restricted to the areas where the color
     // tone effect is actually contributing (the color tone presence factor —
     // the luminance delta between the graded output and the original
-    // source, amplified so even subtle tonal shifts register). When the
-    // an Override is disabled, its resolved settings come from the Framework.
+    // source, amplified so even subtle tonal shifts register). When an
+    // override is disabled, its settings resolve to the Framework values.
     // The presence factor below still gates artistic blend modes so idle pixels
     // cannot be re-blended with themselves.
     float colorTonePresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);
@@ -1561,8 +1554,8 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // ON, the shared EFX_Grain_Apply family rides this effect's own output
     // (raw) scaled by the color-tone presence factor, so the grain lands only
     // where the effect actively contributes; the final composite mask restricts
-    // it to the same contribution region. When the
-    // override is OFF the framework's global full-screen grain pass covers the
+    // it to the same contribution region. When the override is off, the
+    // Framework's global full-screen grain pass covers the
     // frame and no local grain applies.
     // Grain presence: applied exactly once (the helper keys it on the blend
     // mode - under the artistic modes the composite's region term already
