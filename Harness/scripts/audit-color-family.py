@@ -181,6 +181,52 @@ def audit(root):
     and "EFX_HDR_NormHistoryMinSampler" in norm_max
     and "EFX_HDR_PreviousExposureTag()" in norm_max,
     "HDR normalization histories: validate the paired frame tag and epoch")
+ quality_scale=(root/"Shaders/EchelonFX/Core/EchelonFX_QualityScaling.fxh").read_text(encoding="utf-8")
+ ck(all(token in quality_scale for token in (
+  "(quality == 0) ? 0.75", "(quality == 2) ? 1.25",
+  "(quality == 3) ? 1.50", "1.0;                   // Balanced")),
+    "quality scaling: Performance/Balanced/Quality/Ultra must use the ordered 0.75/1.0/1.25/1.50 radius ladder")
+ bloom_source=strip((root/"Shaders/EchelonFX/Color/EchelonFX_Bloom.fx").read_text(encoding="utf-8"))
+ bloom_taps=fn(bloom_source,"EFX_Bloom_LineTaps") or ""
+ ck(all(re.search(pattern,bloom_taps) for pattern in (
+  r"if\\s*\\(\\s*quality\\s*>=\\s*1\\s*\\)",
+  r"if\\s*\\(\\s*quality\\s*>=\\s*2\\s*\\)",
+  r"if\\s*\\(\\s*quality\\s*>=\\s*3\\s*\\)",
+  r"axis\\s*\\*\\s*3\\.0", r"axis\\s*\\*\\s*4\\.0",
+  r"axis\\s*\\*\\s*5\\.0", r"axis\\s*\\*\\s*6\\.0",
+  r"axis\\s*\\*\\s*7\\.0")),
+    "Bloom: separable kernel must increase its sampling footprint at each higher quality tier")
+ diff_spacing=fn(strip(diff_source),"EFX_Diffusion_Spacing") or ""
+ ck("EFX_QualityScale(quality)" in diff_spacing
+    and "clamp(quality, 0, 3) + 1" in core_gather,
+    "Diffusion: quality must increase gather radius and active ring count monotonically")
+ exposure_stats=fn(hdr_source,"EFX_HDR_ExposureStatistics") or ""
+ guided_base=fn(hdr_source,"EFX_HDR_GuidedBasePixel") or ""
+ expand=fn(hdr_source,"EFX_HDR_ExpandHighlights") or ""
+ ck("min(8 + 2 * max(quality, 0), 16)" in exposure_stats
+    and "for (int y = 0; y < grid; ++y)" in exposure_stats
+    and "for (int x = 0; x < grid; ++x)" in exposure_stats,
+    "HDR metering: Performance/Balanced/Quality/Ultra must sample an 8/10/12/14 grid")
+ ck("clamp(2 + quality, 2, 5)" in guided_base
+    and "EFX_QualityScale(quality)" in guided_base
+    and "for (int r = 0; r < ringCount; ++r)" in guided_base,
+    "HDR Guided Recovery: quality must increase the half-resolution 2/3/4/5-ring estimator")
+ ck(all(x in expand for x in (
+  "if (quality >= 1)", "if (quality >= 2)", "if (quality >= 3)",
+  "float2 px = ReShade::PixelSize", "EFX_HDR_PEAK_TAP")),
+    "HDR Highlight Expansion: neighborhood headroom sampling must increase 0/4/8/12 taps by quality tier")
+ if "ColorTone" in S:
+  lut_header=(root/"Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh").read_text(encoding="utf-8")
+  for marker in (
+   "if (quality == 0) result = EFX_Catalog_LUTFetch(",
+   "if (quality == 1) result = EFX_Catalog_LUTFetch(",
+   "if (quality == 2) result = EFX_Catalog_LUTFetch(",
+   "if (quality == 3) result = EFX_Catalog_LUTFetch(",
+   "float3 EFX_Catalog_LUTSample(float3 inputColor, uint profile, int quality, bool nearestOverride)",
+   "float3 EFX_Catalog_LUTSampleDirect(float3 inputColor, uint profile, int quality, bool nearestOverride)"):
+   ck(marker in lut_header,f"ColorTone: generated LUT tier dispatch is missing {marker}")
+  ck("17.0" in lut_header and "33.0" in lut_header and "65.0" in lut_header,
+     "ColorTone: catalog quality tiers must progress through the available 17/33/65-point LUTs")
  fwpath=root/"Shaders/EchelonFX/Core/EchelonFX_Framework.fx";ck(fwpath.is_file(),"Framework source missing")
  if fwpath.is_file():
   fw=strip(fwpath.read_text(encoding="utf-8"));ck("EFX_Framework_DebandDitherPS" in fw,"Framework global DD pass missing");ck("EFX_Framework_GrainPS" in fw,"Framework global grain pass missing")
