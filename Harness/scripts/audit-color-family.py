@@ -281,7 +281,7 @@ def selftest():
  ok(pool("texture2D T { Width=1; };","T") is False,"implicit pool is not assumed")
  ok("region" in calls("F(a,saturate(region*bloomPresence))","F")[0][-1],"scope expression parser")
  ok(fn("float4 PS(float2 uv){return 0;}","PS")=="return 0;","function parser")
- pq_guard="#if defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE >= 3)\\nfallback;\\n#else\\nOklab;\\n#endif"
+ pq_guard="#if defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE >= 3)\nfallback;\n#else\nOklab;\n#endif"
  ok(guarded_pq_fallback(pq_guard,"fallback;","Oklab"),"PQ/HLG luminance fallback guard")
  bad_pq_guard=pq_guard.replace("fallback;","Oklab;")
  ok(not guarded_pq_fallback(bad_pq_guard,"fallback;","Oklab"),"reject Oklab transform in PQ/HLG branch")
