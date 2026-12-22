@@ -3320,6 +3320,7 @@
             "Quality",
             "Enable Depth-Aware Weighting",
             "Strength",
+            "Final Iteration Strength",
             "Color Edge Protection",
             "Depth Edge Protection",
             "Enable Normal-Aware Weighting",
