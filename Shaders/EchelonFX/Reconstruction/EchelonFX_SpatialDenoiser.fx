@@ -225,11 +225,9 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 
     float dc = 0.0, dn = 0.0, ds = 0.0, de = 0.0, dw = 0.0;
     bool depthValid = EFX_DN_UseDepth && depthState.usable;
-    // The center depth serves the filter's edge stop AND the region gate: the
-    // fetch predicate carries the DepthGateD caller-side obligation (usable
-    // depth with a named range or a positive baseline) plus the filter's own
-
-    // whenever both were active (here, then inside the uv-form gate).
+    // Reuse the center depth for the bilateral edge stop and the composite
+    // region gate. It is fetched only when at least one of those consumers
+    // needs it.
     const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
     // The center depth is consumed by the bilateral edge stop (impls 0/1),
     // the composite's region gate (a named range or a positive baseline) and
@@ -279,14 +277,9 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float3 diagnostic = 0.0.xxx;
     if (dnActive)
     {
-    // Shared edge analysis, gated to its consumers: the bilateral
-    // implementations (0/1) are entirely weight-driven and read none of it -
-    // the impulse clamp (impl 2) consumes the min/max box and the center
-    // luma, the variance-guided filter (impl 3) additionally the edge
-    // magnitude, and the view-6 diagnostic reads the magnitude and the
-    // neighbor-luma mean. Gating keeps the dead analysis and its ALU out of
-    // the bilateral paths' compiled code, the same consumer-gating policy
-    // the depth fetches above apply.
+    // Compute neighborhood extrema only for the impulse clamp, variance
+    // filter and edge diagnostic. The bilateral branches use their weights
+    // directly and do not consume these statistics.
     float3 edgeMin = 0.0.xxx, edgeMax = 0.0.xxx;
     if (EFX_DN_Implementation >= 2)
     {
@@ -479,7 +472,7 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         diagnostic = saturate(float3(edgeMagnitude * 8.0, abs(lumaCenter - lumaNeighbor) * 8.0, depthAgreement));
     }
 
-    // Tier 2 wiring: the shared neighborhood-moments output clamp (opt-in).
+    // Optional shared neighborhood-moments output clamp.
     // The response is clamped into the source's own pixel-spaced 3x3 box (the
     // shared EFX_MomentClampBox core, widened by the dial-scaled pad),
     // bounding every implementation's output against the signal the
