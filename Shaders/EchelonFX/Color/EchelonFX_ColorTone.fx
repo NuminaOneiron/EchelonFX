@@ -871,24 +871,12 @@ float3 EFX_ColorTone_Hable(float3 x, float A, float B, float C, float D, float E
     return ((x * (A * x + C * B) + D * E) / max(x * (A * x + B) + D * F, EFX_EPSILON)) - E / F;
 }
 
-// AgX (Base): the Blender 4.x display transform's minimal analytic form.
-// Matrices are the documented Blender AgX reference matrices (Rec.2020-derived,
-// re-derived from the published LUT-generation references), the sigmoid is
-// the display-encoded contrast polynomial fit from the published minimal
-// implementations (the "minimal AgX" form adopted by real-time tone
-// mappers), and the output is linearized back to display-linear so the result feeds the
-// shared grading stages in the same domain as every other operator. The
-// transform carries its own middle-gray key (the EV bounds bake the 0.18
-// reference), so it is White point neutral by design; the shared Highlight
-// roll-off and Tone-mapping strength mix still apply. Look variants (Punchy,
-// Golden) are deliberately not duplicated here - the shared Film-Look stage
-// provides look shaping for every operator identically. Evaluation form: the
-// Filament minimal-AgX shape - the Rec.2020-derived inset/outset matrices
-// apply directly to the linear sRGB working color with NO working-gamut
-// conversion (Filament's own documented simplification; Blender/three.js
-// insert a linear-sRGB <-> Rec.2020 conversion around the matrices, which
-// shifts the result slightly - the shipped form is Filament-faithful, and
-// the sigmoid + EV bounds + degree-7 fit are coefficient-identical to both).
+// Minimal AgX-style analytic transform. Its inset/outset matrices expect
+// linear sRGB. The shared working-domain helper approximates linear sRGB for
+// LDR and preserves linear scRGB, but leaves PQ/HLG in encoded Rec.2020 form;
+// the matrix path is therefore not colorimetrically valid for PQ/HLG inputs.
+// The curve includes its own 0.18 middle-gray key; the shared white-point
+// control does not re-key this operator. Film Look remains a separate stage.
 static const float3x3 EFX_ColorTone_AgXInset = float3x3(
     0.85662715331598305, 0.095121240538158805, 0.0482516061458583,
     0.13731897292984699, 0.76124199060259101, 0.101439036467562,
