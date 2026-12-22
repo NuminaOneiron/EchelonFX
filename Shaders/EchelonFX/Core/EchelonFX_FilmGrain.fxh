@@ -54,8 +54,6 @@ paths, each with a distinct optional temporal flicker/shimmer signature.
 // gate EXACTLY ("0 keeps full grain to pure black / through pure white") -
 // the colliding smoothstep edges would otherwise divide by zero in the HLSL
 // lowering (grain vanishing below the anchor, NaN exactly at it).
-// contract-required: Tier 1 pinned Core API - the Tier 2 look stages consume
-// this; removal would silently break the planned opt-in wiring.
 float EFX_Grain_Response(float luma, float anchor, float shadowReach, float highlightReach)
 {
     float shadowGate = (shadowReach <= 0.0) ? 1.0 : smoothstep(anchor - shadowReach, anchor, luma);
@@ -68,8 +66,6 @@ float EFX_Grain_Response(float luma, float anchor, float shadowReach, float high
 // smooth-edged, no cell blocks), centered at zero (additive perturbation,
 // no DC shift). cellShift decorrelates independent evaluations by moving
 // the lattice origin - integer-valued shifts produce uncorrelated cells.
-// contract-required: Tier 1 pinned Core API - the Tier 2 look stages consume
-// this; removal would silently break the planned opt-in wiring.
 float EFX_Grain_Cell(float2 pixelPos, float grainSize, float2 cellShift)
 {
     float2 lattice = max(float2(grainSize, grainSize), float2(0.25, 0.25));

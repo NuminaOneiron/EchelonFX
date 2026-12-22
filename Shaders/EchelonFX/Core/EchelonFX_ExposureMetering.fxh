@@ -41,8 +41,6 @@ Pure exposure-metering transforms shared by the HDR exposure pipeline.
 
 // Perceptual (log2) scene key for one luma value, anchored at 18% middle
 // gray (0 = the anchor; +1 = one stop brighter).
-// contract-required: Tier 1 pinned Core API - the Tier 2 metering stages
-// consume this; removal would silently break the planned opt-in wiring.
 float EFX_Meter_LogKey(float luma)
 {
     return log2(max(luma, EFX_EPSILON)) - log2(0.18);
@@ -52,8 +50,6 @@ float EFX_Meter_LogKey(float luma)
 // The key-to-stops and stops-to-exposure solves: how many stops the current
 // key sits from the anchor target, and the linear exposure multiplier that
 // moves it there (exposure = 2^stops).
-// contract-required: Tier 1 pinned Core API - the Tier 2 metering stages
-// consume this; removal would silently break the planned opt-in wiring.
 float EFX_Meter_KeyToStops(float targetKey, float currentKey)
 {
     return targetKey - currentKey;
@@ -61,8 +57,6 @@ float EFX_Meter_KeyToStops(float targetKey, float currentKey)
 
 // The linear exposure multiplier that moves the current key to the anchor
 // target (exposure = 2^stops; the paired solve of EFX_Meter_KeyToStops).
-// contract-required: Tier 1 pinned Core API - the Tier 2 metering stages
-// consume this; removal would silently break the planned opt-in wiring.
 float EFX_Meter_StopsToExposure(float stops)
 {
     return exp2(stops);
@@ -74,8 +68,6 @@ float EFX_Meter_StopsToExposure(float stops)
 // everything on the anchor's other side carries none (a soft threshold, not
 // a percentile band). The anchor and reach are in the caller's luma units -
 // the HDR metering passes linear-luma constants.
-// contract-required: Tier 1 pinned Core API - the Tier 2 metering stages
-// consume this; removal would silently break the planned opt-in wiring.
 float EFX_Meter_HighlightBand(float luma, float anchor, float reach)
 {
     return smoothstep(anchor, anchor + max(reach, 0.0), luma);
@@ -83,8 +75,6 @@ float EFX_Meter_HighlightBand(float luma, float anchor, float reach)
 
 // The shadow-side counterpart of the highlight band (samples below the
 // anchor's shadow reach carry weight).
-// contract-required: Tier 1 pinned Core API - the Tier 2 metering stages
-// consume this; removal would silently break the planned opt-in wiring.
 float EFX_Meter_ShadowBand(float luma, float anchor, float reach)
 {
     return 1.0 - smoothstep(anchor - max(reach, 0.0), anchor, luma);
