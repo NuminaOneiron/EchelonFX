@@ -189,12 +189,12 @@ def audit(root):
  bloom_source=strip((root/"Shaders/EchelonFX/Color/EchelonFX_Bloom.fx").read_text(encoding="utf-8"))
  bloom_taps=fn(bloom_source,"EFX_Bloom_LineTaps") or ""
  ck(all(re.search(pattern,bloom_taps) for pattern in (
-  r"if\\s*\\(\\s*quality\\s*>=\\s*1\\s*\\)",
-  r"if\\s*\\(\\s*quality\\s*>=\\s*2\\s*\\)",
-  r"if\\s*\\(\\s*quality\\s*>=\\s*3\\s*\\)",
-  r"axis\\s*\\*\\s*3\\.0", r"axis\\s*\\*\\s*4\\.0",
-  r"axis\\s*\\*\\s*5\\.0", r"axis\\s*\\*\\s*6\\.0",
-  r"axis\\s*\\*\\s*7\\.0")),
+  r"if\s*\(\s*quality\s*>=\s*1\s*\)",
+  r"if\s*\(\s*quality\s*>=\s*2\s*\)",
+  r"if\s*\(\s*quality\s*>=\s*3\s*\)",
+  r"axis\s*\*\s*3\.0", r"axis\s*\*\s*4\.0",
+  r"axis\s*\*\s*5\.0", r"axis\s*\*\s*6\.0",
+  r"axis\s*\*\s*7\.0")),
     "Bloom: separable kernel must increase its sampling footprint at each higher quality tier")
  diff_spacing=fn(strip(diff_source),"EFX_Diffusion_Spacing") or ""
  ck("EFX_QualityScale(quality)" in diff_spacing
