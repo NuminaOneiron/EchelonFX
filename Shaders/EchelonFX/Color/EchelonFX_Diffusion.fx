@@ -129,7 +129,8 @@ uniform int EFX_Diffusion_SourceHeader < ui_type = "radio"; ui_category = "Diffu
 uniform float EFX_Diffusion_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.005; ui_tooltip =
         "Sets the luminance threshold used to shape the gathered\n"
         "diffusion veil and, where enabled, halation and\n"
-        "optical-printing responses.\n"
+        "optical-printing responses. Thresholds use source-domain\n"
+        "RGB/luma; PQ/HLG remain encoded, not decoded to linear light.\n"
         ""; > = 0.30;
 uniform float EFX_Diffusion_Knee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Knee"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls softness of the post-gather luminance ramp. Lower\n"
