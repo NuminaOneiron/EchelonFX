@@ -300,7 +300,7 @@ void EFX_ATR_ResolvePass(out float4 fw0, out float4 fw1, out float4 fw2,
 void EFX_ATR_AccumTap(sampler2D source, float2 uv, float2 offset, float kernel, bool depthValid,
                       bool depthUsable, float lumaC, float centerDepth, float2 depthGrad,
                       inout float3 sum, inout float total, inout float edgeResponse,
-                      inout float lumaMean, inout float lumaSecondMoment, inout int varianceTaps)
+                      inout float lumaDeltaSum, inout float lumaDeltaSecondMoment, inout int varianceTaps)
 {
     float2 suv = EFX_ClampUV(uv + offset);
     float3 neighbor = tex2Dlod(source, float4(suv, 0.0, 0.0)).rgb;
@@ -327,9 +327,9 @@ void EFX_ATR_AccumTap(sampler2D source, float2 uv, float2 offset, float kernel, 
     edgeResponse = max(edgeResponse, abs(lumaC - neighborLuma));
     if (EFX_ATR_VarianceGuided)
     {
-        lumaMean += neighborLuma;
         float lumaDelta = neighborLuma - lumaC;
-        lumaSecondMoment += lumaDelta * lumaDelta;
+        lumaDeltaSum += lumaDelta;
+        lumaDeltaSecondMoment += lumaDelta * lumaDelta;
         varianceTaps++;
     }
 }
@@ -368,8 +368,8 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
     const float lumaC = EFX_Luma(center);
     // Variance accumulators use center-relative luminance deltas for better
     // numerical stability; the same taps serve the bilateral weights.
-    float lumaMean = lumaC;
-    float lumaSecondMoment = 0.0;
+    float lumaDeltaSum = 0.0;
+    float lumaDeltaSecondMoment = 0.0;
     int varianceTaps = 1;
     // Plane-bilateral normal-aware edge-stop input, hoisted: the center's
     // axial depth cross is fetched ONCE per pass instead of inside every
@@ -405,7 +405,7 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
                                 : (((x == 0) ? 2.0 : 1.0) * ((y == 0) ? 2.0 : 1.0) / 16.0);
                     EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable,
                                      lumaC, centerDepth, atrDepthGrad,
-                                     sum, total, edgeResponse, lumaMean, lumaSecondMoment, varianceTaps);
+                                     sum, total, edgeResponse, lumaDeltaSum, lumaDeltaSecondMoment, varianceTaps);
                 }
             }
         }
@@ -457,8 +457,8 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
     if (EFX_ATR_VarianceGuided && tapsNeeded)
     {
         float invTaps = 1.0 / float(varianceTaps);
-        float meanDelta = lumaMean * invTaps - lumaC;
-        float secondMomentDelta = lumaSecondMoment * invTaps;
+        float meanDelta = lumaDeltaSum * invTaps;
+        float secondMomentDelta = lumaDeltaSecondMoment * invTaps;
         float variance = max(secondMomentDelta - meanDelta * meanDelta, 0.0);
         float varianceConfidence = saturate(variance * 100.0);
         effectiveBlend = saturate(blendWeight * lerp(1.15, 0.70, varianceConfidence));
