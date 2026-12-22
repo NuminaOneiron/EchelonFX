@@ -141,11 +141,8 @@ uniform int EFX_DN_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_ty
 
 float EFX_DN_Weight(float3 center, float centerLuma, float3 neighbor, float centerDepth, float neighborDepth, float spatialWeight, bool depthValid)
 {
-    // Rational bilateral weights avoid exp() in the tap loop and behave smoothly
-    // for LDR and HDR values. The center color/depth are not transformed; the
-    // center luminance arrives pre-hoisted (the invariant EFX_Luma(center) call
-
-    // implementation performed).
+    // Rational bilateral weights avoid an exponential in the tap loop.
+    // Center luminance is supplied by the caller and computed only once.
     float colorDelta = max(abs(centerLuma - EFX_Luma(neighbor)),
                            max(max(abs(center.r - neighbor.r), abs(center.g - neighbor.g)), abs(center.b - neighbor.b)) * 0.25);
     float weight = spatialWeight * rcp(1.0 + colorDelta * EFX_DN_ColorSigma);
@@ -160,13 +157,12 @@ float EFX_DN_Weight(float3 center, float centerLuma, float3 neighbor, float cent
     return weight;
 }
 
-// Gaussian spatial weight: exp2(-(dx^2+dy^2)/(2*sigma^2)) in texel units.
-
-// zero so the default behavior is bit-identical to the default form.
+// Optional Gaussian spatial weighting in texel units. A zero sigma keeps
+// each implementation's existing legacy tap weights.
 float EFX_DN_SpatialWeight(float dxTexels, float dyTexels, float legacyWeight)
 {
     float result = legacyWeight;
-    if (!(EFX_DN_SpatialSigma <= 0.0))
+    if (EFX_DN_SpatialSigma > 0.0)
     {
         const float sigma = max(EFX_DN_SpatialSigma, EFX_EPSILON);
         const float distSq = dxTexels * dxTexels + dyTexels * dyTexels;
@@ -368,13 +364,8 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     }
     else if (EFX_DN_Implementation >= 0 && EFX_DN_Implementation <= 1)
     {
-        // The bilateral family (Cross-Bilateral 5-Tap / Atrous-Inspired 9-Tap).
-
-        // selector values (>= 4), silently aliasing them onto the
-        // Cross-Bilateral resolve; the explicit in-contract bound routes them
-        // to the neutral rawRGB = src.rgb initialization instead (the Detail
-        // family's documented out-of-contract policy - never reachable
-        // through the ReShade UI, so no in-contract preset is affected).
+        // Cross-Bilateral 5-Tap and Atrous-Inspired 9-Tap share the
+        // bilateral weighting core.
         float3 sum = src.rgb;
         float weightSum = 1.0;
         float wN = EFX_DN_Weight(src.rgb, lumaCenter, n, dc, dn, EFX_DN_SpatialWeight(0.0, -dilation, 1.0), depthValid);
