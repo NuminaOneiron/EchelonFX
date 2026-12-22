@@ -200,13 +200,12 @@ float EFX_ATR_Weight(float centerLuma, float neighborLuma, float centerDepth, fl
     float delta = abs(centerLuma - neighborLuma);
     float w = kernelWeight * rcp(1.0 + delta * EFX_ATR_ColorSigma);
     if (depthValid)
-        // Relative depth delta (|dz| / z, the form the temporal and
-        // anti-aliasing members of this family already use): the absolute
-        // normalized-depth delta scales with the game's far plane, so the
-        // same Depth Sigma rejected a 1 m step at near field and passed a
-        // 20 m step at the far plane; the relative form rejects by local
-        // geometry, consistently at every depth.
-        w *= rcp(1.0 + abs(centerDepth - neighborDepth) * rcp(max(centerDepth, EFX_EPSILON)) * EFX_ATR_DepthSigma);
+    {
+        // Relative depth difference scales the edge stop with local geometry
+        // instead of the scene's far-plane distance.
+        w *= rcp(1.0 + abs(centerDepth - neighborDepth)
+                    * rcp(max(centerDepth, EFX_EPSILON)) * EFX_ATR_DepthSigma);
+    }
     return w;
 }
 
@@ -220,10 +219,10 @@ float EFX_ATR_Weight(float centerLuma, float neighborLuma, float centerDepth, fl
 // fetches regardless of tap count - zero extra fetches when NormalAware is
 // off, four extra depth fetches per pass when on (the axial depth cross).
 float EFX_ATR_NormalWeight(float centerDepth, float2 depthGrad,
-                           float2 neighborOffset, float neighborDepth, bool depthValid)
+                           float2 neighborOffset, float neighborDepth, bool depthUsable)
 {
     float result = 1.0;
-    if (depthValid && EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0)
+    if (depthUsable && EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0)
     {
         // Expected depth at the neighbor's offset if the surface were planar.
         const float expectedDepth = centerDepth + dot(depthGrad, neighborOffset);
