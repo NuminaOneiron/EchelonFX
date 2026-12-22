@@ -54,36 +54,11 @@ uniform int EFX_LC_Implementation <
     ui_category = "Local Contrast"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Local Contrast\0Contrast-Adaptive Detail Clamp\0Noise-Aware Detail Recovery\0Amplitude-Gated Contrast\0Edge-Protective Kuwahara\0CLAHE Luma Normalization\0Exposure-Fusion Contrast\0";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*              EchelonFX | Local Contrast              *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Enhances local image contrast with edge-aware        *\n"
-        "* filtering and adaptive tonal control.                *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Local Contrast: Applies guided-filtered detail    *\n"
-        "*    gain around local luminance.                      *\n"
-        "* 2. Contrast-Adaptive Detail Clamp: Limits detail     *\n"
-        "*    gain according to local contrast.                 *\n"
-        "* 3. Noise-Aware Detail Recovery: Suppresses likely    *\n"
-        "*    noise while restoring local detail.               *\n"
-        "* 4. Amplitude-Gated Contrast: Gates enhancement using *\n"
-        "*    local detail amplitude.                           *\n"
-        "* 5. Edge-Protective Kuwahara: Uses region-aware       *\n"
-        "*    filtering to preserve edges.                      *\n"
-        "* 6. CLAHE Luma Normalization: Normalizes local        *\n"
-        "*    luminance histograms.                             *\n"
-        "* 7. Exposure-Fusion Contrast: Combines local contrast *\n"
-        "*    responses across exposure representations.        *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* CLAHE Luma Normalization is tuned for SDR-range      *\n"
-        "* input.                                               *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        
+        "Selects the local-contrast method, from guided\n"
+        "residual enhancement through adaptive edge/noise control,\n"
+        "Kuwahara filtering, CLAHE and exposure fusion.\n"
+        "CLAHE is intended for SDR-range input.\n";
  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
@@ -1101,36 +1076,9 @@ technique EchelonFX_LocalContrast <
     enabled = false;
     ui_label = "EchelonFX | Local Contrast";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*              EchelonFX | Local Contrast              *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Enhances local image contrast with edge-aware        *\n"
-        "* filtering and adaptive tonal control.                *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Local Contrast: Applies guided-filtered detail    *\n"
-        "*    gain around local luminance.                      *\n"
-        "* 2. Contrast-Adaptive Detail Clamp: Limits detail     *\n"
-        "*    gain according to local contrast.                 *\n"
-        "* 3. Noise-Aware Detail Recovery: Suppresses likely    *\n"
-        "*    noise while restoring local detail.               *\n"
-        "* 4. Amplitude-Gated Contrast: Gates enhancement using *\n"
-        "*    local detail amplitude.                           *\n"
-        "* 5. Edge-Protective Kuwahara: Uses region-aware       *\n"
-        "*    filtering to preserve edges.                      *\n"
-        "* 6. CLAHE Luma Normalization: Normalizes local        *\n"
-        "*    luminance histograms.                             *\n"
-        "* 7. Exposure-Fusion Contrast: Combines local contrast *\n"
-        "*    responses across exposure representations.        *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* CLAHE Luma Normalization is tuned for SDR-range      *\n"
-        "* input.                                               *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        
+        "Enhances local luminance contrast with adaptive detail\n"
+        "recovery. Strength 0 leaves the source unchanged.\n";
     ui_category_order = "Local Contrast\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

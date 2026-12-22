@@ -100,40 +100,10 @@ uniform int EFX_Sharp_Implementation <
     ui_category = "Sharpening"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "High-Pass Residual\0Adaptive Contrast\0Edge-Adaptive Amplification\0Weighted Neural-Style Residual\0Directional Edge Sharpening\0Multi-Scale Residual\0Variable-Sigma (NVGFE)\0Robust Contrast Adaptive (RCAS)\0Local-Laplacian Sharpen\0";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*                EchelonFX | Sharpening                *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Enhances visible image detail with spatial           *\n"
-        "* sharpening and edge protection.                      *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. High-Pass Residual: Amplifies the high-frequency  *\n"
-        "*    image residual.                                   *\n"
-        "* 2. Adaptive Contrast: Applies unsharp masking with   *\n"
-        "*    contrast-aware gating.                            *\n"
-        "* 3. Edge-Adaptive Amplification: Adjusts sharpening   *\n"
-        "*    according to local edge contrast.                 *\n"
-        "* 4. Weighted Neural-Style Residual: Uses a weighted   *\n"
-        "*    asymmetric neighborhood response.                 *\n"
-        "* 5. Directional Edge Sharpening: Sharpens detail      *\n"
-        "*    along detected edge directions.                   *\n"
-        "* 6. Multi-Scale Residual: Combines fine and coarse    *\n"
-        "*    detail bands.                                     *\n"
-        "* 7. Variable-Sigma (NVGFE): Adapts sharpening across  *\n"
-        "*    variable Gaussian support.                        *\n"
-        "* 8. Robust Contrast Adaptive (RCAS): Uses a           *\n"
-        "*    contrast-adaptive kernel with artifact control.   *\n"
-        "* 9. Local-Laplacian Sharpen: Uses nonlinear           *\n"
-        "*    local-Laplacian detail remapping.                 *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Sharpens visible detail; it does not reconstruct     *\n"
-        "* missing image information.                           *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        
+        "Selects a sharpening kernel, from high-pass residuals\n"
+        "through directional and multi-scale filters to RCAS and\n"
+        "local-Laplacian remapping.\n";
  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the original shader implementation ID.
@@ -1314,40 +1284,9 @@ technique EchelonFX_Sharpening <
     enabled = false;
     ui_label = "EchelonFX | Sharpening";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*                EchelonFX | Sharpening                *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Enhances visible image detail with spatial           *\n"
-        "* sharpening and edge protection.                      *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. High-Pass Residual: Amplifies the high-frequency  *\n"
-        "*    image residual.                                   *\n"
-        "* 2. Adaptive Contrast: Applies unsharp masking with   *\n"
-        "*    contrast-aware gating.                            *\n"
-        "* 3. Edge-Adaptive Amplification: Adjusts sharpening   *\n"
-        "*    according to local edge contrast.                 *\n"
-        "* 4. Weighted Neural-Style Residual: Uses a weighted   *\n"
-        "*    asymmetric neighborhood response.                 *\n"
-        "* 5. Directional Edge Sharpening: Sharpens detail      *\n"
-        "*    along detected edge directions.                   *\n"
-        "* 6. Multi-Scale Residual: Combines fine and coarse    *\n"
-        "*    detail bands.                                     *\n"
-        "* 7. Variable-Sigma (NVGFE): Adapts sharpening across  *\n"
-        "*    variable Gaussian support.                        *\n"
-        "* 8. Robust Contrast Adaptive (RCAS): Uses a           *\n"
-        "*    contrast-adaptive kernel with artifact control.   *\n"
-        "* 9. Local-Laplacian Sharpen: Uses nonlinear           *\n"
-        "*    local-Laplacian detail remapping.                 *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Sharpens visible detail; it does not reconstruct     *\n"
-        "* missing image information.                           *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        
+        "Enhances visible image detail with spatial sharpening\n"
+        "and artifact control. It cannot recover missing detail.\n";
     ui_category_order = "Sharpening\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

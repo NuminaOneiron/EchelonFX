@@ -213,6 +213,20 @@ def uniform_annotation(source: str, name: str) -> str | None:
     return None
 
 
+def tooltip_text(annotation: str | None) -> str | None:
+    """Decode a ReShade ui_tooltip string made from adjacent literals."""
+    if annotation is None:
+        return None
+    match = re.search(
+        r'ui_tooltip\s*=\s*((?:"(?:\\.|[^"\\])*"\s*)+)',
+        annotation,
+    )
+    if not match:
+        return None
+    parts = re.findall(r'"((?:\\.|[^"\\])*)"', match.group(1))
+    return "".join(parts).replace(r"\n", "\n")
+
+
 def string_items(annotation: str | None) -> list[str] | None:
     if annotation is None:
         return None
@@ -425,6 +439,22 @@ def audit(root: Path) -> tuple[int, list[str]]:
                    f"{family}: missing ordered UI category {category}")
             ck("ui_label" in header and "ui_tooltip" in header,
                f"{family}: technique label/tooltip is missing")
+             implementation_tooltip = tooltip_text(
+                 uniform_annotation(source, spec["implementation"])
+             )
+             technique_tooltip_text = tooltip_text(header)
+             for tooltip_label, tooltip in (
+                 ("Implementation", implementation_tooltip),
+                 ("technique", technique_tooltip_text),
+             ):
+                 ck(
+                     tooltip is not None
+                     and len(tooltip) <= 240
+                     and len(tooltip.splitlines()) <= 5
+                     and all(len(line) <= 64 for line in tooltip.splitlines())
+                     and not any(line.strip().startswith("*****") for line in tooltip.splitlines()),
+                     f"{family}: {tooltip_label} tooltip must be concise and line-broken",
+                 )
         else:
             ck(False, f"{family}: technique metadata header is missing")
 
