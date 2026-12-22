@@ -286,7 +286,7 @@ void EFX_ATR_ResolvePass(out float4 fw0, out float4 fw1, out float4 fw2,
 // moments. Shared by the 3x3 base kernel and the Quality/Ultra outer rings
 // below, so the weight chain has exactly one implementation.
 void EFX_ATR_AccumTap(sampler2D source, float2 uv, float2 offset, float kernel, bool depthValid,
-                      bool depthUsable, float lumaC, float centerDepth, float2 depthGrad,
+                      bool depthUsable, bool normalDepthActive, float lumaC, float centerDepth, float2 depthGrad,
                       inout float3 sum, inout float total, inout float edgeResponse,
                       inout float lumaDeltaSum, inout float lumaDeltaSecondMoment, inout int varianceTaps)
 {
@@ -298,8 +298,6 @@ void EFX_ATR_AccumTap(sampler2D source, float2 uv, float2 offset, float kernel, 
     // Fetch neighbor depth only when the basic depth stop or the optional
     // plane-aware normal stop consumes it.
     float neighborDepth = 0.0;
-    const bool normalDepthActive = depthUsable
-        && EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0;
     if (depthValid || normalDepthActive)
         neighborDepth = EFX_SampleDepth(suv);
     float w = EFX_ATR_Weight(lumaC, neighborLuma, centerDepth, neighborDepth, kernel, depthValid);
@@ -390,7 +388,7 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
                     float kernel = (quality >= 3) ? (EFX_ATR_Binomial6(abs(x)) * EFX_ATR_Binomial6(abs(y)) / 4096.0)
                                 : (quality >= 2) ? (EFX_ATR_Binomial4(abs(x)) * EFX_ATR_Binomial4(abs(y)) / 256.0)
                                 : (((x == 0) ? 2.0 : 1.0) * ((y == 0) ? 2.0 : 1.0) / 16.0);
-                    EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable,
+                    EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable, atrNormalAwareOn,
                                      lumaC, centerDepth, atrDepthGrad,
                                      sum, total, edgeResponse, lumaDeltaSum, lumaDeltaSecondMoment, varianceTaps);
                 }
@@ -406,7 +404,7 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
                 [loop] for (int x = -2; x <= 2; ++x) {
                     if (max(abs(x), abs(y)) == 2) {
                         float kernel = EFX_ATR_Binomial4(abs(x)) * EFX_ATR_Binomial4(abs(y)) / 256.0;
-                        EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable,
+                        EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable, atrNormalAwareOn,
                                          lumaC, centerDepth, atrDepthGrad,
                                          sum, total, edgeResponse, lumaDeltaSum, lumaDeltaSecondMoment, varianceTaps);
                     }
@@ -422,7 +420,7 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
                 [loop] for (int x = -3; x <= 3; ++x) {
                     if (max(abs(x), abs(y)) == 3) {
                         float kernel = EFX_ATR_Binomial6(abs(x)) * EFX_ATR_Binomial6(abs(y)) / 4096.0;
-                        EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable,
+                        EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable, atrNormalAwareOn,
                                          lumaC, centerDepth, atrDepthGrad,
                                          sum, total, edgeResponse, lumaDeltaSum, lumaDeltaSecondMoment, varianceTaps);
                     }
