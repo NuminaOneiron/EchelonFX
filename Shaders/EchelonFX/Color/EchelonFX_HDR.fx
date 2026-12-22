@@ -610,37 +610,17 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
 }
 
 // ---------------------------------------------------------------------------
-// HDR implementation 0: Guided Range Recovery. Edge-aware guided base of the
-// expanded signal via the half-resolution guided-analysis pass (ring mean +
-// spread, bilinearly reconstructed), log base/detail split, SRS-style
-// highlight reflectance gain against the scene mean, and a shadow-weighted
-// virtual-exposure lift. Chroma ratio preserved; the ratio is clamped to the
-// Dynamic range ceiling.
-// SOTA: the entire reconstruction operates in linear-light (the composite
-// converts the exposed signal to linear before invoking this function). The
-// log2/exp2 math, the sqrt reflectance ratio and the smoothstep shadow mask
-// are all physically correct in linear light (log of linear radiance, ratio
-// of linear luminances); the shipped sRGB-domain form applied the same
-// math to gamma-encoded values, which compressed the log detail's dynamic
-// range (log2 of sRGB luma is not the same as log2 of linear luma - the
-// gamma curve pre-compresses the log range) and shifted the SRS ratio's
-// perceptual midpoint. The linear form resolves the full dynamic range the
-// scene carries and places the SRS knee at the perceptually correct
-// highlight ratio.
+// HDR implementation 0: Guided Range Recovery. A half-resolution, edge-aware
+// neighborhood mean guides a log-domain detail reconstruction. Scene-relative
+// highlight gain and shadow recovery adjust luminance while preserving chroma.
+// All reconstruction math runs in linear light.
 // ---------------------------------------------------------------------------
 float3 EFX_HDR_GuidedRecovery(float3 x, float2 uv, int quality, float meanL, float exposure)
 {
     float lumaC = max(EFX_Luma(x), 1.0e-5);
-    // The GuidedBase pass ran the quality-scaled ring ladder at half
-    // resolution: reconstruct the guided neighborhood mean by recombining the
-    // stored ring mean with the exposed center through the same per-quality
-
-    // tap, center weight 1). The ladder weight sum is pure ALU - the gather's
-    // fetch cost is one bilinear tap at every tier. The stored ring mean is
-    // PRE-exposure (the GuidedBase pass reads the raw frame); it scales by
-    // the same exposure the center carries so both sides of the recombination
-
-    // the guided anchor by the exposure stops).
+    // Recombine the half-resolution pre-exposure ring mean with the current
+    // full-resolution center. The same ring weights are used in GuidedBase;
+    // applying exposure before recombination keeps both inputs in one domain.
     float4 analysis = tex2Dlod(EFX_HDR_GuidedBaseSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
     float rings = 2.0 + (float)quality; // 2/3/4/5 rings, 8 taps each
     float ringWeight = 0.0;
@@ -654,8 +634,7 @@ float3 EFX_HDR_GuidedRecovery(float3 x, float2 uv, int quality, float meanL, flo
     // model): flat regions trust the local mean, structured regions keep the
     // center.
     float spread = max(analysis.a, 0.0);
-    // (lumaC is floored at 1.0e-5 above, so lumaC + 0.25 is always > 0.25 -
-
+    // The luma floor keeps the contrast denominator safely positive.
     float contrast = saturate(spread / (lumaC + 0.25));
     float eps = lerp(0.02, 2.0e-4, saturate(EFX_HDR_DetailPreservation));
     float guided = (contrast * contrast) / max(contrast * contrast + eps * 8.0, EFX_EPSILON);
@@ -664,15 +643,8 @@ float3 EFX_HDR_GuidedRecovery(float3 x, float2 uv, int quality, float meanL, flo
     float anchorLuma = max(lerp(EFX_Luma(meanC), lumaC, guided), 1.0e-5);
     // Log base/detail split; SRS-style highlight reflectance gain against the
     // scene mean (measured by the shared exposure statistics, expanded domain).
-    // SOTA: the SRS gain uses a smooth ACES-style compression to its ceiling
-    // (4.0) instead of the shipped hard min(ratio, 4.0) clamp. The hard
-    // clamp produced a visible discontinuity at ratio = 4 (highlights at
-    // exactly 4x the scene mean snapped from a sqrt gain to the flat
-    // ceiling); the smooth form `4 * ratio / (4 + ratio)` (Reinhard
-    // asymptote to 4) transitions to the ceiling without a visible seam.
-    // Bit-identical to the default form at ratio = 0 (srs = 0); the
-    // smooth form is slightly lower than the linear sqrt in the knee region
-    // (1 < ratio < 4), which is the SOTA compression characteristic.
+    // Compress the scene-relative highlight gain smoothly toward a ceiling
+    // of four, avoiding a hard transition as the highlight ratio increases.
     float logDetail = log2(lumaC + 1.0e-4) - log2(anchorLuma + 1.0e-4);
     float srsRatio = sqrt(lumaC / max(meanL, 1.0e-4));
     float srs = (4.0 * srsRatio) / max(4.0 + srsRatio, EFX_EPSILON);
@@ -700,24 +672,9 @@ float3 EFX_HDR_GuidedRecovery(float3 x, float2 uv, int quality, float meanL, flo
 float3 EFX_HDR_ExpandHighlights(float3 x, float2 uv, int quality, float exposure)
 {
     float lumaC = max(EFX_Luma(x), 1.0e-5);
-    // The peak taps measure the neighborhood in the SAME domain as the
-    // center: the center luma is the LINEAR exposed signal (x), so the raw
-    // back-buffer taps convert through the shared EFX_ToLinearHDR (identity
-
-    // taps compared display-encoded luma against linear luma - the cap was
-    // inflated ~2x at midtones on LDR buffers (encoded 0.5 ~ linear 0.21)
-    // and ignored the exposure scale entirely.
-    // The exposure factor arrives as a parameter (the composite's already-
-    // resolved value - the identical chain: manual exposure + the fresh
-    // adaptation's clamped compensated stops, then the shared
-    // StopsToExposure solve), so the taps sit in exactly the center's
-    // domain without re-fetching the 1x1 adaptation texel the composite
-    // already read and re-resolving the clamp chain per pixel.
-    // Defog-domain consistency: while the composite's pre-conditioning is
-    // active (the same gate the Guided ring uses), the peak taps measure
-
-    // peaks the defogged center no longer carried. IEEE x - 0 = x keeps the
-    // defog-off configuration bit-identical.
+    // Peak taps use the same linear-light, exposure-adjusted, defogged domain
+    // as the center. The composite passes its resolved exposure so this
+    // neighborhood check needs no repeated 1x1 adaptation lookup.
     const float3 defogSub = ((EFX_HDR_Defog > 0.0) && (EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0))
         ? EFX_HDR_Defog * EFX_HDR_FogColor : 0.0.xxx;
 #define EFX_HDR_PEAK_TAP(offset_) \
@@ -761,23 +718,8 @@ float3 EFX_HDR_ExpandHighlights(float3 x, float2 uv, int quality, float exposure
     // Highlight recovery concentrates the push above the midtones.
     float hiWeight = lerp(1.0, smoothstep(0.25, 0.75, lumaC), saturate(EFX_HDR_HighlightRecovery));
     f = 1.0 + (f - 1.0) * hiWeight * max(EFX_HDR_Intensity, 0.0);
-    // The neighborhood-headroom promise ("expanded pixels never exceed their
-    // neighborhood's own headroom") must hold after every shaping term: the
-
-    // final factor back above the cap it had just been held to. With
-    // Intensity <= 1 the rescale only shrinks f (hiWeight <= 1), so the cap
-    // lands identically either way - bit-identical at the defaults and at
-    // every Intensity <= 1; at Intensity > 1 the cap is now actually enforced.
-    // SOTA: the hard min(f, cap) is replaced by a smooth Gaussian rolloff
-    // above the cap. The hard clamp produced a visible discontinuity at
-    // f = cap (highlights at exactly the neighborhood headroom snapped from
-    // their expansion factor to the cap); the smooth form `f - overCap *
-    // (1 - exp(-overCap/sigma))` transitions from the expansion factor to
-    // the cap asymptotically (Gaussian decay of the overage), eliminating
-    // the visible seam while still respecting the neighborhood-headroom
-    // promise (f approaches cap from above, never exceeding it by more
-    // than a soft-knee overage that decays exponentially). Below the cap
-    // (overCap = 0) the form is bit-identical to f (the in-domain case).
+    // Smooth the transition above neighborhood headroom. DetailPreservation
+    // blends this soft cap against the unconstrained expansion factor.
     float overCap = max(f - cap, 0.0);
     float capSigma = max(cap * 0.25, 1.0e-3);
     float smoothCap = f - overCap * (1.0 - exp(-overCap / capSigma));
@@ -786,21 +728,16 @@ float3 EFX_HDR_ExpandHighlights(float3 x, float2 uv, int quality, float exposure
 }
 
 // ---------------------------------------------------------------------------
-// HDR implementation 2: Adaptive Normalization. Global measured-bounds levels
-// correction (concepts from the levels-correction lineage, re-derived). The
-// statistics passes measure per-channel min/max; this apply step runs in the
-// composite on the exposure-expanded signal (the measured bounds scale by
-// the same exposure). Global by design: Local adaptation is neutral here
-// (documented).
+// HDR implementation 2: Adaptive Normalization. Global per-channel bounds
+// are measured in the statistics passes, adapted over time, and applied to
+// the exposure-expanded signal. Local adaptation is not used by this method.
 // ---------------------------------------------------------------------------
 float3 EFX_HDR_AdaptiveNormalization(float3 x, float exposure)
 {
     float4 nmin = tex2Dlod(EFX_HDR_NormAdaptedMinSampler, float4(0.5, 0.5, 0.0, 0.0));
     float4 nmax = tex2Dlod(EFX_HDR_NormAdaptedMaxSampler, float4(0.5, 0.5, 0.0, 0.0));
-    // The adapted bounds are already clamped at the NormAdapt{Min,Max}PS stage
-    // (current = clamp(current, 0, 1) for the min, clamp(current, 0, 64) for
-    // the max), so the apply-step clamps below were redundant. The multiplication
-    // by `exposure` (a positive scalar) preserves the [0, 1] / [0, 64] range.
+    // The adaptation passes clamp the bounds before this stage. Exposure is
+    // positive, so scaling preserves their valid ranges.
     float3 mn = nmin.rgb * exposure; // stats measured pre-exposure, already [0,1]
     float3 mx = nmax.rgb * exposure; // already [0,64]
     // Detail preservation softens the measured bounds toward the identity.
@@ -809,13 +746,8 @@ float3 EFX_HDR_AdaptiveNormalization(float3 x, float exposure)
     mx = 1.0 + (mx - 1.0) * (1.0 - soft);
     float3 span = max(mx - mn, float3(0.05, 0.05, 0.05));
     float3 stretched = saturate((x - mn) / span);
-    // Highlight ratio preservation (the levels-correction whitepoint-respect
-    // lineage, re-derived): the input is divided by the average measured
-    // maximum, preserving the ratio of each value to the scene's peak -
-    // highlights above the measured max keep their relative headroom instead
-    // of being clipped to the stretched ceiling. The blackpoint form below
-    // lifts shadows by adding the measured minimum back. Both compose with
-    // the stretched levels baseline.
+    // Preserve relative headroom above the measured maximum and restore the
+    // measured black level after the normalized stretch.
     float mxAvg = max(dot(mx, float3(1.0, 1.0, 1.0) / 3.0), 1.0e-3);
     float mnAvg = saturate(dot(mn, float3(1.0, 1.0, 1.0) / 3.0));
     float3 corrected = lerp(stretched, x / mxAvg, saturate(EFX_HDR_HighlightRecovery));
@@ -869,16 +801,9 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
     // files) stays internally consistent - sample count and divisor always
     // agree - instead of under-scaling the mean and biasing auto exposure.
     const int grid = min(8 + 2 * max(quality, 0), 16);
-    // Center-weighted metering (the focal-metering control lineage, re-derived): each tap is weighted by an aspect-corrected radial
-    // falloff about the metering center, and the mean divides by the weight
-    // sum. At metering weight 0 every tap weight resolves to exactly 1.0, so
-    // the weighted mean is bit-identical to the default full-frame mean.
-    // SOTA Low-Key Bias (the percentile-key lineage): additionally
-    // downweights bright taps via a Gaussian on the luma, approximating the
-    // scene's lower-percentile key (more robust to bright outliers like sky
-    // and sun, which would otherwise dominate the plain log-mean and pull
-    // the adapted exposure too dark). At Low-Key Bias 0 the luma weight is
-    // 1.0 (bit-identical to the default plain log-mean).
+    // Optional center weighting applies an aspect-corrected radial falloff.
+    // Low-Key Bias adds a Gaussian luminance weight to reduce the influence
+    // of bright outliers. Both controls are neutral at zero.
     const float meterWeight = saturate(EFX_HDR_MeteringWeight);
     const float lowKeyBias = saturate(EFX_HDR_LowKeyBias);
     // Tier 2 split metering constants (the shared percentile-band core's
@@ -912,10 +837,7 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
             float2 offset = sampleUV - clamp(EFX_HDR_MeteringCenter, 0.0, 1.0);
             offset.x *= (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
             float tapWeight = lerp(1.0, exp(-3.0 * dot(offset, offset)), meterWeight);
-            // SOTA: Gaussian low-key weight on the luma (sigma 0.15
-            // so a luma-1 tap gets exp(-1/0.15) ~ 0.0013 weight -
-            // effectively excluded - at the full bias, halving at
-            // luma ~0.1: exp(-0.1/0.15) ~ 0.51).
+            // Gaussian low-key weighting suppresses bright outliers.
             float lumaTap = saturate(EFX_Luma(c));
             tapWeight *= lerp(1.0, exp(-lumaTap / 0.15), lowKeyBias);
             weightSum += tapWeight;
@@ -942,13 +864,9 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
 
     }
     float meanLogLuma = logSum / max(weightSum, 1.0e-6);
-    // Tier 2 wiring: the split-metering blend (opt-in). The two band-weighted
-    // key means (the shadow percentile band and the highlight percentile band
-    // around the 18% anchor) average into the split key; a band with no
-    // accumulating weight (an all-bright or all-dark frame) is skipped so an
-    // empty band cannot poison the blend. The split key converts back into
-    // the plain log-mean's domain (+log2(0.18)) before the blend. 0 (the
-    // default) is bit-identical.
+    // Optional split metering averages the available shadow and highlight
+    // band keys, converts the result back to the log-mean domain, and blends
+    // it with the full-frame log mean. Empty bands are ignored.
     if (splitWeight > 0.0)
     {
         float splitKey = 0.0;
@@ -958,12 +876,7 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
         if (splitCount > 0.0)
             meanLogLuma = lerp(meanLogLuma, splitKey / splitCount + log2(0.18), splitWeight);
     }
-    // Tier 2 wiring: the key-to-stops solve routes through the shared
-    // EFX_Meter_KeyToStops core - sceneKey is the metered frame's key in the
-    // shared EFX_Meter_LogKey domain (0 = the 18% anchor, +1 = one stop
-    // brighter) and the anchor target key is 0, so the stops the adaptation
-    // converges toward are exactly the shared solve's answer (bit-identical
-    // to the shipped log2(0.18) - meanLogLuma form).
+    // Resolve the metered scene key through the shared stop-conversion helper.
     float sceneKey = meanLogLuma - log2(0.18);
     float targetStops = clamp(EFX_Meter_KeyToStops(0.0, sceneKey), -4.0, 4.0);
     return float4(targetStops, exp2(meanLogLuma), 0.0, 1.0);

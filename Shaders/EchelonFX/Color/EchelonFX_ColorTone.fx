@@ -1035,23 +1035,10 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
     return result;
 }
 
-    // encode/decode pair it consumes - forward references are not legal in
-    // ReShade FX.)
-
 // ---------------------------------------------------------------------------
-// SOTA: Oklab perceptual color space encode/decode (the Oklab perceptual-
-// uniformity lineage, the same matrices EFX_RT_RGBtoOKL/EFX_RT_OKLtoRGB in
-// EchelonFX_RayTracing.fxh use). Oklab is the perceptually uniform color
-// space by Björn Ottosson, 2020 - the encode converts sRGB to Oklab L/a/b
-// via the closed-form LMS-pow-cube-root -> Oklab matrix; the decode inverts
-// it (Oklab -> LMS-cube -> sRGB). Negative LMS values are handled via
-// sign()*pow(abs(), 1/3) so the cube root is well-defined for negative
-// inputs (no NaN). Used by the SOTA saturation step in EFX_ColorTone_Grade
-// (perceptual-uniform chroma scaling) and the SOTA highlight desaturation
-// in the composite (perceptual chroma rolloff near white). Local to this
-// file because ColorTone does not include EchelonFX_RayTracing.fxh (the
-// lighting-group header that owns the canonical encode/decode); the
-// matrices are coefficient-identical to the canonical form.
+// Oklab transforms used by perceptual saturation and highlight desaturation.
+// Signed cube roots keep negative intermediate LMS values finite; the inverse
+// transform returns RGB for the later display-domain stages.
 // ---------------------------------------------------------------------------
 float3 EFX_ColorTone_RGBtoOKL(float3 c)
 {
@@ -1080,18 +1067,8 @@ float3 EFX_ColorTone_OKLtoRGB(float3 lab)
         -0.0041960863 * lms.x - 0.7034186147 * lms.y + 1.7076147010 * lms.z);
 }
 
-// The tone-mapping stage body: the resolved operator followed by the SOTA
-// Oklab perceptual highlight desaturation (the Oklab perceptual-uniformity
-// lineage). The near-white rolloff desaturates in Oklab chroma space
-// (perceptually uniform) instead of the shipped RGB luma lerp: at
-// Highlight Desaturation 0 the Oklab form is bit-identical to the
-
-// fully collapsed to the Oklab L axis (perceptual gray), which is the SOTA
-// "tame colored clipping" target - the RGB form's BT.709 luma left a subtle
-// hue shift in the rolloff that the Oklab form eliminates. Consolidated
-// into one helper consumed by BOTH the composite stage and the tone-mapping
-
-// verbatim duplicate had to be kept in sync by hand).
+// Apply the selected tone mapper, then optionally reduce highlight chroma in
+// Oklab space. The desaturation mask approaches neutral near display white.
 float3 EFX_ColorTone_ToneMapStage(float3 inputColor, int tmOperator)
 {
     float3 result = EFX_ColorTone_ToneMap(inputColor, tmOperator);
@@ -1298,19 +1275,9 @@ float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
             0.0556434 * xyz2.x - 0.2040259 * xyz2.y + 1.0572252 * xyz2.z);
         c = max(c, 0.0);
     }
-    // SOTA: Oklab perceptual saturation (the Oklab perceptual-uniformity
-    // lineage). Saturation is applied in Oklab by scaling the a/b chroma
-    // channels directly, which preserves perceptual hue and lightness while
-    // scaling the chroma uniformly in perceptual space. At Saturation=1 the
-    // Oklab form is bit-identical to the default RGB lerp (the chroma is
-    // unchanged); at Saturation=0 the gray value is the Oklab L (a perceptual
-    // luma, slightly different from the BT.709 luma the RGB form produces -
-    // the documented SOTA improvement: perceptually uniform desaturation);
-    // at Saturation=2 the chroma doubles in perceptual space (the RGB form's
-    // chroma doubling has a slightly different perceptual magnitude at
-    // different hues - the Oklab form is uniform across hues). The uniform-
-    // coherent skip at Saturation=1 avoids the Oklab round-trip (the default
-    // configuration pays nothing).
+    // Scale Oklab a/b chroma while retaining perceptual lightness. A value
+    // of 1 is neutral and skips the transform; 0 removes chroma, while values
+    // above 1 increase it uniformly in the perceptual color space.
     float sat = max(EFX_ColorTone_Saturation, 0.0);
     if (abs(sat - 1.0) > 1.0e-4)
     {
@@ -1319,10 +1286,8 @@ float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
         lab.z *= sat;
         c = max(EFX_ColorTone_OKLtoRGB(lab), 0.0);
     }
-    // Saturation-weighted vibrance with the per-channel balance (the tonemapping
-    // reference lineage): neutral white balance reproduces the shipped scalar mix
-    // bit-identically (the factor is the same scalar broadcast per channel);
-    // clamped-at-zero channels protect their content from the boost.
+    // Saturation-weighted vibrance uses the shared balance control; the
+    // nonnegative gain prevents the boost from inverting individual channels.
     // Uniform-coherent skip at Vibrance 0: the lerp factor is exactly 1
     // (1 + 0 * anything), so the stage is the identity and the luma/span
     // evaluation is dead work on the default configuration.

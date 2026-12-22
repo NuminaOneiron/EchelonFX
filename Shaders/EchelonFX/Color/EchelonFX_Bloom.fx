@@ -501,26 +501,10 @@ float3 EFX_Bloom_RingGather(sampler2D src, float2 uv, float2 stepPx, int quality
                           false, 0.0, centerColor);
 }
 
-// Bloom bright pass: the folded Common-core inverse-Reinhard expansion into
-// real highlight headroom + the Kino-style quadratic soft knee, then this
-// stage's saturation and tint of the highlight layer. The threshold-free
-// mapping (knee skipped while the threshold is 0) is owned by the shared
-// curve, which covers the documented Orton Glow convention (bit-identical:
-// at threshold 0 the shipped knee math evaluated to contribution 1 for
-// every pixel with nonzero output).
-// reference: the extract stage operates in linear-light when the HDR Highlight
-// Bloom implementation is selected (impl 3). Real lens bloom is a linear
-// optical phenomenon (the Airy diffraction pattern is a linear convolution of
-// the linear-light source radiance), so the multi-scale chain runs in linear
-// for the HDR impl. On scRGB / HDR10 back buffers the shared EFX_ToLinearHDR
-// pair is the identity (EFX_BUFFER_IS_HDR - the conversion applies no gamma
-// to already-correct content), so the chain consumes the buffer's native
-// encoding undistorted. The
-// sRGB back-buffer path (the LDR contract) gets the proper pow(2.2) round-trip
-// so the blur resolves the physically-correct diffusion shape instead of the
-// darkened non-linear sRGB blur. The non-HDR implementations keep their
-
-// implementation's tuned defaults are preserved.
+// Bright-pass extraction applies shared highlight expansion and a soft knee,
+// then adjusts highlight saturation and tint. HDR Highlight Bloom performs
+// extraction in linear light; the other implementations retain their
+// established input domain.
 float3 EFX_Bloom_Extract(float3 c)
 {
     c = max(c, 0.0);
@@ -587,23 +571,9 @@ float4 EFX_Bloom_DownStage(float2 uv, int stage, int quality, sampler2D srcSampl
     return float4(lerp(center, accum / max(weightSum, EFX_EPSILON), EFX_Bloom_BlurAmount()), 1.0);
 }
 
-// Dual-filter up stage: blurred coarse level recombined with a finer stored
-// level - the ENERGY-NORMALIZED fold. The naive dual-filter recombination
-// (avg4(coarse) + fine, both terms at full weight) doubles the flat-field
-// energy through every up stage (c -> 2c -> 3c across the two up stages), a
-
-// canonical dual-filter reference and the documented normalized-kernel
-// form; the shipped down kernel was already energy-neutral). The fold is a
-// convex combination instead - half the blurred coarse mean + half the fine
-// level - so a constant field passes the up chain unchanged (c -> c -> c)
-// and the Intensity dial means the same thing here as on the multi-scale
-// implementations (the shipped Intensity default was retuned 0.35 -> 1.05
-// to preserve the shipped default-layer magnitude exactly). The sampler
-// pair is passed in: stage 2 blurs the coarse Blur level and folds the base
-// extract; stage 3 blurs the HorizontalTex result and folds the coarse
-// level back (the pyramid folds its intermediate level into the base). The
-// result blends toward the finer (less blurred) level by the Blur intensity
-// magnitude, so the whole pyramid scales coherently with the dial.
+// Dual-filter up stage. Four coarse samples contribute half the output
+// weight and the finer level contributes the other half, preserving a
+// constant field. BlurIntensity blends the result toward the fine level.
 float4 EFX_Bloom_UpStage(float2 uv, int stage, int quality, sampler2D upSampler, sampler2D fineSampler)
 {
     float2 offset = EFX_Bloom_BlurSpacing(1.0, quality) * (stage == 2 ? 1.0 : 2.0);
