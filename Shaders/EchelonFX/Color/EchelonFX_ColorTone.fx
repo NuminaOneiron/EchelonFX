@@ -87,29 +87,7 @@ uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Qual
         ""; > = 1;
 
 
-uniform bool EFX_ColorTone_ExactSRGB < ui_category = "Color Management"; ui_category_closed = 1; ui_label = "Exact sRGB Transfer"; ui_tooltip =
-        "Use piecewise sRGB for SDR tone mapping. Off preserves the\n"
-        "gamma-2.2 approximation. scRGB stays linear; PQ/HLG remain\n"
-        "encoded and are not decoded by this option. Oklab/Lab keep\n"
-        "their existing exact SDR transfer.\n"
-        ""; > = false;
 
-float3 EFX_ColorTone_ToLinearHDR(float3 c)
-{
-#if EFX_BUFFER_IS_HDR
-    return EFX_ToLinearHDR(c);
-#else
-    return EFX_ColorTone_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
-#endif
-}
-float3 EFX_ColorTone_FromLinearHDR(float3 c)
-{
-#if EFX_BUFFER_IS_HDR
-    return EFX_FromLinearHDR(c);
-#else
-    return EFX_ColorTone_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
-#endif
-}
 
 
 // ---------------------------------------------------------------------------
@@ -165,6 +143,30 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 // Tone Mapping keeps its implementation and common response controls in the
 // parent group. Operator-specific parameters are separated into the
 // Parametric Filmic and Piecewise Filmic subgroups.
+uniform bool EFX_ColorTone_ExactSRGB < ui_category = "Color Management"; ui_category_closed = 1; ui_label = "Exact sRGB Transfer"; ui_tooltip =
+        "Use piecewise sRGB for SDR tone mapping. Off preserves the\n"
+        "gamma-2.2 approximation. scRGB stays linear; PQ/HLG remain\n"
+        "encoded and are not decoded by this option. Oklab/Lab keep\n"
+        "their existing exact SDR transfer.\n"
+        ""; > = false;
+
+float3 EFX_ColorTone_ToLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_ToLinearHDR(c);
+#else
+    return EFX_ColorTone_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
+#endif
+}
+float3 EFX_ColorTone_FromLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_FromLinearHDR(c);
+#else
+    return EFX_ColorTone_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
+#endif
+}
+
 uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Reinhard\0Extended Reinhard\0Filmic Shoulder\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0"; ui_tooltip =
         "Tone-mapping operator, ordered from simple rational\n"
         "compression (Reinhard and Extended Reinhard), through\n"
@@ -1630,7 +1632,7 @@ technique EchelonFX_ColorTone <
         "Applies tone mapping, optional analytical color grading,\n"
         "and 3D LUTs. Choose a processing path, then tune its\n"
         "sampling quality and stage controls.";
-    ui_category_order = "Color Tone\0Color Management\0LUTs\0Tone Mapping\0Color Grading\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Color Tone\0LUTs\0Color Management\0Tone Mapping\0Color Grading\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
     pass Composite { VertexShader = PostProcessVS; PixelShader = EFX_ColorTone_Pixel; }
