@@ -91,11 +91,7 @@ uniform int EFX_Bloom_Quality < ui_category = "Bloom"; ui_label = "Quality"; ui_
         "shared Framework quality level.\n"
         ""; > = 1;
 
-uniform bool EFX_Bloom_ExactSRGB < ui_category = "Color Management"; ui_label = "Exact sRGB Transfer"; ui_tooltip =
-        "Use piecewise sRGB in HDR Highlight Bloom for SDR. Off keeps\n"
-        "the existing gamma-2.2 approximation. scRGB stays linear;\n"
-        "PQ/HLG remain encoded and are not decoded by this option.\n"
-        ""; > = false;
+
 float3 EFX_Bloom_ToLinearHDR(float3 c)
 {
 #if EFX_BUFFER_IS_HDR
@@ -243,6 +239,12 @@ uniform float EFX_Bloom_SceneSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 // override inherits the framework globals, enabling it uses the local values
 // (stored local values are never destroyed by switching).
 // ---------------------------------------------------------------------------
+
+uniform bool EFX_Bloom_ExactSRGB < ui_category = "Color Management"; ui_category_closed = 1; ui_label = "Exact sRGB Transfer"; ui_tooltip =
+        "Use piecewise sRGB in HDR Highlight Bloom for SDR. Off keeps\n"
+        "the existing gamma-2.2 approximation. scRGB stays linear;\n"
+        "PQ/HLG remain encoded and are not decoded by this option.\n"
+        ""; > = false;
 
 uniform bool EFX_Bloom_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
@@ -1085,7 +1087,7 @@ technique EchelonFX_Bloom <
         "Extracts bright scene regions and spreads them into a\n"
         "controllable highlight glow. Choose an implementation,\n"
         "then tune its threshold, color and radius controls.";
-    ui_category_order = "Bloom\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Bloom\0Color Management\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
     pass Extract { VertexShader = PostProcessVS; PixelShader = EFX_Bloom_ExtractPS; RenderTarget = EFX_Bloom_ExtractTex; }
