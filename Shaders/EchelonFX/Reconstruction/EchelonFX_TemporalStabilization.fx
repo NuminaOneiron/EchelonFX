@@ -427,13 +427,13 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // Keep the clamp seed aligned with the neighborhood location. A moving
     // surface must not inherit the current pixel's color when the clamp box
     // is deliberately centered at its reprojected history position.
+    const float2 clampCenter = EFX_TAA_AlignedClamp ? previousUV : uv;
     float3 clampSeed = src.rgb;
     if (EFX_TAA_AlignedClamp)
         clampSeed = EFX_SampleColor(clampCenter).rgb;
     float3 historyMin = clampSeed;
     float3 historyMax = clampSeed;
     float2 px = ReShade::PixelSize;
-    const float2 clampCenter = EFX_TAA_AlignedClamp ? previousUV : uv;
     float3 n = EFX_SampleColor(clampCenter - float2(0.0, px.y)).rgb;
     float3 s = EFX_SampleColor(clampCenter + float2(0.0, px.y)).rgb;
     float3 e = EFX_SampleColor(clampCenter + float2(px.x, 0.0)).rgb;
