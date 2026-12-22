@@ -562,21 +562,13 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // fold into that condition - the default configuration skips two control
     // fetches per pixel (bit-identical: the state the skipped fetches would
     // resolve is never consumed).
-    const bool ddNeeded = EFX_Relief_OverrideDD || (debugMode >= 7 && debugMode <= 9);
+    // Resolve DD controls only for an active local application or an explicit preview.
+    const bool ddPreview = (debugMode >= 7 && debugMode <= 9);
+    const bool ddApply = EFX_Relief_OverrideDD && EFX_Relief_Strength > 0.0 && opacity > 0.0
+                     && debugMode != 6;
+    const bool ddNeeded = ddPreview || ddApply;
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
-    // Lazy grain texels (the shared resolution shape the AdaptiveLens composite
-    // documents): with Override Film Grain off the two grain control texels
-    // are never consumed (EFX_Kernel_FilmGrainDelta returns the zero delta
-    // before reading the state), so their fetches fold into the override
-    // condition - the default configuration skips two control fetches per
-    // pixel. Bit-identical whenever the override is on (the identical
-    // resolution, one predicate earlier).
-    float4 EFX_FW10 = EFX_Relief_OverrideGrain ? EFX_Kernel_Texel(10) : 0.0.xxxx;
-    float4 EFX_FW11 = EFX_Relief_OverrideGrain ? EFX_Kernel_Texel(11) : 0.0.xxxx;
-    const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Relief_OverrideGrain, EFX_Relief_Grain, EFX_Relief_GrainAmount, EFX_Relief_GrainSize,
-                                                            EFX_Relief_GrainAnchor, EFX_Relief_GrainShadowReach, EFX_Relief_GrainHighlightReach,
-                                                            EFX_Relief_GrainDecorrelation, EFX_Relief_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Relief_OverrideDD, EFX_Relief_DebandMode, EFX_Relief_DebandStrength, EFX_Relief_DebandThreshold, EFX_Relief_DebandSampling, EFX_Relief_DitherMode, EFX_Relief_DitherStrength, EFX_Relief_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     float2 px = ReShade::PixelSize * EFX_Relief_Scale * EFX_QualityScale(quality);
     // Selector flags are uniform for a draw, so these branches never diverge per pixel.
@@ -1040,48 +1032,34 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // Local grain is synthesized only when the depth region and opacity both
     // contribute. Binary presence is an early-out, not a blend weight: the shared
     // compositor applies region and opacity exactly once to the grain delta.
+    // Build local grain state only when the effect contributes to this pixel.
+    const bool grainNeeded = EFX_Relief_OverrideGrain && region > 0.0 && opacity > 0.0 && debugMode < 6;
+    float4 EFX_FW10 = grainNeeded ? EFX_Kernel_Texel(10) : 0.0.xxxx;
+    float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : 0.0.xxxx;
+    const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Relief_OverrideGrain, EFX_Relief_Grain, EFX_Relief_GrainAmount, EFX_Relief_GrainSize,
+                                                            EFX_Relief_GrainAnchor, EFX_Relief_GrainShadowReach, EFX_Relief_GrainHighlightReach,
+                                                            EFX_Relief_GrainDecorrelation, EFX_Relief_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Relief_OverrideGrain, grainState, pos.xy, raw.rgb,
-                                                        (region > 0.0 && opacity > 0.0) ? 1.0 : 0.0,
+                                                        grainNeeded ? 1.0 : 0.0,
                                                         EFX_Relief_Timer * 0.001, debugMode);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, grainDelta);
     // Shared Debanding & Dithering stage: debanding first, dithering last.
     // The effect-specific diagnostic 6 bypasses it (its content never reaches
     // the composite - EFX_DebugOutput renders the diagnostic slot there), the
     // documented exemption policy the depth-of-field and bloom composites use.
-    if (debugMode != 6)
-        {
-
-            // Strength-0/debug-6 bypass above already returned, and view 6
-            // never reaches the DD stage.)
-            if (EFX_Relief_OverrideDD)
-            {
-                // Override Debanding & Dithering ON: the shared stage is restricted to
-                // the areas or regions where this effect is active - outside the region
-                // the composite passes through untouched. OFF inherits the framework's
-                // global full-screen settings, applied across this effect's output.
-                // Scope to the actual composited contribution: depth coverage multiplied by opacity.
-
-                // The shared helper skips zero-contribution pixels and blends partial coverage once.
-
-                finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState,
-
-                                                            debugMode, 7,
-
-                                                            saturate(region) * saturate(opacity));
-            }
-            else if (debugMode >= 7 && debugMode <= 9)
-            {
-                // Override OFF + shared Debanding & Dithering diagnostic view: render
-                // the on-demand preview of the resolved (global) systems. The global
-                // application itself lives in the framework's full-screen DebandDither
-                // pass, which covers the entire frame exactly once before any EchelonFX
-                // effect runs - the composite passes through untouched here, so the
-                // shared settings are never applied a second time.
-                finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 7);
-            }
-            // Override OFF, normal output: inherits the framework's full-screen
-            // debanding & dithering application (no per-effect re-application).
-        }
+    if (debugMode != 6 && EFX_Relief_OverrideDD)
+    {
+        // Limit local Debanding & Dithering to the effect's composited contribution.
+        finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState,
+                                                   debugMode, 7,
+                                                   saturate(region) * saturate(opacity));
+    }
+    else if (debugMode != 6 && debugMode >= 7 && debugMode <= 9)
+    {
+        // Explicit preview uses the resolved local/global settings without reapplying them.
+        finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 7);
+    }
+    // With the override off, the Framework owns full-screen processing.
     float3 fallbackDiagnostic = (EFX_Relief_Implementation == 1 && !depthState.usable) ? float3(1.0, 0.0, 1.0) : diagnostic;
     return EFX_DebugOutput(src, raw, finalColor, debugMode, fallbackDiagnostic, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,

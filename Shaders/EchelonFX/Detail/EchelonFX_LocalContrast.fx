@@ -453,7 +453,9 @@ float4 EFX_LC_StatsPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // Uniform-coherent early-out mirroring the main pass's own bypass policy:
     // with Strength 0 the CLAHE response term saturate(amount * 0.5) is
     // exactly 0, the response branches fold out and the main pass provably
-    // never reads the statistics - so the full block loop is skipped unless
+    // never reads the statistics. The quarter-resolution pass still runs and
+    // writes a neutral sentinel; only its per-block sampling loop is skipped
+    // unless
     // the effect diagnostic (view 6) keeps the response alive, exactly like
     // the main pass's own exemption.
     if (!(EFX_LC_Strength > 0.0) && debugMode != 6)
@@ -534,27 +536,20 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // fold into that condition - the default configuration skips two control
     // fetches per pixel (bit-identical: the state the skipped fetches would
     // resolve is never consumed).
-    const bool ddNeeded = EFX_LC_OverrideDD || (debugMode >= 7 && debugMode <= 9);
+    // Resolve DD controls only for an active local application or an explicit preview.
+    const bool ddPreview = (debugMode >= 7 && debugMode <= 9);
+    const bool ddApply = EFX_LC_OverrideDD && EFX_LC_Strength > 0.0 && opacity > 0.0
+                     && debugMode != 6;
+    const bool ddNeeded = ddPreview || ddApply;
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
-    // Lazy grain texels (the shared resolution shape the AdaptiveLens composite
-    // documents): with Override Film Grain off the two grain control texels
-    // are never consumed (EFX_Kernel_FilmGrainDelta returns the zero delta
-    // before reading the state), so their fetches fold into the override
-    // condition - the default configuration skips two control fetches per
-    // pixel. Bit-identical whenever the override is on (the identical
-    // resolution, one predicate earlier).
-    float4 EFX_FW10 = EFX_LC_OverrideGrain ? EFX_Kernel_Texel(10) : 0.0.xxxx;
-    float4 EFX_FW11 = EFX_LC_OverrideGrain ? EFX_Kernel_Texel(11) : 0.0.xxxx;
-    const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_LC_OverrideGrain, EFX_LC_Grain, EFX_LC_GrainAmount, EFX_LC_GrainSize,
-                                                            EFX_LC_GrainAnchor, EFX_LC_GrainShadowReach, EFX_LC_GrainHighlightReach,
-                                                            EFX_LC_GrainDecorrelation, EFX_LC_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_LC_OverrideDD, EFX_LC_DebandMode, EFX_LC_DebandStrength, EFX_LC_DebandThreshold, EFX_LC_DebandSampling, EFX_LC_DitherMode, EFX_LC_DitherStrength, EFX_LC_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Strength-0 exact-identity bypass (the shared Detail contract - Clarity's
     // form, now held by every Detail effect): at Strength 0 the response is
     // provably zero (saturate(amount * 0.5) is 0 outside the own diagnostic
-    // view 6; the block-statistics pass already folds out under the same
-    // verdict), so the analysis fetch, the response math and the composite
+    // view 6; the statistics shader skips its block scan, though the small
+    // quarter-resolution pass still runs and writes a neutral sentinel), so
+    // the analysis fetch, the response math and the composite
     // are dead work - and an artistic blend mode would have recomposed the
     // untouched source WITH ITSELF (Add doubles it, Multiply squares it), a
     // non-identity output for a neutral setting. The direct source return is
@@ -1048,8 +1043,15 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Local grain is synthesized only when the depth region and opacity both
     // contribute. Binary presence is an early-out, not a blend weight: the shared
     // compositor applies region and opacity exactly once to the grain delta.
+    // Build local grain state only when the effect contributes to this pixel.
+    const bool grainNeeded = EFX_LC_OverrideGrain && region > 0.0 && opacity > 0.0 && debugMode < 6;
+    float4 EFX_FW10 = grainNeeded ? EFX_Kernel_Texel(10) : 0.0.xxxx;
+    float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : 0.0.xxxx;
+    const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_LC_OverrideGrain, EFX_LC_Grain, EFX_LC_GrainAmount, EFX_LC_GrainSize,
+                                                            EFX_LC_GrainAnchor, EFX_LC_GrainShadowReach, EFX_LC_GrainHighlightReach,
+                                                            EFX_LC_GrainDecorrelation, EFX_LC_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_LC_OverrideGrain, grainState, pos.xy, raw.rgb,
-                                                        (region > 0.0 && opacity > 0.0) ? 1.0 : 0.0,
+                                                        grainNeeded ? 1.0 : 0.0,
                                                         EFX_LC_Timer * 0.001, debugMode);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, grainDelta);
     // Shared Debanding & Dithering stage: debanding first, dithering last.

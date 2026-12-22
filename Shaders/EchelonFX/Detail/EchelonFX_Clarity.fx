@@ -458,7 +458,11 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // fold into that condition - the default configuration skips two control
     // fetches per pixel (bit-identical: the state the skipped fetches would
     // resolve is never consumed).
-    const bool ddNeeded = EFX_Clarity_OverrideDD || (debugMode >= 9 && debugMode <= 11);
+    // Resolve DD controls only for an active local application or an explicit preview.
+    const bool ddPreview = (debugMode >= 9 && debugMode <= 11);
+    const bool ddApply = EFX_Clarity_OverrideDD && EFX_Clarity_Strength > 0.0 && opacity > 0.0
+                     && (debugMode < 6 || debugMode > 8);
+    const bool ddNeeded = ddPreview || ddApply;
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Clarity_OverrideDD, EFX_Clarity_DebandMode, EFX_Clarity_DebandStrength, EFX_Clarity_DebandThreshold, EFX_Clarity_DebandSampling, EFX_Clarity_DitherMode, EFX_Clarity_DitherStrength, EFX_Clarity_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
@@ -512,24 +516,6 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
     }
-
-    // Lazy grain resolution: the Strength-0 bypass above never reads the grain
-    // state (its composite passes the zero delta by design), so the two grain
-    // control texels and the state build sit below the early return and the
-    // bypass path skips them entirely. Bit-identical on every active path -
-    // the identical resolution, one statement later.
-    // Lazy grain texels (the shared resolution shape the AdaptiveLens composite
-    // documents): with Override Film Grain off the two grain control texels
-    // are never consumed (EFX_Kernel_FilmGrainDelta returns the zero delta
-    // before reading the state), so their fetches fold into the override
-    // condition - the default configuration skips two control fetches per
-    // pixel. Bit-identical whenever the override is on (the identical
-    // resolution, one predicate earlier).
-    float4 EFX_FW10 = EFX_Clarity_OverrideGrain ? EFX_Kernel_Texel(10) : 0.0.xxxx;
-    float4 EFX_FW11 = EFX_Clarity_OverrideGrain ? EFX_Kernel_Texel(11) : 0.0.xxxx;
-    const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Clarity_OverrideGrain, EFX_Clarity_Grain, EFX_Clarity_GrainAmount, EFX_Clarity_GrainSize,
-                                                            EFX_Clarity_GrainAnchor, EFX_Clarity_GrainShadowReach, EFX_Clarity_GrainHighlightReach,
-                                                            EFX_Clarity_GrainDecorrelation, EFX_Clarity_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
 
     const float lumaC = EFX_Luma(src.rgb);
     // Shared Intensity response scale: a direct, always-visible response
@@ -703,10 +689,18 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     float region = EFX_Kernel_DepthGateD(chainDepth, depthState, 1.0);
     // Binary presence skips local grain outside the effective contribution;
     // EFX_CompositeMasked applies depth region and opacity exactly once.
+    // Build local grain state only when the effect contributes to this pixel.
+    const bool grainNeeded = EFX_Clarity_OverrideGrain && region > 0.0 && opacity > 0.0 && debugMode < 6;
+    float4 EFX_FW10 = grainNeeded ? EFX_Kernel_Texel(10) : 0.0.xxxx;
+    float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : 0.0.xxxx;
+    const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Clarity_OverrideGrain, EFX_Clarity_Grain, EFX_Clarity_GrainAmount, EFX_Clarity_GrainSize,
+                                                            EFX_Clarity_GrainAnchor, EFX_Clarity_GrainShadowReach, EFX_Clarity_GrainHighlightReach,
+                                                            EFX_Clarity_GrainDecorrelation, EFX_Clarity_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
+
     float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Clarity_OverrideGrain, grainState, pos.xy, raw.rgb,
-                                                        (region > 0.0 && opacity > 0.0) ? 1.0 : 0.0,
+                                                        grainNeeded ? 1.0 : 0.0,
                                                         EFX_Clarity_Timer * 0.001, debugMode);
-float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, grainDelta);
+    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, grainDelta);
 
     // Shared Debanding & Dithering stage: debanding first, dithering last,
     // applied to the composite output exactly once. The buffer diagnostics

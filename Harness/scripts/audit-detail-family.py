@@ -471,17 +471,48 @@ def audit(root: Path) -> tuple[int, list[str]]:
            and compact(composite_calls[0][4]) == "region",
            f"{family}: compositor must apply the resolved active region exactly once")
 
-        # Local Film Grain is noise-expensive. Its synthesis is skipped when
-        # region == 0, but binary presence leaves partial-region weighting to
-        # EFX_CompositeMasked, preventing the region mask from being squared.
+        # Local Film Grain is resolved only after region and opacity are known.
+        # This gates both framework control reads and noise synthesis, while
+        # binary presence leaves partial-region weighting to the compositor.
         grain_calls = call_args(composite, "EFX_Kernel_FilmGrainDelta")
-        expected_grain_gate = "(region>0.0&&opacity>0.0)?1.0:0.0"
+        expected_grain_gate = "grainNeeded?1.0:0.0"
+        grain_predicate = (
+            f"constboolgrainNeeded={prefix}OverrideGrain&&region>0.0"
+            "&&opacity>0.0&&debugMode<6;"
+        )
         ck(
             len(grain_calls) == 1
             and len(grain_calls[0]) == 7
-            and compact(grain_calls[0][4]) == expected_grain_gate,
-            f"{family}: local grain must be skipped outside region without pre-weighting partial regions",
+            and compact(grain_calls[0][4]) == expected_grain_gate
+            and grain_predicate in compact(composite),
+            f"{family}: local grain must resolve lazily only for a visible composite contribution",
         )
+        for slot in (10, 11):
+            ck(
+                f"float4EFX_FW{slot}=grainNeeded?EFX_Kernel_Texel({slot}):0.0.xxxx;"
+                in compact(composite),
+                f"{family}: grain control texel {slot} must be fetched only when local grain contributes",
+            )
+
+        # DD control textures are needed only by an active local application
+        # or an explicit tuning preview. The strength/opacity gates are uniform
+        # and preserve the preview path at Strength 0.
+        if family == "Clarity":
+            expected_dd_gate = (
+                f"constboolddPreview=(debugMode>=9&&debugMode<=11);"
+                f"constboolddApply={prefix}OverrideDD&&{prefix}Strength>0.0"
+                "&&opacity>0.0&&(debugMode<6||debugMode>8);"
+                "constboolddNeeded=ddPreview||ddApply;"
+            )
+        else:
+            expected_dd_gate = (
+                f"constboolddPreview=(debugMode>=7&&debugMode<=9);"
+                f"constboolddApply={prefix}OverrideDD&&{prefix}Strength>0.0"
+                "&&opacity>0.0&&debugMode!=6;"
+                "constboolddNeeded=ddPreview||ddApply;"
+            )
+        ck(expected_dd_gate in compact(composite),
+           f"{family}: DD control reads must be gated by application or preview use")
 
         # Effect-local DD uses the shared early-out/partial-region helper.
         # Unscoped calls are reserved for explicit diagnostic previews, not
