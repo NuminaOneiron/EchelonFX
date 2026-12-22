@@ -209,6 +209,12 @@ def audit(root):
     "quality scaling: Performance/Balanced/Quality/Ultra must use the ordered 0.75/1.0/1.25/1.50 radius ladder")
  bloom_source=strip((root/"Shaders/EchelonFX/Color/EchelonFX_Bloom.fx").read_text(encoding="utf-8"))
  bloom_taps=fn(bloom_source,"EFX_Bloom_LineTaps") or ""
+ bloom_header=bloom_source.find("uniform int EFX_Bloom_GlowBodyHeader")
+ bloom_radius=bloom_source.find("uniform float EFX_Bloom_Radius")
+ bloom_symmetric=bloom_source.find("uniform bool EFX_Bloom_SymmetricKernel")
+ bloom_blur=bloom_source.find("uniform float EFX_Bloom_BlurIntensity")
+ ck(0 <= bloom_header < bloom_radius < bloom_symmetric < bloom_blur,
+    "Bloom: symmetric sampling option must be grouped with Glow Body controls after Radius and before Blur Intensity")
  ck(all(re.search(pattern,bloom_taps) for pattern in (
   r"if\s*\(\s*quality\s*>=\s*1\s*\)",
   r"if\s*\(\s*quality\s*>=\s*2\s*\)",
