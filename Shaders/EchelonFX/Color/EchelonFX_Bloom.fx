@@ -92,22 +92,7 @@ uniform int EFX_Bloom_Quality < ui_category = "Bloom"; ui_label = "Quality"; ui_
         ""; > = 1;
 
 
-float3 EFX_Bloom_ToLinearHDR(float3 c)
-{
-#if EFX_BUFFER_IS_HDR
-    return EFX_ToLinearHDR(c);
-#else
-    return EFX_Bloom_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
-#endif
-}
-float3 EFX_Bloom_FromLinearHDR(float3 c)
-{
-#if EFX_BUFFER_IS_HDR
-    return EFX_FromLinearHDR(c);
-#else
-    return EFX_Bloom_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
-#endif
-}
+
 
 
 uniform float EFX_Bloom_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
@@ -245,6 +230,23 @@ uniform bool EFX_Bloom_ExactSRGB < ui_category = "Color Management"; ui_category
         "the existing gamma-2.2 approximation. scRGB stays linear;\n"
         "PQ/HLG remain encoded and are not decoded by this option.\n"
         ""; > = false;
+
+float3 EFX_Bloom_ToLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_ToLinearHDR(c);
+#else
+    return EFX_Bloom_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
+#endif
+}
+float3 EFX_Bloom_FromLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_FromLinearHDR(c);
+#else
+    return EFX_Bloom_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
+#endif
+}
 
 uniform bool EFX_Bloom_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
