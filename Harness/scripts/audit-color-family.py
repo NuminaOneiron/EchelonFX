@@ -386,7 +386,7 @@ def audit(root):
  ck("const float threshold = (EFX_Bloom_Implementation == 2) ? 0.0 : EFX_Bloom_Threshold;" in bloom_extract
     and "EFX_BrightPass(c, threshold, EFX_Bloom_Knee, EFX_Bloom_MaxBrightness)" in bloom_extract,
     "Bloom Orton: threshold-free full-scene extraction must bypass the highlight threshold and knee")
-bloom_taps=fn(bloom_source,"EFX_Bloom_LineTaps") or ""
+ bloom_taps=fn(bloom_source,"EFX_Bloom_LineTaps") or ""
  bloom_header=bloom_source.find("uniform int EFX_Bloom_GlowBodyHeader")
  bloom_radius=bloom_source.find("uniform float EFX_Bloom_Radius")
  bloom_symmetric=bloom_source.find("uniform bool EFX_Bloom_SymmetricKernel")
