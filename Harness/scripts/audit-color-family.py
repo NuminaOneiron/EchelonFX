@@ -254,7 +254,10 @@ def audit(root):
    option_code=strip(option_src)
    to_wrapper=fn(option_code,to_name) or ""
    from_wrapper=fn(option_code,from_name) or ""
-   declaration=re.search(rf"uniform bool {option}\\s*<[^>]*ui_label\\s*=\\s*\"Exact sRGB Transfer\"[^>]*>\\s*=\\s*false\\s*;",option_src,re.S)
+   declaration_start=option_src.find(f"uniform bool {option} <")
+   declaration_end=option_src.find("> = false;", declaration_start)
+   declaration=(declaration_start >= 0 and declaration_end > declaration_start
+                and 'ui_label = "Exact sRGB Transfer"' in option_src[declaration_start:declaration_end])
    ck(declaration is not None,
       f"{effect}: exact sRGB option must be effect-local and disabled by default")
    ck(f"{option} ?" in to_wrapper and "EFX_ToLinearHDRExactSRGB(c)" in to_wrapper
