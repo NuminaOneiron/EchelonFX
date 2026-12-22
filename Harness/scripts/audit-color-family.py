@@ -135,13 +135,13 @@ def audit(root):
    scope_args=composite_scopes[0]
    ck(len(scope_args)==7 and presence.lower() in scope_args[3].lower(),
       f"{family}: composite presence must use {presence}")
-   ck(len(scope_args)==7 and re.sub(r"\\s+","",scope_args[6])=="grainPresence",
+   ck(len(scope_args)==7 and re.sub(r"\s+","",scope_args[6])=="grainPresence",
       f"{family}: composite scoping must return the shared grainPresence value")
   grain_calls=calls(cb,"EFX_Kernel_FilmGrainDelta")
   ck(len(grain_calls)==1,f"{family}: local film grain must be resolved exactly once")
   if len(grain_calls)==1:
    grain_args=grain_calls[0]
-   ck(len(grain_args)==7 and re.sub(r"\\s+","",grain_args[4])=="grainPresence",
+   ck(len(grain_args)==7 and re.sub(r"\s+","",grain_args[4])=="grainPresence",
       f"{family}: local film grain must use contribution-scoped grainPresence")
   if master:
    m=re.search(rf"if\s*\(\s*!{master}\s*\(\)",cb);bp=body(cb,cb.find("{",m.end())) if m else None
