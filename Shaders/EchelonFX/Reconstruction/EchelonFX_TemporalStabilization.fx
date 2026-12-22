@@ -164,25 +164,24 @@ uniform float EFX_TAA_ClampPadding < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temp
         "ghost-versus-shimmer tradeoff of the resolve."; > = 0.02;
 // Motion Vectors group (consumer-side temporal refinement controls). The
 // shared provider always owns publication and base validity. The optional
-// local confidence threshold adds a stricter consumer-side rejection gate
-// inside the active Framework depth region; it cannot restore unpublished
-// vectors. The
-// Catmull-Rom History, Adaptive Feedback and History Clamp are opt-in
+// confidence threshold adds consumer-side rejection to history and blur
+// consumers inside the active Framework depth region; it cannot restore
+// unpublished vectors. Catmull-Rom History, Adaptive Feedback and History Clamp
+// are opt-in
 // temporal refinements. Their disabled defaults preserve the base resolve;
 // enabled controls refine filtering without adding resolve/store passes.
 uniform bool EFX_TAA_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
-        "Adds a local minimum-confidence gate to published vectors\n"
-        "inside this effect's active Framework depth region. The\n"
-        "provider's publication and validity gates always remain in\n"
-        "force; this option cannot restore unpublished vectors.\n"
-        "Disabled: the provider's published vectors are used without\n"
-        "an additional consumer-side threshold.";  ui_category_closed = 1;> = false;
+        "Adds a local minimum-confidence gate to vectors used by\n"
+        "history stabilization and motion blur, only inside this\n"
+        "effect's active Framework depth region. Provider publication\n"
+        "and validity gates always remain in force; unpublished\n"
+        "vectors cannot be restored. Disabled: no extra threshold.";  ui_category_closed = 1;> = false;
 uniform float EFX_TAA_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Within the active Framework depth region, reject published\n"
-        "vectors whose confidence is below this value. 0 adds no\n"
-        "extra rejection; 1 requires near-exact matches. Provider\n"
-        "publication and validity checks still apply. Active only\n"
-        "while Override Motion Vectors is enabled."; > = 0.5;
+        "Reject lower-confidence published vectors used by history\n"
+        "stabilization and motion blur, only inside the active\n"
+        "Framework depth region. 0 adds no extra rejection; 1\n"
+        "requires near-exact matches. Provider validity still applies.\n"
+        "Active only while Override Motion Vectors is enabled."; > = 0.5;
 uniform float EFX_TAA_CatmullStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Contrast restore on the reprojected history: a\n"
         "Catmull-Rom-style Laplacian sharpen of the bilinear\n"
