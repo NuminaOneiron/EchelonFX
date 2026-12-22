@@ -91,12 +91,10 @@ float EFX_Grain_Cell(float2 pixelPos, float grainSize, float2 cellShift)
 // grain for one pixel. amount scales the final perturbation (0 = no
 // signal); channelDecorrelation mixes between the monochrome (fully
 // correlated, classic silver-halide) grain and independent per-channel
-// cells (dye-layer grain). Cost note for Tier 2 wiring: the four-corner
-// hash is evaluated four times (monochrome + three decorrelated channels),
-// 16 hash evaluations per pixel - a per-effect amount gate (amount <= 0
-// bypasses before any hash) keeps the cost off disabled configurations.
-// contract-required: Tier 1 pinned Core API - the Tier 2 look stages consume
-// this; removal would silently break the planned opt-in wiring.
+// cells (dye-layer grain). The decorrelated path evaluates four corner
+// hashes for the monochrome signal and up to twelve for channel variation.
+// The response guard below skips those hashes when the grain contribution is
+// inactive, keeping the disabled path free of synthesis work.
 float3 EFX_Grain_Synthesize(float2 pixelPos, float3 color, float amount, float grainSize,
                             float anchor, float shadowReach, float highlightReach,
                             float channelDecorrelation, float animationPhase)

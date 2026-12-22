@@ -868,13 +868,8 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
             tapWeight *= lerp(1.0, exp(-lumaTap / 0.15), lowKeyBias);
             weightSum += tapWeight;
             logSum += tapWeight * log2(max(EFX_Luma(c), 1.0e-4));
-            // Tier 2 wiring: the split-metering band accumulators
-            // (the shared EFX_Meter_HighlightBand / EFX_Meter_ShadowBand
-            // percentile bands and the EFX_Meter_LogKey log-key domain).
-            // Zero extra fetches (the tap color and luma are already in
-            // register); the accumulators are dead values at the default
-            // dial (bit-identical output) and the uniform-coherent gate
-            // keeps their arithmetic out of the disabled path.
+            // Reuse the sampled color and luminance for the optional shadow/highlight
+            // metering bands. The guarded accumulation adds no texture fetches.
             if (splitWeight > 0.0)
             {
                 float tapKey = EFX_Meter_LogKey(lumaTap);
@@ -1230,9 +1225,8 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // which then produces NaN downstream.
     // ±16 stops of headroom keeps every UI-reachable value bit-identical.
     exposureStops = clamp(exposureStops, -16.0, 16.0);
-    // Tier 2 wiring: the linear exposure multiplier resolves through the
-    // shared EFX_Meter_StopsToExposure solve (exposure = 2^stops) - the
-    // identical form, one shared law for every metering consumer.
+    // Resolve stops through the shared exposure conversion so metering and
+    // reconstruction use the same exposure scale.
     float exposure = EFX_Meter_StopsToExposure(exposureStops);
     // Convert the input to this effect's working domain before exposure and
     // reconstruction. The shared helper applies a gamma-2.2 approximation to
@@ -1293,9 +1287,9 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // restricted to pixels changed by exposure, Defog or reconstruction.
     // Comparing against the original sampled source includes pre-conditioning
     // in the contribution mask while leaving the global Framework route
-    // full-screen when the local override is disabled. The HDR presence factor —
-    // the luminance delta between the reconstructed output and the original
-    // source, amplified so even subtle reconstruction changes register).
+    // full-screen when the local override is disabled. Presence follows the
+    // luminance change from the original source, including Defog, so local
+    // post-processing remains limited to pixels changed by this effect.
     // When an Override is disabled, its resolved settings come from the
     // Framework. The presence factor below still gates the effect contribution
     // for artistic blend modes, preventing idle pixels from blending with

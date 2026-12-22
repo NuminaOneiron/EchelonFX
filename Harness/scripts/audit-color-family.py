@@ -29,10 +29,11 @@ def has_stale_comment(s):
  # Ignore quoted shader strings; inspect actual line and block comments only.
  source=re.sub(r'"(?:\\.|[^"\\])*"',"",s)
  comments=re.findall(r'//[^\r\n]*|/\*[\s\S]*?\*/',source)
- markers=("tooltip disclosed","previous fix","(updated)")
+ markers=("tooltip disclosed","previous fix","(updated)","planned opt-in wiring")
  return any(any(marker in comment.lower() for marker in markers)
             or re.search(r"^\s*//\s*control\):",comment,re.I)
             or re.search(r"\brevision\s*#?\s*\d+",comment,re.I)
+            or re.search(r"\btier\s+\d+\s+wiring",comment,re.I)
             for comment in comments)
 def body(s,start):
  if start<0 or s[start]!="{": return None
@@ -304,6 +305,8 @@ def audit(root):
     "shared overrides: disabled local overrides must resolve Framework values, then framework-off fallbacks")
  grain_source=(root/"Shaders/EchelonFX/Core/EchelonFX_FilmGrain.fxh").read_text(encoding="utf-8")
  grain_delta=fn(grain_source,"EFX_Kernel_FilmGrainDelta") or ""
+ ck(not has_stale_comment(grain_source),
+    "shared film grain: remove obsolete tier-planning and future-contract comments")
  ck("overrideGrain && debugMode < 6" in grain_delta
     and "presence <= 0.0" in grain_delta
     and "delta *= saturate(presence)" in grain_delta,
@@ -524,6 +527,8 @@ def selftest():
   if not x:raise AssertionError(msg)
  ok(has_stale_comment("// (updated) - historical note"),"detect stale updated comments")
  ok(has_stale_comment("// the tooltip disclosed this previous fix"),"detect stale fix-history comments")
+ ok(has_stale_comment("// Tier 2 wiring: planned optimization"),"detect tier-planning comments")
+ ok(has_stale_comment("// contract-required: planned opt-in wiring"),"detect pinned future-contract comments")
  ok(not has_stale_comment("// The history textures persist between frames."),"allow current behavior comments")
  src='technique T { pass A {} pass B {} }';t=block(src,r"\btechnique\s+T\b[^{}]*\{")
  ok(re.findall(r"\bpass\s+(\w+)\s*\{",t)==["A","B"],"pass parser")
