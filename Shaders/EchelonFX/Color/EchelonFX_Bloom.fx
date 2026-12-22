@@ -177,9 +177,8 @@ uniform int EFX_Bloom_HighlightExtractionHeader < ui_type = "radio"; ui_category
 uniform float EFX_Bloom_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.005; ui_tooltip =
         "Luminance where the bloom knee begins, in the\n"
         "inverse-tonemapped expanded range. HDR Highlight Bloom\n"
-        "uses the shared working-domain conversion:\n"
-        "gamma-2.2 for LDR, linear scRGB, and encoded-domain pass-through\n"
-        "for PQ/HLG (not converted to absolute display luminance).\n"
+        "uses gamma-2.2 for SDR unless Exact sRGB Transfer is on;\n"
+        "scRGB is linear and PQ/HLG remain encoded (not absolute-nit).\n"
         "Other implementations use their source domain, so the\n"
         "same threshold can select different highlights.\n"
         ""; > = 0.30;
