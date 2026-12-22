@@ -716,7 +716,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         const float lumaMean = lumaSum * rcp(lumaCount);
         float localVar = max(lumaSqSum * rcp(lumaCount) - lumaMean * lumaMean, 0.0);
         float epsGF = lerp(0.1, 0.001, saturate(EFX_LC_EdgeProtection));
-        // Tier 2 wiring: the guided-filter local linear model's closed-form
+        // The guided-filter local linear model's closed-form
 
         // same signal (the ring span variance), so the shared
         // EFX_GuidedCoefficients solve (EchelonFX_Common.fxh) reduces to the
@@ -1045,12 +1045,12 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // collapsing to full screen when no usable game depth buffer is available.
     float region = EFX_Kernel_DepthGate(uv, depthState, 1.0);
     float4 raw = float4(result, src.a);
-    // The grain presence rides the Strength gate (the shared Strength-0 neutral
-    // contract Clarity's bypass documents): at Strength 0 the effect has no
-    // active regions, so the LOCAL grain layer is inert exactly like the
-    // response itself (the framework's global full-screen grain pass still
-    // covers the frame when the override is off).
-    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_LC_OverrideGrain, grainState, pos.xy, raw.rgb, (EFX_LC_Strength > 0.0) ? 1.0 : 0.0, EFX_LC_Timer * 0.001, debugMode);
+    // Local grain is synthesized only when the depth region and opacity both
+    // contribute. Binary presence is an early-out, not a blend weight: the shared
+    // compositor applies region and opacity exactly once to the grain delta.
+    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_LC_OverrideGrain, grainState, pos.xy, raw.rgb,
+                                                        (region > 0.0 && opacity > 0.0) ? 1.0 : 0.0,
+                                                        EFX_LC_Timer * 0.001, debugMode);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, grainDelta);
     // Shared Debanding & Dithering stage: debanding first, dithering last.
     // The effect-specific diagnostic 6 bypasses it (its content never reaches
@@ -1067,8 +1067,15 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
                 // the areas or regions where this effect is active - outside the region
                 // the composite passes through untouched. OFF inherits the framework's
                 // global full-screen settings, applied across this effect's output.
-                float4 ddProcessed = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 7);
-                finalColor = float4(lerp(finalColor.rgb, ddProcessed.rgb, saturate(region)), finalColor.a);
+                // Scope to the actual composited contribution: depth coverage multiplied by opacity.
+
+                // The shared helper skips zero-contribution pixels and blends partial coverage once.
+
+                finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState,
+
+                                                            debugMode, 7,
+
+                                                            saturate(region) * saturate(opacity));
             }
             else if (debugMode >= 7 && debugMode <= 9)
             {
