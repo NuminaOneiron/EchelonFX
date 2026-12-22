@@ -891,14 +891,27 @@ def audit(root: Path) -> tuple[int, list[str]]:
     taa_output = function_body(taa, "EFX_TAA_Output")
     _expect(
         "float centerDepth = regionDepth;" in taa_output
-        and "EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0)" in taa_output,
-        "TemporalStabilization: filtered-blur center depth must be reused by the region gate",
+        and "const float region = EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0);" in taa_output,
+        "TemporalStabilization: one pre-sampled region depth must serve the output mask and filtered blur",
         errors,
     )
     _expect(
-        "if (gateNeedsDepth || (filteredBlurActive && EFX_TAA_UseDepth && depthState.usable))" in taa_output,
-        "TemporalStabilization: center-depth fetch must be gated by blur/depth-range consumers",
+        "if (gateNeedsDepth)" in taa_output
+        and "if (filteredBlurActive && EFX_TAA_UseDepth && depthState.usable && !regionDepthFetched)" in taa_output,
+        "TemporalStabilization: center-depth sampling must be limited to the region gate or active filtered blur",
         errors,
+    )
+    _expect(
+        "const bool overrideRegionActive = region > 0.0;" in taa_output
+        and "if (EFX_TAA_OverrideMotion && overrideRegionActive && motionUsable" in taa_output,
+        "TemporalStabilization: motion blur and output consumers must apply the same regional confidence gate", errors,
+    )
+    output_debug11 = taa_output[taa_output.find("if (debugMode == 11)"):]
+    debug_bounds = output_debug11.find("if (previousUV.x <")
+    debug_confidence = output_debug11.find("if (EFX_TAA_OverrideMotion && overrideRegionActive")
+    _expect(
+        debug_bounds >= 0 and debug_confidence > debug_bounds,
+        "TemporalStabilization: rejection diagnostic must mirror reprojection-before-confidence gate order", errors,
     )
     _expect(
         all(name in taa for name in ("EFX_TAA_HistoryColor", "EFX_TAA_HistoryDepth", "EFX_TAA_Resolved"))
@@ -906,7 +919,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "TemporalStabilization: history and resolve textures must retain non-pooled lifetime",
         errors,
     )
-    checks += 12
+    checks += 14
 
     # The four structural reconstruction effects inherit the Framework's
     # global depth range and do not expose local blending, grain or RT groups.
