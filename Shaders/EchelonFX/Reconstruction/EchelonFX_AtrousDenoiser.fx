@@ -284,13 +284,9 @@ void EFX_ATR_ResolvePass(out float4 fw0, out float4 fw1, out float4 fw2,
     frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_ATR_FrameCount);
     quality = EFX_Kernel_Quality(EFX_ATR_Quality, frameworkActive, (int)fw2.z, EFX_KERNEL_QUALITY);
     debugMode = EFX_Kernel_Debug(EFX_ATR_Debug, frameworkActive, (int)fw2.a);
-    // The two depth flags: depthValid gates the plain depth-difference stop
-    // (the Enable Depth-Aware Weighting toggle), while depthUsable is the raw
-    // buffer availability the Normal-Aware Weighting keys on - its tooltip
-    // promises "when valid depth is available", not "when the plain stop is
-    // enabled", so the plane-distance test works independently of the sibling
-
-    // Enable Depth-Aware Weighting was off).
+    // The basic relative-depth stop follows Enable Depth-Aware Weighting.
+    // The plane-aware normal stop instead follows depth availability and can
+    // operate independently when the basic stop is disabled.
     depthUsable = EFX_Kernel_DepthUsable(EFX_ATR_DepthAvailable, frameworkActive, fw1);
     depthValid = EFX_ATR_UseDepth && depthUsable;
 }
@@ -332,7 +328,8 @@ void EFX_ATR_AccumTap(sampler2D source, float2 uv, float2 offset, float kernel, 
     if (EFX_ATR_VarianceGuided)
     {
         lumaMean += neighborLuma;
-        lumaSecondMoment += neighborLuma * neighborLuma;
+        float lumaDelta = neighborLuma - lumaC;
+        lumaSecondMoment += lumaDelta * lumaDelta;
         varianceTaps++;
     }
 }
@@ -372,7 +369,7 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
     // Variance accumulators (zero extra fetches: the luma samples are already
     // fetched for the bilateral weights). Used only when VarianceGuided is on.
     float lumaMean = lumaC;
-    float lumaSecondMoment = lumaMean * lumaMean;
+    float lumaSecondMoment = 0.0;
     int varianceTaps = 1;
     // Plane-bilateral normal-aware edge-stop input, hoisted: the center's
     // axial depth cross is fetched ONCE per pass instead of inside every
@@ -392,13 +389,8 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
         // each axis, so the delta difference divides by that span.
         atrDepthGrad = float2(dE - dW, dS - dN) / max(float2(2.0 * delta.x, 2.0 * delta.y), float2(EFX_EPSILON, EFX_EPSILON));
     }
-    // Uniform-coherent Strength-0 fold (the Detail-family early-bypass
-    // policy): with Strength 0 the filtered result is provably the untouched
-    // center (lerp(center, filtered, 0)), so every neighbor color/depth fetch
-    // folds out entirely - except under the effect diagnostic view 6, whose
-    // edge-response readout is strength-independent and stays live (the
-    // tapsNeeded predicate carries the same Strength-or-diagnostic shape the
-    // Detail effects document).
+    // At zero strength the filter is an identity, so neighbor color/depth
+    // fetches are skipped except when an edge-response diagnostic needs them.
     if (tapsNeeded)
     {
         // Base kernel: the order-2 binomial (B-spline) 3x3, 8 neighbor taps.
@@ -465,9 +457,9 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
     if (EFX_ATR_VarianceGuided && tapsNeeded)
     {
         float invTaps = 1.0 / float(varianceTaps);
-        float mean = lumaMean * invTaps;
-        float secondMoment = lumaSecondMoment * invTaps;
-        float variance = max(secondMoment - mean * mean, 0.0);
+        float meanDelta = lumaMean * invTaps - lumaC;
+        float secondMomentDelta = lumaSecondMoment * invTaps;
+        float variance = max(secondMomentDelta - meanDelta * meanDelta, 0.0);
         float varianceConfidence = saturate(variance * 100.0);
         effectiveBlend = saturate(blendWeight * lerp(1.15, 0.70, varianceConfidence));
     }
