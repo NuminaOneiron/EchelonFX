@@ -229,6 +229,21 @@ def audit(root):
    ck(marker in lut_header,f"ColorTone: generated LUT tier dispatch is missing {marker}")
   ck("17.0" in lut_header and "33.0" in lut_header and "65.0" in lut_header,
      "ColorTone: catalog quality tiers must progress through the available 17/33/65-point LUTs")
+  for helper in ("EFX_ColorTone_ToOklabLinear","EFX_ColorTone_FromOklabLinear"):
+   ck(helper in ct,f"ColorTone: missing transfer-domain helper {helper}")
+  ck("step(0.04045, c)" in ct and "step(0.0031308, c)" in ct,
+     "ColorTone: Oklab SDR path must use exact sRGB decode/encode thresholds")
+  ck("(BUFFER_COLOR_SPACE == 2)" in ct and "(BUFFER_COLOR_SPACE >= 3)" in ct,
+     "ColorTone: Oklab path must distinguish linear scRGB from PQ/HLG")
+  ck("float3 linearColor = EFX_ColorTone_ToOklabLinear" in apply
+     and "EFX_ColorTone_FromOklabLinear" in apply,
+     "ColorTone: grading saturation must transform linear RGB to/from Oklab")
+  ck("float3 linearColor = EFX_ColorTone_ToOklabLinear" in (fn(ct,"EFX_ColorTone_ToneMapStage") or "")
+     and "EFX_ColorTone_FromOklabLinear" in (fn(ct,"EFX_ColorTone_ToneMapStage") or ""),
+     "ColorTone: highlight desaturation must transform linear RGB to/from Oklab")
+  ck("BUFFER_COLOR_SPACE >= 3" in apply
+     and "EFX_Luma(c).xxx" in apply,
+     "ColorTone: PQ/HLG must avoid the linear-sRGB Oklab transform")
  fwpath=root/"Shaders/EchelonFX/Core/EchelonFX_Framework.fx";ck(fwpath.is_file(),"Framework source missing")
  if fwpath.is_file():
   fw=strip(fwpath.read_text(encoding="utf-8"));ck("EFX_Framework_DebandDitherPS" in fw,"Framework global DD pass missing");ck("EFX_Framework_GrainPS" in fw,"Framework global grain pass missing")

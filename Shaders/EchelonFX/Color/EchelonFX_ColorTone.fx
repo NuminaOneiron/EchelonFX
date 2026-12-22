@@ -1036,9 +1036,41 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
 }
 
 // ---------------------------------------------------------------------------
+// Oklab working-domain conversion. The Oklab matrices below operate on
+// linear sRGB, not gamma-encoded display RGB. scRGB is already linear;
+// ordinary/unknown back buffers use the exact sRGB transfer functions.
+// PQ and HLG are Rec.2020 display encodings, so this sRGB transform is not
+// valid for them; callers use the luminance-based fallback in those modes.
+// ---------------------------------------------------------------------------
+float3 EFX_ColorTone_ToOklabLinear(float3 displayRGB)
+{
+#if defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE == 2)
+    return displayRGB; // scRGB is linear-light RGB.
+#elif defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE >= 3)
+    return displayRGB; // PQ/HLG are handled by the non-Oklab fallback.
+#else
+    float3 c = max(displayRGB, 0.0);
+    float3 linearLow = c / 12.92;
+    float3 linearHigh = pow(max((c + 0.055) / 1.055, 0.0), 2.4);
+    return lerp(linearLow, linearHigh, step(0.04045, c));
+#endif
+}
+float3 EFX_ColorTone_FromOklabLinear(float3 linearRGB)
+{
+#if defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE == 2)
+    return linearRGB; // scRGB remains linear-light RGB.
+#elif defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE >= 3)
+    return linearRGB; // PQ/HLG are handled by the non-Oklab fallback.
+#else
+    float3 c = max(linearRGB, 0.0);
+    float3 displayLow = 12.92 * c;
+    float3 displayHigh = 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+    return lerp(displayLow, displayHigh, step(0.0031308, c));
+#endif
+}
+// ---------------------------------------------------------------------------
 // Oklab transforms used by perceptual saturation and highlight desaturation.
-// Signed cube roots keep negative intermediate LMS values finite; the inverse
-// transform returns RGB for the later display-domain stages.
+// Signed cube roots keep negative intermediate LMS values finite.
 // ---------------------------------------------------------------------------
 float3 EFX_ColorTone_RGBtoOKL(float3 c)
 {
@@ -1082,10 +1114,17 @@ float3 EFX_ColorTone_ToneMapStage(float3 inputColor, int tmOperator)
             float desatAmount = highlightMask * desat;
             if (desatAmount > 0.0)
             {
-                float3 lab = EFX_ColorTone_RGBtoOKL(tmSafe);
+#if defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE >= 3)
+                // PQ/HLG use a Rec.2020 transfer and luminance scale. Do not
+                // feed their encoded values to the linear-sRGB Oklab matrix.
+                result = lerp(tmSafe, EFX_Luma(tmSafe).xxx, desatAmount);
+#else
+                float3 linearColor = EFX_ColorTone_ToOklabLinear(tmSafe);
+                float3 lab = EFX_ColorTone_RGBtoOKL(linearColor);
                 lab.y = lerp(lab.y, 0.0, desatAmount);
                 lab.z = lerp(lab.z, 0.0, desatAmount);
-                result = max(EFX_ColorTone_OKLtoRGB(lab), 0.0);
+                result = max(EFX_ColorTone_FromOklabLinear(EFX_ColorTone_OKLtoRGB(lab)), 0.0);
+#endif
             }
         }
     }
@@ -1281,10 +1320,17 @@ float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
     float sat = max(EFX_ColorTone_Saturation, 0.0);
     if (abs(sat - 1.0) > 1.0e-4)
     {
-        float3 lab = EFX_ColorTone_RGBtoOKL(max(c, 0.0));
+#if defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE >= 3)
+        // Preserve the native PQ/HLG path without assuming its Rec.2020
+        // transfer or mastering-luminance scale is linear sRGB.
+        c = lerp(EFX_Luma(c).xxx, c, sat);
+#else
+        float3 linearColor = EFX_ColorTone_ToOklabLinear(max(c, 0.0));
+        float3 lab = EFX_ColorTone_RGBtoOKL(linearColor);
         lab.y *= sat;
         lab.z *= sat;
-        c = max(EFX_ColorTone_OKLtoRGB(lab), 0.0);
+        c = max(EFX_ColorTone_FromOklabLinear(EFX_ColorTone_OKLtoRGB(lab)), 0.0);
+#endif
     }
     // Saturation-weighted vibrance uses the shared balance control; the
     // nonnegative gain prevents the boost from inverting individual channels.
