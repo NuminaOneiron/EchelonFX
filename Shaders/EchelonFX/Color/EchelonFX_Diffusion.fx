@@ -441,15 +441,9 @@ bool EFX_Diffusion_MasterActive()
 }
 
 // ---------------------------------------------------------------------------
-// Highlight-keyed shaping window shared by every implementation. The
-// Diffusion Threshold selects the luminance mass center, the Diffusion Knee
-// widens the soft transition around it. The output is a per-pixel weight in
-// [0,1] that gates how much of the gathered veil is treated as the
-// highlight-keyed soft bloom. The threshold-free convention (threshold 0
-// keys everything: every nonzero luma is a highlight) is preserved by the
-// branch at threshold == 0 - identical to the shared EFX_BrightPass curve's
-// documented behavior.
-// ---------------------------------------------------------------------------
+// Highlight-keyed shaping window shared by every implementation. Threshold
+// selects the luminance center and Knee controls the transition width. A
+// threshold of zero includes all nonzero luminance values.
 float EFX_Diffusion_HighlightKey(float luma)
 {
     const float t = max(EFX_Diffusion_Threshold, 0.0);
@@ -475,15 +469,9 @@ float3 EFX_Diffusion_VeilGamma(float3 veil)
 }
 
 // ---------------------------------------------------------------------------
-// The diffusion source: the PLAIN scene frame (the diffusion reference
-// lineage). The diffusion veil is gathered from the ENTIRE graded frame
-// (no threshold, no expansion - a dark scene region contributes its own
-// soft veil), luminance shaping happens AFTER the gather as a per-layer
-// gamma (the Diffusion Threshold slider below), and the composite is a
-// bounded screen blend, never an addition. With the plain source the wide
-// gather is energy-preserving (a normalized average can only spread scene
-// luminance, never amplify it).
-// ---------------------------------------------------------------------------
+// Gather the unthresholded scene frame. Every source region can contribute
+// to the veil; luminance shaping is applied after gathering through the
+// per-layer gamma. The final composite is a bounded screen blend.
 float3 EFX_Diffusion_SourceTap(float3 c)
 {
 
@@ -833,12 +821,8 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     }
     float3 diffuseLayer = diffusion * EFX_Diffusion_Amount + halation * EFX_Diffusion_HalationStrength;
     float3 contribution = diffuseLayer * EFX_Diffusion_Intensity * EFX_Diffusion_Strength;
-    // Bounded screen composite (the diffusion reference lineage): the veil lifts the
-    // base by veil * (1 - base) - strongest on dark bases (the cinematic
-    // veiled glare), asymptotically saturating on bright ones - so it
-    // physically cannot produce the bright-halo-around-bright-object
-    // signature that an additive composite would produce.
-    //
+    // Screen-style veil: raise the [0,1] portion of the source most strongly
+    // in dark regions, while preserving any above-white HDR excess below.
     float3 veil = saturate(contribution);
     // Screen-composite the clamped [0,1] part of the source while preserving
     // any above-white excess unchanged. Applying the screen term to values
