@@ -230,12 +230,8 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // the framework depth-usable predicate (ReShade 5.0+ drops bufready_depth;
     // the unified EFX_Kernel_DepthUsable verdict is authoritative).
     const bool depthEdgeUsable = EFX_AA_DepthAware && depthState.usable;
-    // Uniform-coherent Strength-0 fold (the Detail-family early-bypass
-    // policy): with Strength 0 the mix is provably zero (edge * 0), so the
-    // four neighbor color fetches fold out entirely — except under the
-    // effect diagnostic view 6, whose edge readout is strength-independent
-    // and stays live (the aaActive predicate carries the same
-    // Strength-or-diagnostic shape the Detail effects document).
+    // At zero Strength the resolve is an identity, so neighbor color and
+    // depth work is skipped unless the edge diagnostic needs it.
     bool aaActive = EFX_AA_Strength > 0.0 || debugMode == 6;
     // The axial fetches sit behind an if-guard, not a select: a ternary form
     // lets the compiler issue the load and pick the result (both arms of a
@@ -508,12 +504,8 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     }
     else
     {
-        // Out-of-contract selector guard (the Detail family's documented
-        // policy): a hand-edited preset value outside the five-item combo
-        // renders the untouched source instead of silently aliasing to the
-        // Luma Edge resolve - never reachable through the ReShade UI
-        // (ReShade clamps combo selections), so no in-contract preset is
-        // affected.
+        // Ignore hand-edited selector values outside the five valid
+        // choices instead of silently aliasing them to another algorithm.
         average = src.rgb;
         edge = 0.0;
     }
