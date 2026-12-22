@@ -22,7 +22,8 @@ SOFTWARE.
 
 EchelonFX | Multi-Pass Atrous Denoiser
 
-Reduces image noise with three edge-aware a-trous filtering passes.
+Reduces image noise with two half-resolution à-trous iterations and
+an optional full-resolution final refinement pass.
 
 ===============================================================================*/
 
@@ -36,9 +37,9 @@ sampler2D EFX_ATR_Step1Sampler { Texture = EFX_ATR_Step1Tex; AddressU = CLAMP; A
 sampler2D EFX_ATR_Step2Sampler { Texture = EFX_ATR_Step2Tex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = LINEAR; MagFilter = LINEAR; };
 
 uniform int EFX_ATR_Implementation < ui_category = "Multi-Pass Atrous"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Conservative 0.75/1.5/3\0Standard 1/2/4\0Wide 2/4/8\0"; ui_tooltip =
-        "Three-pass dilation schedule: Conservative uses 0.75/1.5/3,\n"
-        "Standard uses 1/2/4, and Wide uses 2/4/8. Larger spacing\n"
-        "reaches broader noise but can soften more detail.";  ui_category_closed = 1;> = 1;
+        "Dilation schedule: Conservative uses 0.75/1.5/3, Standard\n"
+        "uses 1/2/4, and Wide uses 2/4/8. The final 4x iteration is\n"
+        "optional; enable it with Final Iteration Strength below.";  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the original dilation-schedule ID.
 int EFX_ATR_ResolveImplementation()
@@ -70,12 +71,17 @@ uniform bool EFX_ATR_UseDepth < ui_category = "Multi-Pass Atrous"; ui_label = "E
         "depth availability alone.\n"
         ""; > = true;
 uniform float EFX_ATR_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Blend toward the filtered result: applied in each\n"
-        "half-resolution iteration and once more when the final\n"
-        "result is composited over the source. The Quality tier\n"
-        "scales the per-pass blend (0.75 at Performance to 1.0 at\n"
-        "Ultra). 0 bypasses the filter with no neighbor sampling.\n"
+        "Overall blend from the source to the reconstructed result.\n"
+        "0 bypasses all filtering and preserves the input exactly.\n"
+        "The per-iteration blend is controlled by Quality and the\n"
+        "optional Final Iteration Strength below.\n"
         ""; > = 0.65;
+uniform float EFX_ATR_FinalIterationStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Final Iteration Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Optional full-resolution à-trous refinement at 4x the base\n"
+        "dilation. 0 disables its 8-48 neighbor taps and preserves\n"
+        "the existing two-iteration output. Higher values blend\n"
+        "more of the final edge-aware refinement; Ultra costs most.\n"
+        ""; > = 0.0;
 uniform float EFX_ATR_ColorSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Color Edge Protection"; ui_min = 1.0; ui_max = 64.0; ui_step = 1.0; ui_tooltip =
         "Higher values reject color-dissimilar neighbors more\n"
         "strongly (50 percent weight at a luma difference of\n"
@@ -546,20 +552,21 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_ATR_OverrideDD, EFX_ATR_DebandMode, EFX_ATR_DebandStrength, EFX_ATR_DebandThreshold, EFX_ATR_DebandSampling, EFX_ATR_DitherMode, EFX_ATR_DitherStrength, EFX_ATR_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    // One shared pixel-depth fetch for the filter's edge stop AND the region
-    // gate: the fetch predicate carries the filter's depth-validity need plus
-    // the DepthGateD caller-side obligation (usable depth with a named range
-
-    // whenever both were active (the filter internally, then the uv-form
-    // gate).
+    // The final filter iteration and the region gate share one center-depth
+    // sample. With the optional iteration disabled, only an active depth
+    // range/baseline can request this fetch.
     const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
-    // If-guarded pixel depth (the fetch folds out of the depth-unusable /
-    // ungated path instead of always issuing and selecting).
+    const bool finalIterationActive = EFX_ATR_Strength > 0.0 && EFX_ATR_FinalIterationStrength > 0.0;
+    const bool finalFilterNeedsDepth = fwDepthUsable
+        && (EFX_ATR_UseDepth || (EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0));
     float preDepth = 0.0;
-    if (gateNeedsDepth) preDepth = EFX_SampleDepth(uv);
-    float4 filtered = EFX_ATR_FilterStep2(uv, EFX_ATR_BaseDilation() * 4.0, resolvedQuality, fwDepthValid, fwDepthUsable, preDepth,
-                                          false,
-                                          0.0);
+    if (gateNeedsDepth || (finalIterationActive && finalFilterNeedsDepth))
+        preDepth = EFX_SampleDepth(uv);
+    float4 filtered = EFX_ATR_FilterStep2(
+        uv, EFX_ATR_BaseDilation() * 4.0, resolvedQuality,
+        fwDepthValid, fwDepthUsable, preDepth,
+        finalIterationActive,
+        saturate(EFX_ATR_FinalIterationStrength * EFX_ATR_QualityScale(resolvedQuality)));
     // Tier 2 wiring: the shared neighborhood-moments output clamp (opt-in).
     // The final filtered result is clamped into the source's own pixel-spaced
     // 3x3 box (the shared EFX_MomentClampBox core, widened by the dial-scaled
@@ -600,11 +607,11 @@ technique EchelonFX_AtrousDenoiser <
     enabled = false;
     ui_label = "EchelonFX | Multi-Pass Atrous Denoiser";
     ui_tooltip =
-        "Three edge-aware à-trous passes use two pooled half-\n"
-        "resolution scratch targets. Choose a compact, standard, or\n"
-        "wide dilation schedule; Quality controls the binomial kernel\n"
-        "footprint and per-pass blend. Depth and normal weighting use\n"
-        "valid depth only when their controls are enabled.";
+        "Two half-resolution à-trous iterations reuse pooled scratch\n"
+        "targets; an optional full-resolution 4x refinement is off\n"
+        "by default. Quality controls the binomial kernel footprint.\n"
+        "Depth and normal weighting run only with usable depth and\n"
+        "their respective controls enabled.";
     // Enforce the category display order so the primary group leads and the
     // spatial-only effect carries no Motion Vectors group (ReShade sorts
     // categories alphabetically by default; this annotation overrides that
