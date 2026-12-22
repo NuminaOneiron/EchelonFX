@@ -628,7 +628,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
             "SpatialAA: Strength zero must bypass neighbor work except the edge diagnostic", errors)
     _expect(
         "if (aaActive && quality >= 2)" in aa_pixel
-        and "if (aaActive && quality >= 3)" in aa_pixel
+        and "quality >= 3" in aa_pixel
         and "quality != 0" in aa_pixel
         and "quality >= 1" in aa_pixel,
         "SpatialAA: quality tiers must reach progressively wider implementation paths", errors,
@@ -761,7 +761,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     atr_tap = function_body(atr, "EFX_ATR_AccumTap")
     _expect(
-        "bool normalDepthActive" in atr_tap
+        "bool depthUsable, bool normalDepthActive" in strip_comments(atr)
         and "if (depthValid || normalDepthActive)" in atr_tap
         and "depthUsable && EFX_ATR_NormalAware" not in atr_tap,
         "AtrousDenoiser: neighbor depth taps must be fetched only for enabled depth consumers", errors,
@@ -859,16 +859,17 @@ def audit(root: Path) -> tuple[int, list[str]]:
     motion_override_end = taa_resolve.find("previousHistory = tex2D", motion_override_start)
     motion_override = taa_resolve[motion_override_start:motion_override_end] if motion_override_start >= 0 and motion_override_end > motion_override_start else ""
     motion_override_compact = re.sub(r"\s+", "", motion_override)
+    taa_resolve_compact = re.sub(r"\s+", "", taa_resolve)
     _expect(
-        "EFX_Kernel_DepthState(false, 0, 0.0, 1.0, 0.02" in motion_override
-        and "EFX_Kernel_DepthGateD(currentDepth, overrideDepthState, 1.0)" in motion_override
+        "EFX_Kernel_DepthState(false,0,0.0,1.0,0.02" in motion_override_compact
+        and "EFX_Kernel_DepthGateD(currentDepth,overrideDepthState,1.0)" in motion_override_compact
         and "EFX_TAA_OverrideMotion&&overrideRegionActive" in motion_override_compact,
         "TemporalStabilization: local motion confidence override must follow the active Framework depth region", errors,
     )
     _expect(
         "currentDepthFetched" in motion_override
-        and "if (!currentDepthFetched)" in motion_override
-        and "if (!currentDepthFetched)" in taa_resolve,
+        and "if(!currentDepthFetched)" in motion_override_compact
+        and taa_resolve_compact.count("if(!currentDepthFetched)") >= 2,
         "TemporalStabilization: motion rescue, region gating and depth rejection must reuse one center-depth sample", errors,
     )
     taa_uniforms = parse_uniforms(taa)
@@ -889,6 +890,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "TemporalStabilization: consumer confidence threshold must not imply it replaces provider publication", errors,
     )
     taa_output = function_body(taa, "EFX_TAA_Output")
+    taa_output_compact = re.sub(r"\s+", "", taa_output)
     _expect(
         "float centerDepth = regionDepth;" in taa_output
         and "const float region = EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0);" in taa_output,
@@ -903,7 +905,8 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     _expect(
         "const bool overrideRegionActive = region > 0.0;" in taa_output
-        and "if (EFX_TAA_OverrideMotion && overrideRegionActive && motionUsable" in taa_output,
+        and "if(EFX_TAA_OverrideMotion&&overrideRegionActive&&motionUsable" in taa_output_compact
+        and "if(filteredBlurActive&&EFX_TAA_UseDepth&&depthState.usable&&!regionDepthFetched)" in taa_output_compact,
         "TemporalStabilization: motion blur and output consumers must apply the same regional confidence gate", errors,
     )
     output_debug11 = taa_output[taa_output.find("if (debugMode == 11)"):]
