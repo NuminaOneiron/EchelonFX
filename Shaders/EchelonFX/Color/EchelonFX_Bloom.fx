@@ -391,10 +391,8 @@ uniform int EFX_Bloom_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui
 // Per-implementation base radius factor (implementations are isotropic).
 float EFX_Bloom_RadiusFactor()
 {
-    // 3 = HDR Highlight Bloom: the tonemapped multi-scale chain runs on the
-    // tighter 0.9x base spacing (its highlight rolloff reads best with a
-    // tighter glow core). 2 = Orton Glow keeps the standard 1.0 base and
-    // modulates the radius per pixel by luminance instead
+    // HDR Highlight Bloom uses tighter base spacing. Orton Glow keeps the
+    // standard radius and modulates it per pixel by luminance.
     return (EFX_Bloom_Implementation == 3) ? 0.9 : 1.0;
 }
 
@@ -406,47 +404,28 @@ float2 EFX_Bloom_BlurSpacing(float wideMul, int quality)
     return ReShade::PixelSize * (2.0 * EFX_Bloom_Radius * EFX_QualityScale(quality) * EFX_Bloom_RadiusFactor() * wideMul);
 }
 
-// True normalized Gaussian weight (the physically motivated separable-kernel
-// lineage, the reference camera-bloom ground truth): exp(-t^2/(2*sigma^2)) for tap
-
-// approximation falls off too slowly at the outer taps (weight ~0.10 at
-// distance 2.5, ~0.88 at distance 7) which pushes bloom energy into
-// neighboring highlights and produces a softer, less-defined glow than a real
-// camera bloom; the Gaussian's exp(-t^2/2sigma^2) falloff matches the
-// camera-optics Airy disk central lobe (well-approximated by a Gaussian after
-// diffraction through a real aperture) and resolves a sharper, more defined
-// glow with proper energy preservation (the per-side divisor at the call site
-// keeps the chain energy-neutral across every quality tier).
+// Gaussian tap weight. The line kernel adds each radius on both sides of the
+// center and divides by the accumulated weights, preserving a constant field
+// while reducing the long tails of the previous broad bell approximation.
 float EFX_Bloom_GaussianWeight(float tap, float sigma)
 {
     float s2 = max(2.0 * sigma * sigma, 1.0e-6);
     return exp(-(tap * tap) / s2);
 }
 
-// reference: adaptive firefly suppression coefficient. The shared EFX_KernelTap
-// applies a 1/(1 + firefly*luma) weight that dampens high-luma taps, preventing
-// single bright pixels (fireflies, specular hotspots, emissive UI) from
-// contaminating the bloom veil with a square bloom core. The coefficient is
-// scaled by Edge Protection so the dial's existing "stop bleeding across
-// bright/dark edges" semantic extends to firefly suppression - at EP 0 the
-// firefly path is bypassed (bit-identical), at EP 1 a luma-1 tap gets
-// half-weight. The depth-edge rejection stays off (the Bloom chain does not
-// consume per-tap depth); the Common-core helper's depthEdge=false signature
-// is preserved.
+// Edge Protection also controls firefly suppression. Each tap is weighted by
+// 1 / (1 + coefficient * luminance), reducing isolated bright samples that
+// would otherwise create a concentrated bloom core. At Edge Protection 0
+// this term is neutral; at 1, a unit-luminance tap receives two-thirds of its
+// base weight. Per-tap depth rejection remains disabled for Bloom.
 float EFX_Bloom_FireflyCoeff()
 {
     return saturate(EFX_Bloom_EdgeProtection) * 0.5;
 }
 
-// One weighted tap of the bloom chain kernel: the folded Common-core tap
-// (bell weight x edge-aware rejection x firefly suppression) bound to this
-// effect's Edge Protection control. The firefly coefficient is passed in by
-// the caller, hoisted once per kernel pass (EFX_Bloom_FireflyCoeff() is a
-// pure cascade of uniform-derived values, identical for every tap - the
-
-// LineStage pixel for the same value). Per-tap depth-edge rejection stays
-// off (the Common-core helper's depthEdge=false signature is preserved, no
-// per-tap depth fetch).
+// One weighted bloom tap. The caller computes the shared firefly coefficient
+// once per pixel and passes it to every tap. Edge rejection uses this effect's
+// Edge Protection setting; depth-edge rejection is disabled.
 void EFX_Bloom_WeightTap(sampler2D src, float2 uv, float2 offset, float baseWeight,
                          float fireflyCoeff, float3 centerColor, inout float3 accum, inout float weightSum)
 {
@@ -454,18 +433,10 @@ void EFX_Bloom_WeightTap(sampler2D src, float2 uv, float2 offset, float baseWeig
                   false, 0.0, centerColor, accum, weightSum);
 }
 
-// Separable Gaussian line kernel with the quality tap ladder (2/3/5/7 taps
-// per side). The sigma scales with quality so Ultra's 7-tap kernel spreads
-// further while staying normalized (the divisor at the call site absorbs the
-// wider footprint, so a constant field passes the chain unchanged). The
-// The normalized Gaussian gives the highlight layer a tighter core than a
-// broad smoothstep bell. axis is
-// the per-tap UV step. The sigma stays constant per quality ladder: the kernel
-// spacing (the per-tap UV step) already scales with the master Radius dial
-// (see EFX_Bloom_BlurSpacing), so the effective pixel-space sigma tracks the
-// dial coherently (sigma_pixel = sigma_tap * spacing), which is the correct
-// signal-processing shape (a wider radius stretches the same Gaussian over
-// more pixels instead of producing a sharper core).
+// Symmetric separable Gaussian kernel. Performance, Balanced, Quality and
+// Ultra use 2, 3, 5 and 7 radii per side. Quality widens both the tap count and
+// sigma; accumulated weights normalize the center and mirrored samples. The
+// per-tap spacing also scales with the master Radius control.
 void EFX_Bloom_LineTaps(sampler2D src, float2 uv, float2 axis, int quality,
                         float3 centerColor, inout float3 accum, inout float weightSum)
 {
@@ -532,12 +503,10 @@ float3 EFX_Bloom_RingGather(sampler2D src, float2 uv, float2 stepPx, int quality
 float3 EFX_Bloom_Extract(float3 c)
 {
     c = max(c, 0.0);
-    // Linear-light pre-conversion for the HDR Highlight Bloom impl only.
-    // The conversion is folded into the bright-pass input so the entire
-    // multi-scale chain operates in linear. The composite stage's HDR
-    // tonemap and the FromLinearHDR conversion at the composite tail close
-    // the round-trip. Other implementations skip the conversion (their
-    // tuned sRGB-domain defaults are preserved).
+    // Resolve the HDR Highlight Bloom working domain before extraction. LDR
+    // uses the shared gamma-2.2 approximation and scRGB is linear; PQ/HLG are
+    // passed through unchanged in their encoded domain. The composite returns
+    // the result to the original source encoding before blending.
     bool hdrWorkingDomain = (EFX_Bloom_Implementation == 3);
     if (hdrWorkingDomain)
         c = EFX_ToLinearHDR(c);
