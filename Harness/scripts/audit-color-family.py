@@ -150,6 +150,37 @@ def audit(root):
     ck(signature in generator,f"ColorTone: generator is missing {signature}")
    ck("nearestOverride" in catalog and "nearestOverride" in generator,
       "ColorTone: nearest sampling must propagate through generated dispatch")
+ core_gather=(root/"Shaders/EchelonFX/Core/EchelonFX_GatherKernels.fxh").read_text(encoding="utf-8")
+ ck("const int ringCount = clamp(quality, 0, 3) + 1;" in core_gather
+    and "for (int ring = 0; ring < ringCount; ++ring)" in core_gather
+    and "if (ring == 0 || ring <= quality)" not in core_gather,
+    "shared gather: quality must bound the rolled ring loop")
+ diff_source=(root/"Shaders/EchelonFX/Color/EchelonFX_Diffusion.fx").read_text(encoding="utf-8")
+ ck("for (int gatherIndex = 0; gatherIndex < gatherCount; ++gatherIndex)" in diff_source
+    and "if (gatherIndex < gatherCount)" not in diff_source
+    and "for (int channel = 0; channel < halationGatherCount; ++channel)" in diff_source
+    and "if (channel < halationGatherCount)" not in diff_source,
+    "Diffusion: active gather counts must bound rolled sampling loops")
+ hdr_source=strip((root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx").read_text(encoding="utf-8"))
+ norm_min=fn(hdr_source,"EFX_HDR_NormAdaptMinPS") or ""
+ norm_max=fn(hdr_source,"EFX_HDR_NormAdaptMaxPS") or ""
+ ck("for (int y = 0; y < grid; ++y)" in hdr_source
+    and "for (int x = 0; x < grid; ++x)" in hdr_source
+    and "if (y < grid)" not in hdr_source
+    and "if (x < grid)" not in hdr_source,
+    "HDR metering: active grid bounds must drive the sampling loops")
+ ck("const int taps = clamp(1 + max(quality, 0), 1, 4);" in norm_min
+    and "const int taps = clamp(1 + max(quality, 0), 1, 4);" in norm_max
+    and "for (int ty = 0; ty < taps; ++ty)" in norm_min
+    and "for (int tx = 0; tx < taps; ++tx)" in norm_max
+    and "if (ty < taps)" not in norm_min+norm_max
+    and "if (tx < taps)" not in norm_min+norm_max,
+    "HDR normalization: bounded tap counts must drive the statistics loops")
+ ck("EFX_HDR_NormHistoryMaxSampler" in norm_min
+    and "EFX_HDR_PreviousExposureEpoch()" in norm_min
+    and "EFX_HDR_NormHistoryMinSampler" in norm_max
+    and "EFX_HDR_PreviousExposureTag()" in norm_max,
+    "HDR normalization histories: validate the paired frame tag and epoch")
  fwpath=root/"Shaders/EchelonFX/Core/EchelonFX_Framework.fx";ck(fwpath.is_file(),"Framework source missing")
  if fwpath.is_file():
   fw=strip(fwpath.read_text(encoding="utf-8"));ck("EFX_Framework_DebandDitherPS" in fw,"Framework global DD pass missing");ck("EFX_Framework_GrainPS" in fw,"Framework global grain pass missing")

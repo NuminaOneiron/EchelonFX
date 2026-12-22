@@ -63,9 +63,8 @@ uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label 
         "LUT-Only applies only the selected 3D LUT; Custom Pipeline\n"
         "runs the configured tone mapper, color grading, and LUT\n"
         "stages.\n"
-        "LUT paths add texture fetches. Quality changes LUT\n"
-        "resolution\n"
-        "and interpolation, not the analytic stages.";  ui_category_closed = 1;> = 2;
+        "LUT paths add texture fetches. Quality changes catalog\n"
+        "resolution and interpolation, not the analytic stages.";  ui_category_closed = 1;> = 2;
 
 // Translate the ranked UI selection to the pre-existing shader implementation ID.
 int EFX_ColorTone_Implementation_Stable()

@@ -631,7 +631,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
         [loop]
         for (int gatherIndex = 0; gatherIndex < gatherCount; ++gatherIndex)
         {
-            
+
             const float gatherScale = (gatherIndex == 1) ? 0.5 : 1.0;
             const float3 gatherSample = EFX_Diffusion_RingGather(
                 EFX_Diffusion_SourceSampler, uv, spacing * gatherScale, quality,
@@ -640,7 +640,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
                 wide = gatherSample;
             else
                 softWash = gatherSample;
-        
+
         }
         if (EFX_Diffusion_Implementation == 0)
         {
@@ -810,7 +810,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
         [loop]
         for (int channel = 0; channel < halationGatherCount; ++channel)
         {
-            
+
             const float radiusScale = (channel == 0) ? 1.0
                 : (channel == 1) ? lerp(1.0, 0.78, spectral)
                                  : lerp(1.0, 0.6, spectral);
@@ -825,7 +825,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             }
             else
                 hal3 = channelGather;
-        
+
         }
         // Flat and spectral paths share the same post-gather bright-mass ramp.
         hal3 *= smoothstep(0.0, max(EFX_Diffusion_Knee, 0.05), EFX_Luma(hal3));

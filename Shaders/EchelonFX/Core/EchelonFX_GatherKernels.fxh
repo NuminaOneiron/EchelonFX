@@ -86,7 +86,7 @@ float3 EFX_RingGather(sampler2D src, float2 uv, float2 stepPx, int quality, floa
     [loop]
     for (int ring = 0; ring < ringCount; ++ring)
     {
-        
+
         const float ringScale = (ring == 2) ? 2.0 : ((ring == 3) ? 2.8 : 1.0);
         const float ringWeight = (ring < 2) ? w1 : ((ring == 2) ? w2 : w3);
         const bool diagonal = (ring == 1 || ring == 3);
@@ -112,7 +112,7 @@ float3 EFX_RingGather(sampler2D src, float2 uv, float2 stepPx, int quality, floa
             EFX_KernelTap(src, uv, offset, ringWeight, 0.0, edgeProtection,
                           depthEdge, centerDepth, centerColor, accum, weightSum);
         }
-    
+
     }
     return accum / max(weightSum, EFX_EPSILON);
 }

@@ -898,11 +898,11 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
     [loop]
     for (int y = 0; y < grid; ++y)
     {
-        
+
         [loop]
         for (int x = 0; x < grid; ++x)
         {
-            
+
             float2 sampleUV = (float2((float)x, (float)y) + 0.5) / float(grid);
             // Linear-light metering (the shared EFX_ToLinearHDR
             // conversion; identity on scRGB/HDR10 buffers): the key
@@ -937,9 +937,9 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
                 highlightKeySum += highlightTapW * tapKey;
                 highlightWeightSum += highlightTapW;
             }
-        
+
         }
-    
+
     }
     float meanLogLuma = logSum / max(weightSum, 1.0e-6);
     // Tier 2 wiring: the split-metering blend (opt-in). The two band-weighted
@@ -976,43 +976,15 @@ float4 EFX_HDR_AdaptExposure(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     bool valid = EFX_HDR_FrameCount > 0 && !EFX_HDR_ResetExposure &&
                  abs(prev.a - EFX_HDR_PreviousExposureTag()) < 0.25 &&
                  abs(prev.b - EFX_HDR_PreviousExposureEpoch()) < 0.25;
-    // Stats.r = targetStops = log2(0.18) - meanLogLuma
-    // moves INVERSELY to scene brightness (brighter scene -> meanLogLuma up
-
-    // SpeedDown when stats.r < prev.r (scene brightening) — the OPPOSITE of
-    // the documented "SpeedUp when the scene grows brighter" (the Adaptation
-    // Speed tooltip in the Exposure group) and the conventional
-    // faster-on-brighten/slower-on-darken asymmetry. The NormAdapt path (the
-    // EFX_HDR_NormAdapt* reduce passes) is correctly oriented (its `current`
-    // moves WITH scene brightness). Swapped to match.
-    // When PupilResponse > 0, the symmetric SpeedUp/SpeedDown
-    // pair is replaced by an asymmetric logarithmic pupil-response curve —
-    // the contraction rate (bright-side, ~0.1s real-eye pupil contraction)
-    // lerps from ExposureSpeedUp toward 10.0, and the dilation rate (dark-side,
-    // ~2.5s real-eye pupil dilation) lerps from ExposureSpeedDown toward 0.4.
-    // stats.r < prev.r = scene brightening = contraction case (matches the
-    // existing SpeedUp orientation); stats.r >= prev.r = scene darkening =
-    // dilation case (matches the existing SpeedDown orientation). At
-    // PupilResponse == 0 the contraction/dilation rates collapse to the raw
-    // slider values, so the ternary below is bit-identical to the default
-    // form (lerp(prev, stats, EFX_HDR_AdaptationBlend(standardRate))).
+    // stats.r is a target exposure in stops and moves inversely to scene
+    // brightness. A lower target indicates a brighter scene and selects
+    // the Exposure Speed Up response; PupilResponse adds asymmetric
+    // contraction and dilation rates around the two response speeds.
     float pupil = saturate(EFX_HDR_PupilResponse);
-    // Base orientation SpeedUp when the scene brightens - stats.r =
-    // targetStops moves inversely to brightness, so stats.r < prev.r IS the
-
-    // produced the pumping the tooltip warns against.
     float rate = (stats.r < prev.r) ? EFX_HDR_ExposureSpeedUp : EFX_HDR_ExposureSpeedDown;
-    // The contraction rate lerps from the bright-side
-    // baseline toward 10.0 (~0.1s real-eye pupil contraction) and the dilation
-    // rate from the dark-side baseline toward 0.4 (~2.5s pupil dilation). At
-    // PupilResponse == 0 both lerps are identity, so the base ternary stands.
     rate = (stats.r < prev.r) ? lerp(rate, 10.0, pupil)
                               : lerp(rate, 0.4, pupil);
-    // Freeze Adaptation: while checked (and the history is valid) the stored
-    // state holds instead of converging toward the measured target - the
-    // return still re-tags, so the keep-alive state machine stays alive and
-    // unchecking resumes seamlessly. The invalid path (reset/first frame)
-    // must still seed, so the freeze applies only to the valid branch.
+    // Freeze holds valid history; reset and first-frame paths still seed.
     float adapted;
     if (!valid)
         adapted = stats.r;
@@ -1030,10 +1002,9 @@ float4 EFX_HDR_StoreExposureHistory(float4 pos : SV_Position, float2 uv : TEXCOO
 
 // ---------------------------------------------------------------------------
 // Adaptive Normalization statistics: two 32x32 per-channel min/max passes
-// (quality-scaled 1/2/3/4 taps per cell side = 1/4/9/16 taps per cell), then
-// the temporal 1x1 adaptation pair and the history store pair. Both statistics
-// passes early-out to the identity bounds while the implementation is
-// inactive, so the adaptation state stays alive and sane for the switch.
+// (quality-scaled 1/2/3/4 taps per cell side), followed by temporal 1x1
+// adaptation and history stores. Inactive statistics passes write identity
+// bounds; adaptation holds and re-tags the last valid results.
 // ---------------------------------------------------------------------------
 float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
@@ -1054,11 +1025,11 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     [loop]
     for (int ty = 0; ty < taps; ++ty)
     {
-        
+
         [loop]
         for (int tx = 0; tx < taps; ++tx)
         {
-            
+
             float2 cellUV = (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
             // Linear-light domain (the shared EFX_ToLinearHDR
             // contract): the Adaptive Normalization apply step
@@ -1073,9 +1044,9 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
             // (the pair is the identity there), so HDR10 measurements
             // are unchanged.
             acc = min(acc, max(EFX_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
-        
+
         }
-    
+
     }
     return float4(acc, 1.0);
 }
@@ -1096,29 +1067,27 @@ float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     [loop]
     for (int ty = 0; ty < taps; ++ty)
     {
-        
+
         [loop]
         for (int tx = 0; tx < taps; ++tx)
         {
-            
+
             float2 cellUV = (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
             // Linear-light domain (see the min pass above): the
             // apply step's bounds are consumed against the linear
             // pre-exposure signal, so the max statistics measure the
             // same domain.
             acc = max(acc, max(EFX_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
-        
+
         }
-    
+
     }
     return float4(acc, 1.0);
 }
 
-// The 1x1 reduce+adapt passes fold the 32x32 grid into the temporal state in
-// one dynamic loop (tex2Dlod stays legal inside varying-iteration loops). The
-// tag-only validity check carries a documented 1/2047 stale-tick risk if the
-// effect was disabled for an exact tag period; the state self-corrects within
-// one adaptation step and the exposure state keeps its full tag+epoch guard.
+// The 1x1 reduce+adapt passes fold the 32x32 grid into temporal state.
+// Minimum-history alpha stores the frame tag; maximum-history alpha stores
+// the frame epoch. Both values are checked before either history is reused.
 // Identity-bounds fast path: while implementation 2 is inactive the two
 // statistics passes early-out to the CONSTANT identity bounds (min 0 / max
 // 1), so folding all 1024 cells can only ever reproduce that constant. The
@@ -1132,22 +1101,11 @@ float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
 // the identity while the stage was off.
 float4 EFX_HDR_NormAdaptMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    // Motion-Reprojected History Opportunity: the AdaptNorm histories store
-    // previous-frame values at the same UV (the 1x1 reduce at (0.5, 0.5)),
-    // which smears on camera motion. Reprojecting through motion vectors
-    // before storing would remove the visible lag smear during pans. The
-    // history textures are 1x1 (the reduce folds the full 32x32 grid into
-    // a single value), so a per-pixel reproject would require widening the
-    // history to screen-resolution; the benefit is a stable AdaptNorm under
-    // camera motion instead of a frame's-late converge.
     float4 prev = tex2Dlod(EFX_HDR_NormHistoryMinSampler, float4(0.5, 0.5, 0.0, 0.0));
-
-    // its hidden toggle: the 1x1 history sampler returns the same texel at
-    // every UV, so the reproject path could not change the output - it only
-    // paid a motion fetch plus a re-sample per statistics pass. The
-    // histories stay stored at the same UV, bit-identical.)
+    float4 prevEpoch = tex2Dlod(EFX_HDR_NormHistoryMaxSampler, float4(0.5, 0.5, 0.0, 0.0));
     bool valid = EFX_HDR_FrameCount > 0 && !EFX_HDR_ResetExposure &&
-                 abs(prev.a - EFX_HDR_PreviousExposureTag()) < 0.25;
+                 abs(prev.a - EFX_HDR_PreviousExposureTag()) < 0.25 &&
+                 abs(prevEpoch.a - EFX_HDR_PreviousExposureEpoch()) < 0.25;
     float3 current;
     if (EFX_HDR_Implementation == 2)
     {
@@ -1195,10 +1153,10 @@ float4 EFX_HDR_NormAdaptMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
 float4 EFX_HDR_NormAdaptMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 prev = tex2Dlod(EFX_HDR_NormHistoryMaxSampler, float4(0.5, 0.5, 0.0, 0.0));
-
-    // its hidden toggle - see the minimum pass above for the rationale.)
+    float4 prevTag = tex2Dlod(EFX_HDR_NormHistoryMinSampler, float4(0.5, 0.5, 0.0, 0.0));
     bool valid = EFX_HDR_FrameCount > 0 && !EFX_HDR_ResetExposure &&
-                 abs(prev.a - EFX_HDR_PreviousExposureTag()) < 0.25;
+                 abs(prevTag.a - EFX_HDR_PreviousExposureTag()) < 0.25 &&
+                 abs(prev.a - EFX_HDR_PreviousExposureEpoch()) < 0.25;
     float3 current;
     if (EFX_HDR_Implementation == 2)
     {
@@ -1236,7 +1194,7 @@ float4 EFX_HDR_NormAdaptMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
         adaptedC = prev.rgb;
     else
         adaptedC = lerp(prev.rgb, current, EFX_HDR_AdaptationBlend(rate));
-    return float4(adaptedC, EFX_HDR_CurrentExposureTag());
+    return float4(adaptedC, EFX_HDR_CurrentExposureEpoch());
 }
 
 float4 EFX_HDR_NormStoreMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
