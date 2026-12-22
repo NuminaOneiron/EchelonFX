@@ -1243,8 +1243,8 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     //    postImpl) so the implementation diagnostics (views 8 and 9) show
     //    the raw reconstruction regardless of Strength. The gate still forces
     //    the function to run for debug 8/9 at Strength = 0 so implOutput is
-    //    populated. The reconstruction operates in LINEAR light (see the
-    //    srcLinear note above); the composite converts postImpl back to the
+    //    populated. The reconstruction operates in the working domain
+    //    described above; the composite converts postImpl back to the
     //    display domain before the blend.
     float3 implOutput = preExposure;
     float3 postImpl = preExposure;
