@@ -86,6 +86,30 @@ uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Qual
         "unchanged. Global follows Framework Quality.\n"
         ""; > = 1;
 
+uniform bool EFX_ColorTone_ExactSRGB < ui_category = "Color Management"; ui_label = "Exact sRGB Transfer"; ui_tooltip =
+        "Use piecewise sRGB for SDR tone mapping. Off preserves the\n"
+        "gamma-2.2 approximation. scRGB stays linear; PQ/HLG remain\n"
+        "encoded and are not decoded by this option. Oklab/Lab keep\n"
+        "their existing exact SDR transfer.\n"
+        ""; > = false;
+float3 EFX_ColorTone_ToLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_ToLinearHDR(c);
+#else
+    return EFX_ColorTone_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
+#endif
+}
+float3 EFX_ColorTone_FromLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_FromLinearHDR(c);
+#else
+    return EFX_ColorTone_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
+#endif
+}
+
+
 // ---------------------------------------------------------------------------
 // "LUTs" group - the independent 3D LUT stage. Catalog metadata supplies
 // profile selection, domain, size tiers and texel-center mapping.
@@ -969,7 +993,7 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
         // Operators use the shared working-domain helpers: SDR input receives
         // a gamma-2.2 approximation, scRGB is linear, and PQ/HLG remain encoded
         // in the compatibility path. The latter are not physically linear.
-        float3 x = EFX_ToLinearHDR(max(inputColor, 0.0));
+        float3 x = EFX_ColorTone_ToLinearHDR(max(inputColor, 0.0));
         float black = saturate(EFX_ColorTone_BlackLevel);
         if (black > 0.0) x = max((x - black) / max(1.0 - black, 1.0e-4), 0.0);
         x *= 0.5 / max(EFX_ColorTone_MiddleGray, 0.05);
@@ -1008,7 +1032,7 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
             y = EFX_ColorTone_Hable(x, 0.22, 0.30, 0.10, 0.20, 0.01, 0.30)
               / max(EFX_ColorTone_HableScalar(wp, 0.22, 0.30, 0.10, 0.20, 0.01, 0.30), EFX_EPSILON);
         }
-        y = EFX_FromLinearHDR(max(y, 0.0));
+        y = EFX_ColorTone_FromLinearHDR(max(y, 0.0));
         float roll = saturate(EFX_ColorTone_HighlightRollOff);
         if (roll > 0.0)
         {
