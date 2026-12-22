@@ -55,7 +55,7 @@ def block(s,p):
 def fn(s,n):
  return block(s,rf"\b(?:float|float[234]|bool|int|void)\s+{re.escape(n)}\s*\([^;]*?\)\s*(?::\s*[A-Za-z_]\w*)?\s*\{{")
 def annotation(s,n):
- m=re.search(rf"\buniform\s+int\s+{re.escape(n)}\b",s)
+ m=re.search(rf"\buniform\s+[A-Za-z_]\w*\s+{re.escape(n)}\b",s)
  if not m:return None
  start=s.find("<",m.end())
  if start<0:return None
@@ -315,15 +315,15 @@ def audit(root):
     "shared gather: quality must bound the rolled ring loop")
 
  diff_source=(root/"Shaders/EchelonFX/Color/EchelonFX_Diffusion.fx").read_text(encoding="utf-8")
- diff_threshold_ui=annotation(diff_source,"EFX_Diffusion_Threshold") or ""
- diff_shadow_ui=annotation(diff_source,"EFX_Diffusion_ShadowVeil") or ""
+ diff_threshold_ui=(annotation(diff_source,"EFX_Diffusion_Threshold") or "").lower()
+ diff_shadow_ui=(annotation(diff_source,"EFX_Diffusion_ShadowVeil") or "").lower()
  ck("core diffusion veil" in diff_threshold_ui
-    and "separate Halation sub-stage uses its own Knee ramp" in diff_threshold_ui,
+    and "separate halation sub-stage uses its own knee ramp" in diff_threshold_ui,
     "Diffusion: Threshold tooltip must distinguish the core/implementation key from the independent Halation ramp")
- ck("Pro-Mist / Soft FX" in diff_shadow_ui
-    and "Black Pro-Mist" in diff_shadow_ui
-    and "Vintage Film Halation" in diff_shadow_ui
-    and "Optical Printing" in diff_shadow_ui
+ ck("pro-mist / soft fx" in diff_shadow_ui
+    and "black pro-mist" in diff_shadow_ui
+    and "vintage film halation" in diff_shadow_ui
+    and "optical printing" in diff_shadow_ui
     and "does not use this" in diff_shadow_ui,
     "Diffusion: Shadow Veil tooltip must identify the implementations that consume it")
  diff_master=fn(strip(diff_source),"EFX_Diffusion_MasterActive") or ""
@@ -373,8 +373,8 @@ def audit(root):
     "quality scaling: Performance/Balanced/Quality/Ultra must use the ordered 0.75/1.0/1.25/1.50 radius ladder")
 
  bloom_source=strip((root/"Shaders/EchelonFX/Color/EchelonFX_Bloom.fx").read_text(encoding="utf-8"))
- bloom_quality_annotation=annotation(bloom_source,"EFX_Bloom_Quality") or ""
- ck("Dual-Filter keeps" in bloom_quality_annotation
+ bloom_quality_annotation=(annotation(bloom_source,"EFX_Bloom_Quality") or "").lower()
+ ck("dual-filter keeps" in bloom_quality_annotation
     and "four-tap pattern" in bloom_quality_annotation
     and "separable blur modes" in bloom_quality_annotation,
     "Bloom: Quality tooltip must distinguish fixed-tap Dual-Filter sampling from quality-scaled separable modes")
@@ -443,9 +443,9 @@ def audit(root):
     and "hdrNeutral ? 0.0.xxx : EFX_Kernel_FilmGrainDelta" in hdr_pixel,
     "HDR Defog: local blending, Film Grain and Debanding & Dithering must remain contribution-scoped")
 
- defog_ui=annotation(hdr_raw,"EFX_HDR_Defog") or ""
- ck("When Exposure or reconstruction is enabled" in defog_ui
-    and "Depth Buffer" in defog_ui,
+ defog_ui=(annotation(hdr_raw,"EFX_HDR_Defog") or "").lower()
+ ck("when exposure or reconstruction is enabled" in defog_ui
+    and "depth buffer" in defog_ui,
     "HDR Defog: tooltip must state its activation gate and contribution region")
  defog_offset=fn(hdr_source,"EFX_HDR_DefogOffset") or ""
  ck("EFX_HDR_Defog > 0.0" in defog_offset
@@ -528,6 +528,9 @@ def selftest():
  src='technique T { pass A {} pass B {} }';t=block(src,r"\btechnique\s+T\b[^{}]*\{")
  ok(re.findall(r"\bpass\s+(\w+)\s*\{",t)==["A","B"],"pass parser")
  ok(items('uniform int Q < ui_category = "Group"; ui_items = "Performance\\0Balanced\\0Quality\\0Ultra\\0Global\\0"; ui_tooltip = "contains; semicolons"; > = 1;','Q')==QUALITY,"selector parser with multi-property annotation")
+ ok(annotation('uniform float F < ui_tooltip = "float slider"; > = 0.0;','F') is not None,"float control annotation parser")
+ ok(annotation('uniform float3 C < ui_tooltip = "vector control"; > = float3(0.0,0.0,0.0);','C') is not None,"vector control annotation parser")
+ ok(annotation('uniform bool B < ui_tooltip = "boolean control"; > = false;','B') is not None,"boolean control annotation parser")
  ok(fn("float4 PS(float2 uv) : SV_Target { return 0; }","PS")==" return 0; ","pixel shader semantic parser")
  sample='float3 F(float3 c, int q) { if (mode == 3) q = max(q, 1); float3 a = G(c,q,false); float3 b = G(c,q,true); return lerp(a,b,0.5); }'
  got=calls(fn(sample,"F"),"G")
