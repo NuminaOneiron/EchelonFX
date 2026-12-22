@@ -34,9 +34,10 @@ uniform int EFX_AA_Implementation < ui_category = "Spatial Anti-Aliasing"; ui_la
         "Directional 8-Tap: resolves across the dominant edge.\n"
         "SMAA-Style: subpixel offset and local pattern analysis.";  ui_category_closed = 1;> = 0;
 uniform int EFX_AA_Quality < ui_category = "Spatial Anti-Aliasing"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Controls sampling quality for this effect. Higher tiers\n"
-        "increase sample density or filter detail where supported,\n"
-        "at higher GPU cost. Global follows Framework Quality."; > = 1;
+        "Luma/Color and Soft use 4/4/8/12 neighbor taps.\n"
+        "Directional uses 4 taps in Performance and 8 from Balanced;\n"
+        "higher tiers strengthen its diagonal blend. SMAA-Style adds\n"
+        "0/2/4/8 pattern taps. Global follows Framework Quality."; > = 1;
 uniform float EFX_AA_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Anti-Aliasing"; ui_label = "Edge Threshold"; ui_min = 0.005; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
         "Neighborhood luma (or per-channel) range above which\n"
         "pixels count as edges; lower values smooth more pixels,\n"
