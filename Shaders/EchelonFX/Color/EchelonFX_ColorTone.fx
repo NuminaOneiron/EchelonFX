@@ -87,6 +87,13 @@ uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Qual
         ""; > = 1;
 
 
+uniform bool EFX_ColorTone_ExactSRGB < ui_category = "Color Management"; ui_category_closed = 1; ui_label = "Exact sRGB Transfer"; ui_tooltip =
+        "Use piecewise sRGB for SDR tone mapping. Off preserves the\n"
+        "gamma-2.2 approximation. scRGB stays linear; PQ/HLG remain\n"
+        "encoded and are not decoded by this option. Oklab/Lab keep\n"
+        "their existing exact SDR transfer.\n"
+        ""; > = false;
+
 float3 EFX_ColorTone_ToLinearHDR(float3 c)
 {
 #if EFX_BUFFER_IS_HDR
@@ -596,12 +603,7 @@ uniform float EFX_ColorTone_HueMagentaExposure < __UNIFORM_SLIDER_FLOAT1 ui_cate
 // NO Chromatic Aberration group: it is not a chromatic-aberration-capable
 
 // ---------------------------------------------------------------------------
-uniform bool EFX_ColorTone_ExactSRGB < ui_category = "Color Management"; ui_category_closed = 1; ui_label = "Exact sRGB Transfer"; ui_tooltip =
-        "Use piecewise sRGB for SDR tone mapping. Off preserves the\n"
-        "gamma-2.2 approximation. scRGB stays linear; PQ/HLG remain\n"
-        "encoded and are not decoded by this option. Oklab/Lab keep\n"
-        "their existing exact SDR transfer.\n"
-        ""; > = false;
+
 
 uniform bool EFX_ColorTone_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
