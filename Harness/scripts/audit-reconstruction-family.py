@@ -431,6 +431,17 @@ def audit(root: Path) -> tuple[int, list[str]]:
     except (OSError, json.JSONDecodeError) as exc:
         return 0, [f"Harness/config/echelonfx-ui-contracts.json: {exc}"]
 
+    resource_path = root / "Shaders/EchelonFX/resource-policy.json"
+    try:
+        resource_doc = json.loads(resource_path.read_text(encoding="utf-8"))
+        resource_effects = {
+            entry.get("file"): entry
+            for entry in resource_doc.get("effects", [])
+            if isinstance(entry, dict) and entry.get("file")
+        }
+    except (OSError, json.JSONDecodeError) as exc:
+        return 0, [f"Shaders/EchelonFX/resource-policy.json: {exc}"]
+
     for key, spec in EFFECTS.items():
         rel = spec["path"]
         path = root / rel
