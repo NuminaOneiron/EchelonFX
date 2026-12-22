@@ -314,7 +314,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // can lift a zero ceiling) is gated by ShimmerReduction - so the resolve
     // output is exactly (src, 0), the same result any rejected pixel
     // produces. The motion sample, the rescue scan, the reprojection, the
-    // history fetch, the freshness check and the 5-13 sample clamp
+    // history fetch, the freshness check and the 5-17 sample clamp
     // neighborhood all fold out; the store pass keeps its documented
     // alpha-gated clamp skip.
     if (EFX_TAA_HistoryBlend <= 0.0 && EFX_TAA_ShimmerReduction <= 0.0)
