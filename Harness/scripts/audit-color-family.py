@@ -83,6 +83,14 @@ def calls(s,n):
     d-=1
     if d==0:out.append(argsplit(s[st:i]));break
  return out
+def guarded_pq_fallback(src,fallback,oklab):
+ pattern=(r"#if\s+defined\s*\(\s*BUFFER_COLOR_SPACE\s*\)\s*&&"
+          r"\s*\(\s*BUFFER_COLOR_SPACE\s*>=\s*3\s*\)(.*?)#else(.*?)#endif")
+ for m in re.finditer(pattern,src,re.S):
+  pq_branch,non_pq_branch=m.group(1),m.group(2)
+  if fallback in pq_branch and oklab in non_pq_branch and oklab not in pq_branch:
+   return True
+ return False
 def pool(s,n):
  m=re.search(rf"\btexture\w*\s+{re.escape(n)}\s*(?:<([^>]*)>)?\s*\{{[^}}]*\}}\s*;",s,re.S)
  if not m:return None
@@ -243,9 +251,13 @@ def audit(root):
   ck("float3 linearColor = EFX_ColorTone_ToOklabLinear" in tone_stage
      and "EFX_ColorTone_FromOklabLinear" in tone_stage,
      "ColorTone: highlight desaturation must transform linear RGB to/from Oklab")
-  ck("BUFFER_COLOR_SPACE >= 3" in apply
-     and "EFX_Luma(c).xxx" in apply,
-     "ColorTone: PQ/HLG must avoid the linear-sRGB Oklab transform")
+  ck(guarded_pq_fallback(grade,
+       "c = lerp(EFX_Luma(c).xxx, c, sat);",
+       "EFX_ColorTone_ToOklabLinear")
+     and guarded_pq_fallback(tone_stage,
+       "result = lerp(tmSafe, EFX_Luma(tmSafe).xxx, desatAmount);",
+       "EFX_ColorTone_ToOklabLinear"),
+     "ColorTone: PQ/HLG must use native-domain luminance fallbacks and keep Oklab transforms in the non-PQ/HLG branches")
  fwpath=root/"Shaders/EchelonFX/Core/EchelonFX_Framework.fx";ck(fwpath.is_file(),"Framework source missing")
  if fwpath.is_file():
   fw=strip(fwpath.read_text(encoding="utf-8"));ck("EFX_Framework_DebandDitherPS" in fw,"Framework global DD pass missing");ck("EFX_Framework_GrainPS" in fw,"Framework global grain pass missing")
@@ -269,6 +281,10 @@ def selftest():
  ok(pool("texture2D T { Width=1; };","T") is False,"implicit pool is not assumed")
  ok("region" in calls("F(a,saturate(region*bloomPresence))","F")[0][-1],"scope expression parser")
  ok(fn("float4 PS(float2 uv){return 0;}","PS")=="return 0;","function parser")
+ pq_guard="#if defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE >= 3)\\nfallback;\\n#else\\nOklab;\\n#endif"
+ ok(guarded_pq_fallback(pq_guard,"fallback;","Oklab"),"PQ/HLG luminance fallback guard")
+ bad_pq_guard=pq_guard.replace("fallback;","Oklab;")
+ ok(not guarded_pq_fallback(bad_pq_guard,"fallback;","Oklab"),"reject Oklab transform in PQ/HLG branch")
  ok(fn("float4 PS(float2 uv){return 0;","PS") is None,"truncation detection")
  ok(stable("int M(){return 0;}","M")=={},"missing ID entries")
  ok(body("{ a { b; } c; }",0)==" a { b; } c; ","nested braces")
