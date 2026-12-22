@@ -724,6 +724,23 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "AtrousDenoiser: variance guidance must accumulate center-relative moments", errors,
     )
     _expect(
+        "if (quality >= 2)" in atr_filter and "if (quality >= 3)" in atr_filter
+        and "EFX_ATR_Binomial4" in atr_filter and "EFX_ATR_Binomial6" in atr_filter,
+        "AtrousDenoiser: Quality and Ultra must use their wider binomial kernel rings", errors,
+    )
+    atr_policy = resource_effects.get("Reconstruction/EchelonFX_AtrousDenoiser.fx", {})
+    expected_final_taps = {
+        "Performance": 8, "Balanced": 8, "Quality": 24, "Ultra": 48,
+    }
+    _expect(
+        {
+            tier: atr_policy.get("qualityProfiles", {}).get(tier, {}).get("finalIterationNeighborSamples")
+            for tier in expected_final_taps
+        } == expected_final_taps
+        and "optional full-resolution 4x refinement" in atr_policy.get("notes", "").lower(),
+        "resource-policy: Atrous must document optional refinement and quality-scaled tap counts", errors,
+    )
+    _expect(
         "float4centerSample=tex2Dlod" in atr_filter_compact
         and "centerSample.a" in atr_filter_compact,
         "AtrousDenoiser: disabled final iteration must preserve the previous pass's edge-response alpha", errors,
@@ -731,7 +748,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     _expect(all(name in atr for name in ("EFX_ATR_Step1Tex", "EFX_ATR_Step2Tex"))
             and "pooled = true" in atr,
             "AtrousDenoiser: two pooled scratch targets must remain declared", errors)
-    checks += 12
+    checks += 14
 
     taa = (root / EFFECTS["TemporalStabilization"]["path"]).read_text(encoding="utf-8", errors="replace")
     taa_resolve = function_body(taa, "EFX_TAA_Resolve")
