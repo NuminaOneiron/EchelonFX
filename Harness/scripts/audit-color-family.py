@@ -220,6 +220,30 @@ def audit(root):
     ck(signature in generator,f"ColorTone: generator is missing {signature}")
    ck("nearestOverride" in catalog and "nearestOverride" in generator,
       "ColorTone: nearest sampling must propagate through generated dispatch")
+ linear_hdr_path=root/"Shaders/EchelonFX/Core/EchelonFX_LinearHDR.fxh"
+ ck(linear_hdr_path.is_file(),"shared LinearHDR helper missing")
+ if linear_hdr_path.is_file():
+  linear_hdr=linear_hdr_path.read_text(encoding="utf-8")
+  to_linear=fn(strip(linear_hdr),"EFX_ToLinearHDR") or ""
+  from_linear=fn(strip(linear_hdr),"EFX_FromLinearHDR") or ""
+  ck(re.search(r"uniform bool EFX_LinearHDR_ExactSRGB[\\s\\S]*?>\\s*=\\s*false\\s*;",linear_hdr) is not None,
+     "LinearHDR: exact sRGB transfer must be opt-in and disabled by default")
+  ck("if (EFX_LinearHDR_ExactSRGB)" in to_linear
+     and "return EFX_SRGBToLinear(c);" in to_linear
+     and "pow(max(c, 0.0), 2.2)" in to_linear,
+     "LinearHDR: SDR decode must retain gamma-2.2 fallback and gate exact sRGB behind the option")
+  ck("if (EFX_LinearHDR_ExactSRGB)" in from_linear
+     and "return EFX_LinearToSRGB(c);" in from_linear
+     and "pow(max(c, 0.0), 1.0 / 2.2)" in from_linear,
+     "LinearHDR: SDR encode must retain gamma-2.2 fallback and gate exact sRGB behind the option")
+  ck("float3 EFX_SRGBToLinear(float3 encoded)" in linear_hdr
+     and "step(0.04045, c)" in linear_hdr
+     and "float3 EFX_LinearToSRGB(float3 linear)" in linear_hdr
+     and "step(0.0031308, c)" in linear_hdr,
+     "LinearHDR: shared exact sRGB helpers must implement both piecewise transfer branches")
+  ck("#if EFX_BUFFER_IS_HDR" in to_linear and "return c;" in to_linear
+     and "#if EFX_BUFFER_IS_HDR" in from_linear and "return c;" in from_linear,
+     "LinearHDR: scRGB/PQ/HLG compatibility round-trip must remain untouched by the SDR option")
  core_kernel=(root/"Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh").read_text(encoding="utf-8")
  pick_f=fn(core_kernel,"EFX_Kernel_PickF") or ""
  pick_i=fn(core_kernel,"EFX_Kernel_PickI") or ""
@@ -343,8 +367,9 @@ def audit(root):
      "ColorTone: catalog quality tiers must progress through the available 17/33/65-point LUTs")
   for helper in ("EFX_ColorTone_ToOklabLinear","EFX_ColorTone_FromOklabLinear"):
    ck(helper in ct,f"ColorTone: missing transfer-domain helper {helper}")
-  ck("step(0.04045, c)" in ct and "step(0.0031308, c)" in ct,
-     "ColorTone: Oklab SDR path must use exact sRGB decode/encode thresholds")
+  ck("return EFX_SRGBToLinear(displayRGB);" in ct
+     and "return EFX_LinearToSRGB(linearRGB);" in ct,
+     "ColorTone: Oklab SDR path must use the shared exact sRGB decode/encode helpers")
   ck("(BUFFER_COLOR_SPACE == 2)" in ct and "(BUFFER_COLOR_SPACE >= 3)" in ct,
      "ColorTone: Oklab path must distinguish linear scRGB from PQ/HLG")
   grade=fn(ct,"EFX_ColorTone_Grade") or ""
@@ -400,6 +425,17 @@ def selftest():
  manual_scope=re.sub(r"\s+","", "float effectiveRegion = (blendMode != 0) ? region * diffusionPresence : region; const float grainPresence = (blendMode != 0) ? 1.0 : diffusionPresence;")
  ok("effectiveRegion=(blendMode!=0)?region*diffusionPresence:region;" in manual_scope and "constfloatgrainPresence=(blendMode!=0)?1.0:diffusionPresence;" in manual_scope,"Diffusion inline region/grain scope parser")
  ok(fn("float4 PS(float2 uv){return 0;}","PS")=="return 0;","function parser")
+ def srgb_decode(v):
+  return v/12.92 if v<=0.04045 else ((v+0.055)/1.055)**2.4
+ def srgb_encode(v):
+  return 12.92*v if v<=0.0031308 else 1.055*(v**(1.0/2.4))-0.055
+ ok(abs(srgb_decode(0.5)-0.21404114048223255)<1.0e-12,
+    "exact sRGB decode reference value")
+ ok(abs(srgb_encode(srgb_decode(0.5))-0.5)<1.0e-12,
+    "exact sRGB round-trip")
+ ok(abs(srgb_decode(0.04045)-0.04045/12.92)<1.0e-12
+    and abs(srgb_encode(0.0031308)-12.92*0.0031308)<1.0e-12,
+    "exact sRGB piecewise breakpoint values")
  def shoulder_response(t,strength):
   exponent=strength if strength>0.0 else 1.0
   t=min(max(t,0.0),1.0)
