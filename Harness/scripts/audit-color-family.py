@@ -398,6 +398,23 @@ def audit(root):
  exposure_stats=fn(hdr_source,"EFX_HDR_ExposureStatistics") or ""
  guided_base=fn(hdr_source,"EFX_HDR_GuidedBasePixel") or ""
  expand=fn(hdr_source,"EFX_HDR_ExpandHighlights") or ""
+ hdr_pixel=fn(hdr_source,"EFX_HDR_Pixel") or ""
+ ck("float4 src = EFX_SampleColor(uv);" in hdr_pixel
+    and "src.rgb =" not in hdr_pixel
+    and "const float3 defogOffset = EFX_HDR_DefogOffset();" in hdr_pixel
+    and "preconditionedSource = defogActive" in hdr_pixel
+    and "EFX_HDR_ToLinearHDR(max(preconditionedSource, 0.0))" in hdr_pixel,
+    "HDR Defog: preserve the original sampled frame and feed a separate preconditioned source into reconstruction")
+ ck("const bool hdrProcessingNeutral = exposureStops == 0.0" in hdr_pixel
+    and "const bool hdrNeutral = hdrProcessingNeutral && !defogActive;" in hdr_pixel
+    and "postImplDisplay = hdrProcessingNeutral" in hdr_pixel
+    and "float region = hdrNeutral ? 0.0 : EFX_Kernel_DepthGate(uv, depthState, 1.0);" in hdr_pixel,
+    "HDR Defog: Defog-only output must remain a normal depth-gated contribution instead of entering the neutral full-frame bypass")
+ ck("EFX_CompositeScoping(blendMode, opacity, region, hdrPresence," in hdr_pixel
+    and "saturate(region * hdrPresence)" in hdr_pixel
+    and "hdrNeutral ? 0.0.xxx : EFX_Kernel_FilmGrainDelta" in hdr_pixel,
+    "HDR Defog: local blending, Film Grain and Debanding & Dithering must remain contribution-scoped")
+
  defog_offset=fn(hdr_source,"EFX_HDR_DefogOffset") or ""
  ck("EFX_HDR_Defog > 0.0" in defog_offset
     and "EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0" in defog_offset,

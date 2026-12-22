@@ -47,10 +47,10 @@ uniform bool  EFX_HDR_DepthAvailable < source = "bufready_depth"; hidden = true;
 uniform bool EFX_HDR_ResetExposure < source = "key"; keycode = 0x79; mode = "press"; hidden = true; >; // F10 reseeds adaptation history
 
 // ---------------------------------------------------------------------------
-// "HDR" group - the effect's primary group. Implementation first (Guided
-// Range Recovery first), Quality second (with the trailing Global
-// entry resolving through the shared framework quality level), then the
-// unified HDR control contract in a logical order: the master pair
+// "HDR" group - the effect's primary group. Implementation first, ordered
+// from lower-cost Highlight Expansion through Adaptive Normalization to
+// Guided Range Recovery. Quality follows, with Global inheriting the
+// shared Framework tier, then the unified HDR control contract and master pair
 // (Strength + Intensity) first, then the reconstruction contract
 // (Dynamic Range, Local Adaptation, Highlight Recovery, Shadow Recovery,
 // Detail Preservation), then the Adaptive Normalization auxiliary
@@ -174,11 +174,10 @@ uniform int EFX_HDR_DefogHeader < ui_type = "radio"; ui_category = "HDR"; ui_lab
         "the image.\n"
         ""; > = 0;
 uniform float EFX_HDR_Defog < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Defog"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Fog/haze cast removal: subtracts the Fog Color below from\n"
-        "the source before HDR processing, removing the color cast\n"
-        "that foggy or hazy scenes impose on the whole frame. 0\n"
-        "(the default) keeps the source untouched; 1 applies the\n"
-        "full cast removal.\n"
+        "Subtracts the selected Fog Color before exposure and\n"
+        "reconstruction. The result follows this effect's blend,\n"
+        "opacity and Depth Buffer region. 0 leaves the source\n"
+        "unchanged; 1 applies the full selected cast removal.\n"
         ""; > = 0.0;
 uniform float3 EFX_HDR_FogColor < ui_type = "color"; ui_category = "HDR"; ui_label = "Fog Color"; ui_tooltip =
         "The fog/haze cast color to subtract (used by the Defog\n"
@@ -1148,12 +1147,14 @@ float4 EFX_HDR_NormStoreMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
 // ---------------------------------------------------------------------------
 float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
+    // Keep the sampled frame immutable for compositing and diagnostics.
+    // Defog is a contribution of its own: later depth/blend/opacity and local
+    // post-processing must scope it just like exposure and reconstruction.
     float4 src = EFX_SampleColor(uv);
-    // Defog subtracts the selected fog tint before HDR processing. It is
-    // active only when exposure or reconstruction contributes, preserving
-    // the untouched passthrough when both stages are inactive.
-    if (EFX_HDR_Defog > 0.0 && (EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0))
-        src.rgb = max(src.rgb - EFX_HDR_Defog * EFX_HDR_FogColor, 0.0);
+    const float3 defogOffset = EFX_HDR_DefogOffset();
+    const bool defogActive = dot(defogOffset, defogOffset) > 0.0;
+    const float3 preconditionedSource = defogActive
+        ? max(src.rgb - defogOffset, 0.0) : src.rgb;
     // EchelonFX framework control resolution: each per-system Override toggle
     // routes that system to this effect's own uniforms; otherwise the global
     // values published by the "EchelonFX | Framework" effect apply. When the
@@ -1241,7 +1242,7 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // OETF/OOTF (with display parameters and Rec.2020 colorimetry) is needed
     // for a physically linear HDR pipeline; this legacy path does not infer
     // those parameters.
-    float3 srcWorking = EFX_HDR_ToLinearHDR(max(src.rgb, 0.0));
+    float3 srcWorking = EFX_HDR_ToLinearHDR(max(preconditionedSource, 0.0));
     float3 preExposure = (EFX_HDR_UseExposure) ? max(srcWorking * exposure, 0.0) : max(srcWorking, 0.0);
     float meanL = (adaptedFresh ? adapted.g : 0.18) * exposure; // scene mean, expanded domain
 
@@ -1275,33 +1276,23 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     //    reaches the composite; view 6 renders the diagnostic slot through
     //    the effect's own return) - the documented exemption policy. The
     //    shared diagnostic views 10-12 stay live.
-    // Convert the processed result back to the buffer's display encoding.
-    // LDR output uses the inverse gamma-2.2 approximation; HDR output is
-    // passed through unchanged (linear scRGB or native PQ/HLG encoding).
-    // The untouched src remains in its original encoding for compositing.
-    // When no processing contributes, bypass the transfer round-trip and keep
-    // src bit-exact rather than introducing avoidable pow() approximation.
-    float3 postImplDisplay;
-    // A neutral pipeline sets region to zero: otherwise a non-Normal blend
-    // mode could blend the untouched source with itself and change the frame
-    // even though the effect has no contribution.
-    // The neutral verdict keys on the RESOLVED exposure (the stops after the
-    // auto-exposure adaptation), not on the Enable Exposure toggle: an enabled
-    // exposure stage at 0 stops (the default) was a pow round trip of the
-    // source composited at the full region - an artistic framework blend then
-    // re-blended the untouched frame with itself (Add doubled it). Defog is
-    // not part of the verdict: it rewrites the sampled source itself, so a
-    // defogged source still passes through exactly at region 0.
-    const bool hdrNeutral = exposureStops == 0.0 && saturate(EFX_HDR_Strength) <= 0.0 && debugMode != 8 && debugMode != 9;
-    if (hdrNeutral)
-        postImplDisplay = src.rgb;
-    else
-        postImplDisplay = EFX_HDR_FromLinearHDR(postImpl);
+    // Return to the buffer's display domain after exposure/reconstruction.
+    // When those stages are neutral, use the preconditioned input directly:
+    // this keeps the zero-Defog path bit-exact and avoids an unnecessary
+    // transfer-function round trip for Defog-only processing.
+    const bool hdrProcessingNeutral = exposureStops == 0.0
+        && saturate(EFX_HDR_Strength) <= 0.0
+        && debugMode != 8 && debugMode != 9;
+    const bool hdrNeutral = hdrProcessingNeutral && !defogActive;
+    float3 postImplDisplay = hdrProcessingNeutral
+        ? preconditionedSource : EFX_HDR_FromLinearHDR(postImpl);
     float4 raw = float4(postImplDisplay, src.a);
     float region = hdrNeutral ? 0.0 : EFX_Kernel_DepthGate(uv, depthState, 1.0);
-    // Presence-scaling override pattern: when the Override settings are
-    // enabled, their effects are restricted to the areas where the HDR
-    // reconstruction is actually contributing (the HDR presence factor —
+    // Presence-scaling override pattern: when enabled, local systems are
+    // restricted to pixels changed by exposure, Defog or reconstruction.
+    // Comparing against the original sampled source includes pre-conditioning
+    // in the contribution mask while leaving the global Framework route
+    // full-screen when the local override is disabled. The HDR presence factor —
     // the luminance delta between the reconstructed output and the original
     // source, amplified so even subtle reconstruction changes register).
     // When an Override is disabled, its resolved settings come from the
@@ -1310,10 +1301,10 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // themselves.
     float hdrPresence = saturate(EFX_Luma(abs(postImplDisplay - src.rgb)) * 4.0);
     // Composite scoping (the suite-wide rule, centralized in
-    // EFX_CompositeScoping): the presence scopes the composite REGION under
-    // the artistic blend modes only - with the reconstruction idle (Strength
-    // 0, or the neutral implementation passthrough) the raw layer equals
-    // the source, which an artistic mode would otherwise blend with itself
+    // EFX_CompositeScoping): presence scopes the composite REGION under
+    // artistic blend modes only. When exposure, Defog and reconstruction are
+    // all idle, the raw layer equals the source; an artistic mode would
+    // otherwise blend the untouched frame with itself
     // (Add doubles the untouched frame, Difference blacks it). Keep user
     // opacity independent of presence: folding presence into opacity too
     // would square the mask and dim valid partial reconstruction.
