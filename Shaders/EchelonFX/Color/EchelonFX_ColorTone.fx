@@ -920,7 +920,10 @@ float3 EFX_ColorTone_Piecewise(float3 x)
     float toeLen = saturate(EFX_ColorTone_PiecewiseToeLength);
     float shldrLen = saturate(max(EFX_ColorTone_PiecewiseShoulderLength, toeLen + 0.01));
     float toeStr = max(EFX_ColorTone_PiecewiseToeStrength, 0.01);
-    float shldrStr = max(EFX_ColorTone_PiecewiseShoulderStrength, 0.01);
+    float shldrStr = max(EFX_ColorTone_PiecewiseShoulderStrength, 0.0);
+    // Zero disables the shoulder shaping and leaves a linear shoulder.
+    // Positive values retain the existing power-curve response.
+    float shldrExponent = (shldrStr > 0.0) ? shldrStr : 1.0;
     float angle = saturate(EFX_ColorTone_PiecewiseShoulderAngle);
     float3 y;
     // Toe region: power curve from (0,0) to (toeLen, toeLen).
@@ -947,7 +950,7 @@ float3 EFX_ColorTone_Piecewise(float3 x)
             // with optional overshoot (the angle lifts the curve above 1 then
             // settles back).
             float t = (c - shldrLen) / max(1.0 - shldrLen, EFX_EPSILON);
-            float sh = 1.0 - pow(1.0 - saturate(t), shldrStr);
+            float sh = 1.0 - pow(1.0 - saturate(t), shldrExponent);
             y[i] = lerp(shldrLen, 1.0, sh);
             // Overshoot: a bump above 1 that decays back.
             if (angle > 0.0 && t > 0.0 && t < 1.0)
