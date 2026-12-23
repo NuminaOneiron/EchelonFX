@@ -128,13 +128,15 @@ exact decoded pixel samples, idempotence and corrupt-CRC rejection.
 Build both tools together with `Harness/tools/native/efx_catalog/build.sh`
 (Linux) or `build.cmd` (Windows). Both scripts build and self-test the paired
 tools; Windows builds use the static MSVC runtime and stage the two PE files
-beside one another in `Shaders/EchelonFX/Tools/`. CI builds and self-tests
-the native pair from source and runs the non-mutating catalog freshness gate.
-The checked-in catalog executable is currently binary v18 while its source is
-v20; `effect-catalog.json` keeps `rebuildRequired: true` until the packaged
-PE is replaced. The checked-in texture resizer is binary v3 and matches its
-source. Portable binary versions and hashes are tracked separately from the
-source versions in `effect-catalog.json`.
+beside one another in `Shaders/EchelonFX/Tools/`. The Windows shader-harness
+job builds and self-tests the pair with package replacement enabled, verifies
+the generated catalogs, and uploads the resulting package-directory binaries
+as `efx-portable-tools-windows-<run-id>`. The checked-in catalog executable
+remains binary v18 while its source is v20; `effect-catalog.json` keeps
+`rebuildRequired: true` until the artifact's v20 catalog PE is copied into
+the repository and committed. The checked-in texture resizer is binary v3
+and matches its source. Portable binary versions and hashes are tracked
+separately from source versions in `effect-catalog.json`.
 
 ## Duplicate content (sha-256 identical, 9 groups)
 
@@ -337,5 +339,5 @@ The maintenance script supports dry-run, `--apply` and `--check`; it deliberatel
 
 The Harness catalog gate preflights the required four dirt PNGs and nine built-in `.cube` sources before resizing. It preserves supported color chunks, runs Lanczos3 with premultiplied alpha, then losslessly optimizes resized dirt PNGs and verifies decoded samples and metadata. The 32 EchelonFX runtime assets are canonical loose files under `Textures/EchelonFX/` and are included directly in backups. `efx_catalog` generates both selector headers, optimizes `.cube`-derived sibling atlases, and includes valid PNG-only LUT atlases. Watch mode uses file-content hashes for dirt PNGs, LUT cubes and LUT PNGs. Missing required assets must be restored from a project backup; the catalog tool never reconstructs them from a secondary package.
 
-C sources for `efx_catalog` and `efx_texresize` are retained under `Harness/tools/native/`. The paired build script rebuilds and stages both executables. The catalog source is tool version 20 and the resizer source is version 3. The Windows workflow builds and self-tests a harness-local portable pair, but sets `EFX_SKIP_PORTABLE_PACKAGE=1`; it does not refresh the checked-in PE files or their SHA-256 pins. The checked-in catalog executable remains binary version 18 and requires rebuilding; the checked-in texture resizer is version 3 and matches source.
+C sources for `efx_catalog` and `efx_texresize` are retained under `Harness/tools/native/`. The paired build script rebuilds and stages both executables. The catalog source is tool version 20 and the resizer source is version 3. The Windows workflow builds and self-tests both tools with package replacement enabled and uploads the pair from `Shaders/EchelonFX/Tools/` as a workflow artifact. CI does not commit the modified binaries or refresh their manifest pins automatically; the artifact must be copied into the repository and its hash/version metadata updated before the package is considered refreshed. The checked-in catalog executable remains binary version 18 and requires rebuilding; the checked-in texture resizer is version 3 and matches source. Linux CI retains the package opt-out.
 

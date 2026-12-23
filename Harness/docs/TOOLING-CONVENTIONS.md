@@ -34,11 +34,14 @@ standalone TypeScript (`bun scripts/<name>.ts`) and Python
   same-size edits are detected. The current sources are catalog v20 and
   resizer v3. The checked-in Windows catalog PE is still binary v18 and is
   marked `rebuildRequired`; the resizer PE is binary v3 and matches source.
-  Windows CI builds and self-tests a harness-local pair with
-  `EFX_SKIP_PORTABLE_PACKAGE=1`, so it does not refresh the packaged PE files
-  or their hashes. The paired build scripts stage both tools together. The
-  Linux catalog build additionally cross-builds BOTH portable Windows
-  executables when MinGW-w64 or Zig is available, avoiding a
+  Windows CI builds and self-tests both tools with package replacement enabled,
+  then uploads the pair from `Shaders/EchelonFX/Tools/` as a workflow artifact.
+  CI does not commit the modified binaries or update their manifest pins
+  automatically; the artifact must be copied into the repository and
+  hash/version metadata updated before the package is considered refreshed.
+  Linux CI retains the package opt-out. The paired build scripts stage both
+  tools together. The Linux catalog build additionally cross-builds BOTH
+  portable Windows executables when MinGW-w64 or Zig is available, avoiding a
   catalog/resizer source-version mismatch.
   `efx_texresize` uses Lanczos3 with premultiplied alpha. Its integrated PNG
   optimizer recompresses IDAT losslessly, preserves non-IDAT chunks byte-for-
