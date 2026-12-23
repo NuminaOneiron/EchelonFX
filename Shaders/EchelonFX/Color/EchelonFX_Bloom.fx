@@ -989,7 +989,11 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // bloom contribution. Folding presence into opacity as well would apply
     // the factor twice under Override Blending and dim valid bloom at partial
     // coverage.
-    float bloomPresence = saturate(max(bloom.r, max(bloom.g, bloom.b)) * 4.0);
+    // Scope local post-processing to the contribution that actually
+    // survives the master gains and screen composite. The intermediate glow
+    // can be nonzero while Strength/Intensity or a near-white source leaves
+    // little or no visible change in the frame.
+    float bloomPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);
     float effectiveOpacity, effectiveRegion, grainPresence;
     EFX_CompositeScoping(blendMode, opacity, region, bloomPresence,
                          effectiveOpacity, effectiveRegion, grainPresence);
