@@ -956,6 +956,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     taa_store_depth_compact = re.sub(r"\s+", "", taa_store_depth)
     _expect(
         history_blend is not None
+        and history_blend["label"] == "Base History Contribution"
         and "base fraction" in history_blend_tip
         and "shimmer reduction can raise it by up to 0.12" in history_blend_tip
         and "motion confidence" in history_blend_tip
@@ -965,11 +966,15 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     _expect(
         use_depth is not None
+        and use_depth["type"] == "bool"
+        and use_depth["default"].lower() == "true"
         and "off skips depth samples in the history store" in use_depth_tip
         and "keeps only the epoch tag" in use_depth_tip
         and "framework depth range may still sample depth" in use_depth_tip
-        and "if(EFX_TAA_UseDepth)" in taa_store_depth_compact
+        and "if(EFX_TAA_UseDepth){float4_sdFw0=EFX_Kernel_Texel(0);" in taa_store_depth_compact
+        and "float4_sdFw1=EFX_Kernel_Texel(1);" in taa_store_depth_compact
         and "if(EFX_Kernel_DepthUsable(" in taa_store_depth_compact
+        and "depth=EFX_SampleDepth(uv);" in taa_store_depth_compact
         and "returnfloat2(depth,EFX_TAA_CurrentEpochTag());" in taa_store_depth_compact,
         "TemporalStabilization: disabled depth rejection must skip the unused store sample while preserving epoch freshness",
         errors,
