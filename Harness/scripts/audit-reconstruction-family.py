@@ -877,7 +877,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     taa_uniforms = parse_uniforms(taa)
     detail_recovery = taa_uniforms.get("EFX_TAA_CatmullStrength")
     detail_recovery_tip = (
-        re.sub(r"\\s+", " ", detail_recovery["tooltip"].lower())
+        re.sub(r"\s+", " ", detail_recovery["tooltip"].lower())
         if detail_recovery is not None else ""
     )
     _expect(
