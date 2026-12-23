@@ -3478,7 +3478,7 @@
           "primary": [
             "Override Motion Vectors",
             "Confidence Threshold",
-            "Catmull-Rom History",
+            "History Detail Recovery",
             "Adaptive Feedback",
             "History Clamp",
             "Motion-Aligned Clamp Box",
