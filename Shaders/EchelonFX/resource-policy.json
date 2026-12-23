@@ -1513,7 +1513,7 @@
         }
       },
       "assets": [],
-      "notes": "Color and depth history persist across frames. The full-resolution resolve intermediate is frame-local but remains unpooled to avoid aliasing matching full-resolution RGBA16F cross-effect handoffs. The motion field moved to the shared Framework provider (accounted under EchelonFX_Framework); this effect consumes the published vectors through Core/EchelonFX_Motion.fxh. Approximate screen-space flow, not engine-provided motion vectors. The multi-pass technique is opt-in and memory-intensive."
+      "notes": "Color and depth history persist across frames. The full-resolution resolve intermediate is frame-local but remains unpooled to avoid aliasing matching full-resolution RGBA16F cross-effect handoffs. The Output pass runs after Resolve but before the color/depth history stores, allowing Reprojected History and History Rejection diagnostics to inspect the exact previous-frame payload and tags consumed by Resolve; the stores then publish current-frame history for the next frame. The motion field moved to the shared Framework provider (accounted under EchelonFX_Framework); this effect consumes the published vectors through Core/EchelonFX_Motion.fxh. Approximate screen-space flow, not engine-provided motion vectors. The multi-pass technique is opt-in and memory-intensive."
     },
     {
       "id": "EchelonFX_AtrousDenoiser",

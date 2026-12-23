@@ -37,11 +37,11 @@ helpers.
 // ridge regression of the guided-image-filtering lineage) the Tier 2
 // edge-preserving smoothing stages consume.
 
-// First/second moments and the extremes of the 3x3 neighborhood of an RGB
-// payload in one pass (nine tex2Dlod fetches, positive if-guards instead of
-// dynamic continues). variance is the unbiased-by-center second central
-// moment (E[x^2] - mean^2, floored at zero per channel); lo/hi are the
-// neighborhood extremes (the padded-range clamp's box bounds).
+// First/second moments and extrema of a 3x3 RGB neighborhood. Fetch the
+// center once, then accumulate the eight surrounding samples relative to it;
+// this avoids HDR cancellation in E[x*x] - E[x]^2 without adding texture reads.
+// Variance is the population central second moment over all nine samples;
+// lo/hi are the neighborhood extrema used by the padded-range clamp.
 // contract-required: Tier 1 pinned Core API - the Tier 2 denoiser and clamp
 // stages consume this; removal would silently break the planned opt-in wiring.
 void EFX_NeighborhoodMoments(sampler2D source, float2 uv,
@@ -49,26 +49,32 @@ void EFX_NeighborhoodMoments(sampler2D source, float2 uv,
                              out float3 lo, out float3 hi)
 {
     float2 px = ReShade::PixelSize;
-    float3 m1 = 0.0.xxx;
-    float3 m2 = 0.0.xxx;
-    lo = 1.0e9.xxx;
-    hi = -1.0e9.xxx;
+    const float3 reference = tex2Dlod(source, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+    float3 deltaSum = 0.0.xxx;
+    float3 deltaSquaredSum = 0.0.xxx;
+    lo = reference;
+    hi = reference;
     [loop]
     for (int y = -1; y <= 1; ++y)
     {
         [loop]
         for (int x = -1; x <= 1; ++x)
         {
-            float2 sampleUV = EFX_ClampUV(uv + float2(x, y) * px);
-            float3 s = tex2Dlod(source, float4(sampleUV, 0.0, 0.0)).rgb;
-            m1 += s;
-            m2 += s * s;
-            lo = min(lo, s);
-            hi = max(hi, s);
+            if (x != 0 || y != 0)
+            {
+                float2 sampleUV = EFX_ClampUV(uv + float2(x, y) * px);
+                float3 sampleColor = tex2Dlod(source, float4(sampleUV, 0.0, 0.0)).rgb;
+                float3 delta = sampleColor - reference;
+                deltaSum += delta;
+                deltaSquaredSum += delta * delta;
+                lo = min(lo, sampleColor);
+                hi = max(hi, sampleColor);
+            }
         }
     }
-    mean = m1 * (1.0 / 9.0);
-    variance = max(m2 * (1.0 / 9.0) - mean * mean, 0.0.xxx);
+    const float3 meanDelta = deltaSum * (1.0 / 9.0);
+    mean = reference + meanDelta;
+    variance = max(deltaSquaredSum * (1.0 / 9.0) - meanDelta * meanDelta, 0.0.xxx);
 }
 
 // The shared neighborhood-moments output clamp (the denoiser family's

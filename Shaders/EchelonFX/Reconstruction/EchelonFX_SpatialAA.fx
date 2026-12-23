@@ -150,8 +150,11 @@ float EFX_AA_SmaaEdgeWeight(float lC, float lN, float lS, float lE, float lW,
     // the perpendicular-blend response sharp on single-axis edges instead of
     // diluting it with the orthogonal pair's sum. The threshold gate matches
     // SMAA's edge-detection form.
-    float dH = abs(lW - lE);
-    float dV = abs(lN - lS);
+    // Compare the center against both sides. Opposing-neighbor-only
+    // differences miss isolated bright/dark pixels when the four neighbors
+    // agree with one another.
+    float dH = max(abs(lC - lW), abs(lC - lE));
+    float dV = max(abs(lC - lN), abs(lC - lS));
     // Include the center in the local contrast range so the same threshold
     // rule is used for both edge orientations.
     float lumaRange = max(max(lC, max(max(lN, lS), max(lE, lW)))
@@ -171,8 +174,10 @@ float EFX_AA_SmaaSubpixelOffset(float lC, float lN, float lS, float lE, float lW
     if (horizontal)
     {
         // A horizontal edge distributes subpixel weight on the vertical axis.
-        const float nW = max(lC - lN, 0.0);
-        const float sW = max(lC - lS, 0.0);
+        // Absolute contrast handles both bright-on-dark and dark-on-bright
+        // transitions; the normalized difference selects the stronger side.
+        const float nW = abs(lC - lN);
+        const float sW = abs(lC - lS);
         const float wsum = nW + sW;
         if (!(wsum < EFX_EPSILON))
             result = (sW - nW) / wsum;
@@ -180,8 +185,8 @@ float EFX_AA_SmaaSubpixelOffset(float lC, float lN, float lS, float lE, float lW
     else
     {
         // A vertical edge distributes subpixel weight on the horizontal axis.
-        const float eW = max(lC - lE, 0.0);
-        const float wW = max(lC - lW, 0.0);
+        const float eW = abs(lC - lE);
+        const float wW = abs(lC - lW);
         const float wsum = eW + wW;
         if (!(wsum < EFX_EPSILON))
             result = (eW - wW) / wsum;
@@ -401,9 +406,16 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // 4-tap perpendicular blend: center weighted toward the subpixel-
         // offset position; the perpendicular neighbors receive the residual
         // weight scaled by edge strength.
-        float centerW = 1.0 - subpixelWeight * 0.5;
-        float posW = max(0.0, subpixelOffset) * subpixelWeight;
-        float negW = max(0.0, -subpixelOffset) * subpixelWeight;
+        // Reserve half the subpixel response for the two edge sides. The
+        // signed centroid redistributes that fixed side budget; a centered
+        // edge therefore still receives a symmetric blend instead of a
+        // zero-neighbor identity. The weights sum to one before pattern taps.
+        float sideMix = subpixelWeight * 0.5;
+        float posShare = saturate(0.5 * (subpixelOffset + 1.0));
+        float negShare = 1.0 - posShare;
+        float centerW = 1.0 - sideMix;
+        float posW = sideMix * posShare;
+        float negW = sideMix * negShare;
         // Quality/Balanced+: 2nd-order perpendicular taps refine the pattern
         // discrimination. Quality adds the counter-axis 2nd-order pair (L/Z
         // pattern); Ultra additionally uses the 4 diagonal taps for corner

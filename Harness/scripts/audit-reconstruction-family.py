@@ -34,7 +34,7 @@ EFFECTS: dict[str, dict[str, Any]] = {
             "Motion Blur (Estimated Flow)",
             "Filtered Motion Blur",
         ],
-        "passes": ["ResolveTemporal", "StoreColorHistory", "StoreDepthHistory", "Output"],
+        "passes": ["ResolveTemporal", "Output", "StoreColorHistory", "StoreDepthHistory"],
         "categories": [
             "Temporal Stabilization", "Motion Vectors",
             "Debanding & Dithering", "Debug",
@@ -684,6 +684,24 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and "quality >= 1" in aa_pixel,
         "SpatialAA: quality tiers must reach progressively wider implementation paths", errors,
     )
+    aa_smaa_edge = function_body(aa, "EFX_AA_SmaaEdgeWeight")
+    aa_smaa_offset = function_body(aa, "EFX_AA_SmaaSubpixelOffset")
+    _expect(
+        "max(abs(lC - lW), abs(lC - lE))" in aa_smaa_edge
+        and "max(abs(lC - lN), abs(lC - lS))" in aa_smaa_edge,
+        "SpatialAA: SMAA-style edge detection must include center-to-neighbor contrast on both axes",
+        errors,
+    )
+    _expect(
+        "abs(lC - lN)" in aa_smaa_offset and "abs(lC - lS)" in aa_smaa_offset
+        and "abs(lC - lE)" in aa_smaa_offset and "abs(lC - lW)" in aa_smaa_offset
+        and "float sideMix = subpixelWeight * 0.5;" in aa_pixel
+        and "float posShare = saturate(0.5 * (subpixelOffset + 1.0));" in aa_pixel
+        and "float negShare = 1.0 - posShare;" in aa_pixel,
+        "SpatialAA: SMAA-style subpixel blending must support both contrast polarities and symmetric edges",
+        errors,
+    )
+    checks += 2
     aa_policy = resource_effects.get("Reconstruction/EchelonFX_SpatialAA.fx", {})
     aa_profiles = aa_policy.get("implementationProfiles", {})
     expected_aa_counts = {
@@ -941,6 +959,30 @@ def audit(root: Path) -> tuple[int, list[str]]:
     taa = (root / EFFECTS["TemporalStabilization"]["path"]).read_text(encoding="utf-8", errors="replace")
     taa_resolve = function_body(taa, "EFX_TAA_Resolve")
     taa_output = function_body(taa, "EFX_TAA_Output")
+    taa_passes, _ = _technique_metadata(taa, "EchelonFX_TemporalStabilization")
+    _expect(
+        taa_passes == ["ResolveTemporal", "Output", "StoreColorHistory", "StoreDepthHistory"],
+        "TemporalStabilization: Output must inspect prior-frame history before the current-frame stores",
+        errors,
+    )
+    _expect(
+        "EFX_TAA_DisocclusionRescue" in taa_output
+        and "(debugMode == 9 || debugMode == 11)" in taa_output
+        and "EFX_Motion_DilateNearest(uv, regionDepth)" in taa_output
+        and "if (!regionDepthFetched)" in taa_output,
+        "TemporalStabilization: Reprojected History and History Rejection diagnostics must share the resolve's optional nearest-depth rescue",
+        errors,
+    )
+    _expect(
+        "EFX_TAA_PreviousTag()" in taa_output
+        and "EFX_TAA_PreviousEpochTag()" in taa_output
+        and "EFX_TAA_CurrentTag()" not in taa_output
+        and "EFX_TAA_CurrentEpochTag()" not in taa_output
+        and "EFX_TAA_HistoryBlend <= 0.0 && EFX_TAA_ShimmerReduction <= 0.0" in taa_output,
+        "TemporalStabilization: history diagnostics must validate the same previous-frame color and epoch tags as Resolve",
+        errors,
+    )
+    checks += 3
     _expect(
         "float3 overlapMask = step(tightenedHistoryMin, tightenedHistoryMax);" in taa_resolve
         and "historyMin = lerp(historyMin, tightenedHistoryMin, overlapMask);" in taa_resolve
@@ -1210,6 +1252,28 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     checks += 20
 
+    # Shared neighborhood moments are consumed only by optional variance and
+    # output-clamp paths. Accumulate deltas from one center reference so HDR
+    # second moments do not subtract two nearly equal large values.
+    neighborhood_path = root / "Shaders/EchelonFX/Core/EchelonFX_Neighborhood.fxh"
+    if neighborhood_path.is_file():
+        neighborhood = strip_comments(neighborhood_path.read_text(encoding="utf-8", errors="replace"))
+        moments = function_body(neighborhood, "EFX_NeighborhoodMoments")
+        moments_compact = re.sub(r"\s+", "", moments)
+        _expect(
+            "constfloat3reference=tex2Dlod" in moments_compact
+            and "float3delta=sampleColor-reference;" in moments_compact
+            and "deltaSquaredSum+=delta*delta;" in moments_compact
+            and "mean=reference+meanDelta;" in moments_compact
+            and "variance=max(deltaSquaredSum*(1.0/9.0)-meanDelta*meanDelta,0.0.xxx);" in moments_compact
+            and moments.count("tex2Dlod(") == 2,
+            "Neighborhood: 3x3 moments must use center-relative variance with the original nine runtime fetches",
+            errors,
+        )
+        checks += 1
+    else:
+        errors.append("Shaders/EchelonFX/Core/EchelonFX_Neighborhood.fxh: missing shared neighborhood core")
+
     # The four structural reconstruction effects inherit the Framework's
     # global depth range and do not expose local blending, grain or RT groups.
     # Temporal Stabilization's separate confidence control is consumer-side;
@@ -1300,6 +1364,62 @@ float f(float x) { return x + 1.0; }
        "zero velocity clip strength preserves the published vector")
     ok(clip_velocity(center_motion, [], 1.0) == center_motion,
        "velocity clip preserves the published vector when all neighbors are invalid")
+
+    # Center-relative neighborhood moments avoid HDR cancellation in the
+    # variance used by the optional temporal and denoiser clamp refinements.
+    def raw_variance(values: list[float]) -> float:
+        mean_value = sum(values) / float(len(values))
+        return sum(value * value for value in values) / float(len(values)) - mean_value * mean_value
+
+    def centered_variance(values: list[float], reference: float) -> float:
+        deltas = [value - reference for value in values]
+        mean_delta = sum(deltas) / float(len(deltas))
+        return sum(delta * delta for delta in deltas) / float(len(deltas)) - mean_delta * mean_delta
+
+    hdr_values = [1.0e12 + delta for delta in range(-4, 5)]
+    ok(abs(raw_variance(hdr_values)) < 1.0e-6
+       and abs(centered_variance(hdr_values, hdr_values[4]) - (20.0 / 3.0)) < 1.0e-6,
+       "center-relative moments retain small HDR neighborhood variance")
+
+    # SMAA-style edge response must include the center pixel, otherwise an
+    # isolated bright/dark texel with matching opposing neighbors disappears.
+    def smaa_edge_response(center: float, neighbors: list[float],
+                           threshold: float) -> float:
+        north, south, east, west = neighbors
+        horizontal = max(abs(center - west), abs(center - east))
+        vertical = max(abs(center - north), abs(center - south))
+        local_range = max([center] + neighbors) - min([center] + neighbors)
+        return min(max(max(horizontal, vertical) / max(threshold, local_range, 1.0e-6), 0.0), 1.0)
+
+    def smaa_subpixel_offset(center: float, positive: float,
+                             negative: float) -> float:
+        positive_weight = abs(center - positive)
+        negative_weight = abs(center - negative)
+        total = positive_weight + negative_weight
+        if total < 1.0e-6:
+            return 0.0
+        return (positive_weight - negative_weight) / total
+
+    def smaa_blend_weights(edge: float, offset: float,
+                           subpixel_mix: float) -> tuple[float, float, float]:
+        side_mix = min(max(edge, 0.0), 1.0) * min(max(subpixel_mix, 0.0), 1.0) * 0.5
+        positive_share = min(max(0.5 * (offset + 1.0), 0.0), 1.0)
+        return 1.0 - side_mix, side_mix * positive_share, side_mix * (1.0 - positive_share)
+
+    isolated_bright = smaa_edge_response(1.0, [0.0, 0.0, 0.0, 0.0], 0.06)
+    isolated_dark = smaa_edge_response(0.0, [1.0, 1.0, 1.0, 1.0], 0.06)
+    flat_edge = smaa_edge_response(0.4, [0.4, 0.4, 0.4, 0.4], 0.06)
+    ok(isolated_bright > 0.99 and isolated_dark > 0.99,
+       "SMAA-style center-aware edge detection catches isolated bright and dark texels")
+    ok(flat_edge == 0.0, "SMAA-style edge detection leaves a flat neighborhood unchanged")
+    symmetric_offset = smaa_subpixel_offset(1.0, 0.0, 0.0)
+    symmetric_weights = smaa_blend_weights(1.0, symmetric_offset, 0.5)
+    ok(symmetric_offset == 0.0 and symmetric_weights[1] > 0.0 and symmetric_weights[2] > 0.0,
+       "SMAA-style symmetric edges distribute blend weight to both sides")
+    ok(abs(sum(symmetric_weights) - 1.0) < 1.0e-6,
+       "SMAA-style side weights remain normalized")
+    ok(smaa_blend_weights(1.0, symmetric_offset, 0.0) == (1.0, 0.0, 0.0),
+       "zero SMAA subpixel accuracy preserves the exact center sample")
 
     # The legacy mean-depth gate can miss opposing foreground/background
     # discontinuities. The optional robustness factor blends it toward the

@@ -745,6 +745,20 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // The provider's publication and base validity checks remain mandatory.
     const float region = EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0);
     const bool overrideRegionActive = region > 0.0;
+    // History diagnostics must replay the resolve's optional disocclusion
+    // rescue. Reuse the region-gate depth when it was already sampled; only
+    // fetch center depth here when rescue is the sole consumer.
+    if (EFX_TAA_OutputMode == 0 && EFX_TAA_DisocclusionRescue
+        && (debugMode == 9 || debugMode == 11) && motionPublished
+        && !EFX_Motion_IsValid(motion) && depthState.usable)
+    {
+        if (!regionDepthFetched)
+        {
+            regionDepth = EFX_SampleDepth(uv);
+            regionDepthFetched = true;
+        }
+        motion = EFX_Motion_DilateNearest(uv, regionDepth);
+    }
     bool motionUsable = motionPublished && EFX_Motion_IsValid(motion) && motion.b > 0.0;
     if (EFX_TAA_OverrideMotion && EFX_TAA_MotionConfidence > 0.0
         && overrideRegionActive && motionUsable
@@ -885,16 +899,14 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     }
     if (debugMode == 9)
     {
-        // Reprojected History: the stored history color at the reprojected
-        // position. The store pass (pass 2 of this technique) has already
-        // run by the time this Output pass executes, so the history carries
-        // THIS frame's tag - the freshness check compares against the current
-        // tag to prove the store executed (an unseeded or stale store stays
-        // dimmed). On a stable scene the stored texel at the reprojected
-        // position is exactly the reprojected evidence the next frame's
-        // resolve consumes.
+        // Reprojected History: Output runs after Resolve but before either
+        // history store, so this samples the previous frame's color payload
+        // that Resolve actually validated and consumed. Both the color frame
+        // tag and depth epoch must match the expected previous-frame tags.
         float4 dimmed = float4(src.rgb * 0.3, 1.0);
-        if (EFX_TAA_ResetHistory || EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2 || !motionUsable)
+        if (EFX_TAA_ResetHistory || EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2
+            || (EFX_TAA_HistoryBlend <= 0.0 && EFX_TAA_ShimmerReduction <= 0.0)
+            || !motionUsable)
             return dimmed;
         float2 previousUV = EFX_Motion_PreviousUV(uv, motion);
         float2 halfTexel = ReShade::PixelSize * 0.5;
@@ -902,7 +914,10 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             previousUV.x > 1.0 - halfTexel.x || previousUV.y > 1.0 - halfTexel.y)
             return dimmed;
         float4 stored = EFX_TAA_StoredHistoryTexel(previousUV);
-        if (abs(stored.a - EFX_TAA_CurrentTag()) >= 0.25)
+        if (abs(stored.a - EFX_TAA_PreviousTag()) >= 0.25)
+            return dimmed;
+        float2 storedDepthEpoch = tex2D(EFX_TAA_HistoryDepthSampler, previousUV).rg;
+        if (abs(storedDepthEpoch.g - EFX_TAA_PreviousEpochTag()) >= 0.25)
             return dimmed;
         return float4(stored.rgb, 1.0);
     }
@@ -917,14 +932,16 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     if (debugMode == 11)
     {
         // History Rejection Reasons, mirroring the resolve pass' gate order:
-        // gray accumulation bypassed (ResetHistory / first frame), magenta no
+        // gray accumulation bypassed (ResetHistory / first frame / zero feedback), magenta no
         // current-frame publication, red untrusted vector, pink rejected by
         // the nonzero local confidence threshold inside the Framework region,
         // blue off-screen reprojection, white unseeded/stale history (the
         // tag+epoch freshness rejection - press F9 to reseed), orange
         // rejected by color/depth agreement (weight<=0), green accepted.
         if (EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2) return float4(0.5.xxx, 1.0);
-        if (EFX_TAA_ResetHistory || EFX_TAA_FrameCount <= 0) return float4(0.5.xxx, 1.0);
+        if (EFX_TAA_ResetHistory || EFX_TAA_FrameCount <= 0
+            || (EFX_TAA_HistoryBlend <= 0.0 && EFX_TAA_ShimmerReduction <= 0.0))
+            return float4(0.5.xxx, 1.0);
         if (!motionPublished) return float4(1.0, 0.0, 1.0, 1.0);
         if (!EFX_Motion_IsValid(motion) || motion.b <= 0.0) return float4(1.0, 0.0, 0.0, 1.0);
         float2 previousUV = EFX_Motion_PreviousUV(uv, motion);
@@ -940,15 +957,12 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             return float4(1.0, 0.6, 0.8, 1.0);
         float4 storedHistory = EFX_TAA_StoredHistoryTexel(previousUV);
         float2 storedDepthEpoch = tex2D(EFX_TAA_HistoryDepthSampler, previousUV).rg;
-        // The freshness comparison reads THIS frame's tags: the technique's
-        // pass order is Resolve -> StoreColor -> StoreDepth -> Output, so by
-        // the time Output runs the history texels already carry the current
-
-        // compared tag(N) against tag(N-1), a difference of exactly 1 - the
-        // white stale bucket fired for every pixel that passed the earlier
-        // gates and the orange/green buckets below were unreachable).
-        if (abs(storedHistory.a - EFX_TAA_CurrentTag()) >= 0.25
-            || abs(storedDepthEpoch.g - EFX_TAA_CurrentEpochTag()) >= 0.25)
+        // Output runs before StoreColor and StoreDepth, so these are the
+        // previous-frame tags that Resolve compared before accepting history.
+        // This keeps the white stale/unseeded bucket aligned with the actual
+        // temporal resolve rather than validating the just-written frame.
+        if (abs(storedHistory.a - EFX_TAA_PreviousTag()) >= 0.25
+            || abs(storedDepthEpoch.g - EFX_TAA_PreviousEpochTag()) >= 0.25)
             return float4(1.0, 1.0, 1.0, 1.0);
         float weight = EFX_TAA_ResolvedWeight(uv);
         if (weight <= 0.0) return float4(1.0, 0.5, 0.0, 1.0);
@@ -981,6 +995,13 @@ technique EchelonFX_TemporalStabilization <
         PixelShader = EFX_TAA_Resolve;
         RenderTarget = EFX_TAA_Resolved;
     }
+    // Output must read the previous-frame history that Resolve just consumed.
+    // Store passes run last to publish the current frame for the next resolve.
+    pass Output
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_TAA_Output;
+    }
     pass StoreColorHistory
     {
         VertexShader = PostProcessVS;
@@ -992,10 +1013,5 @@ technique EchelonFX_TemporalStabilization <
         VertexShader = PostProcessVS;
         PixelShader = EFX_TAA_StoreDepth;
         RenderTarget = EFX_TAA_HistoryDepth;
-    }
-    pass Output
-    {
-        VertexShader = PostProcessVS;
-        PixelShader = EFX_TAA_Output;
     }
 }
