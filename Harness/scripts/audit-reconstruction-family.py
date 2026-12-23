@@ -947,6 +947,19 @@ def audit(root: Path) -> tuple[int, list[str]]:
         re.sub(r"\s+", " ", history_blend["tooltip"].lower())
         if history_blend is not None else ""
     )
+    shimmer = taa_uniforms.get("EFX_TAA_ShimmerReduction")
+    shimmer_tip = (
+        re.sub(r"\\s+", " ", shimmer["tooltip"].lower())
+        if shimmer is not None else ""
+    )
+    _expect(
+        shimmer is not None
+        and shimmer["default"] == "0.25"
+        and "base history contribution plus 0.12" in shimmer_tip
+        and "0 disables it" in shimmer_tip,
+        "TemporalStabilization: shimmer reduction tooltip must reference the base contribution and its zero-disabled behavior",
+        errors,
+    )
     use_depth = taa_uniforms.get("EFX_TAA_UseDepth")
     use_depth_tip = (
         re.sub(r"\s+", " ", use_depth["tooltip"].lower())
@@ -1071,7 +1084,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "resource-policy: all TAA resources must avoid unsafe cross-effect descriptor aliasing",
         errors,
     )
-    checks += 18
+    checks += 19
 
     # The four structural reconstruction effects inherit the Framework's
     # global depth range and do not expose local blending, grain or RT groups.
