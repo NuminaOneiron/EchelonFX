@@ -1459,8 +1459,11 @@ def validate(root: Path) -> dict[str, Any]:
         and "--check" in shader_workflow
         and "efx_texresize" in shader_workflow
         and "--verify" in shader_workflow
-        and "EFX_SKIP_PORTABLE_PACKAGE: \"1\"" in shader_workflow
-        and "EFX_SKIP_PORTABLE_PACKAGE: \"1\"" in deep_workflow
+        and re.search(r"(?ms)- name: Build native compiler and catalog tools \(Linux\).*?EFX_SKIP_PORTABLE_PACKAGE: \"1\"", shader_workflow) is not None
+        and re.search(r"(?ms)- name: Build and stage EchelonFX catalog tools \(Windows\)\s+if: matrix\.os == 'windows-2025'\s+shell: pwsh", shader_workflow) is not None
+        and "Upload rebuilt EchelonFX portable tools (Windows)" in shader_workflow
+        and "Shaders/EchelonFX/Tools/efx_catalog.exe" in shader_workflow
+        and "Shaders/EchelonFX/Tools/efx_texresize.exe" in shader_workflow
         and deep_workflow_path.is_file()
         and all("EFX_SKIP_PORTABLE_PACKAGE" in source for source in catalog_build_sources)
         and "git push" not in shader_workflow.lower()
@@ -1544,8 +1547,9 @@ def validate(root: Path) -> dict[str, Any]:
     check("if (do_check) return catalog_fresh(root);" in catalog_source,
           "efx_catalog --check must remain the read-only freshness gate")
     check("PNG LUT tier suffix _%d does not match inferred atlas size" in catalog_source and
-          "duplicate PNG-only LUT tier" in catalog_source,
-          "PNG LUT quality-tier families must validate suffix sizes and reject duplicate tiers")
+          "duplicate LUT tier %d for family '%s' across CUBE/PNG sources" in catalog_source and
+          "normalize_custom_lut_profiles(cat)" in catalog_source,
+          "CUBE/PNG LUT quality-tier families must validate suffix sizes, merge across formats, and reject duplicate tiers")
 
     for required in (
         "static int png_expected_raw_size(const uint8_t *ihdr, size_t *expected_out)",
@@ -1901,10 +1905,12 @@ def validate(root: Path) -> dict[str, Any]:
 
 
 
-    check("PNG tier family merges to one profile with detected tiers in ascending order" in catalog_source,
+    check("PNG-only families remain grouped with their available tiers in ascending order" in catalog_source,
           "native catalog self-test must validate PNG-only LUT tier-family grouping")
-    check("PNG tier family increments profile count once, not once per quality tier" in catalog_source,
-          "native catalog self-test must ensure a tier family adds exactly one selector option")
+    check("CUBE and PNG tiers merge into one ascending mixed-format profile" in catalog_source and
+          "mixed-format tiers add one profile rather than separate CUBE and PNG profiles" in catalog_source and
+          "mixed-format direct profile falls back to the atlas sampler" in catalog_source,
+          "native catalog self-test must merge mixed-format tiers, add one selector option, and verify atlas fallback")
 
     # Live asset-to-catalog integration oracle. The native self-test builds
     # synthetic trees; this second layer re-derives the real checked-in tree
@@ -2054,7 +2060,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"PNG-only LUT must match its inferred slice-grid dimensions: {png_path.name}")
             check(lut_texture_dims.get(source_path) == (expected_width, expected_height),
                   f"LUTCatalog declaration must match PNG-only atlas dimensions: {png_path.name}")
-            expected_profile_tiers.setdefault(f"Custom PNG: {_catalog_label(family)}", []).append(inferred_size)
+            expected_profile_tiers.setdefault(f"Custom: {_catalog_label(family)}", []).append(inferred_size)
         except (OSError, ValueError, IndexError, struct.error) as exc:
             check(False, f"LUT PNG must have a valid atlas header: {png_path.name}: {exc}")
 
@@ -4456,8 +4462,14 @@ def validate(root: Path) -> dict[str, Any]:
                   if "LUTs" in category_order and "Color Tone" in category_order else False,
                   f"{eid}: LUTs must be a standalone top-level group immediately after Color Tone")
             grading_primary, grading_sections = _effect_ui_sections(src, "Color Grading")
-            check(grading_primary[:3] == ["Enable Color Grading", "Film Look", "Film Look Strength"],
-                  f"{eid}: Film Look controls must follow Enable Color Grading as primary controls")
+            check(bool(grading_primary) and grading_primary[0] == "Enable Color Grading"
+                  and "Film Look" not in grading_primary and "Film Look Strength" not in grading_primary,
+                  f"{eid}: Color Grading primary controls must exclude the LUT-backed Film Look controls")
+            _luts_primary, luts_sections = _effect_ui_sections(src, "LUTs")
+            film_look_sections = [controls for title, controls in luts_sections if title == "LUTs : Film Look"]
+            check(len(film_look_sections) == 1 and
+                  film_look_sections[0] == ["Film Look", "Film Look Strength"],
+                  f"{eid}: Film Look controls must occupy the LUTs : Film Look subgroup")
             check([title for title, _controls in grading_sections] ==
                   ["Color Grading : Lift Gamma Gain", "Color Grading : Split Tone",
                    "Color Grading : Lab Shift", "Color Grading : Hue Palette"],
