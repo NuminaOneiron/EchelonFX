@@ -385,7 +385,7 @@ def audit(root):
     and "separable blur modes" in bloom_quality_annotation,
     "Bloom: Quality tooltip must distinguish fixed-tap Dual-Filter sampling from quality-scaled separable modes")
  bloom_curve_tip=(annotation(bloom_source,"EFX_Bloom_CurveSpread") or "").lower()
- bloom_curve_tip=re.sub(r"\\\\n|[\\s\"]+", " ", bloom_curve_tip).strip()
+ bloom_curve_tip=re.sub(r"\\n|[\s\"]+", " ", bloom_curve_tip).strip()
  ck("multi-scale and hdr highlight bloom" in bloom_curve_tip
     and "dual-filter and orton use fixed blends" in bloom_curve_tip,
     "Bloom: Curve Spread tooltip must identify the implementations that consume the control")
