@@ -166,8 +166,8 @@ uniform float EFX_TAA_ClampPadding < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temp
 // shared provider always owns publication and base validity. The optional
 // confidence threshold adds consumer-side rejection to history and blur
 // consumers inside the active Framework depth region; it cannot restore
-// unpublished vectors. Catmull-Rom History, Adaptive Feedback and History Clamp
-// are opt-in
+// unpublished vectors. History Detail Recovery, Adaptive Feedback and
+// History Clamp are opt-in
 // temporal refinements. Their disabled defaults preserve the base resolve;
 // enabled controls refine filtering without adding resolve/store passes.
 uniform bool EFX_TAA_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
@@ -182,13 +182,15 @@ uniform float EFX_TAA_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "Framework depth region. 0 adds no extra rejection; 1\n"
         "requires near-exact matches. Provider validity still applies.\n"
         "Active only while Override Motion Vectors is enabled."; > = 0.5;
-uniform float EFX_TAA_CatmullStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Contrast restore on the reprojected history: a\n"
-        "Catmull-Rom-style Laplacian sharpen of the bilinear\n"
-        "history fetch that uses the 4 surrounding history texels\n"
-        "and counteracts the blur that accumulates at high history\n"
-        "weights. 0 disables it; nonzero values add 4 history\n"
-        "fetches and may also sharpen history noise."; > = 0.0;
+// Keep the historic uniform name for preset compatibility; this is a local
+// detail-recovery control, not a Catmull-Rom interpolation filter.
+uniform float EFX_TAA_CatmullStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Detail Recovery"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Adds a four-texel detail correction to bilinearly\n"
+        "reprojected history by boosting the difference between\n"
+        "the bilinear sample and the mean of its four enclosing\n"
+        "texel centers. 0 preserves bilinear history and adds no\n"
+        "fetches; higher values can restore detail but may amplify\n"
+        "history noise or ringing."; > = 0.0;
 uniform float EFX_TAA_AdaptiveFeedback < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Adaptive Feedback"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Drops the history weight toward 70 percent of its value in\n"
         "high-variance neighborhoods (luma variance of the 5-tap\n"
@@ -404,19 +406,11 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     if (abs(previousHistory.a - EFX_TAA_PreviousTag()) >= 0.25
         || abs(previousDepthEpoch.g - EFX_TAA_PreviousEpochTag()) >= 0.25)
         return float4(src.rgb, 0.0);
-    // Catmull-Rom history resampling (the adaptive-thickness lineage's
-    // Catmull-Rom history sampling, applied as a 0-extra-fetch Laplacian
-    // sharpen on the existing bilinear fetch when CatmullStrength > 0):
-    // fetches the 4 surrounding texels at the reprojected position and
-    // sharpens the bilinear center toward the weighted center and away from
-    // the unweighted corner average, reducing the temporal blur cascade on
-    // high-feedback configurations. 0 (the default) is bit-identical to the
-    // bilinear fetch above and adds zero extra texture fetches (the if-guard
-    // folds the 4 corner fetches out of the dead Strength-0 path). The block
-    // runs BELOW the freshness rejection (a bit-identical reorder): the
-    // rejection discards previousHistory.rgb wholesale, so the 4 corner
-    // fetches were dead work on every rejected pixel (first frame, F9
-    // reseed, scene cuts, tag wrap) whenever CatmullStrength > 0.
+    // Optional history detail recovery: compare the bilinear history sample
+    // with the mean of its four enclosing texel centers, then add a scaled
+    // high-pass detail term. Zero strength is exactly the original bilinear
+    // history path and skips all four extra fetches. Keep this after the
+    // history freshness test so rejected history never pays for those reads.
     if (EFX_TAA_CatmullStrength > 0.0)
     {
         float2 frameSize = float2(BUFFER_WIDTH, BUFFER_HEIGHT);
