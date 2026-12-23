@@ -775,6 +775,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "SpatialDenoiser: robust impulse depth agreement must be zero-disabled, per-neighbor and fetch-free",
         errors,
     )
+    checks += 1
     dn_compact = re.sub(r"\s+", "", dn_pixel)
     _expect(
         "edgeMin" not in dn_pixel and "edgeMax" not in dn_pixel
