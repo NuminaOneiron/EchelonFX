@@ -1,0 +1,181 @@
+# Publish the source-built EchelonFX Windows tool pair to this development
+# branch. Triggered only by the explicit marker commit; ordinary CI remains
+# read-only with respect to the checked-in portable binaries.
+name: publish-efx-tools
+
+on:
+  push:
+    branches:
+      - work/echelonfx
+    paths:
+      - "Harness/tools/native/efx_catalog/PUBLISH-PORTABLE-TOOLS"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-efx-tools-work-echel onfx
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/work/echelonfx'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v7
+        with:
+          ref: work/echelonfx
+          fetch-depth: 0
+
+      - name: Build and stage the source-matched native pair
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:GITHUB_REF -ne "refs/heads/work/echelonfx") {
+            throw "Refusing to publish EchelonFX tools outside work/echelonfx."
+          }
+          pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only efx_catalog
+          if ($LASTEXITCODE -ne 0) { throw "Native EchelonFX tool build failed: $LASTEXITCODE" }
+
+      - name: Regenerate catalogs and verify source assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = $env:GITHUB_WORKSPACE
+          $toolDir = Join-Path $root "Shaders/EchelonFX/Tools"
+          $catalog = Join-Path $toolDir "efx_catalog.exe"
+          $resizer = Join-Path $toolDir "efx_texresize.exe"
+
+          if (-not (Test-Path $catalog) -or -not (Test-Path $resizer)) {
+            throw "The source build did not stage both portable executables."
+          }
+          $catalogVersion = (& $catalog --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $catalogVersion -ne "efx_catalog 20") {
+            throw "Unexpected catalog executable version: $catalogVersion"
+          }
+          $resizerVersion = (& $resizer --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $resizerVersion -ne "efx_texresize 3") {
+            throw "Unexpected texture-resizer executable version: $resizerVersion"
+          }
+
+          # A normal run invokes efx_texresize to normalize LensDirt and optimize
+          # every LUT PNG; it also emits both headers and optimized CUBE panels.
+          & $catalog --root $root
+          if ($LASTEXITCODE -ne 0) { throw "Catalog regeneration failed: $LASTEXITCODE" }
+
+          # Freshness and dimension checks are read-only after regeneration.
+          & $catalog --root $root --check
+          if ($LASTEXITCODE -ne 0) { throw "Catalog freshness check failed: $LASTEXITCODE" }
+          & $resizer --root $root --verify
+          if ($LASTEXITCODE -ne 0) { throw "LensDirt 1920x1080 verification failed: $LASTEXITCODE" }
+
+          $env:EFX_CATALOG_SHA256 = (Get-FileHash $catalog -Algorithm SHA256).Hash.ToLowerInvariant()
+          $env:EFX_TEXRESIZE_SHA256 = (Get-FileHash $resizer -Algorithm SHA256).Hash.ToLowerInvariant()
+          @'
+          import json
+          import os
+          from pathlib import Path
+
+          path = Path("Shaders/EchelonFX/effect-catalog.json")
+          manifest = json.loads(path.read_text(encoding="utf-8"))
+          tools = manifest["catalogTool"]
+          if tools.get("toolVersion") != 20:
+              raise SystemExit("Source manifest does not declare catalog tool version 20.")
+          if tools.get("textureResizerToolVersion") != 3:
+              raise SystemExit("Source manifest does not declare texture-resizer version 3.")
+
+          tools["portableExecutable"]["sha256"] = os.environ["EFX_CATALOG_SHA256"]
+          tools["portableExecutable"]["binaryToolVersion"] = 20
+          tools["portableExecutable"]["rebuildRequired"] = False
+          tools["portableTextureResizer"]["sha256"] = os.environ["EFX_TEXRESIZE_SHA256"]
+          tools["portableTextureResizer"]["binaryToolVersion"] = 3
+          tools["portableTextureResizer"]["rebuildRequired"] = False
+          path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Portable executable manifest update failed." }
+
+      - name: Update portable-tool inventory and commit package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          @'
+          from pathlib import Path
+
+          inventory = Path("Harness/docs/ASSET-INVENTORY.md")
+          text = inventory.read_text(encoding="utf-8")
+          old = """`EFX_SKIP_PORTABLE_PACKAGE=1`, preserving the checked-in portable binaries
+          and uploading the fresh pair from `Harness/tools/bin/win32-x64/` as
+          `efx-portable-tools-windows-<run-id>`. The checked-in catalog executable
+          remains binary v18 while its source is v20; `effect-catalog.json` keeps
+          `rebuildRequired: true` until the artifact's v20 catalog PE is copied into
+          the repository and committed. The checked-in texture resizer is binary v3
+          and matches its source. Portable binary versions and hashes are tracked
+          separately from source versions in `effect-catalog.json`."""
+          new = """`EFX_SKIP_PORTABLE_PACKAGE=1`, preserving the checked-in portable binaries
+          during ordinary validation and uploading the source-built pair as a CI
+          artifact. The explicit publisher workflow builds both tools from source,
+          runs both self-tests, regenerates and verifies the catalogs, then updates
+          the checked-in Windows pair and its SHA-256/version pins. The packaged
+          catalog executable is binary v20 and the texture resizer is binary v3;
+          both match their source versions in `effect-catalog.json`."""
+          if old not in text:
+              raise SystemExit("Could not find the stale portable-tool inventory paragraph.")
+          inventory.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+          conventions = Path("Harness/docs/TOOLING-CONVENTIONS.md")
+          text = conventions.read_text(encoding="utf-8")
+          old = """  same-size edits are detected. The current sources are catalog v20 and
+          resizer v3. The checked-in Windows catalog PE is still binary v18 and is
+          marked `rebuildRequired`; the resizer PE is binary v3 and matches source.
+          Windows CI builds and self-tests both tools with
+          `EFX_SKIP_PORTABLE_PACKAGE=1`, preserving the checked-in portable files, and
+          uploads the source-built pair from `Harness/tools/bin/win32-x64/` as a
+          workflow artifact. CI does not commit the binary or update manifest pins;
+          the catalog artifact must be copied into the repository and the SHA-256 /
+          version metadata updated before the package is considered refreshed. Linux
+          CI retains the package opt-out. The paired build scripts stage both tools
+          together. The Linux catalog build additionally cross-builds BOTH portable
+          Windows executables when MinGW-w64 or Zig is available, avoiding a
+          catalog/resizer source-version mismatch."""
+          new = """  same-size edits are detected. The current sources and checked-in Windows
+          executables are catalog v20 and resizer v3. Ordinary Windows CI builds and
+          self-tests both tools with `EFX_SKIP_PORTABLE_PACKAGE=1`, preserving the
+          checked-in package, and uploads the source-built pair as a workflow
+          artifact. The explicit publisher workflow performs the mutating package
+          refresh on `work/echelonfx`, verifies both executables and catalogs, and
+          updates the SHA-256/version pins in `effect-catalog.json`. Linux CI retains
+          the package opt-out. The paired build scripts stage both tools together.
+          The Linux catalog build additionally cross-builds BOTH portable Windows
+          executables when MinGW-w64 or Zig is available."""
+          if old not in text:
+              raise SystemExit("Could not find the stale portable-tool conventions paragraph.")
+          conventions.write_text(text.replace(old, new, 1), encoding="utf-8")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Portable-tool documentation update failed." }
+
+          $allowed = @(
+            "Shaders/EchelonFX/Tools/efx_catalog.exe",
+            "Shaders/EchelonFX/Tools/efx_texresize.exe",
+            "Shaders/EchelonFX/Catalogs/EchelonFX_DirtCatalog.fxh",
+            "Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh",
+            "Shaders/EchelonFX/effect-catalog.json",
+            "Harness/docs/ASSET-INVENTORY.md",
+            "Harness/docs/TOOLING-CONVENTIONS.md"
+          )
+          $changed = @(git status --short | ForEach-Object { $_.Substring(3) })
+          $unexpected = @($changed | Where-Object { $allowed -notcontains $_ })
+          if ($unexpected.Count -gt 0) {
+            throw "Unexpected source/runtime changes during package publication: $($unexpected -join ', ')"
+          }
+          git add -- $allowed
+          if (git diff --cached --quiet) {
+            Write-Host "Portable package already matches the source build; no commit required."
+            exit 0
+          }
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish source-matched EchelonFX portable tools"
+          git push origin HEAD:work/echelonfx
