@@ -188,7 +188,7 @@ def audit(root):
   dd_preview=f"const bool ddFrameworkPreview = !{dd_prefix}OverrideDD"
   dd_local_global=f"const bool ddLocalGlobalSampling = {dd_prefix}OverrideDD"
   ck(dd_preview in cb and dd_local_global in cb
-     and f"{dd_prefix}DebandSampling == EFX_QUALITY_GLOBAL" in cb
+     and f"clamp({dd_prefix}DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL" in cb
      and "float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)" in cb
      and "float4 EFX_FW5 = ddFrameworkPreview" in cb,
      f"{family}: DD control fetches must preserve only Framework sampling fallback and override-off diagnostics")

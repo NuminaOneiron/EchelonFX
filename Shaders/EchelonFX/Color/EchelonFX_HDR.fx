@@ -1189,7 +1189,7 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
                                  && debugMode >= 10 && debugMode <= 12
                                  && EFX_FWActive;
     const bool ddLocalGlobalSampling = EFX_HDR_OverrideDD
-                                    && EFX_HDR_DebandSampling == EFX_QUALITY_GLOBAL
+                                    && clamp(EFX_HDR_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL
                                     && EFX_FWActive;
     float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)
         ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);

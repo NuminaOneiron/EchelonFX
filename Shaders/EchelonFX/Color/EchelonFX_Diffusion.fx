@@ -554,7 +554,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
                                  && EFX_FWActive;
     const bool ddLocalGlobalSampling = EFX_Diffusion_OverrideDD
                                     && EFX_Diffusion_MasterActive()
-                                    && EFX_Diffusion_DebandSampling == EFX_QUALITY_GLOBAL
+                                    && clamp(EFX_Diffusion_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL
                                     && EFX_FWActive;
     float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)
         ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);

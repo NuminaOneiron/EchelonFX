@@ -1440,7 +1440,7 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                                  && debugMode >= 12 && debugMode <= 14
                                  && EFX_FWActive;
     const bool ddLocalGlobalSampling = EFX_ColorTone_OverrideDD
-                                    && EFX_ColorTone_DebandSampling == EFX_QUALITY_GLOBAL
+                                    && clamp(EFX_ColorTone_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL
                                     && EFX_FWActive;
     float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)
         ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
