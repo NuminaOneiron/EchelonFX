@@ -302,18 +302,19 @@ def _self_test() -> int:
           "Clarity (round 7) declares zero private textures and zero assets - the gather-on-the-fly contract keeps the declared footprint at the constant floor; Octave Punch's second ring is ALU/bandwidth only, never a surface")
     temporal = next(x for x in report["effects"] if x["id"] == "EchelonFX_TemporalStabilization")
     temporal_policy = next(x for x in p["effects"] if x["id"] == "EchelonFX_TemporalStabilization")
-    # Derive temporal storage cost from the live manifest and verify each
-    # resource's lifetime: color/depth histories cross frame boundaries, while
-    # the resolve target is rewritten and consumed within this technique.
-    # The motion field belongs to the shared Framework provider and is accounted
-    # under EchelonFX_Framework; this effect consumes it through Motion.fxh.
+    # Derive temporal storage cost from the live manifest and verify its
+    # resource-ownership contract. All three TAA textures remain unpooled:
+    # histories are persistent, and the frame-local resolve target must not
+    # alias a matching cross-effect RGBA16F handoff such as USRR_Current.
+    # ReShade matches pooled textures across effect files by descriptor, not
+    # by pass lifetime; effect order is user-configurable.
     temporal_specs = temporal_policy.get("textures", [])
     temporal_specs_by_name = {spec["name"]: spec for spec in temporal_specs}
     temporal_textures_by_name = {tex["name"]: tex for tex in temporal["textures"]}
     expected_temporal_pooling = {
         "EFX_TAA_HistoryColor": False,
         "EFX_TAA_HistoryDepth": False,
-        "EFX_TAA_Resolved": True,
+        "EFX_TAA_Resolved": False,
     }
     temporal_bytes = sum(
         max(1, math.ceil(1920 * t["widthScale"])) * max(1, math.ceil(1080 * t["heightScale"]))
@@ -326,7 +327,7 @@ def _self_test() -> int:
                   for name, pooled in expected_temporal_pooling.items())
           and all(spec["widthScale"] == 1 and spec["heightScale"] == 1
                   for spec in temporal_specs),
-          "temporal resources declare two persistent full-resolution histories and one pooled full-resolution resolve intermediate")
+          "temporal textures preserve persistent histories and prevent resolve scratch aliasing with pooled cross-effect handoffs")
     check(temporal["textureCount"] == len(temporal_specs)
           and temporal["declaredBytes"] == temporal_bytes,
           "temporal resource count and footprint match the manifest exactly; shared motion storage is accounted under Framework")
