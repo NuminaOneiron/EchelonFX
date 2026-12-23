@@ -900,18 +900,17 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     if (debugMode == 9)
     {
         // Reprojected History: Output runs after Resolve but before either
-        // history store, so this samples the previous frame's color payload
-        // that Resolve actually validated and consumed. Both the color frame
-        // tag and depth epoch must match the expected previous-frame tags.
+        // history store. This displays the previous-frame sample at the
+        // reprojected location, before detail recovery, neighborhood clamping
+        // and final history weighting; both frame and depth-epoch tags must
+        // match the previous-frame values expected by Resolve.
         float4 dimmed = float4(src.rgb * 0.3, 1.0);
         if (EFX_TAA_ResetHistory || EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2
             || (EFX_TAA_HistoryBlend <= 0.0 && EFX_TAA_ShimmerReduction <= 0.0)
             || !motionUsable)
             return dimmed;
-        float2 previousUV = EFX_Motion_PreviousUV(uv, motion);
-        float2 halfTexel = ReShade::PixelSize * 0.5;
-        if (previousUV.x < halfTexel.x || previousUV.y < halfTexel.y ||
-            previousUV.x > 1.0 - halfTexel.x || previousUV.y > 1.0 - halfTexel.y)
+        float2 previousUV;
+        if (!EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
             return dimmed;
         float4 stored = EFX_TAA_StoredHistoryTexel(previousUV);
         if (abs(stored.a - EFX_TAA_PreviousTag()) >= 0.25)
@@ -944,10 +943,8 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             return float4(0.5.xxx, 1.0);
         if (!motionPublished) return float4(1.0, 0.0, 1.0, 1.0);
         if (!EFX_Motion_IsValid(motion) || motion.b <= 0.0) return float4(1.0, 0.0, 0.0, 1.0);
-        float2 previousUV = EFX_Motion_PreviousUV(uv, motion);
-        float2 halfTexel = ReShade::PixelSize * 0.5;
-        if (previousUV.x < halfTexel.x || previousUV.y < halfTexel.y ||
-            previousUV.x > 1.0 - halfTexel.x || previousUV.y > 1.0 - halfTexel.y)
+        float2 previousUV;
+        if (!EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
             return float4(0.2, 0.4, 1.0, 1.0);
         // The local confidence threshold follows the same gate order as the
         // resolve and is active only within the resolved Framework region.

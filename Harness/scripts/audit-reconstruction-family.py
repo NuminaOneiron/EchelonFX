@@ -969,7 +969,8 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "EFX_TAA_DisocclusionRescue" in taa_output
         and "(debugMode == 9 || debugMode == 11)" in taa_output
         and "EFX_Motion_DilateNearest(uv, regionDepth)" in taa_output
-        and "if (!regionDepthFetched)" in taa_output,
+        and "if (!regionDepthFetched)" in taa_output
+        and taa_output.count("EFX_Motion_ReprojectionInFrame(uv, motion, previousUV)") == 2,
         "TemporalStabilization: Reprojected History and History Rejection diagnostics must share the resolve's optional nearest-depth rescue",
         errors,
     )
