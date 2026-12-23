@@ -916,7 +916,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     velocity_accumulator = function_body(taa, "EFX_TAA_AccumulateVelocityNeighbor")
     velocity_clip_start = taa_output.find("if (EFX_TAA_FilteredVelocityClip > 0.0)")
-    velocity_clip_end = taa_output.find("\\n        float3 blurSum", velocity_clip_start)
+    velocity_clip_end = taa_output.find("\n        float3 blurSum", velocity_clip_start)
     velocity_clip = taa_output[velocity_clip_start:velocity_clip_end] if velocity_clip_start >= 0 and velocity_clip_end > velocity_clip_start else ""
     _expect(
         "EFX_Motion_IsValid(sampleMotion)" in velocity_accumulator
