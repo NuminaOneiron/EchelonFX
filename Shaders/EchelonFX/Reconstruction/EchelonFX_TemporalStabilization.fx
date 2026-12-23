@@ -125,7 +125,8 @@ uniform bool EFX_TAA_UseDepth < ui_category = "Temporal Stabilization"; ui_label
         "game depth. Off skips depth samples in the history store\n"
         "and keeps only the epoch tag for freshness checks. The\n"
         "Framework Depth Range may still sample depth for region\n"
-        "gating."; > = true;
+        "gating. Re-enabling it needs one usable-depth frame to\n"
+        "re-prime the depth history."; > = true;
 uniform float EFX_TAA_HistoryBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Base History Contribution"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
         "Base fraction of the output taken from reprojected history.\n"
         "Shimmer Reduction can raise it by up to 0.12 in calm\n"
