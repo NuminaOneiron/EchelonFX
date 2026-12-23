@@ -3476,7 +3476,7 @@
         },
         "Motion Vectors": {
           "primary": [
-            "Override Motion Vectors",
+            "Override Motion Confidence",
             "Confidence Threshold",
             "History Detail Recovery",
             "Adaptive Feedback",
