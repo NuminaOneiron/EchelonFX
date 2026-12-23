@@ -134,7 +134,7 @@ uniform bool  EFX_ATR_DepthAvailable < source = "bufready_depth"; hidden = true;
 uniform bool EFX_ATR_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "When enabled, local settings apply only within this\n"
         "effect's active Framework depth region. Otherwise, the\n"
-        "Framework settings remain full-screen.\n"
+        "full-screen Framework settings apply.\n"
         "";  ui_category_closed = 1;> = false;
 uniform int EFX_ATR_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Debanding applied to this effect's output: Off costs\n"
