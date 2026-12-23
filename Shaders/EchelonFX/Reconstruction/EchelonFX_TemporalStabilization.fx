@@ -111,9 +111,9 @@ uniform float EFX_TAA_FilteredJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Te
         "keeping a bounded motion streak. 0 gives evenly spaced\n"
         "samples; 1 uses the strongest low-discrepancy offset."; > = 0.5;
 uniform float EFX_TAA_FilteredVelocityClip < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Velocity Clip"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Optional: limit the filtered blur vector to component-wise\\n"
-        "bounds of valid vectors in the surrounding 3x3 neighborhood.\\n"
-        "0 keeps the published vector; 1 applies the full clip. If no\\n"
+        "Optional: limit the filtered blur vector to component-wise\n"
+        "bounds of valid vectors in the surrounding 3x3 neighborhood.\n"
+        "0 keeps the published vector; 1 applies the full clip. If no\n"
         "neighbor vectors are valid, the published vector is kept."; > = 0.0;
 uniform int EFX_TAA_HistoryStabilizationHeader < ui_type = "radio"; ui_category = "Temporal Stabilization"; ui_label = " "; ui_text = "\nTemporal Stabilization : History Stabilization"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
