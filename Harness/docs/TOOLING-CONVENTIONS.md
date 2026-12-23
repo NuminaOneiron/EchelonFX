@@ -24,18 +24,22 @@ standalone TypeScript (`bun scripts/<name>.ts`) and Python
   an older packaged PE is not accepted in place of the current source build.
   `efx_catalog` first validates the four required dirt PNGs and nine built-in
   `.cube` files, then standardizes LensDirt, generates both catalog headers,
-  optimizes each cube-derived PNG atlas, and catalogs valid unpaired PNG-only
-  LUT atlases. `--check` builds expected headers and cube panels in scratch,
+  optimizes each cube-derived PNG atlas, and catalogs valid unpaired PNG
+  atlas sources. Same-family CUBE and PNG tiers share one case-insensitive
+  selector profile, ordered by detected size; duplicate family/size entries
+  across formats are rejected before dirt resizing. `--check` builds expected
+  headers and cube panels in scratch,
   checks live generated-panel SHA-256 values, and never writes to runtime
   assets. `--watch` hashes dirt PNG, LUT `.cube` and LUT `.png` contents, so
-  same-size edits are detected. The current sources are catalog v17 and
-  resizer v3. The checked-in Windows PE pair is version-pinned in
-  `Shaders/EchelonFX/effect-catalog.json`; Windows CI rebuilds the pair from
-  these sources, runs both native self-tests, regenerates and verifies both
-  catalogs, then refreshes the executable hashes and binary versions. The
-  paired build scripts stage both tools together. The Linux catalog build
-  additionally cross-builds BOTH portable Windows executables when MinGW-w64
-  or Zig is available, avoiding a catalog/resizer version mismatch.
+  same-size edits are detected. The current sources are catalog v20 and
+  resizer v3. The checked-in Windows catalog PE is still binary v18 and is
+  marked `rebuildRequired`; the resizer PE is binary v3 and matches source.
+  Windows CI builds and self-tests a harness-local pair with
+  `EFX_SKIP_PORTABLE_PACKAGE=1`, so it does not refresh the packaged PE files
+  or their hashes. The paired build scripts stage both tools together. The
+  Linux catalog build additionally cross-builds BOTH portable Windows
+  executables when MinGW-w64 or Zig is available, avoiding a
+  catalog/resizer source-version mismatch.
   `efx_texresize` uses Lanczos3 with premultiplied alpha. Its integrated PNG
   optimizer recompresses IDAT losslessly, preserves non-IDAT chunks byte-for-
   byte, and verifies decoded scanlines; same-size images skip resampling but

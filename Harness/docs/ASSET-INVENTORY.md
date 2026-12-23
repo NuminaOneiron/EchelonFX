@@ -93,7 +93,7 @@ Canonical inputs are the loose files under `Textures/EchelonFX/`:
 
 Keep these inputs and both native C tools:
 
-- `Harness/tools/native/efx_catalog/efx_catalog.c` (source version 17)
+- `Harness/tools/native/efx_catalog/efx_catalog.c` (source version 20)
 - `Harness/tools/native/efx_texresize/efx_texresize.c` (source version 3)
 
 `efx_catalog` preflights the required dirt/CUBE inputs and validates every
@@ -106,8 +106,12 @@ LUT PNG is also losslessly optimized, including ordinary artwork that is
 intentionally excluded from the selector. A PNG is exposed as a LUT option
 only when its dimensions match the supported slice-grid geometry for a size
 from 2 through 65. A trailing `_<size>` tier suffix groups CUBE or PNG variants
-with the same family name into one profile; actual cube size / atlas geometry
-must agree with the suffix, and duplicate family-size entries are rejected.
+with the same family name into one profile across CUBE and PNG source formats;
+each family is ordered by detected size, duplicate family-size entries across
+formats are rejected during preflight, and CUBE-owned same-stem PNG panels are
+not double-counted as independent LUT sources. Actual cube size / atlas geometry
+must agree with any explicit suffix. Valid non-atlas PNG artwork is optimized
+but intentionally remains outside the LUT selector.
 All entries are deterministic and supplementary profiles append after the
 stable built-in prefix.
 
@@ -124,11 +128,13 @@ exact decoded pixel samples, idempotence and corrupt-CRC rejection.
 Build both tools together with `Harness/tools/native/efx_catalog/build.sh`
 (Linux) or `build.cmd` (Windows). Both scripts build and self-test the paired
 tools; Windows builds use the static MSVC runtime and stage the two PE files
-beside one another in `Shaders/EchelonFX/Tools/`. The shader-harness CI jobs
-regenerate both headers and runtime PNGs on Linux and Windows, then run the
-non-mutating catalog freshness gate. The portable binaries are version-pinned
-separately from the C source and their hashes are recorded in
-`Shaders/EchelonFX/effect-catalog.json`.
+beside one another in `Shaders/EchelonFX/Tools/`. CI builds and self-tests
+the native pair from source and runs the non-mutating catalog freshness gate.
+The checked-in catalog executable is currently binary v18 while its source is
+v20; `effect-catalog.json` keeps `rebuildRequired: true` until the packaged
+PE is replaced. The checked-in texture resizer is binary v3 and matches its
+source. Portable binary versions and hashes are tracked separately from the
+source versions in `effect-catalog.json`.
 
 ## Duplicate content (sha-256 identical, 9 groups)
 
@@ -214,7 +220,10 @@ the validator pins were updated; the provenance manifest was rewritten.
 
 ## EchelonFX lens-dirt asset regeneration (2026-10-13, folder-based since 2026-10-17)
 
-`efx_catalog` (current C99 source v17: `Harness/tools/native/efx_catalog/efx_catalog.c`; this paragraph supersedes the earlier v15 behavior) validates all dirt PNGs and unpaired LUT PNGs before resizing, then regenerates `EchelonFX_DirtCatalog.fxh` and `EchelonFX_LUTCatalog.fxh`. New direct-child assets append deterministically after the stable prefix. Each `.cube` produces an optimized sibling atlas; every unpaired PNG is losslessly optimized, and valid slice-grid PNG atlases are cataloged. PNG quality tiers sharing a `<Family>_<size>.png` stem form one profile with ascending tiers. The 32 runtime assets are canonical loose files under `Textures/EchelonFX/` and are included directly in backups. `--check` builds expected outputs in scratch, verifies both headers, cube panels and PNG optimization states without writing to the live tree; `--watch` hashes content and watches dirt PNGs, LUT cubes and LUT PNGs.
+`efx_catalog` (current C99 source v20: `Harness/tools/native/efx_catalog/efx_catalog.c`; this paragraph supersedes the earlier v15 behavior) validates all dirt PNGs and unpaired LUT PNGs before resizing, then regenerates `EchelonFX_DirtCatalog.fxh` and `EchelonFX_LUTCatalog.fxh`. New direct-child assets append deterministically after the stable prefix. Each `.cube` produces an optimized sibling atlas; every unpaired PNG is losslessly optimized, and valid slice-grid PNG atlases are cataloged. CUBE and PNG atlas tiers sharing a case-insensitive family name form one
+profile, including mixed-format families, with tiers ordered by detected size.
+A duplicate family/size pair across source formats is rejected before the
+dirt resize stage. The 32 runtime assets are canonical loose files under `Textures/EchelonFX/` and are included directly in backups. `--check` builds expected outputs in scratch, verifies both headers, cube panels and PNG optimization states without writing to the live tree; `--watch` hashes content and watches dirt PNGs, LUT cubes and LUT PNGs.
 
 ## EchelonFX lens-dirt resolution standardization (2026-10-19)
 
@@ -223,7 +232,7 @@ The lens-dirt folder now carries a **resolution standard: 1920×1080** (the pack
 - **Resampler:** separable Lanczos3 with adaptive support (the kernel widens proportionally on minification), operating on **premultiplied color** so transparent overlay regions never bleed halos; optional `--sharpen 0..1.5` unsharp mask for aggressive downscales (default off).
 - **Codec:** built-in PNG decode (color types 0/2/3/4/6, depths 1–16, tRNS, Adam7) and 8-bit PNG encode (adaptive per-row filtering, own DEFLATE with dynamic Huffman, stored-block fallback). No image libraries.
 - **Behavior (source v2 historical):** 1920×1080 images were left byte-identical; `--verify` exits 1 for non-conforming dimensions. **Current source v3:** standard-size PNGs are not resampled but their IDAT stream is losslessly recompressed when smaller; non-IDAT chunks and exact inflated scanline bytes are preserved. `--self-test` now covers ancillary metadata retention, exact decoded samples, idempotence, CRC rejection, resize and alpha handling.
-- **Shipped portable build:** `Shaders/EchelonFX/Tools/efx_texresize.exe`, sha256 `c050c410844a6247e37546079f901d92ec00a5d134250a9dc32138f9340c493f` (statically linked x64, no external DLL dependencies beyond the Windows system libraries).
+- **Shipped portable build:** `Shaders/EchelonFX/Tools/efx_texresize.exe`, sha256 `26ee392d800ffb39b7c405bf22de8aba481a4da0b17bf9c7227b5144ec501714` (statically linked x64, no external DLL dependencies beyond the Windows system libraries).
 - **Applied to the shipped four** (previously 1536×1024 3:2 sources; originals backed up out-of-tree): Cosmic Dirty Lens Flare Overlay, Dirty Lens Grunge Overlay, Prismatic Cracked Lens Flare, Prismatic Grime Lens Overlay. The generated `EchelonFX_DirtCatalog.fxh` was regenerated (Width/Height 1920/1080 + fresh provenance hashes), `resource-policy.json` asset dims updated and the BloomDiffusion budgets raised by 8 MiB per resolution row (+7.64 MiB measured), and the provenance manifest rewritten. (Task 23 later migrated the four lens-dirt catalog textures and the flare scratch buffer out of BloomDiffusion and into EchelonFX_AdaptiveLens; the BloomDiffusion budget rows were correspondingly reduced and the AdaptiveLens default budget raised to host the migrated catalog textures. The Task-28 verbatim-template reconstruction subsequently raised the AdaptiveLens default budget to 48 MiB to also host the AmbientLight 1/16-res RGBA32F diffusion pair, the half-res RGBA16F flare ping-pong pair, and the LensSprite.png composite mask.)
 
 ## EchelonFX additions (2026-10-10)
@@ -328,5 +337,5 @@ The maintenance script supports dry-run, `--apply` and `--check`; it deliberatel
 
 The Harness catalog gate preflights the required four dirt PNGs and nine built-in `.cube` sources before resizing. It preserves supported color chunks, runs Lanczos3 with premultiplied alpha, then losslessly optimizes resized dirt PNGs and verifies decoded samples and metadata. The 32 EchelonFX runtime assets are canonical loose files under `Textures/EchelonFX/` and are included directly in backups. `efx_catalog` generates both selector headers, optimizes `.cube`-derived sibling atlases, and includes valid PNG-only LUT atlases. Watch mode uses file-content hashes for dirt PNGs, LUT cubes and LUT PNGs. Missing required assets must be restored from a project backup; the catalog tool never reconstructs them from a secondary package.
 
-C sources for `efx_catalog` and `efx_texresize` are retained under `Harness/tools/native/`. The paired build script rebuilds and stages both executables. The catalog source is tool version 17 and the resizer source is version 3. The Windows workflow builds the matching portable PE pair from these sources, runs their self-tests, regenerates both catalogs, verifies catalog freshness and refreshes the SHA-256 pins in effect-catalog.json.
+C sources for `efx_catalog` and `efx_texresize` are retained under `Harness/tools/native/`. The paired build script rebuilds and stages both executables. The catalog source is tool version 20 and the resizer source is version 3. The Windows workflow builds and self-tests a harness-local portable pair, but sets `EFX_SKIP_PORTABLE_PACKAGE=1`; it does not refresh the checked-in PE files or their SHA-256 pins. The checked-in catalog executable remains binary version 18 and requires rebuilding; the checked-in texture resizer is version 3 and matches source.
 

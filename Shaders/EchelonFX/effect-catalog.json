@@ -4,7 +4,7 @@
   "catalogPurpose": "Stable machine-readable effect and algorithm selector contract. Selector labels follow FX ui_items order; additions must update source, catalog, tests, and documentation together.",
   "catalogTool": {
     "source": "Harness/tools/native/efx_catalog/efx_catalog.c",
-    "toolVersion": 19,
+    "toolVersion": 20,
     "portableExecutable": {
       "path": "Shaders/EchelonFX/Tools/efx_catalog.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
@@ -12,7 +12,7 @@
       "binaryToolVersion": 18,
       "rebuildRequired": true
     },
-    "contract": "C99 cross-platform catalog generator. Mutating runs preflight every direct-child LensDirt PNG and every unpaired LUT PNG, standardize all LensDirt images to 1920x1080 with efx_texresize, losslessly optimize PNG IDAT streams while preserving every non-IDAT chunk, convert each CUBE into an optimized RGBA8 slice-grid PNG, and regenerate both selector headers. Every direct-child LUT PNG is optimized; recognized slice-grid PNGs become LUT options, while unsupported PNG artwork is retained but not exposed as a LUT. Optional _<size> PNG/CUBE suffixes must match detected LUT quality, and same-family PNG tiers are grouped in ascending order. --check generates expected headers and optimized PNG copies in scratch, validates all source PNGs, compares live LUT/dirt PNGs against optimized expectations, and does not modify runtime assets.",
+    "contract": "C99 cross-platform catalog generator. Mutating runs preflight every direct-child LensDirt PNG and every unpaired LUT PNG before modifying runtime assets. It standardizes all LensDirt images to 1920x1080 with efx_texresize, losslessly optimizes every direct-child LUT PNG while preserving non-IDAT chunks, converts every CUBE to an optimized RGBA8 slice-grid PNG in the same folder, and atomically regenerates both selector headers. Exact-stem PNG siblings owned by CUBE inputs are treated as generated panels, not independent LUTs. Recognized slice-grid PNG atlases (sizes 2..65) and CUBE sources are included in the LUT selector; valid non-atlas PNG artwork is retained and optimized but intentionally excluded from the selector. Custom CUBE and PNG atlas tiers are merged by case-insensitive family and detected size, including mixed-format families, and are listed in ascending size order. Duplicate family/size tiers across CUBE and PNG formats fail preflight before any dirt resize. Optional _<size> filename suffixes must match the detected cube/atlas size. --check builds expected headers and optimized PNG copies in scratch, validates all source PNGs, compares live LUT/dirt PNGs against optimized expectations, and does not modify runtime assets.",
     "portableTextureResizer": {
       "path": "Shaders/EchelonFX/Tools/efx_texresize.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
