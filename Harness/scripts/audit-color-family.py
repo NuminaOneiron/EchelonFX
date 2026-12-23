@@ -229,6 +229,16 @@ def audit(root):
      and "Oklab/Lab keep exact SDR transfer." in ct
      and "tone curves receive encoded data, while AgX assumes" in ct,
      "ColorTone: tone-map tooltip must distinguish its SDR option, Oklab/Lab transfer and PQ/HLG behavior")
+  tm_order=["Off","Reinhard","Extended Reinhard","Filmic Shoulder",
+            "ACES-Fit Approximation","Parametric Filmic","AgX (Base)","Piecewise Filmic"]
+  tm_ids={0:0,1:2,2:3,3:1,4:4,5:5,6:6,7:7}
+  tm_dispatch=fn(ct,"EFX_ColorTone_ToneMap") or ""
+  ck(items(ct,"EFX_ColorTone_TMOperator")==tm_order
+     and stable(ct,"EFX_ColorTone_TMOperator_Stable")==tm_ids
+     and "y = x / (1.0 + x);" in tm_dispatch
+     and "y = x * (1.0 + x / (wp * wp)) / (1.0 + x);" in tm_dispatch
+     and "EFX_ColorTone_Hable(x, 0.22, 0.30, 0.10, 0.20, 0.01, 0.30)" in tm_dispatch,
+     "ColorTone: tone-operator UI order and stable IDs must route Reinhard, Extended Reinhard and Filmic Shoulder to their intended curves")
   hsv=fn(ct,"EFX_ColorTone_RgbToHsv") or ""
   ck("h6 = (c.g - c.b) / chroma;" in hsv
      and "if (h6 < 0.0) h6 += 6.0;" in hsv
