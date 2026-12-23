@@ -483,11 +483,11 @@ def _self_test() -> int:
     sample = r'''
         // A comment must not create a fake control.
         technique EFX_Test < ui_category_order = "Primary\0Secondary\0"; > { }
+        uniform int EFX_TestMode < ui_category = "Primary"; ui_label = "Mode";
+            ui_type = "combo"; ui_items = "Off\0On\0"; > = 1;
         uniform int EFX_TestHeader < ui_category = "Primary"; ui_type = "radio";
             ui_label = " "; ui_text = "\nPrimary : Projection";
             ui_tooltip = "The character > must not end the annotation."; > = 0;
-        uniform int EFX_TestMode < ui_category = "Primary"; ui_label = "Mode";
-            ui_type = "combo"; ui_items = "Off\0On\0"; > = 1;
         uniform float EFX_TestValue < ui_category = "Primary"; ui_label = "Value";
             ui_min = 0.0; ui_max = 1.0; ui_step = 0.1; > = 0.5;
         uniform bool EFX_TestEnable < ui_category = "Secondary"; ui_label = "Enable"; > = true;
