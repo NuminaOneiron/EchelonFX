@@ -1190,7 +1190,8 @@ float f(float x) { return x + 1.0; }
 
     center_motion = (2.0, -2.0)
     valid_neighbors = [(-0.4, 0.1), (0.6, -0.3), (0.2, -0.1)]
-    ok(clip_velocity(center_motion, valid_neighbors, 1.0) == (0.6, -0.3),
+    clipped_motion = clip_velocity(center_motion, valid_neighbors, 1.0)
+    ok(all(abs(clipped_motion[i] - (0.6, -0.3)[i]) < 1.0e-6 for i in range(2)),
        "velocity clip rejects a center outlier using neighbor-only bounds")
     ok(clip_velocity(center_motion, valid_neighbors, 0.0) == center_motion,
        "zero velocity clip strength preserves the published vector")
