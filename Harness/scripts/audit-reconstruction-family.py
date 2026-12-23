@@ -875,6 +875,28 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "TemporalStabilization: rescue, region gating and depth rejection must reuse one cached center-depth sample", errors,
     )
     taa_uniforms = parse_uniforms(taa)
+    detail_recovery = taa_uniforms.get("EFX_TAA_CatmullStrength")
+    detail_recovery_tip = (
+        re.sub(r"\\s+", " ", detail_recovery["tooltip"].lower())
+        if detail_recovery is not None else ""
+    )
+    _expect(
+        detail_recovery is not None
+        and detail_recovery["type"] == "float"
+        and detail_recovery["default"] == "0.0"
+        and detail_recovery["label"] == "History Detail Recovery",
+        "TemporalStabilization: history detail recovery must retain a zero-disabled preset-compatible control and accurate UI label",
+        errors,
+    )
+    _expect(
+        "bilinear" in detail_recovery_tip
+        and "four enclosing" in detail_recovery_tip
+        and "0 preserves bilinear history" in detail_recovery_tip
+        and "noise or ringing" in detail_recovery_tip
+        and "catmull-rom" not in detail_recovery_tip,
+        "TemporalStabilization: history detail recovery tooltip must describe the actual four-texel detail correction",
+        errors,
+    )
     override_motion = taa_uniforms.get("EFX_TAA_OverrideMotion")
     confidence_uniform = taa_uniforms.get("EFX_TAA_MotionConfidence")
     # FX UI strings are often wrapped across adjacent quoted lines. Compare
