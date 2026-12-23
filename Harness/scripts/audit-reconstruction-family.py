@@ -1020,9 +1020,9 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     _expect(
         all(name in taa for name in ("EFX_TAA_HistoryColor", "EFX_TAA_HistoryDepth", "EFX_TAA_Resolved"))
-        and len(re.findall(r"pooled\s*=\s*false", taa)) == 2
-        and re.search(r"texture2D\s+EFX_TAA_Resolved\s*<\s*pooled\s*=\s*true\s*;", taa) is not None,
-        "TemporalStabilization: color/depth history must remain persistent while the single-frame resolve intermediate is pooled",
+        and len(re.findall(r"pooled\s*=\s*false", taa)) == 3
+        and re.search(r"texture2D\s+EFX_TAA_Resolved\s*<\s*pooled\s*=\s*false\s*;", taa) is not None,
+        "TemporalStabilization: histories and resolve scratch must not alias pooled cross-effect resources",
         errors,
     )
     taa_texture_policy = resource_effects.get("Reconstruction/EchelonFX_TemporalStabilization.fx", {}).get("textures", [])
@@ -1030,8 +1030,8 @@ def audit(root: Path) -> tuple[int, list[str]]:
     _expect(
         taa_texture_pooling.get("EFX_TAA_HistoryColor") is False
         and taa_texture_pooling.get("EFX_TAA_HistoryDepth") is False
-        and taa_texture_pooling.get("EFX_TAA_Resolved") is True,
-        "resource-policy: only persistent TAA color/depth histories must be non-pooled",
+        and taa_texture_pooling.get("EFX_TAA_Resolved") is False,
+        "resource-policy: all TAA resources must avoid unsafe cross-effect descriptor aliasing",
         errors,
     )
     checks += 14
