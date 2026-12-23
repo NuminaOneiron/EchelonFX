@@ -332,6 +332,17 @@ def audit(root):
     and "optical printing" in diff_shadow_ui
     and "does not use this" in diff_shadow_ui,
     "Diffusion: Shadow Veil tooltip must identify the implementations that consume it")
+ diff_knee_ui=(annotation(diff_source,"EFX_Diffusion_Knee") or "").lower()
+ diff_veil_gamma=fn(strip(diff_source),"EFX_Diffusion_VeilGamma") or ""
+ ck("all four diffusion styles" in diff_threshold_ui
+    and "veil gamma from 0.6 to 3.0" in diff_threshold_ui
+    and "separate halation stage uses its own knee ramp" in diff_threshold_ui
+    and "lerp(0.6, 3.0, saturate(EFX_Diffusion_Threshold / 2.0))" in diff_veil_gamma,
+    "Diffusion: Threshold tooltip and implementation must include the shared veil-gamma mapping")
+ ck("core highlight-key transition" in diff_knee_ui
+    and "separate halation bright-mass ramp" in diff_knee_ui
+    and "max(EFX_Diffusion_Knee, 0.05)" in diff_source,
+    "Diffusion: Knee tooltip must describe both ramps and their minimum width")
  diff_master=fn(strip(diff_source),"EFX_Diffusion_MasterActive") or ""
  ck("EFX_Diffusion_Amount > 0.0" in diff_master
     and "EFX_Diffusion_UseHalation && EFX_Diffusion_HalationStrength > 0.0" in diff_master
