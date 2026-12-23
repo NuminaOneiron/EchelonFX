@@ -139,7 +139,7 @@ uniform float EFX_TAA_ColorReject < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tempo
         "shimmer)."; > = 5.0;
 uniform float EFX_TAA_ShimmerReduction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Temporal Shimmer Reduction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "In calm neighborhoods (small local color range) lifts the\n"
-        "history weight toward History Contribution plus 0.12 to\n"
+        "history weight toward Base History Contribution plus 0.12 to\n"
         "calm subpixel shimmer. 0 disables it. High values soften\n"
         "fine detail; requires valid published motion vectors and\n"
         "confidence."; > = 0.25;
