@@ -2,3 +2,5 @@ One-shot publisher trigger for the Windows x64 efx_catalog v20 and efx_texresize
 The publisher workflow is branch-scoped to work/echelonfx. It builds from checked-in C sources,
 runs self-tests, regenerates and verifies both catalog headers and all source PNG assets,
 then updates the packaged executable hashes and version metadata.
+
+Retry 2: use stable section markers when updating toolchain documentation.
