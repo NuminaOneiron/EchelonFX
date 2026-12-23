@@ -1492,10 +1492,10 @@
           "widthScale": 1,
           "heightScale": 1,
           "format": "RGBA16F",
-          "pooled": true,
+          "pooled": false,
           "firstPass": 0,
           "lastPass": 3,
-          "notes": "Per-frame full-resolution resolve scratch; pass 0 rewrites every pixel and later passes consume it within this technique."
+          "notes": "Per-frame full-resolution resolve scratch; pass 0 rewrites every pixel and later passes consume it within this technique. Kept unpooled because ReShade pools matching descriptors across effect files without tracking technique lifetimes; this matches the shared RGBA16F USRR handoff and must not alias it when effects are reordered."
         }
       ],
       "qualityProfiles": {
@@ -1513,7 +1513,7 @@
         }
       },
       "assets": [],
-      "notes": "Only color and depth history persist across frames; the full-resolution resolve intermediate is pooled scratch. The motion field moved to the shared Framework provider (accounted under EchelonFX_Framework); this effect consumes the published vectors through Core/EchelonFX_Motion.fxh. Approximate screen-space flow, not engine-provided motion vectors. The multi-pass technique is opt-in and memory-intensive."
+      "notes": "Color and depth history persist across frames. The full-resolution resolve intermediate is frame-local but remains unpooled to avoid aliasing matching full-resolution RGBA16F cross-effect handoffs. The motion field moved to the shared Framework provider (accounted under EchelonFX_Framework); this effect consumes the published vectors through Core/EchelonFX_Motion.fxh. Approximate screen-space flow, not engine-provided motion vectors. The multi-pass technique is opt-in and memory-intensive."
     },
     {
       "id": "EchelonFX_AtrousDenoiser",
