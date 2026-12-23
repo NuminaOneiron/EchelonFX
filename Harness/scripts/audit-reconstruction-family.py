@@ -922,13 +922,16 @@ def audit(root: Path) -> tuple[int, list[str]]:
     _expect(
         "EFX_Motion_IsValid(sampleMotion)" in velocity_accumulator
         and "sampleMotion.b > 0.0" in velocity_accumulator
-        and "hasValidNeighbor = true" in velocity_accumulator,
+        and "valid ? min(minMotion, sampleMotion.rg)" in velocity_accumulator
+        and "valid ? max(maxMotion, sampleMotion.rg)" in velocity_accumulator
+        and "hasValidNeighbor = hasValidNeighbor || valid;" in velocity_accumulator
+        and "if (" not in velocity_accumulator,
         "TemporalStabilization: velocity bounds must use valid, confident neighbor vectors only", errors,
     )
     _expect(
         velocity_clip.count("EFX_TAA_AccumulateVelocityNeighbor(") == 8
-        and "float2 minMotion = 0.0.xx;" in velocity_clip
-        and "float2 maxMotion = 0.0.xx;" in velocity_clip
+        and "float2 minMotion = 1.0e20.xx;" in velocity_clip
+        and "float2 maxMotion = -1.0e20.xx;" in velocity_clip
         and "if (hasValidNeighbor)" in velocity_clip
         and "clamp(motion.rg, minMotion, maxMotion)" in velocity_clip
         and "minMotion = clippedMotion;" not in velocity_clip,

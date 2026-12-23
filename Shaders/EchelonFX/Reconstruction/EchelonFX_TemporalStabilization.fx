@@ -660,20 +660,12 @@ void EFX_TAA_AccumulateVelocityNeighbor(float4 sampleMotion,
                                         inout float2 maxMotion,
                                         inout bool hasValidNeighbor)
 {
-    if (EFX_Motion_IsValid(sampleMotion) && sampleMotion.b > 0.0)
-    {
-        if (hasValidNeighbor)
-        {
-            minMotion = min(minMotion, sampleMotion.rg);
-            maxMotion = max(maxMotion, sampleMotion.rg);
-        }
-        else
-        {
-            minMotion = sampleMotion.rg;
-            maxMotion = sampleMotion.rg;
-            hasValidNeighbor = true;
-        }
-    }
+    // Ternary selection avoids a divergent per-neighbor branch and prevents
+    // invalid vector components from entering the bounds.
+    const bool valid = EFX_Motion_IsValid(sampleMotion) && sampleMotion.b > 0.0;
+    minMotion = valid ? min(minMotion, sampleMotion.rg) : minMotion;
+    maxMotion = valid ? max(maxMotion, sampleMotion.rg) : maxMotion;
+    hasValidNeighbor = hasValidNeighbor || valid;
 }
 
 float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
@@ -793,8 +785,8 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             // Exclude the center vector from its own clamp interval; otherwise
             // clamp(center, min, max) is an identity and cannot reject outliers.
             const float2 motionStep = ReShade::PixelSize;
-            float2 minMotion = 0.0.xx;
-            float2 maxMotion = 0.0.xx;
+            float2 minMotion = 1.0e20.xx;
+            float2 maxMotion = -1.0e20.xx;
             bool hasValidNeighbor = false;
 
             // Sample the eight surrounding texels of the 3x3 motion field.
