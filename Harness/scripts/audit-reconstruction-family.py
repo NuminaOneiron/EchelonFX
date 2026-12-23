@@ -1017,6 +1017,13 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     override_motion = taa_uniforms.get("EFX_TAA_OverrideMotion")
     confidence_uniform = taa_uniforms.get("EFX_TAA_MotionConfidence")
+    _expect(
+        override_motion is not None
+        and override_motion["label"] == "Override Motion Confidence"
+        and "local minimum-confidence gate" in override_motion["tooltip"].lower(),
+        "TemporalStabilization: motion override label must describe its consumer-side confidence gate",
+        errors,
+    )
     # FX UI strings are often wrapped across adjacent quoted lines. Compare
     # normalized whitespace so harmless line breaks do not change the contract.
     override_motion_tooltip = (
@@ -1085,7 +1092,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "resource-policy: all TAA resources must avoid unsafe cross-effect descriptor aliasing",
         errors,
     )
-    checks += 19
+    checks += 20
 
     # The four structural reconstruction effects inherit the Framework's
     # global depth range and do not expose local blending, grain or RT groups.
