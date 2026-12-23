@@ -1034,7 +1034,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "resource-policy: all TAA resources must avoid unsafe cross-effect descriptor aliasing",
         errors,
     )
-    checks += 14
+    checks += 16
 
     # The four structural reconstruction effects inherit the Framework's
     # global depth range and do not expose local blending, grain or RT groups.
