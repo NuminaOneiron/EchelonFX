@@ -175,7 +175,7 @@ uniform float EFX_TAA_ClampPadding < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temp
 // History Clamp are opt-in
 // temporal refinements. Their disabled defaults preserve the base resolve;
 // enabled controls refine filtering without adding resolve/store passes.
-uniform bool EFX_TAA_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
+uniform bool EFX_TAA_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Confidence"; ui_tooltip =
         "Adds a local minimum-confidence gate to vectors used by\n"
         "history stabilization and motion blur, only inside this\n"
         "effect's active Framework depth region. Provider publication\n"
@@ -186,7 +186,7 @@ uniform float EFX_TAA_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "stabilization and motion blur, only inside the active\n"
         "Framework depth region. 0 adds no extra rejection; 1\n"
         "requires near-exact matches. Provider validity still applies.\n"
-        "Active only while Override Motion Vectors is enabled."; > = 0.5;
+        "Active only while Override Motion Confidence is enabled."; > = 0.5;
 // Keep the historic uniform name for preset compatibility; this is a local
 // detail-recovery control, not a Catmull-Rom interpolation filter.
 uniform float EFX_TAA_CatmullStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Detail Recovery"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
