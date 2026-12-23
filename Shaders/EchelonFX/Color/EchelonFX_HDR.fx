@@ -666,9 +666,13 @@ float3 EFX_HDR_GuidedRecovery(float3 x, float2 uv, int quality, float meanL, flo
     // Edge-aware guided weight from the stored ring spread (a = var/(var+eps)
     // model): flat regions trust the local mean, structured regions keep the
     // center.
-    float spread = max(analysis.a, 0.0);
-    // The luma floor keeps the contrast denominator safely positive.
-    float contrast = saturate(spread / (lumaC + 0.25));
+    // The stored ring spread is measured before exposure, while x and
+    // lumaC are already exposure-scaled. Scale both the spread and its
+    // regularizing floor into the same domain so exposure changes cannot
+    // alter the edge confidence for an otherwise identical neighborhood.
+    float exposureFloor = 0.25 * exposure;
+    float spread = max(analysis.a, 0.0) * exposure;
+    float contrast = saturate(spread / max(lumaC + exposureFloor, EFX_EPSILON));
     float eps = lerp(0.02, 2.0e-4, saturate(EFX_HDR_DetailPreservation));
     float guided = (contrast * contrast) / max(contrast * contrast + eps * 8.0, EFX_EPSILON);
     // 'anchorLuma' avoids the HLSL-reserved word 'base' (fxc rejects it as an
