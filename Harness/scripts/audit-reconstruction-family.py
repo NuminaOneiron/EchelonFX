@@ -529,7 +529,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
             errors,
         )
         override_tooltip = (
-            re.sub(r"\\s+", " ", override_info["tooltip"].lower())
+            re.sub(r"\s+", " ", override_info["tooltip"].lower())
             if override_info is not None else ""
         )
         _expect(
