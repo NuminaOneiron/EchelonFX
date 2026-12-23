@@ -984,6 +984,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and "off skips depth samples in the history store" in use_depth_tip
         and "keeps only the epoch tag" in use_depth_tip
         and "framework depth range may still sample depth" in use_depth_tip
+        and "one usable-depth frame to re-prime the depth history" in use_depth_tip
         and "if(EFX_TAA_UseDepth){float4_sdFw0=EFX_Kernel_Texel(0);" in taa_store_depth_compact
         and "float4_sdFw1=EFX_Kernel_Texel(1);" in taa_store_depth_compact
         and "if(EFX_Kernel_DepthUsable(" in taa_store_depth_compact
