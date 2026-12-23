@@ -942,6 +942,38 @@ def audit(root: Path) -> tuple[int, list[str]]:
         errors,
     )
     checks += 1
+    history_blend = taa_uniforms.get("EFX_TAA_HistoryBlend")
+    history_blend_tip = (
+        re.sub(r"\s+", " ", history_blend["tooltip"].lower())
+        if history_blend is not None else ""
+    )
+    use_depth = taa_uniforms.get("EFX_TAA_UseDepth")
+    use_depth_tip = (
+        re.sub(r"\s+", " ", use_depth["tooltip"].lower())
+        if use_depth is not None else ""
+    )
+    taa_store_depth = function_body(taa, "EFX_TAA_StoreDepth")
+    taa_store_depth_compact = re.sub(r"\s+", "", taa_store_depth)
+    _expect(
+        history_blend is not None
+        and "base fraction" in history_blend_tip
+        and "shimmer reduction can raise it by up to 0.12" in history_blend_tip
+        and "motion confidence" in history_blend_tip
+        and "color/depth agreement" in history_blend_tip,
+        "TemporalStabilization: history contribution tooltip must describe the optional shimmer boost",
+        errors,
+    )
+    _expect(
+        use_depth is not None
+        and "off skips depth samples in the history store" in use_depth_tip
+        and "keeps only the epoch tag" in use_depth_tip
+        and "framework depth range may still sample depth" in use_depth_tip
+        and "if(EFX_TAA_UseDepth)" in taa_store_depth_compact
+        and "if(EFX_Kernel_DepthUsable(" in taa_store_depth_compact
+        and "returnfloat2(depth,EFX_TAA_CurrentEpochTag());" in taa_store_depth_compact,
+        "TemporalStabilization: disabled depth rejection must skip the unused store sample while preserving epoch freshness",
+        errors,
+    )
     detail_recovery = taa_uniforms.get("EFX_TAA_CatmullStrength")
     detail_recovery_tip = (
         re.sub(r"\s+", " ", detail_recovery["tooltip"].lower())
@@ -1034,7 +1066,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "resource-policy: all TAA resources must avoid unsafe cross-effect descriptor aliasing",
         errors,
     )
-    checks += 16
+    checks += 18
 
     # The four structural reconstruction effects inherit the Framework's
     # global depth range and do not expose local blending, grain or RT groups.
