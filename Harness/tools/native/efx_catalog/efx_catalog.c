@@ -3596,11 +3596,17 @@ static int run_self_test(void)
                 CHECK(test_cat->lut_profile_count == 10,
                       "mixed-format tiers add one profile rather than separate CUBE and PNG profiles");
                 {
-                    const char *mixed_profile = strstr((const char *)fxh_data, "if (profile == 4u) // Custom: Mixed Family");
-                    const char *mixed_atlas = mixed_profile ? strstr(mixed_profile, "// PNG-only atlas") : NULL;
-                    const char *next_profile = mixed_profile ? strstr(mixed_profile + 1, "if (profile == ") : NULL;
-                    CHECK(mixed_profile && mixed_atlas && (!next_profile || mixed_atlas < next_profile),
-                          "mixed-format profile uses the atlas fallback when one tier is PNG-only");
+                    const char *direct_block = strstr((const char *)fxh_data, "float3 EFX_Catalog_LUTSampleDirect(");
+                    const char *mixed_profile = direct_block
+                        ? strstr(direct_block, "if (profile == 4u) // Custom: Mixed Family") : NULL;
+                    const char *mixed_fallback = mixed_profile
+                        ? strstr(mixed_profile, "result = EFX_Catalog_LUTSample(inputColor, profile, quality, nearestOverride); // PNG-only atlas")
+                        : NULL;
+                    const char *next_profile = mixed_profile
+                        ? strstr(mixed_profile + 1, "if (profile == ") : NULL;
+                    CHECK(direct_block && mixed_profile && mixed_fallback
+                          && (!next_profile || mixed_fallback < next_profile),
+                          "mixed-format direct profile falls back to the atlas sampler when one tier is PNG-only");
                     CHECK(strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_4_TIER_COUNT 2") != NULL &&
                           strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_4_TIERS \"17,33\"") != NULL,
                           "mixed-format profile exposes both detected quality tiers");
