@@ -528,6 +528,16 @@ def audit(root: Path) -> tuple[int, list[str]]:
             f"{rel}: {override} must be a disabled-by-default bool",
             errors,
         )
+        override_tooltip = (
+            re.sub(r"\\s+", " ", override_info["tooltip"].lower())
+            if override_info is not None else ""
+        )
+        _expect(
+            "active framework depth region" in override_tooltip
+            and "full-screen framework settings apply" in override_tooltip,
+            f"{rel}: local override tooltip must explain Framework-region scope and full-screen fallback",
+            errors,
+        )
         _expect(clean.count(override) >= 2,
                 f"{rel}: {override} is not connected to its effect path", errors)
         _expect("EFX_Kernel_DebandDitherState" in clean,
@@ -565,7 +575,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         _expect(not other_overrides,
                 f"{rel}: unexpected local overrides for structural reconstruction: {sorted(other_overrides)!r}",
                 errors)
-        checks += 7
+        checks += 8
 
         closure = audit_include_closure(root, path, errors)
         _expect(bool(closure), f"{rel}: dependency closure is empty", errors)
