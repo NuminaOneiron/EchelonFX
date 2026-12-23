@@ -332,6 +332,17 @@ def _self_test() -> int:
           and temporal["declaredBytes"] == temporal_bytes,
           "temporal resource count and footprint match the manifest exactly; shared motion storage is accounted under Framework")
     gi_policy = next(x for x in p["effects"] if x["id"] == "EchelonFX_GlobalIllumination")
+    usrr_current_spec = next(
+        t for t in gi_policy.get("textures", [])
+        if t.get("name") == "EchelonFX_USRR_Current")
+    taa_resolved_spec = temporal_specs_by_name["EFX_TAA_Resolved"]
+    check(
+        usrr_current_spec.get("pooled") is True
+        and usrr_current_spec.get("widthScale") == taa_resolved_spec.get("widthScale") == 1
+        and usrr_current_spec.get("heightScale") == taa_resolved_spec.get("heightScale") == 1
+        and usrr_current_spec.get("format") == taa_resolved_spec.get("format") == "RGBA16F"
+        and taa_resolved_spec.get("pooled") is False,
+        "TAA resolve must stay unpooled because its full-resolution RGBA16F descriptor matches the shared pooled USRR_Current handoff")
     gi_scene_spec = next(t for t in gi_policy.get("textures", []) if t.get("name") == "EchelonFX_SceneMips")
     gi_effect_report = next(x for x in report["effects"] if x["id"] == "EchelonFX_GlobalIllumination")
     gi_scene_report = next(t for t in gi_effect_report["textures"] if t["name"] == "EchelonFX_SceneMips")
