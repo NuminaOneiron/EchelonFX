@@ -853,6 +853,17 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and final_strength["default"] == "0.0",
         "AtrousDenoiser: final refinement must be a float control disabled by default", errors,
     )
+    depth_sigma = atr_uniforms.get("EFX_ATR_DepthSigma", {})
+    depth_toggle = atr_uniforms.get("EFX_ATR_UseDepth", {})
+    _expect(
+        depth_sigma.get("label") == "Depth Edge Protection"
+        and depth_toggle.get("label") == "Enable Depth-Aware Weighting"
+        and "Requires Enable Depth-Aware Weighting" in depth_sigma.get("tooltip", "")
+        and "Enable Depth Edge Protection" not in depth_sigma.get("tooltip", ""),
+        "AtrousDenoiser: Depth Edge Protection tooltip must name its actual enabling control",
+        errors,
+    )
+    checks += 1
     optional_atrous_defaults = {
         "EFX_ATR_FinalIterationStrength": ("float", "0.0"),
         "EFX_ATR_NormalAware": ("bool", "false"),

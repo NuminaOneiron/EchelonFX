@@ -93,7 +93,7 @@ uniform float EFX_ATR_DepthSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-
         "of 1/value - |dz|/z against the pixel's own depth, the\n"
         "family convention; the adjacent Normal Edge Protection is\n"
         "the one that works in absolute normalized units). Requires\n"
-        "Enable Depth Edge Protection.\n"
+        "Enable Depth-Aware Weighting.\n"
         ""; > = 52.0;
 uniform bool EFX_ATR_NormalAware < ui_category = "Multi-Pass Atrous"; ui_label = "Enable Normal-Aware Weighting"; ui_tooltip =
         "When usable depth is available, estimates surface tilt\n"
