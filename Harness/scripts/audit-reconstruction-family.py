@@ -979,6 +979,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     taa = (root / EFFECTS["TemporalStabilization"]["path"]).read_text(encoding="utf-8", errors="replace")
     taa_resolve = function_body(taa, "EFX_TAA_Resolve")
     taa_output = function_body(taa, "EFX_TAA_Output")
+    taa_history_depth_epoch = function_body(taa, "EFX_TAA_StoredHistoryDepthEpoch")
     taa_passes, _ = _technique_metadata(taa, "EchelonFX_TemporalStabilization")
     _expect(
         taa_passes == ["ResolveTemporal", "Output", "StoreColorHistory", "StoreDepthHistory"],
@@ -992,6 +993,14 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and "if (!regionDepthFetched)" in taa_output
         and taa_output.count("EFX_Motion_ReprojectionInFrame(uv, motion, previousUV)") == 2,
         "TemporalStabilization: Reprojected History and History Rejection diagnostics must share the resolve's optional nearest-depth rescue",
+        errors,
+    )
+    _expect(
+        "tex2D(EFX_TAA_HistoryDepthSampler, previousUV).rg" in taa_history_depth_epoch
+        and "EFX_TAA_StoredHistoryDepthEpoch(previousUV)" in taa_output
+        and taa_output.count("EFX_TAA_StoredHistoryDepthEpoch(previousUV)") == 2
+        and "tex2D(EFX_TAA_HistoryDepthSampler, previousUV).rg" not in taa_output,
+        "TemporalStabilization: both history diagnostics must share one previous-depth/epoch sampling helper",
         errors,
     )
     _expect(
