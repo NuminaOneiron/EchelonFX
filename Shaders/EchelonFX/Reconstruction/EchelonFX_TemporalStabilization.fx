@@ -120,18 +120,18 @@ uniform int EFX_TAA_HistoryStabilizationHeader < ui_type = "radio"; ui_category 
         "below tune the Temporal Stabilization mode's history\n"
         "validation and are ignored by the Motion Blur mode."; > = 0;
 uniform bool EFX_TAA_UseDepth < ui_category = "Temporal Stabilization"; ui_label = "Enable Depth Rejection"; ui_tooltip =
-        "Rejects history across depth discontinuities using the\n"
-        "game depth buffer (relative depth change between the\n"
-        "current pixel and its reprojected history), which reduces\n"
-        "ghosting on moving silhouettes. Costs one depth fetch per\n"
-        "pixel and the stored depth history. Disable when depth is\n"
-        "unavailable or unrepresentative (UI or overlay frames)."; > = true;
+        "Rejects history when current and reprojected depth differ,\n"
+        "reducing ghosting at moving silhouettes. Requires usable\n"
+        "game depth. Off skips depth samples in the history store\n"
+        "and keeps only the epoch tag for freshness checks. The\n"
+        "Framework Depth Range may still sample depth for region\n"
+        "gating."; > = true;
 uniform float EFX_TAA_HistoryBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "History Contribution"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
-        "Maximum fraction of the output taken from the reprojected\n"
-        "history (default 0.82). Higher values smooth more temporal\n"
-        "noise and aliasing but lengthen trails; motion confidence\n"
-        "and color/depth agreement scale the actual weight per\n"
-        "pixel."; > = 0.82;
+        "Base fraction of the output taken from reprojected history.\n"
+        "Shimmer Reduction can raise it by up to 0.12 in calm\n"
+        "neighborhoods; motion confidence and color/depth agreement\n"
+        "reduce it per pixel. Higher values smooth more but can\n"
+        "lengthen trails."; > = 0.82;
 uniform float EFX_TAA_ColorReject < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Color Change Rejection"; ui_min = 0.5; ui_max = 16.0; ui_step = 0.5; ui_tooltip =
         "How strongly a color difference between the current pixel\n"
         "and its clamped history reduces history reuse. Higher\n"
@@ -631,8 +631,13 @@ float2 EFX_TAA_StoreDepth(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     // texel-1 depth-validity routing.
     bool _sdFwActive = EFX_Kernel_FrameworkActive(_sdFw0, EFX_TAA_FrameCount);
     float4 _sdFw1 = EFX_Kernel_Texel(1);
-    if (EFX_Kernel_DepthUsable(EFX_TAA_DepthAvailable, _sdFwActive, _sdFw1))
-        depth = EFX_SampleDepth(uv);
+    if (EFX_TAA_UseDepth)
+    {
+        if (EFX_Kernel_DepthUsable(EFX_TAA_DepthAvailable, _sdFwActive, _sdFw1))
+            depth = EFX_SampleDepth(uv);
+    }
+    // The epoch tag is always published for freshness validation, even when
+    // depth rejection is disabled and the depth channel remains zero.
     return float2(depth, EFX_TAA_CurrentEpochTag());
 }
 
