@@ -384,6 +384,13 @@ def audit(root):
     and "four-tap pattern" in bloom_quality_annotation
     and "separable blur modes" in bloom_quality_annotation,
     "Bloom: Quality tooltip must distinguish fixed-tap Dual-Filter sampling from quality-scaled separable modes")
+ bloom_curve_tip=(annotation(bloom_source,"EFX_Bloom_CurveSpread") or "").lower()
+ ck("multi-scale and hdr highlight bloom" in bloom_curve_tip
+    and "dual-filter and orton use fixed blends" in bloom_curve_tip,
+    "Bloom: Curve Spread tooltip must identify the implementations that consume the control")
+ bloom_edge_tip=(annotation(bloom_source,"EFX_Bloom_EdgeProtection") or "").lower()
+ ck("color-dissimilar taps" in bloom_edge_tip and "firefly" in bloom_edge_tip,
+    "Bloom: Edge Protection tooltip must describe both edge rejection and firefly suppression")
  ck("uses gamma-2.2 for SDR unless Exact sRGB Transfer is on;" in bloom_source
      and "scRGB is linear and PQ/HLG remain encoded" in bloom_source,
      "Bloom: threshold tooltip must describe the optional exact SDR transfer and encoded PQ/HLG path")
