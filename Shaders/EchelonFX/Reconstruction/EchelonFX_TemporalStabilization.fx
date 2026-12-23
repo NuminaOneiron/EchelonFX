@@ -54,7 +54,7 @@ sampler2D EFX_TAA_HistoryDepthSampler
     MagFilter = POINT; MinFilter = POINT;
 };
 
-texture2D EFX_TAA_Resolved < pooled = true; >
+texture2D EFX_TAA_Resolved < pooled = false; >
 {
     Width = BUFFER_WIDTH;
     Height = BUFFER_HEIGHT;
