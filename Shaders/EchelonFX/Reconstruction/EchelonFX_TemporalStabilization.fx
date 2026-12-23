@@ -111,10 +111,10 @@ uniform float EFX_TAA_FilteredJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Te
         "keeping a bounded motion streak. 0 gives evenly spaced\n"
         "samples; 1 uses the strongest low-discrepancy offset."; > = 0.5;
 uniform float EFX_TAA_FilteredVelocityClip < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Velocity Clip"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Limits the filtered blur vector toward its valid\n"
-        "three-by-three motion-vector neighborhood. 0 keeps the\n"
-        "published vector; 1 applies the strongest component-wise\n"
-        "clip to reject incoherent background vectors across edges."; > = 0.75;
+        "Limits the filtered blur vector to the component-wise\\n"
+        "bounds of valid vectors in the surrounding 3x3 neighborhood.\\n"
+        "0 keeps the published vector; 1 applies the full clip. If no\\n"
+        "neighbor vectors are valid, the published vector is kept."; > = 0.75;
 uniform int EFX_TAA_HistoryStabilizationHeader < ui_type = "radio"; ui_category = "Temporal Stabilization"; ui_label = " "; ui_text = "\nTemporal Stabilization : History Stabilization"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below tune the Temporal Stabilization mode's history\n"
@@ -653,6 +653,29 @@ float4 EFX_TAA_StoredHistoryTexel(float2 previousUV)
     return tex2D(EFX_TAA_HistoryColorLinear, previousUV);
 }
 
+// Add one valid motion vector to the component-wise neighborhood
+// interval. The first valid sample seeds the interval; later samples widen it.
+void EFX_TAA_AccumulateVelocityNeighbor(float4 sampleMotion,
+                                        inout float2 minMotion,
+                                        inout float2 maxMotion,
+                                        inout bool hasValidNeighbor)
+{
+    if (EFX_Motion_IsValid(sampleMotion) && sampleMotion.b > 0.0)
+    {
+        if (hasValidNeighbor)
+        {
+            minMotion = min(minMotion, sampleMotion.rg);
+            maxMotion = max(maxMotion, sampleMotion.rg);
+        }
+        else
+        {
+            minMotion = sampleMotion.rg;
+            maxMotion = sampleMotion.rg;
+            hasValidNeighbor = true;
+        }
+    }
+}
+
 float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 src = EFX_SampleColor(uv);
@@ -767,18 +790,30 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         float2 clippedMotion = motion.rg;
         if (EFX_TAA_FilteredVelocityClip > 0.0)
         {
-            float4 mn = EFX_Motion_Sample(uv + float2(0.0, -ReShade::PixelSize.y));
-            float4 ms = EFX_Motion_Sample(uv + float2(0.0,  ReShade::PixelSize.y));
-            float4 me = EFX_Motion_Sample(uv + float2( ReShade::PixelSize.x, 0.0));
-            float4 mw = EFX_Motion_Sample(uv + float2(-ReShade::PixelSize.x, 0.0));
-            float2 minMotion = clippedMotion;
-            float2 maxMotion = clippedMotion;
-            if (EFX_Motion_IsValid(mn) && mn.b > 0.0) { minMotion = min(minMotion, mn.rg); maxMotion = max(maxMotion, mn.rg); }
-            if (EFX_Motion_IsValid(ms) && ms.b > 0.0) { minMotion = min(minMotion, ms.rg); maxMotion = max(maxMotion, ms.rg); }
-            if (EFX_Motion_IsValid(me) && me.b > 0.0) { minMotion = min(minMotion, me.rg); maxMotion = max(maxMotion, me.rg); }
-            if (EFX_Motion_IsValid(mw) && mw.b > 0.0) { minMotion = min(minMotion, mw.rg); maxMotion = max(maxMotion, mw.rg); }
-            float2 neighborhoodClipped = clamp(clippedMotion, minMotion, maxMotion);
-            clippedMotion = lerp(clippedMotion, neighborhoodClipped, saturate(EFX_TAA_FilteredVelocityClip));
+            // Exclude the center vector from its own clamp interval; otherwise
+            // clamp(center, min, max) is an identity and cannot reject outliers.
+            const float2 motionStep = ReShade::PixelSize;
+            float2 minMotion = 0.0.xx;
+            float2 maxMotion = 0.0.xx;
+            bool hasValidNeighbor = false;
+
+            // Sample the eight surrounding texels of the 3x3 motion field.
+            EFX_TAA_AccumulateVelocityNeighbor(EFX_Motion_Sample(uv + float2(-motionStep.x, -motionStep.y)), minMotion, maxMotion, hasValidNeighbor);
+            EFX_TAA_AccumulateVelocityNeighbor(EFX_Motion_Sample(uv + float2(0.0, -motionStep.y)), minMotion, maxMotion, hasValidNeighbor);
+            EFX_TAA_AccumulateVelocityNeighbor(EFX_Motion_Sample(uv + float2(motionStep.x, -motionStep.y)), minMotion, maxMotion, hasValidNeighbor);
+            EFX_TAA_AccumulateVelocityNeighbor(EFX_Motion_Sample(uv + float2(-motionStep.x, 0.0)), minMotion, maxMotion, hasValidNeighbor);
+            EFX_TAA_AccumulateVelocityNeighbor(EFX_Motion_Sample(uv + float2(motionStep.x, 0.0)), minMotion, maxMotion, hasValidNeighbor);
+            EFX_TAA_AccumulateVelocityNeighbor(EFX_Motion_Sample(uv + float2(-motionStep.x, motionStep.y)), minMotion, maxMotion, hasValidNeighbor);
+            EFX_TAA_AccumulateVelocityNeighbor(EFX_Motion_Sample(uv + float2(0.0, motionStep.y)), minMotion, maxMotion, hasValidNeighbor);
+            EFX_TAA_AccumulateVelocityNeighbor(EFX_Motion_Sample(uv + float2(motionStep.x, motionStep.y)), minMotion, maxMotion, hasValidNeighbor);
+
+            // Preserve the published vector when the surrounding ring is invalid.
+            if (hasValidNeighbor)
+            {
+                float2 neighborhoodClipped = clamp(motion.rg, minMotion, maxMotion);
+                clippedMotion = lerp(motion.rg, neighborhoodClipped,
+                                     saturate(EFX_TAA_FilteredVelocityClip));
+            }
         }
 
         float3 blurSum = src.rgb;

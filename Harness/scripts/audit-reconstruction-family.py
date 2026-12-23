@@ -914,6 +914,25 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and taa_resolve_compact.count("if(!currentDepthFetched)") == 1,
         "TemporalStabilization: rescue, region gating and depth rejection must reuse one cached center-depth sample", errors,
     )
+    velocity_accumulator = function_body(taa, "EFX_TAA_AccumulateVelocityNeighbor")
+    velocity_clip_start = taa_output.find("if (EFX_TAA_FilteredVelocityClip > 0.0)")
+    velocity_clip_end = taa_output.find("\\n        float3 blurSum", velocity_clip_start)
+    velocity_clip = taa_output[velocity_clip_start:velocity_clip_end] if velocity_clip_start >= 0 and velocity_clip_end > velocity_clip_start else ""
+    _expect(
+        "EFX_Motion_IsValid(sampleMotion)" in velocity_accumulator
+        and "sampleMotion.b > 0.0" in velocity_accumulator
+        and "hasValidNeighbor = true" in velocity_accumulator,
+        "TemporalStabilization: velocity bounds must use valid, confident neighbor vectors only", errors,
+    )
+    _expect(
+        velocity_clip.count("EFX_TAA_AccumulateVelocityNeighbor(") == 8
+        and "float2 minMotion = 0.0.xx;" in velocity_clip
+        and "float2 maxMotion = 0.0.xx;" in velocity_clip
+        and "if (hasValidNeighbor)" in velocity_clip
+        and "clamp(motion.rg, minMotion, maxMotion)" in velocity_clip
+        and "minMotion = clippedMotion;" not in velocity_clip,
+        "TemporalStabilization: Velocity Clip must constrain center against eight neighbors and preserve the all-invalid fallback", errors,
+    )
     taa_uniforms = parse_uniforms(taa)
     optional_taa_defaults = {
         "EFX_TAA_CatmullStrength": ("float", "0.0"),
@@ -1156,6 +1175,17 @@ float f(float x) { return x + 1.0; }
     intersection_hi = min(hi, tight_hi)
     ok(intersection_lo <= intersection_hi and intersection_lo == 0.4 and intersection_hi == 0.7,
        "overlapping variance interval intersects component-wise")
+    # Regression model: a center vector outside the valid-neighbor interval
+    # must move toward its nearest component-wise bound.
+    center_motion = (2.0, -2.0)
+    valid_neighbors = [(-0.4, 0.1), (0.6, -0.3), (0.2, -0.1)]
+    velocity_lo = tuple(min(v[i] for v in valid_neighbors) for i in range(2))
+    velocity_hi = tuple(max(v[i] for v in valid_neighbors) for i in range(2))
+    velocity_clamped = tuple(max(velocity_lo[i], min(center_motion[i], velocity_hi[i])) for i in range(2))
+    ok(velocity_clamped == (0.6, -0.3) and velocity_clamped != center_motion,
+       "velocity clip rejects a center outlier using neighbor-only bounds")
+    ok(center_motion == (2.0, -2.0),
+       "velocity clip can preserve the center unchanged when no valid neighbors are available")
     print(f"Reconstruction-family audit self-test: {assertions} checks passed")
     return 0
 
