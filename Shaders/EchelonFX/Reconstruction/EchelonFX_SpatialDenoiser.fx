@@ -264,15 +264,6 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float3 diagnostic = 0.0.xxx;
     if (dnActive)
     {
-    // Compute neighborhood extrema only for the impulse clamp, variance
-    // filter and edge diagnostic. The bilateral branches use their weights
-    // directly and do not consume these statistics.
-    float3 edgeMin = 0.0.xxx, edgeMax = 0.0.xxx;
-    if (EFX_DN_Implementation >= 2)
-    {
-        edgeMin = min(src.rgb, min(min(n, s), min(e, w)));
-        edgeMax = max(src.rgb, max(max(n, s), max(e, w)));
-    }
     float lumaCenter = EFX_Luma(src.rgb);
     float lumaNeighbor = 0.0;
     float edgeMagnitude = 0.0;
@@ -347,8 +338,10 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float edgeConfidence = saturate(1.0 - edgeMagnitude * EFX_DN_ColorSigma * 0.025);
         float adaptiveStrength = EFX_DN_Strength * lerp(0.85, 0.35, varianceConfidence) * edgeConfidence;
         float3 neighborMean = (n + s + e + w) * 0.25;
-        float3 robustMean = clamp(neighborMean, edgeMin - 0.015, edgeMax + 0.015);
-        rawRGB = lerp(src.rgb, robustMean, adaptiveStrength * saturate(1.0 - edgeMagnitude * 3.0));
+        // A component-wise arithmetic mean is already inside the convex
+        // hull of its four input samples; an additional extrema clamp is an
+        // identity and would only add min/max ALU.
+        rawRGB = lerp(src.rgb, neighborMean, adaptiveStrength * saturate(1.0 - edgeMagnitude * 3.0));
     }
     else if (EFX_DN_Implementation == 2)
     {
@@ -358,8 +351,9 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float neighborLuma = EFX_Luma(neighborMean);
         float impulse = saturate((abs(lumaCenter - neighborLuma) - 0.01) * EFX_DN_ColorSigma);
         impulse *= depthAgreement;
-        float3 clampedMean = clamp(neighborMean, edgeMin - 0.02, edgeMax + 0.02);
-        rawRGB = lerp(src.rgb, clampedMean, impulse * EFX_DN_Strength);
+        // The neighbor mean is bounded by the same four samples; no
+        // second extrema clamp is needed before the impulse blend.
+        rawRGB = lerp(src.rgb, neighborMean, impulse * EFX_DN_Strength);
     }
     else if (EFX_DN_Implementation >= 0 && EFX_DN_Implementation <= 1)
     {

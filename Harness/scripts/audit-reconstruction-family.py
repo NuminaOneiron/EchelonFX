@@ -761,7 +761,15 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "SpatialDenoiser: optional moment clamp must remain zero-disabled and strength-gated",
         errors,
     )
-    checks += 1
+    dn_compact = re.sub(r"\s+", "", dn_pixel)
+    _expect(
+        "edgeMin" not in dn_pixel and "edgeMax" not in dn_pixel
+        and "rawRGB=lerp(src.rgb,neighborMean,adaptiveStrength*saturate(1.0-edgeMagnitude*3.0));" in dn_compact
+        and "rawRGB=lerp(src.rgb,neighborMean,impulse*EFX_DN_Strength);" in dn_compact,
+        "SpatialDenoiser: impulse and variance means must not pay for redundant extrema clamps",
+        errors,
+    )
+    checks += 2
     checks += 8
 
     atr = (root / EFFECTS["AtrousDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
