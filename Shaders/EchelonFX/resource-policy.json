@@ -103,10 +103,10 @@
           "height": 1,
           "depth": 1,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 0,
           "lastPass": 1,
-          "notes": "Single-fragment quality-scaled log-luminance estimate; scratch."
+          "notes": "Single-fragment quality-scaled log-luminance estimate; per-frame scratch, pooled."
         },
         {
           "name": "EFX_HDR_ExposureAdaptedTex",
@@ -115,10 +115,10 @@
           "height": 1,
           "depth": 1,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 1,
           "lastPass": 9,
-          "notes": "Current adapted exposure value and frame/epoch validity tags."
+          "notes": "Current-frame adapted exposure and validity tags; pooled output. Persistent previous-frame state lives in EFX_HDR_ExposureHistoryTex."
         },
         {
           "name": "EFX_HDR_ExposureHistoryTex",
@@ -163,10 +163,10 @@
           "height": 1,
           "depth": 1,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 5,
           "lastPass": 9,
-          "notes": "Temporal adapted measured-min state; never pooled."
+          "notes": "Current-frame adapted measured-min result; pooled output. Persistent previous-frame state lives in EFX_HDR_NormHistoryMinTex."
         },
         {
           "name": "EFX_HDR_NormAdaptedMaxTex",
@@ -175,10 +175,10 @@
           "height": 1,
           "depth": 1,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 6,
           "lastPass": 9,
-          "notes": "Temporal adapted measured-max state; never pooled."
+          "notes": "Current-frame adapted measured-max result; pooled output. Persistent previous-frame state lives in EFX_HDR_NormHistoryMaxTex."
         },
         {
           "name": "EFX_HDR_NormHistoryMinTex",
@@ -258,7 +258,7 @@
         }
       },
       "assets": [],
-      "notes": "Eleven-pass pipeline unchanged from the former EchelonFX_HDRColor.fx: automatic exposure uses a small 1x1 stats/adaptation chain with a quality-scaled metering grid (the estimate is approximate rather than a histogram); Adaptive Normalization adds two 32x32 pooled statistics grids and four persistent 1x1 temporal state textures; the half-resolution guided analysis serves Guided Range Recovery. The tone-mapping/grading/gamut/LUT display-transform stages and their quality ladders (the former lutResolution/customLutSampling profile fields) and the nine generated RGBA8 LUT catalog assets moved to the dedicated EchelonFX_ColorTone.fx effect (ordering Color Tone after HDR is required for the documented Highlight Expansion pairing: without a downstream tone operator the reconstruction's expanded values clip at white). The former per-effect output dither and the pre-tonemap debanding remain superseded by the framework-wide Debanding & Dithering; the effect integrates that system (override toggle, debug base 10). Chromatic aberration remains removed with the rework. Color management remains display/input dependent (it lives in the Color Tone effect)."
+      "notes": "Eleven-pass pipeline: a 1x1 exposure statistics target, a current-frame adapted exposure result, and an unpooled persistent exposure history; two pooled 32x32 normalization statistics grids, two current-frame adapted normalization results, and two unpooled persistent normalization histories; one pooled half-resolution Guided Range Recovery analysis target; and the full-resolution composite. All current-frame intermediates are pool-eligible; only the three previous-frame history textures remain unpooled. Color Tone owns the display transform, grading and LUT stages and should follow HDR when Highlight Expansion is selected."
     },
     {
       "id": "EchelonFX_ColorTone",
@@ -477,7 +477,7 @@
           "pooled": true,
           "firstPass": 5,
           "lastPass": 6,
-          "notes": "Half-resolution third-scale reconstruction of the Multi-Scale/HDR/Depth-Focused bloom curve mix (BloomScale3 pass); the composite fetches it bilinearly instead of running the former inline full-resolution ring gather."
+          "notes": "Half-resolution third-scale reconstruction used by Multi-Scale Bloom and HDR Highlight Bloom; the composite fetches it bilinearly."
         }
       ],
       "qualityProfiles": {
@@ -499,7 +499,7 @@
         }
       },
       "assets": [],
-      "notes": "Seven-pass pipeline: the unified-contract bright pass at ceil-half resolution (the bloom extract), four pooled ceil-half RGBA16F implementation stages through the horizontal/blur ping-pong pair, the half-resolution third-scale reconstruction pass, then the full-resolution composite. Four ceil-half RGBA16F pooled resources (the four chain buffers - the former temporal-persistence history texture was removed with the temporal feature in the Bloom-1 refactor). Four implementations behind one unified contract: Multi-Scale Bloom, Dual-Filter Bloom, Orton Glow and HDR Highlight Bloom (the None bypass and Depth-Focused Bloom implementation were removed; the master Strength = 0 fast-path at the composite handles the disabled case). The in-chain depth gate, the silhouette-edge depth mask, the per-tap depth-edge rejection, the firefly suppression, the Gaussian bloom-curve mean/spread dials, the depth-focus subgroup, the Motion Vectors group and the temporal-history store pass were all removed in the Bloom-1 refactor. Split from the former EchelonFX_BloomDiffusion.fx: the separated Diffusion stage (its EFX_Diffuse_SourceTex buffer, renamed EFX_Diffusion_SourceTex) is now the dedicated EchelonFX_Diffusion.fx effect; the shared master Strength/Intensity pair and the Edge Protection dial stay here and govern the bloom contribution only. The Lens Dirt & Flare stage had already migrated to EchelonFX_AdaptiveLens.",
+      "notes": "Seven-pass pipeline: one half-resolution bright extraction, four pooled half-resolution RGBA16F separable-chain stages, one half-resolution third-scale reconstruction, and one full-resolution composite. Dual-Filter uses the extract target as its up-chain output; Multi-Scale and HDR Highlight Bloom use the third scale in their recombination. Orton Glow uses the threshold-free scene extraction. All four half-resolution targets are pooled scratch, and the composite bypasses the chain when the master contribution is inactive.",
       "budgetNote": "Budgets derived from the declared-footprint estimates (four ceil-half RGBA16F resources = 4 x ceil(w/2) x ceil(h/2) x 8 bytes) plus 2 MiB slack at each resolution, rounded up; split from the former EchelonFX_BloomDiffusion budget. Bloom-1 refactor: the temporal bloom history texture was removed (the temporal persistence feature was retired); budgets adjusted down to reflect the four-texture chain."
     },
     {
@@ -541,7 +541,7 @@
         }
       },
       "assets": [],
-      "notes": "Two-pass pipeline: the dedicated scene-light source extraction at ceil-half resolution (the stage's own bright pass with the Diffusion threshold/knee and the documented fixed 12x expansion ceiling) and the full-resolution composite, with the falloff-shaped desaturatable wide gather and the tinted threshold-independent halation gather (threshold-independent = no additional halation threshold beyond the stage's own extracted source, which the Diffusion threshold still gates) computed inside the composite (no extra gather passes). Split from the former EchelonFX_BloomDiffusion.fx; consumes no bloom buffer, so it composes with every bloom implementation including Bloom's None (ordering after Bloom is recommended, not required - it only decides whether the bloom glow participates in the diffusion/halation gather). The former Use Diffusion bool toggle is now the None-first Implementation selector (None / Falloff Wide Gather); uniform renames EFX_Bloom_Diffusion*/EFX_Bloom_Halation* -> EFX_Diffusion_* are documented in the effect-catalog entry and the file header.",
+      "notes": "Two-pass pipeline: one pooled ceil-half RGBA16F scene-light source extraction and one full-resolution composite. The composite performs the selected wide diffusion gather and optional tinted halation gather directly, without additional intermediate passes. Diffusion owns its source buffer and does not sample Bloom buffers; ordering after Bloom is optional and only changes which already-composited glow enters the source frame.",
       "budgetNote": "Budgets derived from the declared-footprint estimate (one pooled ceil-half RGBA16F source buffer = ceil(w/2) x ceil(h/2) x 8 bytes) plus 2 MiB slack at each resolution, rounded up; split from the former EchelonFX_BloomDiffusion budget."
     },
     {

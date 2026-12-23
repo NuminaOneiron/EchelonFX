@@ -203,6 +203,26 @@ def audit(root):
   for n,want in expected_pool.items():
    ck(pool(effect_source,n) is want,
       f"{family}: pooled policy for {n} must be {str(want).lower()}")
+ policy_path=root/"Shaders/EchelonFX/resource-policy.json"
+ try:
+  resource_policy=json.loads(policy_path.read_text(encoding="utf-8"))
+  resource_effects={item.get("id"):item for item in resource_policy.get("effects",[]) if isinstance(item,dict)}
+ except (OSError,json.JSONDecodeError):
+  resource_effects={}
+  ck(False,"Color resources: resource-policy.json must be readable JSON")
+ for family,expected_pool in POOL.items():
+  policy_effect=resource_effects.get("EchelonFX_"+family)
+  ck(policy_effect is not None,
+     f"{family}: resource-policy entry must exist")
+  if policy_effect is None:
+   continue
+  resource_textures={item.get("name"):item for item in policy_effect.get("textures",[]) if isinstance(item,dict)}
+  ck(set(resource_textures)==set(expected_pool),
+     f"{family}: resource-policy texture inventory must match the shader-owned intermediate targets")
+  for name,want in expected_pool.items():
+   item=resource_textures.get(name)
+   ck(item is not None and item.get("pooled") is want,
+      f"{family}: resource-policy pooling for {name} must match the shader's {str(want).lower()} declaration")
  if "ColorTone" in S:
   ct=strip((root/"Shaders/EchelonFX/Color/EchelonFX_ColorTone.fx").read_text(encoding="utf-8"))
   ck("SDR tone-mapping uses gamma-2.2 unless Exact sRGB Transfer" in ct

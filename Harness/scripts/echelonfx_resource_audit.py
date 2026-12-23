@@ -273,12 +273,10 @@ def _self_test() -> int:
     hdr = next(x for x in report["effects"] if x["id"] == "EchelonFX_HDR")
     hdr_manifest = next(x for x in p["effects"] if x["id"] == "EchelonFX_HDR")
     atlas_format_sizes = p.get("accounting", {}).get("formatsBytesPerPixel", {})
-    # HDR resource set (unchanged by the split): the two pooled 32x32
-    # normalization grids, seven persistent 1x1 RGBA16F state textures (the
-    # exposure trio plus the four normalization adapted/history pairs) and the
-    # pooled half-resolution guided-analysis buffer (scaled2d, ceil-half of
-    # the reference resolution). The generated LUT catalog assets moved with
-    # the LUT stage to EchelonFX_ColorTone's generated include.
+    # HDR resource set: two pooled 32x32 normalization statistics grids,
+    # four pooled current-frame 1x1 adapted/statistics outputs, three unpooled
+    # persistent 1x1 history textures, and one pooled half-resolution guided
+    # analysis buffer. Color Tone owns the generated LUT catalog assets.
     hdr_1x1_count = sum(1 for t in hdr_manifest.get("textures", []) if t.get("width") == 1 and t.get("height") == 1)
     hdr_grid_bytes = sum(t["width"] * t["height"] * atlas_format_sizes[t["format"]]
                          for t in hdr_manifest.get("textures", []) if "width" in t and not (t.get("width") == 1 and t.get("height") == 1))

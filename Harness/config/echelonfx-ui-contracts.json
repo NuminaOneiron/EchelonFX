@@ -2365,6 +2365,7 @@
               "title": "Bloom : Glow Body",
               "controls": [
                 "Radius",
+                "Symmetric Gaussian Sampling",
                 "Blur Intensity",
                 "Bloom Curve Spread",
                 "Edge Protection"

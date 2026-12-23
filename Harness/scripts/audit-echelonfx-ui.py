@@ -307,6 +307,53 @@ def _audit_source(source: str, contract: dict[str, Any], relative_path: str) -> 
                 f"expected {expected_labels!r}, got {actual_labels!r}"
             )
 
+    expected_groups = contract.get("groups")
+    if expected_groups is not None:
+        if not isinstance(expected_groups, dict):
+            issues.append(f"{relative_path}: groups contract must be an object")
+        else:
+            if set(expected_groups) != set(categories):
+                issues.append(
+                    f"{relative_path}: group categories differ; "
+                    f"expected {sorted(expected_groups)!r}, got {sorted(categories)!r}"
+                )
+            for category in categories:
+                expected_group = expected_groups.get(category)
+                if not isinstance(expected_group, dict):
+                    issues.append(f"{relative_path}: missing group contract for {category!r}")
+                    continue
+
+                expected_primary = expected_group.get("primary", [])
+                actual_primary = primary.get(category, [])
+                if actual_primary != expected_primary:
+                    issues.append(
+                        f"{relative_path}: {category} primary controls differ; "
+                        f"expected {expected_primary!r}, got {actual_primary!r}"
+                    )
+
+                expected_sections = expected_group.get("sections", [])
+                if not isinstance(expected_sections, list):
+                    issues.append(f"{relative_path}: {category} sections contract must be a list")
+                    continue
+                normalized_expected: list[tuple[str, list[str]]] = []
+                for section in expected_sections:
+                    if not isinstance(section, dict):
+                        issues.append(f"{relative_path}: {category} has a malformed section contract")
+                        continue
+                    title = section.get("title")
+                    controls = section.get("controls", [])
+                    if not isinstance(title, str) or not isinstance(controls, list):
+                        issues.append(f"{relative_path}: {category} has a malformed section title/control list")
+                        continue
+                    normalized_expected.append((title, controls))
+
+                actual_sections = sections.get(category, [])
+                if normalized_expected != actual_sections:
+                    issues.append(
+                        f"{relative_path}: {category} subgroup control order differs; "
+                        f"expected {normalized_expected!r}, got {actual_sections!r}"
+                    )
+
     for category, category_sections in sections.items():
         for title, controls in category_sections:
             if not controls:
@@ -449,6 +496,13 @@ def _self_test() -> int:
         "categoryOrder": ["Primary", "Secondary"],
         "sections": [["Primary", "Primary : Projection"]],
         "primaryControls": {"Secondary": ["Enable"]},
+        "groups": {
+            "Primary": {
+                "primary": ["Mode"],
+                "sections": [{"title": "Primary : Projection", "controls": ["Value"]}],
+            },
+            "Secondary": {"primary": ["Enable"], "sections": []},
+        },
     }
     issues, controls, sections = _audit_source(sample, contract, "SelfTest.fx")
     if issues or controls != 4 or sections != 1:
@@ -460,6 +514,33 @@ def _self_test() -> int:
     issues, _, _ = _audit_source(sample, wrong_order, "SelfTest.fx")
     if not any("category order differs" in issue for issue in issues):
         print("self-test failed: category-order drift was not detected", file=sys.stderr)
+        return 1
+
+    wrong_primary = {
+        **contract,
+        "groups": {
+            **contract["groups"],
+            "Primary": {**contract["groups"]["Primary"], "primary": []},
+        },
+    }
+    issues, _, _ = _audit_source(sample, wrong_primary, "SelfTest.fx")
+    if not any("Primary primary controls differ" in issue for issue in issues):
+        print("self-test failed: nested primary-control drift was not detected", file=sys.stderr)
+        return 1
+
+    wrong_section_controls = {
+        **contract,
+        "groups": {
+            **contract["groups"],
+            "Primary": {
+                **contract["groups"]["Primary"],
+                "sections": [{"title": "Primary : Projection", "controls": []}],
+            },
+        },
+    }
+    issues, _, _ = _audit_source(sample, wrong_section_controls, "SelfTest.fx")
+    if not any("Primary subgroup control order differs" in issue for issue in issues):
+        print("self-test failed: subgroup-control drift was not detected", file=sys.stderr)
         return 1
 
     empty_group = sample.replace(
