@@ -36,8 +36,9 @@ output.
 // resolver and store-time neighborhood clamp. This effect does not ray-march,
 // generate stochastic rays, or consume the lighting bus.
 
-// History resources must NOT be pooled: their contents are deliberately reused
-// across frames. pooled=true is appropriate for scratch resources, not history.
+// ReShade pools matching descriptors across effect files without tracking
+// technique lifetimes. Keep histories and any scratch that can collide with a
+// live cross-effect handoff unpooled, even when that scratch is frame-local.
 texture2D EFX_TAA_HistoryColor < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
 sampler2D EFX_TAA_HistoryColorLinear
 {
@@ -54,6 +55,9 @@ sampler2D EFX_TAA_HistoryDepthSampler
     MagFilter = POINT; MinFilter = POINT;
 };
 
+// Its full-resolution RGBA16F descriptor matches the shared USRR_Current
+// handoff, so pooling could overwrite cross-effect reservoir data if effects
+// are reordered. Keep this frame-local intermediate in a distinct allocation.
 texture2D EFX_TAA_Resolved < pooled = false; >
 {
     Width = BUFFER_WIDTH;
