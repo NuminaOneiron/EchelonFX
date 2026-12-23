@@ -654,6 +654,14 @@ float4 EFX_TAA_StoredHistoryTexel(float2 previousUV)
     return tex2D(EFX_TAA_HistoryColorLinear, previousUV);
 }
 
+// Read the previous-frame depth/epoch payload through one shared sampling site.
+// Reprojected History and History Rejection Reasons are mutually exclusive
+// diagnostics, but keeping their identical fetch in one helper prevents drift.
+float2 EFX_TAA_StoredHistoryDepthEpoch(float2 previousUV)
+{
+    return tex2D(EFX_TAA_HistoryDepthSampler, previousUV).rg;
+}
+
 // Add one valid motion vector to the component-wise neighborhood
 // interval. The first valid sample seeds the interval; later samples widen it.
 void EFX_TAA_AccumulateVelocityNeighbor(float4 sampleMotion,
@@ -915,7 +923,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         float4 stored = EFX_TAA_StoredHistoryTexel(previousUV);
         if (abs(stored.a - EFX_TAA_PreviousTag()) >= 0.25)
             return dimmed;
-        float2 storedDepthEpoch = tex2D(EFX_TAA_HistoryDepthSampler, previousUV).rg;
+        float2 storedDepthEpoch = EFX_TAA_StoredHistoryDepthEpoch(previousUV);
         if (abs(storedDepthEpoch.g - EFX_TAA_PreviousEpochTag()) >= 0.25)
             return dimmed;
         return float4(stored.rgb, 1.0);
@@ -954,7 +962,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             && EFX_Motion_Confidence(motion) < EFX_TAA_MotionConfidence)
             return float4(1.0, 0.6, 0.8, 1.0);
         float4 storedHistory = EFX_TAA_StoredHistoryTexel(previousUV);
-        float2 storedDepthEpoch = tex2D(EFX_TAA_HistoryDepthSampler, previousUV).rg;
+        float2 storedDepthEpoch = EFX_TAA_StoredHistoryDepthEpoch(previousUV);
         // Output runs before StoreColor and StoreDepth, so these are the
         // previous-frame tags that Resolve compared before accepting history.
         // This keeps the white stale/unseeded bucket aligned with the actual
