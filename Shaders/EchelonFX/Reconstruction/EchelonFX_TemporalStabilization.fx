@@ -936,7 +936,8 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // the nonzero local confidence threshold inside the Framework region,
         // blue off-screen reprojection, white unseeded/stale history (the
         // tag+epoch freshness rejection - press F9 to reseed), orange
-        // rejected by color/depth agreement (weight<=0), green accepted.
+        // zero final history weight (for example color/depth rejection or
+        // motion-distance decay), green accepted.
         if (EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2) return float4(0.5.xxx, 1.0);
         if (EFX_TAA_ResetHistory || EFX_TAA_FrameCount <= 0
             || (EFX_TAA_HistoryBlend <= 0.0 && EFX_TAA_ShimmerReduction <= 0.0))

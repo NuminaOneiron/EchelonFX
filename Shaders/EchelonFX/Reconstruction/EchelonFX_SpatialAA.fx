@@ -293,9 +293,10 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float dS = EFX_SampleDepth(uv + float2(0, px.y));
         float dE = EFX_SampleDepth(uv + float2( px.x,0));
         float dW = EFX_SampleDepth(uv + float2(-px.x,0));
-        // Relative depth span: scale-invariant across the depth range, so the
-        // same gate works at near and far depths. A span above the cull
-        // tolerance (~2% of the local depth) marks a silhouette discontinuity.
+        // Normalize the largest center-to-neighbor delta by local depth,
+        // floored at 0.025 to avoid unstable near-zero division. This is a
+        // soft edge stop: the factor fades linearly to zero at a 50% relative
+        // span rather than imposing a binary depth-cull threshold.
         float depthScale = max(regionDepth, 0.025);
         float maxDelta = max(max(abs(dN - regionDepth), abs(dS - regionDepth)),
                              max(abs(dE - regionDepth), abs(dW - regionDepth))) / depthScale;
