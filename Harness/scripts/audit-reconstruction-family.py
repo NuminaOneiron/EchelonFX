@@ -949,7 +949,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     shimmer = taa_uniforms.get("EFX_TAA_ShimmerReduction")
     shimmer_tip = (
-        re.sub(r"\\s+", " ", shimmer["tooltip"].lower())
+        re.sub(r"\s+", " ", shimmer["tooltip"].lower())
         if shimmer is not None else ""
     )
     _expect(
