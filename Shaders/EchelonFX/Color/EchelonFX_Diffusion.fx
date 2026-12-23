@@ -127,16 +127,16 @@ uniform int EFX_Diffusion_SourceHeader < ui_type = "radio"; ui_category = "Diffu
         ""; > = 0;
 
 uniform float EFX_Diffusion_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.005; ui_tooltip =
-        "Sets the luminance threshold for the core diffusion veil.\n"
-        "It also keys Vintage Film and Optical Printing responses.\n"
-        "The separate Halation sub-stage uses its own Knee ramp.\n"
-        "Thresholds use source-domain RGB/luma; PQ/HLG remain\n"
-        "encoded, not decoded to linear light.\n"
+        "Sets the highlight key used by all four diffusion styles.\n"
+        "It also sets veil gamma from 0.6 to 3.0, changing how\n"
+        "quickly the gathered glow rises through the tonal range.\n"
+        "The separate Halation stage uses its own Knee ramp.\n"
+        "PQ/HLG source values remain encoded, not linearized.\n"
         ""; > = 0.30;
 uniform float EFX_Diffusion_Knee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Knee"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Controls softness of the post-gather luminance ramp. Lower\n"
-        "values create a sharper transition; higher values spread\n"
-        "the response across more tones.\n"
+        "Controls the width of the core highlight-key transition and\n"
+        "the separate Halation bright-mass ramp. Lower values sharpen\n"
+        "both transitions; the shader enforces a small minimum width.\n"
         ""; > = 0.5;
 uniform float EFX_Diffusion_ShadowVeil < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Shadow Veil"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls the residual shadow wash in Pro-Mist / Soft FX,\n"
