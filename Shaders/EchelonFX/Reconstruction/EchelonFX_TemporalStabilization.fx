@@ -799,13 +799,14 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             EFX_TAA_AccumulateVelocityNeighbor(EFX_Motion_Sample(uv + float2(0.0, motionStep.y)), minMotion, maxMotion, hasValidNeighbor);
             EFX_TAA_AccumulateVelocityNeighbor(EFX_Motion_Sample(uv + float2(motionStep.x, motionStep.y)), minMotion, maxMotion, hasValidNeighbor);
 
-            // Preserve the published vector when the surrounding ring is invalid.
-            if (hasValidNeighbor)
-            {
-                float2 neighborhoodClipped = clamp(motion.rg, minMotion, maxMotion);
-                clippedMotion = lerp(motion.rg, neighborhoodClipped,
-                                     saturate(EFX_TAA_FilteredVelocityClip));
-            }
+            // Collapse the interval to the center when no neighbor is
+            // valid; the clamp then becomes an exact identity without a
+            // per-pixel branch.
+            const float2 minBound = hasValidNeighbor ? minMotion : motion.rg;
+            const float2 maxBound = hasValidNeighbor ? maxMotion : motion.rg;
+            const float2 neighborhoodClipped = clamp(motion.rg, minBound, maxBound);
+            clippedMotion = lerp(motion.rg, neighborhoodClipped,
+                                 saturate(EFX_TAA_FilteredVelocityClip));
         }
 
         float3 blurSum = src.rgb;

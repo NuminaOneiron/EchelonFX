@@ -932,8 +932,10 @@ def audit(root: Path) -> tuple[int, list[str]]:
         velocity_clip.count("EFX_TAA_AccumulateVelocityNeighbor(") == 8
         and "float2 minMotion = 1.0e20.xx;" in velocity_clip
         and "float2 maxMotion = -1.0e20.xx;" in velocity_clip
-        and "if (hasValidNeighbor)" in velocity_clip
-        and "clamp(motion.rg, minMotion, maxMotion)" in velocity_clip
+        and "hasValidNeighbor ? minMotion : motion.rg" in velocity_clip
+        and "hasValidNeighbor ? maxMotion : motion.rg" in velocity_clip
+        and "clamp(motion.rg, minBound, maxBound)" in velocity_clip
+        and "if (hasValidNeighbor)" not in velocity_clip
         and "minMotion = clippedMotion;" not in velocity_clip,
         "TemporalStabilization: Velocity Clip must constrain center against eight neighbors and preserve the all-invalid fallback", errors,
     )
