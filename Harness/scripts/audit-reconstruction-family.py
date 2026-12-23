@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import struct
 import sys
 from pathlib import Path
 from typing import Any
@@ -1383,21 +1384,38 @@ float f(float x) { return x + 1.0; }
     ok(clip_velocity(center_motion, [], 1.0) == center_motion,
        "velocity clip preserves the published vector when all neighbors are invalid")
 
-    # Center-relative neighborhood moments avoid HDR cancellation in the
-    # variance used by the optional temporal and denoiser clamp refinements.
+    # Model shader float arithmetic explicitly: raw E[x*x] - E[x]^2
+    # loses the small local variance at HDR offsets, while center-relative
+    # deltas preserve it at the same precision.
+    def f32(value: float) -> float:
+        return struct.unpack("<f", struct.pack("<f", value))[0]
+
     def raw_variance(values: list[float]) -> float:
-        mean_value = sum(values) / float(len(values))
-        return sum(value * value for value in values) / float(len(values)) - mean_value * mean_value
+        total = 0.0
+        second_total = 0.0
+        for value in values:
+            sample = f32(value)
+            total = f32(total + sample)
+            second_total = f32(second_total + f32(sample * sample))
+        mean_value = f32(total / float(len(values)))
+        second_moment = f32(second_total / float(len(values)))
+        return f32(second_moment - f32(mean_value * mean_value))
 
     def centered_variance(values: list[float], reference: float) -> float:
-        deltas = [value - reference for value in values]
-        mean_delta = sum(deltas) / float(len(deltas))
-        return sum(delta * delta for delta in deltas) / float(len(deltas)) - mean_delta * mean_delta
+        delta_sum = 0.0
+        delta_squared_sum = 0.0
+        for value in values:
+            delta = f32(f32(value) - f32(reference))
+            delta_sum = f32(delta_sum + delta)
+            delta_squared_sum = f32(delta_squared_sum + f32(delta * delta))
+        mean_delta = f32(delta_sum / float(len(values)))
+        second_moment_delta = f32(delta_squared_sum / float(len(values)))
+        return f32(second_moment_delta - f32(mean_delta * mean_delta))
 
-    hdr_values = [1.0e12 + delta for delta in range(-4, 5)]
+    hdr_values = [16384.0 + delta for delta in range(-4, 5)]
     ok(abs(raw_variance(hdr_values)) < 1.0e-6
-       and abs(centered_variance(hdr_values, hdr_values[4]) - (20.0 / 3.0)) < 1.0e-6,
-       "center-relative moments retain small HDR neighborhood variance")
+       and abs(centered_variance(hdr_values, hdr_values[4]) - (20.0 / 3.0)) < 1.0e-5,
+       "float32 center-relative moments retain HDR neighborhood variance when raw moments cancel")
 
     # The Ultra à-trous kernel is the normalized 2D outer product of the
     # order-6 binomial row. Its radius-2 ring must use the same row as the
