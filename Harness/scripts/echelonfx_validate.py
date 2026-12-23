@@ -1460,7 +1460,11 @@ def validate(root: Path) -> dict[str, Any]:
         and "efx_texresize" in shader_workflow
         and "--verify" in shader_workflow
         and re.search(r"(?ms)- name: Build native compiler and catalog tools \(Linux\).*?EFX_SKIP_PORTABLE_PACKAGE: \"1\"", shader_workflow) is not None
-        and re.search(r"(?ms)- name: Build and stage EchelonFX catalog tools \(Windows\)\s+if: matrix\.os == 'windows-2025'\s+env:\s+EFX_SKIP_PORTABLE_PACKAGE: \\"1\\"\s+shell: pwsh", shader_workflow) is not None
+        and """Build and stage EchelonFX catalog tools (Windows)
+        if: matrix.os == 'windows-2025'
+        env:
+          EFX_SKIP_PORTABLE_PACKAGE: "1"
+        shell: pwsh""" in shader_workflow
         and "Upload rebuilt EchelonFX portable tools (Windows)" in shader_workflow
         and "Harness/tools/bin/win32-x64/efx_catalog.exe" in shader_workflow
         and "Harness/tools/bin/win32-x64/efx_texresize.exe" in shader_workflow
