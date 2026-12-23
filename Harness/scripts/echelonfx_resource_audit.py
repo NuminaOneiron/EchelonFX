@@ -302,22 +302,34 @@ def _self_test() -> int:
           "Clarity (round 7) declares zero private textures and zero assets - the gather-on-the-fly contract keeps the declared footprint at the constant floor; Octave Punch's second ring is ALU/bandwidth only, never a surface")
     temporal = next(x for x in report["effects"] if x["id"] == "EchelonFX_TemporalStabilization")
     temporal_policy = next(x for x in p["effects"] if x["id"] == "EchelonFX_TemporalStabilization")
-    # Independent derivation from the live manifest: every temporal resource is
-    # a non-pooled, full-resolution scaled2d texture (persistent histories must
-    # never be pooled). The former ceil-half motion-field term moved to the
-    # shared Framework motion provider and is accounted under EchelonFX_Framework
-    # since the shared motion-vector infrastructure; this effect only consumes
-    # the published vectors through Core/EchelonFX_Motion.fxh.
+    # Derive temporal storage cost from the live manifest and verify each
+    # resource's lifetime: color/depth histories cross frame boundaries, while
+    # the resolve target is rewritten and consumed within this technique.
+    # The motion field belongs to the shared Framework provider and is accounted
+    # under EchelonFX_Framework; this effect consumes it through Motion.fxh.
     temporal_specs = temporal_policy.get("textures", [])
+    temporal_specs_by_name = {spec["name"]: spec for spec in temporal_specs}
+    temporal_textures_by_name = {tex["name"]: tex for tex in temporal["textures"]}
+    expected_temporal_pooling = {
+        "EFX_TAA_HistoryColor": False,
+        "EFX_TAA_HistoryDepth": False,
+        "EFX_TAA_Resolved": True,
+    }
     temporal_bytes = sum(
         max(1, math.ceil(1920 * t["widthScale"])) * max(1, math.ceil(1080 * t["heightScale"]))
         * p["accounting"]["formatsBytesPerPixel"][t["format"]]
         for t in temporal_specs)
-    check(len(temporal_specs) > 0 and temporal["textureCount"] == len(temporal_specs)
-          and all(not tex["pooledEligible"] for tex in temporal["textures"]),
-          "temporal mode declares every manifest texture non-pooled (persistent histories are never pooled)")
-    check(temporal["declaredBytes"] == temporal_bytes,
-          "temporal resource estimate matches the manifest exactly (all resources full-resolution; the motion field is accounted under the shared Framework provider)")
+    check(set(temporal_specs_by_name) == set(expected_temporal_pooling)
+          and set(temporal_textures_by_name) == set(expected_temporal_pooling)
+          and all(bool(temporal_specs_by_name[name].get("pooled", False)) == pooled
+                  and bool(temporal_textures_by_name[name]["pooledEligible"]) == pooled
+                  for name, pooled in expected_temporal_pooling.items())
+          and all(spec["widthScale"] == 1 and spec["heightScale"] == 1
+                  for spec in temporal_specs),
+          "temporal resources declare two persistent full-resolution histories and one pooled full-resolution resolve intermediate")
+    check(temporal["textureCount"] == len(temporal_specs)
+          and temporal["declaredBytes"] == temporal_bytes,
+          "temporal resource count and footprint match the manifest exactly; shared motion storage is accounted under Framework")
     gi_policy = next(x for x in p["effects"] if x["id"] == "EchelonFX_GlobalIllumination")
     gi_scene_spec = next(t for t in gi_policy.get("textures", []) if t.get("name") == "EchelonFX_SceneMips")
     gi_effect_report = next(x for x in report["effects"] if x["id"] == "EchelonFX_GlobalIllumination")
