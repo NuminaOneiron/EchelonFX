@@ -517,6 +517,22 @@ def audit(root: Path) -> tuple[int, list[str]]:
                     f"{rel}: tooltip for {info['label']!r} contains edit metadata", errors)
             checks += 3
 
+        # Every visible, non-header control must be referenced by shader
+        # logic beyond its declaration. This catches stale UI controls whose
+        # implementation was removed while their settings remained exposed.
+        for name, info in uniforms.items():
+            if not info["label"].strip():
+                continue
+            if _read_ui_string(info["annotation"], "ui_type") == "radio":
+                continue
+            uses = len(re.findall(rf"\\b{re.escape(name)}\\b", clean))
+            _expect(
+                uses >= 2,
+                f"{rel}: visible control {info['label']!r} is declared but never consumed",
+                errors,
+            )
+            checks += 1
+
         # Reconstruction effects inherit the Framework's global depth range
         # and localize only the optional Debanding & Dithering override.
         override = spec["prefix"] + "OverrideDD"
