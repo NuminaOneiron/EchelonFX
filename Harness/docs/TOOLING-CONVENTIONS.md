@@ -32,15 +32,15 @@ standalone TypeScript (`bun scripts/<name>.ts`) and Python
   checks live generated-panel SHA-256 values, and never writes to runtime
   assets. `--watch` hashes dirt PNG, LUT `.cube` and LUT `.png` contents, so
   same-size edits are detected. The current sources and checked-in Windows
-executables are catalog v20 and resizer v3. Ordinary Windows CI builds and
-self-tests both tools with `EFX_SKIP_PORTABLE_PACKAGE=1`, preserving the
-checked-in package, and uploads the source-built pair as a workflow
-artifact. The explicit publisher workflow performs the mutating package
-refresh on `work/echelonfx`, verifies both executables and catalogs, and
-updates the SHA-256/version pins in `effect-catalog.json`. Linux CI retains
-the package opt-out. The paired build scripts stage both tools together.
-The Linux catalog build additionally cross-builds BOTH portable Windows
-executables when MinGW-w64 or Zig is available.
+  executables are catalog v20 and resizer v3. Ordinary Windows CI builds and
+  self-tests both tools with `EFX_SKIP_PORTABLE_PACKAGE=1`, preserving the
+  checked-in package, and uploads the source-built pair as a workflow
+  artifact. The explicit publisher workflow performs the mutating package
+  refresh on `work/echelonfx`, verifies both executables and catalogs, and
+  updates the SHA-256/version pins in `effect-catalog.json`. Linux CI retains
+  the package opt-out. The paired build scripts stage both tools together.
+  The Linux catalog build additionally cross-builds BOTH portable Windows
+  executables when MinGW-w64 or Zig is available.
   `efx_texresize` uses Lanczos3 with premultiplied alpha. Its integrated PNG
   optimizer recompresses IDAT losslessly, preserves non-IDAT chunks byte-for-
   byte, and verifies decoded scanlines; same-size images skip resampling but
