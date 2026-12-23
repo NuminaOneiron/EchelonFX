@@ -403,7 +403,11 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
             [loop] for (int y = -2; y <= 2; ++y) {
                 [loop] for (int x = -2; x <= 2; ++x) {
                     if (max(abs(x), abs(y)) == 2) {
-                        float kernel = EFX_ATR_Binomial4(abs(x)) * EFX_ATR_Binomial4(abs(y)) / 256.0;
+                        // Quality uses the order-4 5x5 row; Ultra must retain
+                        // its order-6 coefficients on this shared radius-2 ring.
+                        float kernel = (quality >= 3)
+                            ? (EFX_ATR_Binomial6(abs(x)) * EFX_ATR_Binomial6(abs(y)) / 4096.0)
+                            : (EFX_ATR_Binomial4(abs(x)) * EFX_ATR_Binomial4(abs(y)) / 256.0);
                         EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable, atrNormalAwareOn,
                                          lumaC, centerDepth, atrDepthGrad,
                                          sum, total, edgeResponse, lumaDeltaSum, lumaDeltaSecondMoment, varianceTaps);

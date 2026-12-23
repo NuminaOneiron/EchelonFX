@@ -931,8 +931,10 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     _expect(
         "if (quality >= 2)" in atr_filter and "if (quality >= 3)" in atr_filter
-        and "EFX_ATR_Binomial4" in atr_filter and "EFX_ATR_Binomial6" in atr_filter,
-        "AtrousDenoiser: Quality and Ultra must use their wider binomial kernel rings", errors,
+        and "EFX_ATR_Binomial4" in atr_filter and "EFX_ATR_Binomial6" in atr_filter
+        and "floatkernel=(quality>=3)?(EFX_ATR_Binomial6(abs(x))*EFX_ATR_Binomial6(abs(y))/4096.0):(EFX_ATR_Binomial4(abs(x))*EFX_ATR_Binomial4(abs(y))/256.0);" in atr_filter_compact,
+        "AtrousDenoiser: Quality and Ultra must use correctly normalized tier-specific coefficients in every binomial ring",
+        errors,
     )
     atr_policy = resource_effects.get("Reconstruction/EchelonFX_AtrousDenoiser.fx", {})
     expected_final_taps = {
@@ -1381,6 +1383,20 @@ float f(float x) { return x + 1.0; }
     ok(abs(raw_variance(hdr_values)) < 1.0e-6
        and abs(centered_variance(hdr_values, hdr_values[4]) - (20.0 / 3.0)) < 1.0e-6,
        "center-relative moments retain small HDR neighborhood variance")
+
+    # The Ultra à-trous kernel is the normalized 2D outer product of the
+    # order-6 binomial row. Its radius-2 ring must use the same row as the
+    # inner and radius-3 rings (Quality alone uses the order-4 row there).
+    ultra_row = [1, 6, 15, 20, 15, 6, 1]
+    ultra_kernel_sum = sum(ultra_row[x] * ultra_row[y]
+                           for y in range(7) for x in range(7))
+    ultra_middle_ring_sum = sum(
+        ultra_row[x] * ultra_row[y]
+        for y in range(7) for x in range(7)
+        if max(abs(x - 3), abs(y - 3)) == 2
+    )
+    ok(ultra_kernel_sum == 4096 and ultra_middle_ring_sum == 1344,
+       "Ultra 7x7 binomial coefficients normalize across the shared middle ring")
 
     # SMAA-style edge response must include the center pixel, otherwise an
     # isolated bright/dark texel with matching opposing neighbors disappears.
