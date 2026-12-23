@@ -312,6 +312,31 @@ def function_body(source: str, name: str) -> str:
                 return clean[open_at + 1:cursor]
     return ""
 
+
+def extract_braced_block(source: str, anchor: str) -> str:
+    """Return the balanced brace body immediately following an anchor.
+
+    The caller supplies comment-stripped shader source, so braces in comments
+    cannot affect the scan. Nested control-flow blocks are preserved.
+    """
+    start = source.find(anchor)
+    if start < 0:
+        return ""
+    open_at = source.find("{", start + len(anchor))
+    if open_at < 0:
+        return ""
+
+    depth = 0
+    for index in range(open_at, len(source)):
+        if source[index] == "{":
+            depth += 1
+        elif source[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[open_at + 1:index]
+    return ""
+
+
 def extract_calls(source: str, name: str) -> list[list[str]]:
     """Extract calls with balanced parentheses and top-level comma splitting."""
     clean = strip_comments(source)
@@ -762,14 +787,28 @@ def audit(root: Path) -> tuple[int, list[str]]:
         errors,
     )
     dn_robust_depth = dn_uniforms.get("EFX_DN_DepthAgreementRobustness")
+    dn_robust_tooltip = (
+        re.sub(r"\s+", " ", dn_robust_depth["tooltip"]).lower()
+        if dn_robust_depth else ""
+    )
+    dn_robust_guard = (
+        "if (EFX_DN_Implementation == 2 && "
+        "EFX_DN_DepthAgreementRobustness > 0.0)"
+    )
+    dn_robust_block = extract_braced_block(dn_pixel, dn_robust_guard)
     dn_compact_depth = re.sub(r"\s+", "", dn_pixel)
     _expect(
         dn_robust_depth is not None
         and dn_robust_depth["type"] == "float"
         and dn_robust_depth["default"] == "0.0"
-        and "opposing edges cannot cancel" in dn_robust_depth["tooltip"].lower()
-        and "no extra texture fetches" in dn_robust_depth["tooltip"].lower()
-        and "EFX_DN_Implementation == 2 && EFX_DN_DepthAgreementRobustness > 0.0" in dn_pixel
+        and "opposing edges cannot cancel" in dn_robust_tooltip
+        and "no extra texture fetches" in dn_robust_tooltip
+        and dn_robust_block
+        and all(
+            sampler not in dn_robust_block
+            for sampler in ("EFX_SampleColor(", "EFX_SampleDepth(", "tex2D")
+        )
+        and dn_robust_guard in dn_pixel
         and "maxNeighborDepthDelta=max(max(abs(dc-dn),abs(dc-ds)),max(abs(dc-de),abs(dc-dw)))" in dn_compact_depth
         and "lerp(depthAgreement,robustAgreement,saturate(EFX_DN_DepthAgreementRobustness))" in dn_compact_depth,
         "SpatialDenoiser: robust impulse depth agreement must be zero-disabled, per-neighbor and fetch-free",
@@ -1210,6 +1249,13 @@ float f(float x) { return x + 1.0; }
     pixel_fixture = "float4 Pixel(float2 uv : TEXCOORD) : SV_Target { return float4(uv, 0.0, 1.0); }"
     ok("return float4(uv, 0.0, 1.0);" in function_body(pixel_fixture, "Pixel"),
        "pixel-shader body extraction with return semantic")
+    nested_block_fixture = (
+        "if (outer) { float value = 0.0; "
+        "if (inner) { value += 2.0; } value += 1.0; }"
+    )
+    nested_block = extract_braced_block(nested_block_fixture, "if (outer)")
+    ok("if (inner)" in nested_block and "value += 1.0;" in nested_block,
+       "balanced block extraction preserves nested scopes")
     ok(extract_calls("g(a, h(b, c), d);", "g") == [["a", "h(b, c)", "d"]], "nested call parsing")
     ok(strip_comments('float a; // comment\nfloat b = "/* text */";').find("comment") < 0,
        "comment stripping preserves quoted source")

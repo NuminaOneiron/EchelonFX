@@ -3408,6 +3408,7 @@
             "Strength",
             "Color Edge Protection",
             "Depth Edge Protection",
+            "Robust Depth Agreement",
             "Spatial Sigma",
             "Moment Output Clamp"
           ],
