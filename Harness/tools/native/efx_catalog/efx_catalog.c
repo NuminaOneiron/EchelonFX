@@ -3579,7 +3579,6 @@ static int run_self_test(void)
                           strstr((const char *)fxh_data, "EchelonFX/LUTs/Tiered PNG_33.png") != NULL &&
                           strstr((const char *)fxh_data, "EchelonFX/LUTs/Tiered PNG_65.png") != NULL,
                           "all PNG quality tiers of one LUT family are referenced by the generated selector header");
-                    free(fxh_data); fxh_data = NULL;
                 } else CHECK(0, "PNG-only atlas and tier-family regeneration succeeds");
                 CHECK(test_cat->lut_count == 20,
                       "mixed CUBE/PNG family plus PNG-only families contribute six LUT textures");
@@ -3606,6 +3605,8 @@ static int run_self_test(void)
                           strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_4_TIERS \"17,33\"") != NULL,
                           "mixed-format profile exposes both detected quality tiers");
                 }
+                free(fxh_data);
+                fxh_data = NULL;
                 {
                     unsigned char *optimized = NULL;
                     long long optimized_len = 0;
