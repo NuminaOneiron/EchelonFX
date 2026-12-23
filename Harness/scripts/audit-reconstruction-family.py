@@ -1175,17 +1175,26 @@ float f(float x) { return x + 1.0; }
     intersection_hi = min(hi, tight_hi)
     ok(intersection_lo <= intersection_hi and intersection_lo == 0.4 and intersection_hi == 0.7,
        "overlapping variance interval intersects component-wise")
-    # Regression model: a center vector outside the valid-neighbor interval
-    # must move toward its nearest component-wise bound.
+    # Regression model for the shader's neighbor-only component clamp.
+    def clip_velocity(center: tuple[float, float],
+                      neighbors: list[tuple[float, float]],
+                      strength: float) -> tuple[float, float]:
+        if not neighbors:
+            return center
+        lo = tuple(min(v[i] for v in neighbors) for i in range(2))
+        hi = tuple(max(v[i] for v in neighbors) for i in range(2))
+        clipped = tuple(max(lo[i], min(center[i], hi[i])) for i in range(2))
+        amount = min(max(strength, 0.0), 1.0)
+        return tuple(center[i] + (clipped[i] - center[i]) * amount for i in range(2))
+
     center_motion = (2.0, -2.0)
     valid_neighbors = [(-0.4, 0.1), (0.6, -0.3), (0.2, -0.1)]
-    velocity_lo = tuple(min(v[i] for v in valid_neighbors) for i in range(2))
-    velocity_hi = tuple(max(v[i] for v in valid_neighbors) for i in range(2))
-    velocity_clamped = tuple(max(velocity_lo[i], min(center_motion[i], velocity_hi[i])) for i in range(2))
-    ok(velocity_clamped == (0.6, -0.3) and velocity_clamped != center_motion,
+    ok(clip_velocity(center_motion, valid_neighbors, 1.0) == (0.6, -0.3),
        "velocity clip rejects a center outlier using neighbor-only bounds")
-    ok(center_motion == (2.0, -2.0),
-       "velocity clip can preserve the center unchanged when no valid neighbors are available")
+    ok(clip_velocity(center_motion, valid_neighbors, 0.0) == center_motion,
+       "zero velocity clip strength preserves the published vector")
+    ok(clip_velocity(center_motion, [], 1.0) == center_motion,
+       "velocity clip preserves the published vector when all neighbors are invalid")
     print(f"Reconstruction-family audit self-test: {assertions} checks passed")
     return 0
 
