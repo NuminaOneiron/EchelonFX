@@ -224,7 +224,7 @@ uniform bool EFX_TAA_DisocclusionRescue < ui_category = "Motion Vectors"; ui_lab
 uniform bool EFX_TAA_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "When enabled, local settings apply only within this\n"
         "effect's active Framework depth region. Otherwise, the\n"
-        "Framework settings remain full-screen.";  ui_category_closed = 1;> = false;
+        "full-screen Framework settings apply.";  ui_category_closed = 1;> = false;
 uniform int EFX_TAA_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Debanding applied to this effect's output: Off costs\n"
         "nothing; Standard runs one neighborhood pass at the\n"
