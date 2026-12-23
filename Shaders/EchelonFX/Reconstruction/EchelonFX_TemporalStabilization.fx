@@ -222,9 +222,9 @@ uniform bool EFX_TAA_DisocclusionRescue < ui_category = "Motion Vectors"; ui_lab
         "instead of dropping to the current frame for a frame."; > = false;
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
 uniform bool EFX_TAA_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
-        "When enabled, this effect uses its local debanding and\n"
-        "dithering settings within its active region. Otherwise, it\n"
-        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+        "When enabled, local settings apply only within this\n"
+        "effect's active Framework depth region. Otherwise, the\n"
+        "Framework settings remain full-screen.";  ui_category_closed = 1;> = false;
 uniform int EFX_TAA_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Debanding applied to this effect's output: Off costs\n"
         "nothing; Standard runs one neighborhood pass at the\n"
@@ -808,13 +808,13 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // the documented exemption policy the depth-of-field and bloom composites
     // use. Views 12-14 stay the shared Debanding & Dithering diagnostics
     // (debug base 12 per the catalogued effect-specific diagnostic count).
-    // Override Debanding & Dithering ON: the LOCAL systems apply across this
-    // effect's entire output (the active region of a structural restoration
-    // pass is the whole frame). Override OFF: the framework's own full-screen
-    // DebandDither pass already applied the shared global systems across the
-    // entire frame exactly once (before any EchelonFX effect runs), so
-    // re-applying them here would deband and dither the frame a second time;
-    // the composite passes through untouched and only the shared diagnostic
+    // With the local override ON, the scoped helper applies only within this
+    // effect's active Framework depth region. The default Full Screen range
+    // covers the full frame. With override OFF, the Framework's final
+    // full-screen DebandDither pass has already applied global settings once;
+    // reapplying them here would double-process overlapping pixels and affect
+    // pixels outside this effect's active region.
+    // The normal composite passes through untouched; shared DD diagnostic
     // views remain available as on-demand previews.
     if (debugMode < 6 || debugMode > 11)
         if (EFX_TAA_OverrideDD || (debugMode >= 12 && debugMode <= 14))
