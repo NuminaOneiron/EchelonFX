@@ -541,7 +541,7 @@
         }
       },
       "assets": [],
-      "notes": "Two-pass pipeline: one pooled ceil-half RGBA16F scene-light source extraction and one full-resolution composite. The composite performs the selected wide diffusion gather and optional tinted halation gather directly, without additional intermediate passes. Diffusion owns its source buffer and does not sample Bloom buffers; ordering after Bloom is optional and only changes which already-composited glow enters the source frame.",
+      "notes": "Two-pass pipeline: a pooled ceil-half RGBA16F scene-frame extraction followed by a full-resolution composite. The source pass preserves the nonnegative scene frame without thresholding; the selected implementation applies the highlight key, veil gamma, falloff, and color shaping after the spatial gather. Optional tinted halation uses its own gather and bright-mass ramp in the composite. Diffusion owns its source buffer and does not sample Bloom buffers; ordering after Bloom is optional and only changes which already-composited glow enters the source frame.",
       "budgetNote": "Budgets derived from the declared-footprint estimate (one pooled ceil-half RGBA16F source buffer = ceil(w/2) x ceil(h/2) x 8 bytes) plus 2 MiB slack at each resolution, rounded up; split from the former EchelonFX_BloomDiffusion budget."
     },
     {

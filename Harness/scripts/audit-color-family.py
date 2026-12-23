@@ -476,6 +476,14 @@ def audit(root):
  ck("float diffusionPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);" in diff_composite
     and "max(diffuseLayer.r, max(diffuseLayer.g, diffuseLayer.b)) * 4.0" not in diff_composite,
     "Diffusion: local overrides must use the visible post-master screen-veil delta, not the gather layer")
+ diff_source_tap=fn(strip(diff_source),"EFX_Diffusion_SourceTap") or ""
+ ck("return max(c, 0.0);" in diff_source_tap
+    and "EFX_Diffusion_HighlightKey" not in diff_source_tap
+    and "EFX_Diffusion_Threshold" not in diff_source_tap,
+    "Diffusion: source extraction must preserve the scene frame; thresholding belongs after spatial gathering")
+ diff_source_pass=fn(strip(diff_source),"EFX_Diffusion_SourcePS") or ""
+ ck("EFX_Diffusion_SourceTap(EFX_SampleColor(uv).rgb)" in diff_source_pass,
+    "Diffusion: half-resolution source pass must not pre-threshold the scene before the composite gather")
  exposure_stats=fn(hdr_source,"EFX_HDR_ExposureStatistics") or ""
  guided_base=fn(hdr_source,"EFX_HDR_GuidedBasePixel") or ""
  guided_recovery=fn(hdr_source,"EFX_HDR_GuidedRecovery") or ""
