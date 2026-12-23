@@ -1485,7 +1485,7 @@
           "pooled": false,
           "firstPass": 0,
           "lastPass": 3,
-          "notes": "Persistent linear-depth and epoch-tag history; depth values are optional when buffer unavailable."
+          "notes": "Persistent linear-depth and epoch-tag history. R stores linear depth only when depth rejection is enabled and usable; otherwise R is zero. G always stores the epoch tag for history-freshness validation."
         },
         {
           "name": "EFX_TAA_Resolved",
