@@ -392,6 +392,10 @@ def audit(root):
  ck("const float threshold = (EFX_Bloom_Implementation == 2) ? 0.0 : EFX_Bloom_Threshold;" in bloom_extract
     and "EFX_BrightPass(c, threshold, EFX_Bloom_Knee, EFX_Bloom_MaxBrightness)" in bloom_extract,
     "Bloom Orton: threshold-free full-scene extraction must bypass the highlight threshold and knee")
+ bloom_composite=fn(bloom_source,"EFX_Bloom_CompositePS") or ""
+ ck("float bloomPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);" in bloom_composite
+    and "max(bloom.r, max(bloom.g, bloom.b)) * 4.0" not in bloom_composite,
+    "Bloom: local overrides must use the visible post-master frame delta, not the intermediate glow")
  bloom_taps=fn(bloom_source,"EFX_Bloom_LineTaps") or ""
  bloom_header=bloom_source.find("uniform int EFX_Bloom_GlowBodyHeader")
  bloom_radius=bloom_source.find("uniform float EFX_Bloom_Radius")
@@ -429,10 +433,20 @@ def audit(root):
  ck("EFX_QualityScale(quality)" in diff_spacing
     and "clamp(quality, 0, 3) + 1" in core_gather,
     "Diffusion: quality must increase gather radius and active ring count monotonically")
+ diff_composite=fn(strip(diff_source),"EFX_Diffusion_CompositePS") or ""
+ ck("float diffusionPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);" in diff_composite
+    and "max(diffuseLayer.r, max(diffuseLayer.g, diffuseLayer.b)) * 4.0" not in diff_composite,
+    "Diffusion: local overrides must use the visible post-master screen-veil delta, not the gather layer")
  exposure_stats=fn(hdr_source,"EFX_HDR_ExposureStatistics") or ""
  guided_base=fn(hdr_source,"EFX_HDR_GuidedBasePixel") or ""
+ guided_recovery=fn(hdr_source,"EFX_HDR_GuidedRecovery") or ""
  expand=fn(hdr_source,"EFX_HDR_ExpandHighlights") or ""
  hdr_pixel=fn(hdr_source,"EFX_HDR_Pixel") or ""
+ ck("float spread = max(analysis.a, 0.0) * exposure;" in guided_recovery
+    and "float exposureFloor = 0.25 * exposure;" in guided_recovery
+    and "saturate(spread / max(lumaC + exposureFloor, EFX_EPSILON))" in guided_recovery
+    and "float spread = max(analysis.a, 0.0);" not in guided_recovery,
+    "HDR Guided Recovery: neighborhood spread and its regularizer must share the exposed working domain")
  ck("float4 src = EFX_SampleColor(uv);" in hdr_pixel
     and "src.rgb =" not in hdr_pixel
     and "const float3 defogOffset = EFX_HDR_DefogOffset();" in hdr_pixel
@@ -556,6 +570,18 @@ def selftest():
  ok(len(grain_sample)==1 and len(grain_sample[0])==7 and grain_sample[0][4]=="grainPresence","film-grain contribution scope parser")
  manual_scope=re.sub(r"\s+","", "float effectiveRegion = (blendMode != 0) ? region * diffusionPresence : region; const float grainPresence = (blendMode != 0) ? 1.0 : diffusionPresence;")
  ok("effectiveRegion=(blendMode!=0)?region*diffusionPresence:region;" in manual_scope and "constfloatgrainPresence=(blendMode!=0)?1.0:diffusionPresence;" in manual_scope,"Diffusion inline region/grain scope parser")
+ def contribution_presence(source_value, result_value):
+  delta=abs(result_value-source_value)
+  return min(max(delta*4.0,0.0),1.0)
+ ok(contribution_presence(0.4,0.4)==0.0
+    and contribution_presence(1.0,1.0)==0.0
+    and contribution_presence(0.4,0.6)>0.0,
+    "local override presence is zero for unchanged/white-clipped pixels and follows the actual output delta")
+ def guided_contrast(spread, center_luma, exposure):
+  return (spread*exposure)/(center_luma*exposure+0.25*exposure)
+ reference=guided_contrast(0.2,0.5,1.0)
+ ok(all(abs(guided_contrast(0.2,0.5,e)-reference)<1.0e-12 for e in (0.125,0.5,2.0,8.0)),
+    "HDR guided edge confidence is invariant to a uniform exposure scaling")
  ok(fn("float4 PS(float2 uv){return 0;}","PS")=="return 0;","function parser")
  def srgb_decode(v):
   return v/12.92 if v<=0.04045 else ((v+0.055)/1.055)**2.4
