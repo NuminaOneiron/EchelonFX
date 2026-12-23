@@ -361,9 +361,10 @@ def audit(root):
  diff_source=(root/"Shaders/EchelonFX/Color/EchelonFX_Diffusion.fx").read_text(encoding="utf-8")
  diff_threshold_ui=(annotation(diff_source,"EFX_Diffusion_Threshold") or "").lower()
  diff_shadow_ui=(annotation(diff_source,"EFX_Diffusion_ShadowVeil") or "").lower()
- ck("core diffusion veil" in diff_threshold_ui
-    and "separate halation sub-stage uses its own knee ramp" in diff_threshold_ui,
-    "Diffusion: Threshold tooltip must distinguish the core/implementation key from the independent Halation ramp")
+ ck("all four diffusion styles" in diff_threshold_ui
+    and "highlight key" in diff_threshold_ui
+    and "separate halation stage uses its own knee ramp" in diff_threshold_ui,
+    "Diffusion: Threshold tooltip must describe its shared highlight key and separate Halation ramp")
  ck("pro-mist / soft fx" in diff_shadow_ui
     and "black pro-mist" in diff_shadow_ui
     and "vintage film halation" in diff_shadow_ui
@@ -434,7 +435,7 @@ def audit(root):
     and "separable blur modes" in bloom_quality_annotation,
     "Bloom: Quality tooltip must distinguish fixed-tap Dual-Filter sampling from quality-scaled separable modes")
  bloom_curve_tip=(annotation(bloom_source,"EFX_Bloom_CurveSpread") or "").lower()
- bloom_curve_tip=re.sub(r"\\n|[\s\"]+", " ", bloom_curve_tip).strip()
+ bloom_curve_tip=re.sub(r"[\s\"]+", " ", re.sub(r"\\n", " ", bloom_curve_tip)).strip()
  ck("multi-scale and hdr highlight bloom" in bloom_curve_tip
     and "dual-filter and orton use fixed blends" in bloom_curve_tip,
     "Bloom: Curve Spread tooltip must identify the implementations that consume the control")
