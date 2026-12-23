@@ -934,6 +934,13 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and "minMotion = clippedMotion;" not in velocity_clip,
         "TemporalStabilization: Velocity Clip must constrain center against eight neighbors and preserve the all-invalid fallback", errors,
     )
+    velocity_clip_uniform = parse_uniforms(taa).get("EFX_TAA_FilteredVelocityClip", {})
+    _expect(
+        velocity_clip_uniform.get("type") == "float"
+        and velocity_clip_uniform.get("default") == "0.0"
+        and "0 keeps the published vector" in velocity_clip_uniform.get("tooltip", "").lower(),
+        "TemporalStabilization: Velocity Clip must be opt-in and retain the exact no-enhancement default", errors,
+    )
     taa_uniforms = parse_uniforms(taa)
     optional_taa_defaults = {
         "EFX_TAA_CatmullStrength": ("float", "0.0"),
