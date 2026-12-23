@@ -762,7 +762,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         errors,
     )
     dn_robust_depth = dn_uniforms.get("EFX_DN_DepthAgreementRobustness")
-    dn_compact_depth = re.sub(r"\\s+", "", dn_pixel)
+    dn_compact_depth = re.sub(r"\s+", "", dn_pixel)
     _expect(
         dn_robust_depth is not None
         and dn_robust_depth["type"] == "float"
