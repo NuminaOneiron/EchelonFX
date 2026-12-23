@@ -112,9 +112,10 @@ uniform float EFX_TAA_FilteredJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Te
         "samples; 1 uses the strongest low-discrepancy offset."; > = 0.5;
 uniform float EFX_TAA_FilteredVelocityClip < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Velocity Clip"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Optional: clip the filtered blur vector to valid 3x3\n"
-        "neighbor bounds. Applied only inside the active Framework\n"
-        "depth region. 0 keeps the published vector; 1 applies\n"
-        "the full clip. No valid neighbors leaves it unchanged."; > = 0.0;
+        "neighbor bounds. Normal output is scoped to the active\n"
+        "Framework region; Raw Effect diagnostics stay full-screen.\n"
+        "0 keeps the published vector; 1 applies the full clip.\n"
+        "With no valid neighbors, the vector remains unchanged."; > = 0.0;
 uniform int EFX_TAA_HistoryStabilizationHeader < ui_type = "radio"; ui_category = "Temporal Stabilization"; ui_label = " "; ui_text = "\nTemporal Stabilization : History Stabilization"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below tune the Temporal Stabilization mode's history\n"
