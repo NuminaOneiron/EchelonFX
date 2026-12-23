@@ -1474,7 +1474,7 @@
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 3,
+          "lastPass": 2,
           "notes": "Persistent per-frame history; must not be pooled."
         },
         {
@@ -1494,7 +1494,7 @@
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 3,
+          "lastPass": 2,
           "notes": "Per-frame full-resolution resolve scratch; pass 0 rewrites every pixel and later passes consume it within this technique. Kept unpooled because ReShade pools matching descriptors across effect files without tracking technique lifetimes; this matches the shared RGBA16F USRR handoff and must not alias it when effects are reordered."
         }
       ],

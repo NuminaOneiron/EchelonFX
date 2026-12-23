@@ -1255,7 +1255,20 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "resource-policy: all TAA resources must avoid unsafe cross-effect descriptor aliasing",
         errors,
     )
-    checks += 20
+    taa_texture_lifetimes = {
+        texture.get("name"): (texture.get("firstPass"), texture.get("lastPass"))
+        for texture in taa_texture_policy
+    }
+    _expect(
+        taa_texture_lifetimes == {
+            "EFX_TAA_HistoryColor": (0, 2),
+            "EFX_TAA_HistoryDepth": (0, 3),
+            "EFX_TAA_Resolved": (0, 2),
+        },
+        "resource-policy: TAA resource lifetimes must match Resolve -> Output -> StoreColor -> StoreDepth",
+        errors,
+    )
+    checks += 21
 
     # Shared neighborhood moments are consumed only by optional variance and
     # output-clamp paths. Accumulate deltas from one center reference so HDR
