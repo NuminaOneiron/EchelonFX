@@ -94,6 +94,9 @@
  *   never shifts a preset's stored index for a shipped entry.
  *
  * Tool version history
+ *   20 - Merge CUBE and PNG atlas tiers by case-insensitive family and
+ *        detected size; reject duplicate family/size pairs across formats
+ *        before the dirt-resize pass, while retaining generated-panel pairing.
  *   17 - Match the standard EchelonFX shader-header template, atomically
  *        replace generated catalogs, enlarge supported asset catalogs, and
  *        reject directory scans that would otherwise silently truncate.
@@ -217,7 +220,7 @@
 #define efx_chdir chdir
 #endif
 
-#define TOOL_VERSION 19
+#define TOOL_VERSION 20
 #define DIRT_STANDARD_W 1920
 #define DIRT_STANDARD_H 1080
 #define MAX_FILES 512
@@ -1495,6 +1498,138 @@ static int custom_record_cmp(const void *pa, const void *pb)
     if (a->size != b->size) return (a->size < b->size) ? -1 : 1;
     return ascii_casecmp(a->filename, b->filename);
 }
+/* Build a common family/tier record from either a CUBE source or an
+ * unpaired PNG atlas. A trailing _<size> is metadata, not part of the family
+ * label; callers validate that it agrees with the parsed source size. */
+static int custom_record_from_file(custom_record *record, const char *filename, int size)
+{
+    char stem[MAX_NAME];
+    char *dot;
+    size_t i;
+    int suffix_size = 0;
+
+    if (snprintf(stem, sizeof(stem), "%s", filename) >= (int)sizeof(stem))
+        return -1;
+    dot = strrchr(stem, '.');
+    if (dot) *dot = 0;
+    if (parse_tier_suffix(stem, &suffix_size)) {
+        size_t cut = strlen(stem);
+        if (suffix_size != size) return -1;
+        while (cut > 0 && stem[cut - 1] >= '0' && stem[cut - 1] <= '9') cut--;
+        if (cut > 0 && stem[cut - 1] == '_') cut--;
+        stem[cut] = 0;
+    }
+    if (!stem[0]) return -1;
+
+    snprintf(record->family, sizeof(record->family), "%s", stem);
+    snprintf(record->folded, sizeof(record->folded), "%s", stem);
+    for (i = 0; record->folded[i]; i++)
+        if (record->folded[i] >= 'A' && record->folded[i] <= 'Z')
+            record->folded[i] = (char)(record->folded[i] + 32);
+    snprintf(record->filename, sizeof(record->filename), "%s", filename);
+    record->size = size;
+    return 0;
+}
+
+/* CUBE records use "custom:<family>:<size>" keys and PNG records use
+ * "png:<family>:<size>". Extract the original family from either key so
+ * sorting/grouping does not depend on its display label or source format. */
+static int custom_lut_family_from_key(const lut_entry *entry, char *out, size_t cap)
+{
+    const char *first = strchr(entry->key, ':');
+    const char *last = strrchr(entry->key, ':');
+    size_t length;
+    if (!first || !last || last <= first + 1) return -1;
+    if (strncmp(entry->key, "custom:", 7) != 0 && strncmp(entry->key, "png:", 4) != 0)
+        return -1;
+    length = (size_t)(last - first - 1);
+    if (length == 0 || length >= cap) return -1;
+    memcpy(out, first + 1, length);
+    out[length] = 0;
+    return 0;
+}
+
+static int custom_lut_entry_cmp(const void *pa, const void *pb)
+{
+    const lut_entry *a = (const lut_entry *)pa;
+    const lut_entry *b = (const lut_entry *)pb;
+    char family_a[MAX_NAME], family_b[MAX_NAME];
+    int c;
+    if (custom_lut_family_from_key(a, family_a, sizeof(family_a)) != 0 ||
+        custom_lut_family_from_key(b, family_b, sizeof(family_b)) != 0)
+        return ascii_casecmp(a->key, b->key);
+    c = ascii_casecmp(family_a, family_b);
+    if (c != 0) return c;
+    if (a->size != b->size) return a->size < b->size ? -1 : 1;
+    c = ascii_casecmp(a->source, b->source);
+    return c != 0 ? c : strcmp(a->source, b->source);
+}
+
+/* The CUBE and PNG collection passes remain source-specific, but their
+ * selector entries share one namespace. Merge those entries by family and
+ * detected size, rejecting duplicate tiers across formats. A profile with
+ * any PNG-only tier automatically falls back to atlas sampling for the
+ * complete profile in emit_lut_direct_block(). */
+static int normalize_custom_lut_profiles(catalog *cat)
+{
+    const int builtin_entries = LUT_STANDARD_COUNT * 3;
+    char previous_family[MAX_NAME] = "";
+    char previous_label[160] = "";
+    int previous_size = -1;
+    int have_family = 0;
+    int i;
+
+    if (cat->lut_count < builtin_entries)
+        return die_env("LUT catalog is missing part of its stable built-in prefix");
+    if (cat->lut_count > builtin_entries + 1)
+        qsort(cat->lut + builtin_entries, (size_t)(cat->lut_count - builtin_entries),
+              sizeof(lut_entry), custom_lut_entry_cmp);
+
+    for (i = builtin_entries; i < cat->lut_count; i++) {
+        lut_entry *entry = &cat->lut[i];
+        char family[MAX_NAME], sanitized[160], label[160];
+        int same_family;
+
+        if (custom_lut_family_from_key(entry, family, sizeof(family)) != 0)
+            return die_env("cannot recover custom LUT family from catalog key: %s", entry->key);
+        same_family = have_family && ascii_casecmp(family, previous_family) == 0;
+
+        if (same_family) {
+            if (entry->size == previous_size)
+                return die_env("duplicate custom LUT tier %d for family '%s' across CUBE/PNG sources: %s",
+                               entry->size, previous_family, entry->source);
+            snprintf(label, sizeof(label), "%s", previous_label);
+        } else {
+            int k;
+            sanitize_label(family, sanitized, sizeof(sanitized));
+            snprintf(label, sizeof(label), "Custom: %s", sanitized);
+            /* Reject families whose display names collapse after sanitizing
+             * or truncation instead of silently merging distinct LUTs. */
+            for (k = builtin_entries; k < i; k++)
+                if (strcmp(cat->lut[k].label, label) == 0)
+                    return die_env("custom LUT families produce the same selector label '%s'", label);
+            snprintf(previous_family, sizeof(previous_family), "%s", family);
+            snprintf(previous_label, sizeof(previous_label), "%s", label);
+            have_family = 1;
+        }
+
+        snprintf(entry->label, sizeof(entry->label), "%s", label);
+        previous_size = entry->size;
+    }
+
+    /* Recount profiles after families discovered in separate format passes
+     * have been merged. Profile zero is always the Off selector. */
+    cat->lut_profile_count = 1;
+    for (i = 0; i < cat->lut_count; ) {
+        int j = i + 1;
+        while (j < cat->lut_count && strcmp(cat->lut[j].label, cat->lut[i].label) == 0)
+            j++;
+        cat->lut_profile_count++;
+        i = j;
+    }
+    return 0;
+}
+
 
 static int build_dirt_catalog(const char *dirt_dir, catalog *cat)
 {
@@ -1586,18 +1721,21 @@ static int preflight_required_sources(const char *root)
 {
     char dirt_dir[MAX_PATH_BUF], lut_dir[MAX_PATH_BUF];
     catalog dirt_probe;
-    file_list cubes;
+    file_list cubes, pngs;
+    custom_record records[MAX_LUT_TEXTURES];
+    int record_count = 0;
     int i, j, p, tier, rc = 0;
 
     snprintf(dirt_dir, sizeof(dirt_dir), "%s/%s", root, DIRT_DIR_REL);
     snprintf(lut_dir, sizeof(lut_dir), "%s/%s", root, LUT_DIR_REL);
     memset(&dirt_probe, 0, sizeof(dirt_probe));
+    memset(&cubes, 0, sizeof(cubes));
+    memset(&pngs, 0, sizeof(pngs));
     if (build_dirt_catalog(dirt_dir, &dirt_probe) != 0)
         return 2;
     if (validate_texture_png_directory(root, DIRT_DIR_REL) != 0)
         return 2;
 
-    memset(&cubes, 0, sizeof(cubes));
     if (scan_dir(lut_dir, ".cube", &cubes) < 0)
         return die_env("LUT source directory does not exist: %s", lut_dir);
     for (i = 0; i < cubes.count; i++)
@@ -1608,7 +1746,7 @@ static int preflight_required_sources(const char *root)
                 return rc;
             }
 
-    /* All nine built-in .cube files are original source inputs. Their PNG
+    /* All nine built-in .cube files are canonical source inputs. Their PNG
      * siblings are generated outputs and are intentionally not required. */
     for (p = 0; p < LUT_STANDARD_COUNT; p++) {
         for (tier = 0; tier < 3; tier++) {
@@ -1627,7 +1765,8 @@ static int preflight_required_sources(const char *root)
         if (parse_cube(full, &cube) != 0) { rc = 2; break; }
         for (p = 0; p < LUT_STANDARD_COUNT && rc == 0; p++) {
             for (tier = 0; tier < 3; tier++) {
-                if (strcmp(cubes.names[i], LUT_PROFILE_STEM[p][tier]) == 0 && cube.size != (tier == 0 ? 17 : tier == 1 ? 33 : 65)) {
+                if (strcmp(cubes.names[i], LUT_PROFILE_STEM[p][tier]) == 0 &&
+                    cube.size != (tier == 0 ? 17 : tier == 1 ? 33 : 65)) {
                     rc = die_env("built-in LUT size mismatch for %s: expected %d, found %d",
                                  cubes.names[i], tier == 0 ? 17 : tier == 1 ? 33 : 65, cube.size);
                     break;
@@ -1638,83 +1777,91 @@ static int preflight_required_sources(const char *root)
         dot = strrchr(stem, '.'); if (dot) *dot = 0;
         if (rc == 0 && parse_tier_suffix(stem, &tier) && tier != cube.size)
             rc = die_env("LUT tier suffix _%d does not match LUT_3D_SIZE %d: %s", tier, cube.size, cubes.names[i]);
+
+        /* Add every custom CUBE tier to the same family/size table used by
+         * PNG atlases. Built-in profiles retain their fixed selector indices. */
+        if (rc == 0 && !is_lut_standard(cubes.names[i])) {
+            if (record_count >= MAX_LUT_TEXTURES)
+                rc = die_env("too many custom LUT sources (max %d)", MAX_LUT_TEXTURES);
+            else if (custom_record_from_file(&records[record_count], cubes.names[i], cube.size) != 0)
+                rc = die_env("invalid custom CUBE family/tier name: %s", cubes.names[i]);
+            else
+                record_count++;
+        }
         free(cube.rgb8);
         if (rc != 0) break;
     }
-    file_list_free(&cubes);
-    if (rc != 0) return rc;
-
-    /* Validate unpaired PNG-only atlases before resizing too. A valid image
-     * with unsupported atlas dimensions is preserved as ordinary user data;
-     * a supported atlas whose _<size> suffix contradicts its geometry is a
-     * source error and must fail before the resizer mutates LensDirt. */
-    {
-        file_list pngs;
-        custom_record records[MAX_LUT_TEXTURES];
-        int record_count = 0;
-        memset(&pngs, 0, sizeof(pngs));
-        if (scan_dir(lut_dir, ".png", &pngs) < 0)
-            return die_env("cannot scan LUT atlas directory: %s", lut_dir);
-        for (i = 0; i < pngs.count && rc == 0; i++) {
-            char full[MAX_PATH_BUF], stem[MAX_NAME], family[MAX_NAME], *dot;
-            uint32_t w, h;
-            int inferred = 0, cols = 0, rows = 0, suffix = 0, suffix_size = 0, k, paired = 0;
-            for (j = i + 1; j < pngs.count; j++) {
-                if (ascii_casecmp(pngs.names[i], pngs.names[j]) == 0) {
-                    rc = die_env("case-insensitive LUT PNG filename collision: %s and %s", pngs.names[i], pngs.names[j]);
-                    break;
-                }
-            }
-            if (rc != 0) break;
-            snprintf(stem, sizeof(stem), "%s", pngs.names[i]);
-            dot = strrchr(stem, '.'); if (dot) *dot = 0;
-            {
-                char expected[MAX_NAME];
-                snprintf(expected, sizeof(expected), "%s.cube", stem);
-                for (k = 0; k < cubes.count; k++)
-                    if (ascii_casecmp(cubes.names[k], expected) == 0) { paired = 1; break; }
-            }
-            if (paired) continue;
-            snprintf(full, sizeof(full), "%s/%s", lut_dir, pngs.names[i]);
-            if (validate_lut_source_png(root, full) != 0) { rc = 2; break; }
-            if (!infer_png_lut_size(full, &inferred, &w, &h, &cols, &rows)) continue;
-            suffix = parse_tier_suffix(stem, &suffix_size);
-            if (suffix && suffix_size != inferred) {
-                rc = die_env("PNG LUT tier suffix _%d does not match inferred atlas size %d: %s",
-                             suffix_size, inferred, pngs.names[i]);
-                break;
-            }
-            snprintf(family, sizeof(family), "%s", stem);
-            if (suffix) {
-                size_t cut = strlen(family);
-                while (cut > 0 && family[cut - 1] >= '0' && family[cut - 1] <= '9') cut--;
-                if (cut > 0 && family[cut - 1] == '_') cut--;
-                family[cut] = 0;
-            }
-            if (record_count >= MAX_LUT_TEXTURES) {
-                rc = die_env("too many PNG-only LUT atlas files (max %d)", MAX_LUT_TEXTURES);
-                break;
-            }
-            snprintf(records[record_count].family, sizeof(records[record_count].family), "%s", family);
-            snprintf(records[record_count].folded, sizeof(records[record_count].folded), "%s", family);
-            for (k = 0; records[record_count].folded[k]; k++)
-                if (records[record_count].folded[k] >= 'A' && records[record_count].folded[k] <= 'Z')
-                    records[record_count].folded[k] = (char)(records[record_count].folded[k] + 32);
-            snprintf(records[record_count].filename, sizeof(records[record_count].filename), "%s", pngs.names[i]);
-            records[record_count].size = inferred;
-            record_count++;
-            (void)w; (void)h; (void)cols; (void)rows;
-        }
-        if (rc == 0 && record_count > 1)
-            qsort(records, (size_t)record_count, sizeof(custom_record), custom_record_cmp);
-        for (i = 1; i < record_count && rc == 0; i++) {
-            if (strcmp(records[i].folded, records[i - 1].folded) == 0 &&
-                records[i].size == records[i - 1].size)
-                rc = die_env("duplicate PNG-only LUT tier %d for '%s': %s and %s",
-                             records[i].size, records[i].family, records[i - 1].filename, records[i].filename);
-        }
-        file_list_free(&pngs);
+    if (rc != 0) {
+        file_list_free(&cubes);
+        return rc;
     }
+
+    /* Validate direct-child PNGs before the mutating dirt-resize pass. A
+     * same-stem PNG is a generated panel owned by its CUBE and will be
+     * overwritten from that source; it is not an independent atlas. Keep the
+     * CUBE listing alive until this pairing decision is complete. */
+    if (scan_dir(lut_dir, ".png", &pngs) < 0) {
+        file_list_free(&cubes);
+        return die_env("cannot scan LUT atlas directory: %s", lut_dir);
+    }
+    for (i = 0; i < pngs.count && rc == 0; i++) {
+        char full[MAX_PATH_BUF], stem[MAX_NAME], *dot;
+        uint32_t w, h;
+        int inferred = 0, cols = 0, rows = 0, suffix_size = 0, k, paired = 0;
+
+        for (j = i + 1; j < pngs.count; j++) {
+            if (ascii_casecmp(pngs.names[i], pngs.names[j]) == 0) {
+                rc = die_env("case-insensitive LUT PNG filename collision: %s and %s", pngs.names[i], pngs.names[j]);
+                break;
+            }
+        }
+        if (rc != 0) break;
+
+        snprintf(stem, sizeof(stem), "%s", pngs.names[i]);
+        dot = strrchr(stem, '.'); if (dot) *dot = 0;
+        {
+            char expected[MAX_NAME];
+            snprintf(expected, sizeof(expected), "%s.cube", stem);
+            for (k = 0; k < cubes.count; k++)
+                if (ascii_casecmp(cubes.names[k], expected) == 0) { paired = 1; break; }
+        }
+        if (paired) continue;
+
+        snprintf(full, sizeof(full), "%s/%s", lut_dir, pngs.names[i]);
+        if (validate_lut_source_png(root, full) != 0) { rc = 2; break; }
+        if (!infer_png_lut_size(full, &inferred, &w, &h, &cols, &rows))
+            continue;
+
+        if (parse_tier_suffix(stem, &suffix_size) && suffix_size != inferred) {
+            rc = die_env("PNG LUT tier suffix _%d does not match inferred atlas size %d: %s",
+                         suffix_size, inferred, pngs.names[i]);
+            break;
+        }
+        if (record_count >= MAX_LUT_TEXTURES) {
+            rc = die_env("too many custom LUT sources (max %d)", MAX_LUT_TEXTURES);
+            break;
+        }
+        if (custom_record_from_file(&records[record_count], pngs.names[i], inferred) != 0) {
+            rc = die_env("invalid custom PNG LUT family/tier name: %s", pngs.names[i]);
+            break;
+        }
+        record_count++;
+        (void)w; (void)h; (void)cols; (void)rows;
+    }
+
+    /* One canonical sort catches duplicate tiers across source formats too:
+     * Foo_17.cube + Foo_017.png is ambiguous despite the different extensions. */
+    if (rc == 0 && record_count > 1)
+        qsort(records, (size_t)record_count, sizeof(custom_record), custom_record_cmp);
+    for (i = 1; i < record_count && rc == 0; i++) {
+        if (strcmp(records[i].folded, records[i - 1].folded) == 0 &&
+            records[i].size == records[i - 1].size)
+            rc = die_env("duplicate LUT tier %d for family '%s' across CUBE/PNG sources: %s and %s",
+                         records[i].size, records[i].family, records[i - 1].filename, records[i].filename);
+    }
+
+    file_list_free(&pngs);
+    file_list_free(&cubes);
     return rc;
 }
 
@@ -2124,6 +2271,9 @@ static int build_lut_catalog(const char *root, catalog *cat)
         }
         file_list_free(&pngs);
     }
+
+    if (rc == 0)
+        rc = normalize_custom_lut_profiles(cat);
 
     file_list_free(&files);
     return rc;
