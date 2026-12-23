@@ -91,8 +91,9 @@ uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Qual
 
 
 // ---------------------------------------------------------------------------
-// "LUTs" group - the independent 3D LUT stage. Catalog metadata supplies
-// profile selection, domain, size tiers and texel-center mapping.
+// "LUTs" group - the independent 3D LUT stage and the film-look LUT atlas.
+// The film-look controls have their own subgroup; their transform remains in
+// the Color Grading stage, before gamut mapping and the general LUT stage.
 // ---------------------------------------------------------------------------
 uniform int EFX_ColorTone_LUTProfile < ui_category = "LUTs"; ui_label = "LUT Selection"; ui_type = "combo"; ui_items = EFX_CATALOG_LUT_ITEMS; ui_tooltip =
         "3D LUT applied after grading. Off (the initial selection)\n"
@@ -124,6 +125,25 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
         ""; > = 0;
 #endif
 
+uniform int EFX_ColorTone_FilmLookHeader < ui_type = "radio"; ui_category = "LUTs"; ui_label = " "; ui_text = "\nLUTs : Film Look"; ui_tooltip =
+        "Section label only. The controls below select a film-stock\n"
+        "emulation from the dedicated LUT atlas. The look remains\n"
+        "part of the Color Grading stage; this subgroup groups its\n"
+        "LUT-backed controls without changing processing order.\n"
+        ""; > = 0;
+uniform int EFX_ColorTone_FilmLook < ui_category = "LUTs"; ui_label = "Film Look"; ui_type = "combo"; ui_items = "Off\0Agfa Precisa 100\0Agfa Ultra Color 100\0Agfa Vista 200\0Fuji 160C\0Fuji 3510 Print\0Fuji 400H\0Fuji 800Z\0Fuji Astia 100F\0Fuji FP 100C\0Fuji Provia 100F\0Fuji Provia 400F\0Fuji Provia 400X\0Fuji Sensia 100\0Fuji Superia 1600\0Fuji Superia 400\0Fuji Superia 800\0Fuji Superia HG 1600\0Fuji Superia Reala 100\0Fuji Superia X-Tra 800\0Fuji Velvia 100\0Fuji Velvia 50\0Fuji X-Trans III Astia\0Fuji X-Trans III Classic Chrome\0Fuji X-Trans III Pro Neg Hi\0Fuji X-Trans III Pro Neg Std\0Fuji X-Trans III Provia\0Fuji X-Trans III Sepia\0Fuji X-Trans III Velvia\0Jodak Ektachrome 100VS\0Kodak 2383 Print\0Kodak 2393 Print\0Kodak E-100 GX Ektachrome 100\0Kodak Ektar 100\0Kodak Elite 100 Xpro\0Kodak Elite Chrome 200\0Kodak Elite Chrome 400\0Kodak Elite Color 200\0Kodak Elite Color 400\0Kodak Kodachrome 200\0Kodak Kodachrome 25\0Kodak Kodachrome 64\0Kodak Portra 160\0Kodak Portra 400\0Kodak Portra 800\0Lomography Redscale 100\0Lomography X-Pro Slide 200\0Polaroid 669\0Polaroid 690\0Polaroid PX-680\0Polaroid PX-70\0Polaroid Polachrome\0Polaroid Time Zero Expired\0"; ui_tooltip =
+        "Creative film grades: 52 film-stock emulation looks baked\n"
+        "from .cube 3D LUTs into one packed panel atlas and sampled\n"
+        "trilinearly in the display-referred domain, selected by\n"
+        "this combo, weighted by Film Look Strength and reported by\n"
+        "the Film-Look Contribution debug view.\n"
+        ""; > = 0;
+
+uniform float EFX_ColorTone_FilmLookStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "LUTs"; ui_label = "Film Look Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Mix of the selected film-look LUT grade into the graded\n"
+        "image; 0 bypasses the look.\n"
+        ""; > = 0.75;
+
 // ---------------------------------------------------------------------------
 // Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->
 // Debanding & Dithering -> Debug. Each group resolves through the centralized
@@ -143,30 +163,6 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 // Tone Mapping keeps its implementation and common response controls in the
 // parent group. Operator-specific parameters are separated into the
 // Parametric Filmic and Piecewise Filmic subgroups.
-uniform bool EFX_ColorTone_ExactSRGB < ui_category = "Color Management"; ui_category_closed = 1; ui_label = "Exact sRGB Transfer"; ui_tooltip =
-        "Use piecewise sRGB for SDR tone mapping. Off preserves the\n"
-        "gamma-2.2 approximation. scRGB stays linear; PQ/HLG remain\n"
-        "encoded and are not decoded by this option. Oklab/Lab keep\n"
-        "their existing exact SDR transfer.\n"
-        ""; > = false;
-
-float3 EFX_ColorTone_ToLinearHDR(float3 c)
-{
-#if EFX_BUFFER_IS_HDR
-    return EFX_ToLinearHDR(c);
-#else
-    return EFX_ColorTone_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
-#endif
-}
-float3 EFX_ColorTone_FromLinearHDR(float3 c)
-{
-#if EFX_BUFFER_IS_HDR
-    return EFX_FromLinearHDR(c);
-#else
-    return EFX_ColorTone_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
-#endif
-}
-
 uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Reinhard\0Extended Reinhard\0Filmic Shoulder\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0"; ui_tooltip =
         "Tone-mapping operator, ordered from simple rational\n"
         "compression (Reinhard and Extended Reinhard), through\n"
@@ -230,6 +226,31 @@ uniform float EFX_ColorTone_HighlightDesaturation < __UNIFORM_SLIDER_FLOAT1 ui_c
         "after the tone curve to tame colored clipping; the effect\n"
         "ramps in above roughly half luma.\n"
         ""; > = 0.0;
+
+uniform bool EFX_ColorTone_ExactSRGB < ui_category = "Tone Mapping"; ui_label = "Exact sRGB Transfer"; ui_tooltip =
+        "Use piecewise sRGB for SDR tone mapping. Off preserves the\n"
+        "gamma-2.2 approximation. scRGB stays linear; PQ/HLG remain\n"
+        "encoded and are not decoded by this option. Oklab/Lab keep\n"
+        "their existing exact SDR transfer.\n"
+        ""; > = false;
+
+float3 EFX_ColorTone_ToLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_ToLinearHDR(c);
+#else
+    return EFX_ColorTone_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
+#endif
+}
+float3 EFX_ColorTone_FromLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_FromLinearHDR(c);
+#else
+    return EFX_ColorTone_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
+#endif
+}
+
 uniform int EFX_ColorTone_TMParametricHeader < ui_type = "radio"; ui_category = "Tone Mapping"; ui_label = " "; ui_text = "\nTone Mapping : Parametric Filmic"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below (if any) are specific to the Parametric Filmic\n"
@@ -295,9 +316,10 @@ uniform float EFX_ColorTone_PiecewiseShoulderAngle < __UNIFORM_SLIDER_FLOAT1 ui_
         ""; > = 0.0;
 
 // Color Grading controls are ordered by visual impact: the master switch,
-// Film Look preset and strength, then global contrast, saturation, gamma,
-// temperature, tint and vibrance. Specialized corrections follow in the
-// subgroup order Lift Gamma Gain, Split Tone, Lab Shift and Hue Palette.
+// then global contrast, saturation, gamma, temperature, tint and vibrance.
+// Film Look has its own LUTs subgroup; its transform remains part of this
+// stage. Specialized corrections follow in the subgroup order Lift Gamma Gain,
+// Split Tone, Lab Shift and Hue Palette.
 // Gamut Mapping belongs to Lab Shift and is applied as the final grading step.
 // ---------------------------------------------------------------------------
 uniform bool EFX_ColorTone_UseColorGrading < ui_category = "Color Grading"; ui_label = "Enable Color Grading"; ui_tooltip =
@@ -305,19 +327,6 @@ uniform bool EFX_ColorTone_UseColorGrading < ui_category = "Color Grading"; ui_l
         "tone mapping and LUT processing can still run; only the\n"
         "color-grading stage is bypassed.\n"
         "";  ui_category_closed = 1;> = false;
-
-uniform int EFX_ColorTone_FilmLook < ui_category = "Color Grading"; ui_label = "Film Look"; ui_type = "combo"; ui_items = "Off\0Agfa Precisa 100\0Agfa Ultra Color 100\0Agfa Vista 200\0Fuji 160C\0Fuji 3510 Print\0Fuji 400H\0Fuji 800Z\0Fuji Astia 100F\0Fuji FP 100C\0Fuji Provia 100F\0Fuji Provia 400F\0Fuji Provia 400X\0Fuji Sensia 100\0Fuji Superia 1600\0Fuji Superia 400\0Fuji Superia 800\0Fuji Superia HG 1600\0Fuji Superia Reala 100\0Fuji Superia X-Tra 800\0Fuji Velvia 100\0Fuji Velvia 50\0Fuji X-Trans III Astia\0Fuji X-Trans III Classic Chrome\0Fuji X-Trans III Pro Neg Hi\0Fuji X-Trans III Pro Neg Std\0Fuji X-Trans III Provia\0Fuji X-Trans III Sepia\0Fuji X-Trans III Velvia\0Jodak Ektachrome 100VS\0Kodak 2383 Print\0Kodak 2393 Print\0Kodak E-100 GX Ektachrome 100\0Kodak Ektar 100\0Kodak Elite 100 Xpro\0Kodak Elite Chrome 200\0Kodak Elite Chrome 400\0Kodak Elite Color 200\0Kodak Elite Color 400\0Kodak Kodachrome 200\0Kodak Kodachrome 25\0Kodak Kodachrome 64\0Kodak Portra 160\0Kodak Portra 400\0Kodak Portra 800\0Lomography Redscale 100\0Lomography X-Pro Slide 200\0Polaroid 669\0Polaroid 690\0Polaroid PX-680\0Polaroid PX-70\0Polaroid Polachrome\0Polaroid Time Zero Expired\0"; ui_tooltip =
-        "Creative film grades: 52 film-stock emulation looks baked\n"
-        "from .cube 3D LUTs into one packed panel atlas and sampled\n"
-        "trilinearly in the display-referred domain, selected by\n"
-        "this combo, weighted by Film Look Strength and reported by\n"
-        "the Film-Look Contribution debug view.\n"
-        ""; > = 0;
-
-uniform float EFX_ColorTone_FilmLookStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Film Look Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Mix of the selected film-look LUT grade into the graded\n"
-        "image; 0 bypasses the look.\n"
-        ""; > = 0.75;
 
 uniform float EFX_ColorTone_Contrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Contrast"; ui_min = 0.5; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "S-curve contrast around the pivot: values above 1 blend\n"
@@ -1634,7 +1643,7 @@ technique EchelonFX_ColorTone <
         "Applies tone mapping, optional analytical color grading,\n"
         "and 3D LUTs. Choose a processing path, then tune its\n"
         "sampling quality and stage controls.";
-    ui_category_order = "Color Tone\0LUTs\0Color Management\0Tone Mapping\0Color Grading\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Color Tone\0LUTs\0Tone Mapping\0Color Grading\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
     pass Composite { VertexShader = PostProcessVS; PixelShader = EFX_ColorTone_Pixel; }

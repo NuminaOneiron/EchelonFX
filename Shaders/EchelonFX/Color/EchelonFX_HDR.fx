@@ -52,7 +52,7 @@ uniform bool EFX_HDR_ResetExposure < source = "key"; keycode = 0x79; mode = "pre
 // Guided Range Recovery. Quality follows, with Global inheriting the
 // shared Framework tier, then the unified HDR control contract and master pair
 // (Strength + Intensity) first, then the reconstruction contract
-// (Dynamic Range, Local Adaptation, Highlight Recovery, Shadow Recovery,
+// (Dynamic Range, Local Adaptation, Exact sRGB Transfer, Highlight Recovery, Shadow Recovery,
 // Detail Preservation), then the Adaptive Normalization auxiliary
 // (Midtone Correction, behind an inert radio section header) and finally
 // the pre-conditioning pair (Defog + Fog Color, behind another inert
@@ -122,6 +122,30 @@ uniform float EFX_HDR_LocalAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "H
         "collapses the analysis onto the pixel itself (pure\n"
         "per-pixel processing).\n"
         ""; > = 1.0;
+
+uniform bool EFX_HDR_ExactSRGB < ui_category = "HDR"; ui_label = "Exact sRGB Transfer"; ui_tooltip =
+        "Use piecewise sRGB for SDR metering and reconstruction. Off\n"
+        "preserves the gamma-2.2 approximation. scRGB stays linear;\n"
+        "PQ/HLG remain encoded and are not decoded by this option.\n"
+        ""; > = false;
+
+float3 EFX_HDR_ToLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_ToLinearHDR(c);
+#else
+    return EFX_HDR_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
+#endif
+}
+float3 EFX_HDR_FromLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_FromLinearHDR(c);
+#else
+    return EFX_HDR_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
+#endif
+}
+
 uniform int EFX_HDR_HighlightShadowHeader < ui_type = "radio"; ui_category = "HDR"; ui_label = " "; ui_text = "\nHDR : Highlight & Shadow Recovery"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below recover highlight and shadow detail and set the\n"
@@ -198,29 +222,6 @@ uniform float3 EFX_HDR_FogColor < ui_type = "color"; ui_category = "HDR"; ui_lab
 // temporal-adaptation control shared by auto exposure and Adaptive
 // Normalization.
 // ---------------------------------------------------------------------------
-uniform bool EFX_HDR_ExactSRGB < ui_category = "Color Management"; ui_category_closed = 1; ui_label = "Exact sRGB Transfer"; ui_tooltip =
-        "Use piecewise sRGB for SDR metering and reconstruction. Off\n"
-        "preserves the gamma-2.2 approximation. scRGB stays linear;\n"
-        "PQ/HLG remain encoded and are not decoded by this option.\n"
-        ""; > = false;
-
-float3 EFX_HDR_ToLinearHDR(float3 c)
-{
-#if EFX_BUFFER_IS_HDR
-    return EFX_ToLinearHDR(c);
-#else
-    return EFX_HDR_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
-#endif
-}
-float3 EFX_HDR_FromLinearHDR(float3 c)
-{
-#if EFX_BUFFER_IS_HDR
-    return EFX_FromLinearHDR(c);
-#else
-    return EFX_HDR_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
-#endif
-}
-
 uniform bool EFX_HDR_UseExposure < ui_category = "Exposure"; ui_label = "Enable Exposure"; ui_tooltip =
         "Enables the Exposure stage. When off, exposure\n"
         "calculations are bypassed and the last adapted state is\n"
@@ -1380,7 +1381,7 @@ technique EchelonFX_HDR <
         "Expands highlight headroom and restores tonal separation\n"
         "using scene exposure and local detail. Pair with Color Tone\n"
         "to map extended values for display.";
-    ui_category_order = "HDR\0Color Management\0Exposure\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "HDR\0Exposure\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
     // Auto-exposure prepasses run at negligible fixed cost (one 8x8..14x14

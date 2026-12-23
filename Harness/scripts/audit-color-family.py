@@ -310,26 +310,38 @@ def audit(root):
      and "sign(max(c - 0.0031308, 0.0))" in linear_hdr,
      "LinearHDR: shared exact sRGB helpers must use inclusive linear branches at both breakpoints")
   option_specs=(
-   ("Bloom","Shaders/EchelonFX/Color/EchelonFX_Bloom.fx","EFX_Bloom_ExactSRGB","EFX_Bloom_ToLinearHDR","EFX_Bloom_FromLinearHDR"),
-   ("HDR","Shaders/EchelonFX/Color/EchelonFX_HDR.fx","EFX_HDR_ExactSRGB","EFX_HDR_ToLinearHDR","EFX_HDR_FromLinearHDR"),
-   ("ColorTone","Shaders/EchelonFX/Color/EchelonFX_ColorTone.fx","EFX_ColorTone_ExactSRGB","EFX_ColorTone_ToLinearHDR","EFX_ColorTone_FromLinearHDR"))
-  for effect,path_name,option,to_name,from_name in option_specs:
+   ("Bloom","Shaders/EchelonFX/Color/EchelonFX_Bloom.fx","EFX_Bloom_ExactSRGB","EFX_Bloom_ToLinearHDR","EFX_Bloom_FromLinearHDR","Color Management",True),
+   ("HDR","Shaders/EchelonFX/Color/EchelonFX_HDR.fx","EFX_HDR_ExactSRGB","EFX_HDR_ToLinearHDR","EFX_HDR_FromLinearHDR","HDR",False),
+   ("ColorTone","Shaders/EchelonFX/Color/EchelonFX_ColorTone.fx","EFX_ColorTone_ExactSRGB","EFX_ColorTone_ToLinearHDR","EFX_ColorTone_FromLinearHDR","Tone Mapping",False))
+  for effect,path_name,option,to_name,from_name,expected_category,category_closed in option_specs:
    option_src=(root/path_name).read_text(encoding="utf-8")
    option_code=strip(option_src)
    to_wrapper=fn(option_code,to_name) or ""
    from_wrapper=fn(option_code,from_name) or ""
    declaration_start=option_src.find(f"uniform bool {option} <")
    declaration_end=option_src.find("> = false;", declaration_start)
+   declaration_text=option_src[declaration_start:declaration_end] if declaration_start >= 0 and declaration_end > declaration_start else ""
+   has_category_close="ui_category_closed = 1;" in declaration_text
    declaration=(declaration_start >= 0 and declaration_end > declaration_start
-                and 'ui_label = "Exact sRGB Transfer"' in option_src[declaration_start:declaration_end]
-                and 'ui_category = "Color Management"' in option_src[declaration_start:declaration_end]
-                and "ui_category_closed = 1;" in option_src[declaration_start:declaration_end])
+                and 'ui_label = "Exact sRGB Transfer"' in declaration_text
+                and f'ui_category = "{expected_category}"' in declaration_text
+                and has_category_close == category_closed)
    to_wrapper_start=option_src.find(f"float3 {to_name}(", declaration_end)
    from_wrapper_start=option_src.find(f"float3 {from_name}(", declaration_end)
    ck(declaration and to_wrapper_start > declaration_end and from_wrapper_start > declaration_end,
       f"{effect}: Exact sRGB must be collapsed by default and declared before wrappers reference it")
    ck(declaration,
-      f"{effect}: exact sRGB option must be effect-local and disabled by default")
+      f"{effect}: exact sRGB option must be effect-local, disabled by default, and in its owning UI group")
+   if effect == "HDR":
+    adaptation_pos=option_src.find('ui_label = "Local Adaptation"')
+    subgroup_pos=option_src.find("uniform int EFX_HDR_HighlightShadowHeader")
+    ck(adaptation_pos >= 0 and adaptation_pos < declaration_start < subgroup_pos,
+       "HDR: Exact sRGB Transfer must follow Local Adaptation and precede the first HDR subgroup")
+   elif effect == "ColorTone":
+    final_shared_pos=option_src.find('ui_label = "Highlight Desaturation"')
+    subgroup_pos=option_src.find("uniform int EFX_ColorTone_TMParametricHeader")
+    ck(final_shared_pos >= 0 and final_shared_pos < declaration_start < subgroup_pos,
+       "ColorTone: Exact sRGB Transfer must follow the final shared Tone Mapping control and precede its first subgroup")
    ck(f"{option} ?" in to_wrapper and "EFX_ToLinearHDRExactSRGB(c)" in to_wrapper
       and "EFX_ToLinearHDR(c)" in to_wrapper,
       f"{effect}: local sRGB option must select exact SDR decode or the legacy path")
@@ -339,6 +351,18 @@ def audit(root):
   diff_ui=(root/"Shaders/EchelonFX/Color/EchelonFX_Diffusion.fx").read_text(encoding="utf-8")
   ck("Exact sRGB Transfer" not in diff_ui and "EFX_LinearHDR_ExactSRGB" not in diff_ui,
      "Diffusion: do not expose the unused exact sRGB working-domain option")
+ ct_raw=(root/"Shaders/EchelonFX/Color/EchelonFX_ColorTone.fx").read_text(encoding="utf-8")
+ film_header=ct_raw.find('ui_text = "\\nLUTs : Film Look"')
+ film_look=ct_raw.find("uniform int EFX_ColorTone_FilmLook <")
+ film_strength=ct_raw.find("uniform float EFX_ColorTone_FilmLookStrength <")
+ lut_source=ct_raw.find("uniform int EFX_ColorTone_LUTSource <")
+ tone_mapping=ct_raw.find("uniform int EFX_ColorTone_TMOperator <")
+ film_controls=ct_raw[film_look:ct_raw.find("uniform float EFX_ColorTone_Contrast <",film_look)]
+ ck(lut_source >= 0 and film_header > lut_source and film_header < film_look < film_strength < tone_mapping
+    and 'ui_category = "LUTs"' in film_controls
+    and "dedicated LUT atlas" in ct_raw[max(0,film_header-400):film_look],
+    "ColorTone: Film Look and Film Look Strength must follow LUT catalog controls inside the LUTs : Film Look subgroup")
+
  core_kernel=(root/"Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh").read_text(encoding="utf-8")
  pick_f=fn(core_kernel,"EFX_Kernel_PickF") or ""
  pick_i=fn(core_kernel,"EFX_Kernel_PickI") or ""

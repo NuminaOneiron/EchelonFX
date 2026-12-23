@@ -2458,7 +2458,6 @@
       "categoryOrder": [
         "Color Tone",
         "LUTs",
-        "Color Management",
         "Tone Mapping",
         "Color Grading",
         "Blending",
@@ -2468,6 +2467,10 @@
         "Debug"
       ],
       "sections": [
+        [
+          "LUTs",
+          "LUTs : Film Look"
+        ],
         [
           "Tone Mapping",
           "Tone Mapping : Parametric Filmic"
@@ -2509,7 +2512,15 @@
             "LUT Interpolation Quality",
             "LUT Source"
           ],
-          "sections": []
+          "sections": [
+            {
+              "title": "LUTs : Film Look",
+              "controls": [
+                "Film Look",
+                "Film Look Strength"
+              ]
+            }
+          ]
         },
         "Tone Mapping": {
           "primary": [
@@ -2519,7 +2530,8 @@
             "Middle Gray",
             "Highlight Roll-Off",
             "Black Level",
-            "Highlight Desaturation"
+            "Highlight Desaturation",
+            "Exact sRGB Transfer"
           ],
           "sections": [
             {
@@ -2545,8 +2557,6 @@
         "Color Grading": {
           "primary": [
             "Enable Color Grading",
-            "Film Look",
-            "Film Look Strength",
             "Contrast",
             "Saturation",
             "Gamma",
@@ -2659,12 +2669,6 @@
         "Debug": {
           "primary": [
             "Debug View"
-          ],
-          "sections": []
-        },
-        "Color Management": {
-          "primary": [
-            "Exact sRGB Transfer"
           ],
           "sections": []
         }
@@ -2789,7 +2793,6 @@
     "Color/EchelonFX_HDR.fx": {
       "categoryOrder": [
         "HDR",
-        "Color Management",
         "Exposure",
         "Blending",
         "Film Grain",
@@ -2819,7 +2822,8 @@
             "Strength",
             "Intensity",
             "Dynamic Range",
-            "Local Adaptation"
+            "Local Adaptation",
+            "Exact sRGB Transfer"
           ],
           "sections": [
             {
@@ -2913,12 +2917,6 @@
         "Debug": {
           "primary": [
             "Debug View"
-          ],
-          "sections": []
-        },
-        "Color Management": {
-          "primary": [
-            "Exact sRGB Transfer"
           ],
           "sections": []
         }
