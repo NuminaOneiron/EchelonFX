@@ -3249,7 +3249,7 @@
                 "Depth-Edge Mask",
                 "Depth-Edge Sensitivity",
                 "Firefly Suppression",
-                "Local-Laplacian Remap Strength"
+                "Detail Remap Strength"
               ]
             }
           ]

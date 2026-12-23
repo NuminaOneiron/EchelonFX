@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Static contracts for EchelonFX Color shaders (not a compiler or renderer)."""
 from __future__ import annotations
-import argparse, re, sys
+import argparse, json, re, sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 QUALITY=["Performance","Balanced","Quality","Ultra","Global"]
