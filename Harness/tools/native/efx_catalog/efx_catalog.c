@@ -3312,6 +3312,15 @@ static int run_self_test(void)
                 free(cube);
             }
         }
+        {   /* mixed-format profile: CUBE tier plus a separate PNG tier */
+            char *cube;
+            size_t len;
+            char f[MAX_PATH_BUF];
+            make_test_cube(&cube, &len, 17);
+            snprintf(f, sizeof(f), "%s/Mixed Family_17.cube", lut_dir);
+            write_whole_file(f, (const unsigned char *)cube, len);
+            free(cube);
+        }
         {   /* single-tier family: suffix present, one detected tier */
             char *cube;
             size_t len;
@@ -3344,17 +3353,20 @@ static int run_self_test(void)
             CHECK(test_cat->dirt_count == DIRT_STANDARD_COUNT + 1, "dirt count = 4 standard + 1 user");
             CHECK(strcmp(test_cat->dirt[0].label, "Cosmic Dirty Lens Flare Overlay") == 0, "stable dirt index 0");
             CHECK(strcmp(test_cat->dirt[4].label, "User Added Overlay") == 0, "user file appended after the stable prefix");
-            CHECK(test_cat->lut_profile_count == 1 + LUT_STANDARD_COUNT + 3, "profile count = Off + 3 builtin + 3 custom families");
+            CHECK(test_cat->lut_profile_count == 1 + LUT_STANDARD_COUNT + 4, "profile count = Off + 3 builtin + 4 custom families");
             CHECK(find_lut_texture(test_cat, "Warm Film-Inspired", 17) == 0, "Warm Film 17 texture index 0");
             CHECK(find_lut_texture(test_cat, "Cool Cinema", 33) == 4, "Cool Cinema 33 texture index 4");
-            CHECK(test_cat->lut_count == 9 + 1 + 3 + 1, "texture count = 9 builtin + 1 single + 3 tiers + 1 single");
-            CHECK(strcmp(test_cat->lut[9].label, "Custom: My Studio Look") == 0 && test_cat->lut[9].size == 9,
+            CHECK(test_cat->lut_count == 9 + 1 + 1 + 1 + 3, "texture count = 9 builtin + 1 mixed + 1 suffixless + 1 single + 3 tiers");
+            CHECK(strcmp(test_cat->lut[9].label, "Custom: Mixed Family") == 0 && test_cat->lut[9].size == 17 &&
+                  test_cat->lut[9].has_cube,
+                  "mixed-format family starts with its CUBE tier");
+            CHECK(strcmp(test_cat->lut[10].label, "Custom: My Studio Look") == 0 && test_cat->lut[10].size == 9,
                   "suffixless custom keeps its single-tier entry");
-            CHECK(strcmp(test_cat->lut[10].label, "Custom: Solo Tier") == 0 && test_cat->lut[10].size == 33,
+            CHECK(strcmp(test_cat->lut[11].label, "Custom: Solo Tier") == 0 && test_cat->lut[11].size == 33,
                   "size-suffixed single-tier custom groups under its family");
-            CHECK(strcmp(test_cat->lut[11].label, "Custom: Tiered Look") == 0 && test_cat->lut[11].size == 17 &&
-                  strcmp(test_cat->lut[12].label, "Custom: Tiered Look") == 0 && test_cat->lut[12].size == 33 &&
-                  strcmp(test_cat->lut[13].label, "Custom: Tiered Look") == 0 && test_cat->lut[13].size == 65,
+            CHECK(strcmp(test_cat->lut[12].label, "Custom: Tiered Look") == 0 && test_cat->lut[12].size == 17 &&
+                  strcmp(test_cat->lut[13].label, "Custom: Tiered Look") == 0 && test_cat->lut[13].size == 33 &&
+                  strcmp(test_cat->lut[14].label, "Custom: Tiered Look") == 0 && test_cat->lut[14].size == 65,
                   "tiered family merges into ONE profile with ascending tiers");
             CHECK(read_whole_file(fxh, &fxh_data, &fxh_len) == 0, "dirt fxh written");
             CHECK(fxh_data && strstr((const char *)fxh_data, "EchelonFX | Adaptive Lens | Dirt Texture Catalog") != NULL,
@@ -3390,23 +3402,25 @@ static int run_self_test(void)
             }
             CHECK(fxh_data && strstr((const char *)fxh_data, "source = \"EchelonFX/LUTs/EFX_FilmWarm_17.png\"") != NULL, "lut fxh panel source (beside the cube)");
             CHECK(fxh_data && strstr((const char *)fxh_data,
-                  "\"Off\\0Warm Film-Inspired\\0Cool Cinema\\0Soft Neutral\\0Custom: My Studio Look\\0Custom: Solo Tier\\0Custom: Tiered Look\\0\"") != NULL,
+                  "\"Off\\0Warm Film-Inspired\\0Cool Cinema\\0Soft Neutral\\0Custom: Mixed Family\\0Custom: My Studio Look\\0Custom: Solo Tier\\0Custom: Tiered Look\\0\"") != NULL,
                   "tiered family occupies ONE menu position (no per-size entries)");
             CHECK(fxh_data && strstr((const char *)fxh_data, "Custom: Tiered Look_17") == NULL,
                   "per-size custom labels are gone");
             CHECK(fxh_data && strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_4_TIER_COUNT 1") != NULL &&
-                  strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_4_TIERS \"9\"") != NULL,
+                  strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_4_TIERS \"17\"") != NULL,
+                  "mixed-format profile starts with its detected CUBE tier");
+            CHECK(fxh_data && strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_5_TIERS \"9\"") != NULL,
                   "suffixless custom exposes its single detected tier");
-            CHECK(fxh_data && strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_5_TIERS \"33\"") != NULL,
+            CHECK(fxh_data && strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_6_TIERS \"33\"") != NULL,
                   "single-tier family exposes its detected size");
-            CHECK(fxh_data && strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_6_TIER_COUNT 3") != NULL &&
-                  strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_6_TIERS \"17,33,65\"") != NULL,
+            CHECK(fxh_data && strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_7_TIER_COUNT 3") != NULL &&
+                  strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_7_TIERS \"17,33,65\"") != NULL,
                   "tiered family exposes the full detected ladder");
             CHECK(fxh_data && strstr((const char *)fxh_data, "Custom: Tiered Look: 17/33/65") != NULL,
                   "EFX_CATALOG_LUT_TIER_INFO summarizes every profile's tiers");
-            CHECK(fxh_data && strstr((const char *)fxh_data, "if (profile == 6u) // Custom: Tiered Look") != NULL &&
-                  strstr((const char *)fxh_data, "EFX_Catalog_LUT11P") != NULL &&
-                  strstr((const char *)fxh_data, "EFX_Catalog_LUT13L") != NULL,
+            CHECK(fxh_data && strstr((const char *)fxh_data, "if (profile == 7u) // Custom: Tiered Look") != NULL &&
+                  strstr((const char *)fxh_data, "EFX_Catalog_LUT12P") != NULL &&
+                  strstr((const char *)fxh_data, "EFX_Catalog_LUT14L") != NULL,
                   "tiered profile dispatches across its detected tiers");
             /* v8: opt-in direct .cube block (emitted, gated, default off) */
             CHECK(read_whole_file(lfxh, &fxh_data, &fxh_len) == 0, "lut fxh reread");
@@ -3526,12 +3540,17 @@ static int run_self_test(void)
                 int cols, rows, tier_index;
                 unsigned char *png = NULL;
                 size_t png_len = 0, original_png_len = 0, unknown_len = 0;
-                char p_png[MAX_PATH_BUF], p_unknown[MAX_PATH_BUF], out_dirt[MAX_PATH_BUF], out_lut[MAX_PATH_BUF];
+                char p_png[MAX_PATH_BUF], p_mixed[MAX_PATH_BUF], p_unknown[MAX_PATH_BUF], out_dirt[MAX_PATH_BUF], out_lut[MAX_PATH_BUF];
                 panel_dims(17, &pw, &ph, &cols, &rows);
                 make_test_png(&png, &png_len, pw, ph);
                 original_png_len = png_len;
                 snprintf(p_png, sizeof(p_png), "%s/PNGOnly_17.png", lut_dir);
                 write_whole_file(p_png, png, png_len);
+                free(png);
+                panel_dims(33, &pw, &ph, &cols, &rows);
+                make_test_png(&png, &png_len, pw, ph);
+                snprintf(p_mixed, sizeof(p_mixed), "%s/Mixed Family_33.png", lut_dir);
+                write_whole_file(p_mixed, png, png_len);
                 free(png);
                 for (tier_index = 0; tier_index < 3; tier_index++) {
                     panel_dims(png_tier_sizes[tier_index], &pw, &ph, &cols, &rows);
@@ -3547,27 +3566,46 @@ static int run_self_test(void)
                 free(png);
                 if (regenerate(root, test_cat, out_dirt, sizeof(out_dirt), out_lut, sizeof(out_lut)) == 0 &&
                     read_whole_file(out_lut, &fxh_data, &fxh_len) == 0) {
-                    CHECK(strstr((const char *)fxh_data, "Custom PNG: PNGOnly") != NULL,
+                    CHECK(strstr((const char *)fxh_data, "Custom: PNGOnly") != NULL,
                           "valid PNG-only atlas is appended to LUT selector");
                     CHECK(strstr((const char *)fxh_data, "EchelonFX/LUTs/PNGOnly_17.png") != NULL,
                           "PNG-only atlas is referenced by generated header");
-                    CHECK(strstr((const char *)fxh_data, "Custom PNG: Tiered PNG") != NULL &&
+                    CHECK(strstr((const char *)fxh_data, "Custom: Mixed Family") != NULL &&
+                          strstr((const char *)fxh_data, "EchelonFX/LUTs/Mixed Family_17.png") != NULL &&
+                          strstr((const char *)fxh_data, "EchelonFX/LUTs/Mixed Family_33.png") != NULL,
+                          "CUBE and PNG tiers share one mixed-format LUT profile");
+                    CHECK(strstr((const char *)fxh_data, "Custom: Tiered PNG") != NULL &&
                           strstr((const char *)fxh_data, "EchelonFX/LUTs/Tiered PNG_17.png") != NULL &&
                           strstr((const char *)fxh_data, "EchelonFX/LUTs/Tiered PNG_33.png") != NULL &&
                           strstr((const char *)fxh_data, "EchelonFX/LUTs/Tiered PNG_65.png") != NULL,
                           "all PNG quality tiers of one LUT family are referenced by the generated selector header");
                     free(fxh_data); fxh_data = NULL;
                 } else CHECK(0, "PNG-only atlas and tier-family regeneration succeeds");
-                CHECK(test_cat->lut_count == 18,
-                      "one PNG-only atlas and three tiered PNG atlases contribute four LUT textures");
-                CHECK(strcmp(test_cat->lut[14].label, "Custom PNG: PNGOnly") == 0 &&
-                      strcmp(test_cat->lut[15].label, "Custom PNG: Tiered PNG") == 0 &&
-                      test_cat->lut[15].size == 17 && strcmp(test_cat->lut[16].label, "Custom PNG: Tiered PNG") == 0 &&
-                      test_cat->lut[16].size == 33 && strcmp(test_cat->lut[17].label, "Custom PNG: Tiered PNG") == 0 &&
-                      test_cat->lut[17].size == 65,
-                      "PNG tier family merges to one profile with detected tiers in ascending order");
-                CHECK(test_cat->lut_profile_count == 9,
-                      "PNG tier family increments profile count once, not once per quality tier");
+                CHECK(test_cat->lut_count == 20,
+                      "mixed CUBE/PNG family plus PNG-only families contribute six LUT textures");
+                CHECK(strcmp(test_cat->lut[9].label, "Custom: Mixed Family") == 0 &&
+                      test_cat->lut[9].size == 17 && test_cat->lut[9].has_cube &&
+                      strcmp(test_cat->lut[10].label, "Custom: Mixed Family") == 0 &&
+                      test_cat->lut[10].size == 33 && !test_cat->lut[10].has_cube,
+                      "CUBE and PNG tiers merge into one ascending mixed-format profile");
+                CHECK(strcmp(test_cat->lut[12].label, "Custom: PNGOnly") == 0 &&
+                      strcmp(test_cat->lut[17].label, "Custom: Tiered PNG") == 0 &&
+                      test_cat->lut[17].size == 17 && strcmp(test_cat->lut[18].label, "Custom: Tiered PNG") == 0 &&
+                      test_cat->lut[18].size == 33 && strcmp(test_cat->lut[19].label, "Custom: Tiered PNG") == 0 &&
+                      test_cat->lut[19].size == 65,
+                      "PNG-only families remain grouped with their available tiers in ascending order");
+                CHECK(test_cat->lut_profile_count == 10,
+                      "mixed-format tiers add one profile rather than separate CUBE and PNG profiles");
+                {
+                    const char *mixed_profile = strstr((const char *)fxh_data, "if (profile == 4u) // Custom: Mixed Family");
+                    const char *mixed_atlas = mixed_profile ? strstr(mixed_profile, "// PNG-only atlas") : NULL;
+                    const char *next_profile = mixed_profile ? strstr(mixed_profile + 1, "if (profile == ") : NULL;
+                    CHECK(mixed_profile && mixed_atlas && (!next_profile || mixed_atlas < next_profile),
+                          "mixed-format profile uses the atlas fallback when one tier is PNG-only");
+                    CHECK(strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_4_TIER_COUNT 2") != NULL &&
+                          strstr((const char *)fxh_data, "#define EFX_CATALOG_LUT_PROFILE_4_TIERS \"17,33\"") != NULL,
+                          "mixed-format profile exposes both detected quality tiers");
+                }
                 {
                     unsigned char *optimized = NULL;
                     long long optimized_len = 0;
@@ -3590,6 +3628,7 @@ static int run_self_test(void)
                 CHECK(catalog_fresh(root) == 0 && file_exists(p_png) == 1,
                       "check-mode preserves optimized PNG-only LUT tiers and validates their catalog");
                 remove(p_png);
+                remove(p_mixed);
                 remove(p_unknown);
                 for (tier_index = 0; tier_index < 3; tier_index++) remove(tier_paths[tier_index]);
                 {
@@ -3614,6 +3653,27 @@ static int run_self_test(void)
                     CHECK(strcmp(before_sha, after_sha) == 0,
                           "failed source preflight leaves dirt textures untouched");
                     remove(p_unknown);
+                }
+                {
+                    unsigned char *duplicate_png = NULL;
+                    size_t duplicate_len = 0;
+                    char duplicate_path[MAX_PATH_BUF];
+                    char dirt_source[MAX_PATH_BUF], before_sha[65], after_sha[65];
+                    uint32_t pw, ph;
+                    int cols, rows;
+                    panel_dims(17, &pw, &ph, &cols, &rows);
+                    make_test_png(&duplicate_png, &duplicate_len, pw, ph);
+                    snprintf(duplicate_path, sizeof(duplicate_path), "%s/Mixed Family_017.png", lut_dir);
+                    write_whole_file(duplicate_path, duplicate_png, duplicate_len);
+                    free(duplicate_png);
+                    snprintf(dirt_source, sizeof(dirt_source), "%s/%s", dirt_dir, DIRT_STANDARD[0]);
+                    sha256_file(dirt_source, before_sha);
+                    CHECK(preflight_required_sources(root) != 0,
+                          "preflight rejects duplicate family/size tiers across CUBE and PNG sources");
+                    sha256_file(dirt_source, after_sha);
+                    CHECK(strcmp(before_sha, after_sha) == 0,
+                          "cross-format duplicate rejection happens before any dirt resize");
+                    remove(duplicate_path);
                 }
                 CHECK(regenerate(root, test_cat, out_dirt, sizeof(out_dirt), out_lut, sizeof(out_lut)) == 0,
                       "removing PNG-only atlases restores original catalog");
