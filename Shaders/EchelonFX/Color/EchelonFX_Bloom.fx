@@ -817,12 +817,10 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // global diagnostic preview. Texel 5 contains only global dither controls,
     // so fetch it exclusively for the override-off preview path.
     const bool ddFrameworkPreview = !EFX_Bloom_OverrideDD
-                                 && debugMode >= 9 && debugMode <= 11
-                                 && EFX_FWActive;
+                                 && debugMode >= 9 && debugMode <= 11;
     const bool ddLocalGlobalSampling = EFX_Bloom_OverrideDD
                                     && EFX_Bloom_MasterActive()
-                                    && clamp(EFX_Bloom_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL
-                                    && EFX_FWActive;
+                                    && clamp(EFX_Bloom_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
     float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)
         ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddFrameworkPreview

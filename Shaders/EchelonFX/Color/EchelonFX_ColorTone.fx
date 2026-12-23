@@ -1437,11 +1437,9 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // local selector delegates to Global. Texel 5 is read only for the
     // override-off preview of the Framework's complete DD configuration.
     const bool ddFrameworkPreview = !EFX_ColorTone_OverrideDD
-                                 && debugMode >= 12 && debugMode <= 14
-                                 && EFX_FWActive;
+                                 && debugMode >= 12 && debugMode <= 14;
     const bool ddLocalGlobalSampling = EFX_ColorTone_OverrideDD
-                                    && clamp(EFX_ColorTone_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL
-                                    && EFX_FWActive;
+                                    && clamp(EFX_ColorTone_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
     float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)
         ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddFrameworkPreview

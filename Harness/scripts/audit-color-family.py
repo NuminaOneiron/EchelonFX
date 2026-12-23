@@ -187,11 +187,15 @@ def audit(root):
   dd_prefix="EFX_"+stem+"_"
   dd_preview=f"const bool ddFrameworkPreview = !{dd_prefix}OverrideDD"
   dd_local_global=f"const bool ddLocalGlobalSampling = {dd_prefix}OverrideDD"
+  dd_preview_match=re.search(r"const bool ddFrameworkPreview = ([^;]+);",cb,re.S)
+  dd_local_match=re.search(r"const bool ddLocalGlobalSampling = ([^;]+);",cb,re.S)
   ck(dd_preview in cb and dd_local_global in cb
+     and dd_preview_match is not None and "EFX_FWActive" not in dd_preview_match.group(1)
+     and dd_local_match is not None and "EFX_FWActive" not in dd_local_match.group(1)
      and f"clamp({dd_prefix}DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL" in cb
      and "float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)" in cb
      and "float4 EFX_FW5 = ddFrameworkPreview" in cb,
-     f"{family}: DD control fetches must preserve only Framework sampling fallback and override-off diagnostics")
+     f"{family}: DD fetches must preserve local Global and diagnostic fallback semantics independently of the Framework active sentinel")
   grain_calls=calls(cb,"EFX_Kernel_FilmGrainDelta")
   ck(len(grain_calls)==1,f"{family}: local film grain must be resolved exactly once")
   if len(grain_calls)==1:
