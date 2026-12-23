@@ -3463,7 +3463,7 @@
               "title": "Temporal Stabilization : History Stabilization",
               "controls": [
                 "Enable Depth Rejection",
-                "History Contribution",
+                "Base History Contribution",
                 "Color Change Rejection",
                 "Temporal Shimmer Reduction",
                 "History Weighting",
