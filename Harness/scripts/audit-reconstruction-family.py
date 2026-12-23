@@ -253,6 +253,11 @@ def parse_items(raw: str) -> list[str]:
     return [item for item in raw.split("\0") if item]
 
 
+def normalize_tooltip(value: str) -> str:
+    """Normalize visual line breaks for semantic tooltip contract checks."""
+    return re.sub(r"\s+", " ", value).strip()
+
+
 def function_body(source: str, name: str) -> str:
     """Extract a function body, including ReShade pixel-shader return semantics."""
     clean = strip_comments(source)
@@ -855,11 +860,12 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     depth_sigma = atr_uniforms.get("EFX_ATR_DepthSigma", {})
     depth_toggle = atr_uniforms.get("EFX_ATR_UseDepth", {})
+    depth_sigma_tooltip = normalize_tooltip(depth_sigma.get("tooltip", ""))
     _expect(
         depth_sigma.get("label") == "Depth Edge Protection"
         and depth_toggle.get("label") == "Enable Depth-Aware Weighting"
-        and "Requires Enable Depth-Aware Weighting" in depth_sigma.get("tooltip", "")
-        and "Enable Depth Edge Protection" not in depth_sigma.get("tooltip", ""),
+        and "Requires Enable Depth-Aware Weighting" in depth_sigma_tooltip
+        and "Enable Depth Edge Protection" not in depth_sigma_tooltip,
         "AtrousDenoiser: Depth Edge Protection tooltip must name its actual enabling control",
         errors,
     )
@@ -1336,6 +1342,8 @@ float f(float x) { return x + 1.0; }
     parsed = parse_uniforms(fixture)
     ok(parsed["FX_OverrideDD"]["default"] == "false", "bool default parsing")
     ok(parsed["FX_OverrideDD"]["tooltip"] == "First line.\nSecond line.", "joined tooltip parsing")
+    ok(normalize_tooltip(parsed["FX_OverrideDD"]["tooltip"]) == "First line. Second line.",
+       "tooltip normalization treats visual line breaks as whitespace")
     ok(parse_items(parsed["FX_Quality"]["items"]) == QUALITY_ITEMS, "combo item parsing")
     ok(parsed["FX_Quality"]["default"] == "1", "numeric default parsing")
     ok("FX_Hidden" not in parsed, "commented declaration ignored")
