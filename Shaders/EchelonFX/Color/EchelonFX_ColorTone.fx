@@ -136,12 +136,15 @@ uniform int EFX_ColorTone_FilmLook < ui_category = "LUTs"; ui_label = "Film Look
         "from .cube 3D LUTs into one packed panel atlas and sampled\n"
         "trilinearly in the display-referred domain, selected by\n"
         "this combo, weighted by Film Look Strength and reported by\n"
-        "the Film-Look Contribution debug view.\n"
+        "the Film-Look Contribution debug view. Requires Custom Pipeline\n"
+        "with Enable Color Grading checked; LUT-Only bypasses this\n"
+        "grading-stage look.\n"
         ""; > = 0;
 
 uniform float EFX_ColorTone_FilmLookStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "LUTs"; ui_label = "Film Look Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Mix of the selected film-look LUT grade into the graded\n"
-        "image; 0 bypasses the look.\n"
+        "image; 0 bypasses the look. Normal processing uses it\n"
+        "only in Custom Pipeline while Enable Color Grading is on.\n"
         ""; > = 0.75;
 
 // ---------------------------------------------------------------------------

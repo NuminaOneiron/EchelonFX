@@ -358,10 +358,15 @@ def audit(root):
  lut_source=ct_raw.find("uniform int EFX_ColorTone_LUTSource <")
  tone_mapping=ct_raw.find("uniform int EFX_ColorTone_TMOperator <")
  film_controls=ct_raw[film_look:ct_raw.find("uniform float EFX_ColorTone_Contrast <",film_look)]
+ film_look_tip=ct_raw[film_look:film_strength]
+ film_strength_tip=ct_raw[film_strength:ct_raw.find("uniform float EFX_ColorTone_Contrast <",film_strength)]
  ck(lut_source >= 0 and film_header > lut_source and film_header < film_look < film_strength < tone_mapping
     and 'ui_category = "LUTs"' in film_controls
     and "dedicated LUT atlas" in ct_raw[max(0,film_header-400):film_look],
     "ColorTone: Film Look and Film Look Strength must follow LUT catalog controls inside the LUTs : Film Look subgroup")
+ ck("Custom Pipeline" in film_look_tip and "Enable Color Grading" in film_look_tip and "LUT-Only" in film_look_tip
+    and "Custom Pipeline" in film_strength_tip and "Enable Color Grading" in film_strength_tip,
+    "ColorTone: Film Look tooltips must preserve their Custom Pipeline and Enable Color Grading dependency")
 
  core_kernel=(root/"Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh").read_text(encoding="utf-8")
  pick_f=fn(core_kernel,"EFX_Kernel_PickF") or ""
