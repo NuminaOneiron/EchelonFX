@@ -830,7 +830,10 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // scaled by where diffusion is actually contributing to the frame. This
     // keeps the per-effect override from re-blending, re-gating or re-dithering
     // the unblurred parts of the image - matching DoF/AdaptiveLens/Fog/Dust.
-    float diffusionPresence = saturate(max(diffuseLayer.r, max(diffuseLayer.g, diffuseLayer.b)) * 4.0);
+    // Use the post-master screen-veil delta, not the pre-gain gather.
+    // This keeps local overrides inactive where the veil is suppressed by
+    // Strength/Intensity or by a source pixel already at display white.
+    float diffusionPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);
     // Composite scoping: the raw layer already carries the veil fade, so user
     // opacity remains independent of presence. Under artistic blend modes,
     // presence gates the composite region to keep an idle veil from blending
