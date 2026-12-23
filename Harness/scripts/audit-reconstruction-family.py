@@ -1117,6 +1117,12 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and "if(filteredBlurActive&&EFX_TAA_UseDepth&&depthState.usable&&!regionDepthFetched)" in taa_output_compact,
         "TemporalStabilization: motion blur and output consumers must apply the same regional confidence gate", errors,
     )
+    _expect(
+        "EFX_TAA_OutputMode == 1 && (region > 0.0 || debugMode == 2)" in taa_output
+        and "EFX_TAA_OutputMode == 2" in taa_output
+        and "(region > 0.0 || debugMode == 2)" in taa_output,
+        "TemporalStabilization: motion blur and Velocity Clip must skip inactive regions while preserving full-screen Raw Effect diagnostics", errors,
+    )
     output_debug11 = taa_output[taa_output.find("if (debugMode == 11)"):]
     debug_bounds = output_debug11.find("if (previousUV.x <")
     debug_confidence = output_debug11.find("if (EFX_TAA_OverrideMotion && EFX_TAA_MotionConfidence > 0.0")

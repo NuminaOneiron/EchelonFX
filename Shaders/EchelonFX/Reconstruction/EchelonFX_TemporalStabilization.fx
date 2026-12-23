@@ -111,10 +111,10 @@ uniform float EFX_TAA_FilteredJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Te
         "keeping a bounded motion streak. 0 gives evenly spaced\n"
         "samples; 1 uses the strongest low-discrepancy offset."; > = 0.5;
 uniform float EFX_TAA_FilteredVelocityClip < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Velocity Clip"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Optional: limit the filtered blur vector to component-wise\n"
-        "bounds of valid vectors in the surrounding 3x3 neighborhood.\n"
-        "0 keeps the published vector; 1 applies the full clip. If no\n"
-        "neighbor vectors are valid, the published vector is kept."; > = 0.0;
+        "Optional: clip the filtered blur vector to valid 3x3\n"
+        "neighbor bounds. Applied only inside the active Framework\n"
+        "depth region. 0 keeps the published vector; 1 applies\n"
+        "the full clip. No valid neighbors leaves it unchanged."; > = 0.0;
 uniform int EFX_TAA_HistoryStabilizationHeader < ui_type = "radio"; ui_category = "Temporal Stabilization"; ui_label = " "; ui_text = "\nTemporal Stabilization : History Stabilization"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below tune the Temporal Stabilization mode's history\n"
@@ -749,15 +749,20 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         && overrideRegionActive && motionUsable
         && EFX_Motion_Confidence(motion) < EFX_TAA_MotionConfidence)
         motionUsable = false;
-    const bool filteredBlurActive = EFX_TAA_OutputMode == 2 && motionUsable
-        && motion.b > 0.03 && EFX_TAA_MotionBlurStrength > 0.0;
+    // The final composite discards pixels outside the Framework region.
+    // Keep the raw-effect diagnostic full-screen, but skip the optional
+    // filtered blur (including its velocity neighborhood) elsewhere.
+    const bool filteredBlurActive = EFX_TAA_OutputMode == 2
+        && (region > 0.0 || debugMode == 2)
+        && motionUsable && motion.b > 0.03 && EFX_TAA_MotionBlurStrength > 0.0;
     if (filteredBlurActive && EFX_TAA_UseDepth && depthState.usable && !regionDepthFetched)
     {
         regionDepth = EFX_SampleDepth(uv);
         regionDepthFetched = true;
     }
 
-    if (EFX_TAA_OutputMode == 1 && motionUsable && motion.b > 0.03 && EFX_TAA_MotionBlurStrength > 0.0)
+    if (EFX_TAA_OutputMode == 1 && (region > 0.0 || debugMode == 2)
+        && motionUsable && motion.b > 0.03 && EFX_TAA_MotionBlurStrength > 0.0)
     {
         int radius = (quality == 0) ? 2 : ((quality == 1) ? 3 : ((quality == 2) ? 4 : 6));
         float3 blurSum = src.rgb * 2.0;
