@@ -726,7 +726,17 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and "framework quality" in dn_quality_tip,
         "SpatialDenoiser: Quality tooltip must describe implementation-specific tap schedules", errors,
     )
-    checks += 7
+    dn_moment_clamp = dn_uniforms.get("EFX_DN_MomentClamp")
+    _expect(
+        dn_moment_clamp is not None
+        and dn_moment_clamp["type"] == "float"
+        and dn_moment_clamp["default"] == "0.0"
+        and "if (EFX_DN_MomentClamp > 0.0 && EFX_DN_Strength > 0.0)" in dn_pixel,
+        "SpatialDenoiser: optional moment clamp must remain zero-disabled and strength-gated",
+        errors,
+    )
+    checks += 1
+    checks += 8
 
     atr = (root / EFFECTS["AtrousDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
     atr_uniforms = parse_uniforms(atr)
@@ -736,6 +746,26 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and final_strength["default"] == "0.0",
         "AtrousDenoiser: final refinement must be a float control disabled by default", errors,
     )
+    optional_atrous_defaults = {
+        "EFX_ATR_FinalIterationStrength": ("float", "0.0"),
+        "EFX_ATR_NormalAware": ("bool", "false"),
+        "EFX_ATR_VarianceGuided": ("bool", "false"),
+        "EFX_ATR_MomentClamp": ("float", "0.0"),
+    }
+    _expect(
+        all(
+            atr_uniforms.get(name) is not None
+            and atr_uniforms[name]["type"] == expected_type
+            and atr_uniforms[name]["default"].lower() == expected_default
+            for name, (expected_type, expected_default) in optional_atrous_defaults.items()
+        )
+        and "EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0" in atr
+        and "if (EFX_ATR_VarianceGuided && tapsNeeded)" in atr
+        and "if (EFX_ATR_MomentClamp > 0.0 && EFX_ATR_Strength > 0.0)" in atr,
+        "AtrousDenoiser: optional normal, variance, moment-clamp and final-iteration refinements must remain disabled by default and gated",
+        errors,
+    )
+    checks += 1
     atr_resolve = function_body(atr, "EFX_ATR_ResolveImplementation")
     _expect(
         all(f"case {ui}: return {internal};" in atr_resolve for ui, internal in ((0, 1), (1, 0), (2, 2))),
@@ -875,6 +905,33 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "TemporalStabilization: rescue, region gating and depth rejection must reuse one cached center-depth sample", errors,
     )
     taa_uniforms = parse_uniforms(taa)
+    optional_taa_defaults = {
+        "EFX_TAA_CatmullStrength": ("float", "0.0"),
+        "EFX_TAA_AdaptiveFeedback": ("float", "0.0"),
+        "EFX_TAA_MotionDecay": ("float", "0.0"),
+        "EFX_TAA_VarianceClamp": ("float", "0.0"),
+        "EFX_TAA_AlignedClamp": ("bool", "false"),
+        "EFX_TAA_DisocclusionRescue": ("bool", "false"),
+    }
+    _expect(
+        all(
+            taa_uniforms.get(name) is not None
+            and taa_uniforms[name]["type"] == expected_type
+            and taa_uniforms[name]["default"].lower() == expected_default
+            for name, (expected_type, expected_default) in optional_taa_defaults.items()
+        )
+        and all(fragment in taa_resolve for fragment in (
+            "if (EFX_TAA_CatmullStrength > 0.0)",
+            "if (EFX_TAA_AdaptiveFeedback > 0.0)",
+            "if (EFX_TAA_MotionDecay > 0.0)",
+            "if (EFX_TAA_VarianceClamp > 0.0)",
+            "if (EFX_TAA_AlignedClamp)",
+            "if (EFX_TAA_DisocclusionRescue && !EFX_Motion_IsValid(motion) && temporalDepthUsable)",
+        )),
+        "TemporalStabilization: optional detail, feedback, decay, variance, alignment and rescue refinements must remain zero-disabled",
+        errors,
+    )
+    checks += 1
     detail_recovery = taa_uniforms.get("EFX_TAA_CatmullStrength")
     detail_recovery_tip = (
         re.sub(r"\s+", " ", detail_recovery["tooltip"].lower())
