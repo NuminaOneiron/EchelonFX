@@ -65,6 +65,12 @@ uniform float EFX_DN_DepthSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial
         "receive 50% weight. Higher values tighten the edge stop;\n"
         "lower values admit more cross-edge smoothing. Requires\n"
         "Enable Depth-Aware Weighting and usable depth."; > = 48.0;
+uniform float EFX_DN_DepthAgreementRobustness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Denoising"; ui_label = "Robust Depth Agreement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Optional guard for Impulse / Firefly Clamp. 0 preserves\n"
+        "mean-neighbor depth agreement; 1 uses the maximum relative\n"
+        "depth difference across the four axial neighbors, so\n"
+        "opposing edges cannot cancel. Reuses sampled depths; no\n"
+        "extra texture fetches. Requires depth-aware weighting."; > = 0.0;
 uniform float EFX_DN_SpatialSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Denoising"; ui_label = "Spatial Sigma"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.25; ui_tooltip =
         "Spatial falloff of the bilateral kernel in texels: 0 uses\n"
         "fixed weights (1.0 axial, 0.5 diagonal, no exponential);\n"
@@ -283,6 +289,18 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         const float neighborDepth = (dn + ds + de + dw) * 0.25;
         const float relativeDepthDelta = abs(dc - neighborDepth) / max(dc, EFX_EPSILON);
         depthAgreement = saturate(rcp(1.0 + relativeDepthDelta * EFX_DN_DepthSigma));
+        // Optional worst-neighbor agreement prevents opposing depth
+        // discontinuities from cancelling in the four-sample mean.
+        if (EFX_DN_Implementation == 2 && EFX_DN_DepthAgreementRobustness > 0.0)
+        {
+            const float maxNeighborDepthDelta = max(
+                max(abs(dc - dn), abs(dc - ds)),
+                max(abs(dc - de), abs(dc - dw)));
+            const float robustRelativeDepthDelta = maxNeighborDepthDelta / max(dc, EFX_EPSILON);
+            const float robustAgreement = saturate(rcp(1.0 + robustRelativeDepthDelta * EFX_DN_DepthSigma));
+            depthAgreement = lerp(depthAgreement, robustAgreement,
+                                  saturate(EFX_DN_DepthAgreementRobustness));
+        }
     }
 
     if (EFX_DN_Implementation == 3)

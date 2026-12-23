@@ -761,6 +761,20 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "SpatialDenoiser: optional moment clamp must remain zero-disabled and strength-gated",
         errors,
     )
+    dn_robust_depth = dn_uniforms.get("EFX_DN_DepthAgreementRobustness")
+    dn_compact_depth = re.sub(r"\\s+", "", dn_pixel)
+    _expect(
+        dn_robust_depth is not None
+        and dn_robust_depth["type"] == "float"
+        and dn_robust_depth["default"] == "0.0"
+        and "opposing edges cannot cancel" in dn_robust_depth["tooltip"].lower()
+        and "no extra texture fetches" in dn_robust_depth["tooltip"].lower()
+        and "EFX_DN_Implementation == 2 && EFX_DN_DepthAgreementRobustness > 0.0" in dn_pixel
+        and "maxNeighborDepthDelta=max(max(abs(dc-dn),abs(dc-ds)),max(abs(dc-de),abs(dc-dw)))" in dn_compact_depth
+        and "lerp(depthAgreement,robustAgreement,saturate(EFX_DN_DepthAgreementRobustness))" in dn_compact_depth,
+        "SpatialDenoiser: robust impulse depth agreement must be zero-disabled, per-neighbor and fetch-free",
+        errors,
+    )
     dn_compact = re.sub(r"\s+", "", dn_pixel)
     _expect(
         "edgeMin" not in dn_pixel and "edgeMax" not in dn_pixel
@@ -1239,6 +1253,29 @@ float f(float x) { return x + 1.0; }
        "zero velocity clip strength preserves the published vector")
     ok(clip_velocity(center_motion, [], 1.0) == center_motion,
        "velocity clip preserves the published vector when all neighbors are invalid")
+
+    # The legacy mean-depth gate can miss opposing foreground/background
+    # discontinuities. The optional robustness factor blends it toward the
+    # maximum per-neighbor relative depth difference without changing zero.
+    def impulse_depth_agreement(center: float, neighbors: list[float],
+                                sigma: float, robustness: float) -> float:
+        mean_depth = sum(neighbors) / float(len(neighbors))
+        base_delta = abs(center - mean_depth) / max(center, 1.0e-6)
+        base = 1.0 / (1.0 + base_delta * sigma)
+        if robustness <= 0.0:
+            return base
+        worst_delta = max(abs(center - value) for value in neighbors) / max(center, 1.0e-6)
+        robust = 1.0 / (1.0 + worst_delta * sigma)
+        amount = min(max(robustness, 0.0), 1.0)
+        return base + (robust - base) * amount
+
+    opposing_depths = [0.25, 0.75, 0.5, 0.5]
+    ok(abs(impulse_depth_agreement(0.5, opposing_depths, 48.0, 0.0) - 1.0) < 1.0e-6,
+       "zero robust-depth control preserves the legacy mean-depth gate")
+    ok(abs(impulse_depth_agreement(0.5, opposing_depths, 48.0, 1.0) - 0.04) < 1.0e-6,
+       "robust-depth gate rejects opposing discontinuities that cancel in the mean")
+    ok(abs(impulse_depth_agreement(0.5, opposing_depths, 48.0, 0.5) - 0.52) < 1.0e-6,
+       "robust-depth control interpolates monotonically between legacy and max-delta gates")
     print(f"Reconstruction-family audit self-test: {assertions} checks passed")
     return 0
 
