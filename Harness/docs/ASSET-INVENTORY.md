@@ -131,13 +131,12 @@ tools; Windows builds use the static MSVC runtime and stage the two PE files
 beside one another in `Shaders/EchelonFX/Tools/`. The Windows shader-harness
 job builds and self-tests a source-matched pair with
 `EFX_SKIP_PORTABLE_PACKAGE=1`, preserving the checked-in portable binaries
-and uploading the fresh pair from `Harness/tools/bin/win32-x64/` as
-`efx-portable-tools-windows-<run-id>`. The checked-in catalog executable
-remains binary v18 while its source is v20; `effect-catalog.json` keeps
-`rebuildRequired: true` until the artifact's v20 catalog PE is copied into
-the repository and committed. The checked-in texture resizer is binary v3
-and matches its source. Portable binary versions and hashes are tracked
-separately from source versions in `effect-catalog.json`.
+during ordinary validation and uploading the source-built pair as a CI
+artifact. The explicit publisher workflow builds both tools from source,
+runs both self-tests, regenerates and verifies the catalogs, then updates
+the checked-in Windows pair and its SHA-256/version pins. The packaged
+catalog executable is binary v20 and the texture resizer is binary v3;
+both match their source versions in `effect-catalog.json`.
 
 ## Duplicate content (sha-256 identical, 9 groups)
 
