@@ -1182,9 +1182,19 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // shared diagnostic consumes them. Local grain always uses this effect's
     // own controls when enabled; when disabled, Framework has already applied
     // its full-screen grain pass. No Framework grain texels are consumed here.
-    const bool ddNeeded = EFX_HDR_OverrideDD || (debugMode >= 10 && debugMode <= 12);
-    float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    // Framework texel 4 supplies the global Sampling tier only when the
+    // local selector delegates to Global. Texel 5 is read only for the
+    // override-off preview of the Framework's complete DD configuration.
+    const bool ddFrameworkPreview = !EFX_HDR_OverrideDD
+                                 && debugMode >= 10 && debugMode <= 12
+                                 && EFX_FWActive;
+    const bool ddLocalGlobalSampling = EFX_HDR_OverrideDD
+                                    && EFX_HDR_DebandSampling == EFX_QUALITY_GLOBAL
+                                    && EFX_FWActive;
+    float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)
+        ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW5 = ddFrameworkPreview
+        ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_HDR_OverrideDD, EFX_HDR_DebandMode, EFX_HDR_DebandStrength, EFX_HDR_DebandThreshold, EFX_HDR_DebandSampling, EFX_HDR_DitherMode, EFX_HDR_DitherStrength, EFX_HDR_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_HDR_OverrideGrain, EFX_HDR_Grain, EFX_HDR_GrainAmount, EFX_HDR_GrainSize,
                                                             EFX_HDR_GrainAnchor, EFX_HDR_GrainShadowReach, EFX_HDR_GrainHighlightReach,

@@ -1433,9 +1433,19 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // shared diagnostic consumes them. Local grain uses this effect's own
     // controls when enabled; otherwise Framework has already applied its
     // full-screen grain pass, so no Framework grain texels are needed here.
-    const bool ctDDNeeded = EFX_ColorTone_OverrideDD || (debugMode >= 12 && debugMode <= 14);
-    float4 EFX_FW4 = ctDDNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ctDDNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    // Framework texel 4 supplies the global Sampling tier only when the
+    // local selector delegates to Global. Texel 5 is read only for the
+    // override-off preview of the Framework's complete DD configuration.
+    const bool ddFrameworkPreview = !EFX_ColorTone_OverrideDD
+                                 && debugMode >= 12 && debugMode <= 14
+                                 && EFX_FWActive;
+    const bool ddLocalGlobalSampling = EFX_ColorTone_OverrideDD
+                                    && EFX_ColorTone_DebandSampling == EFX_QUALITY_GLOBAL
+                                    && EFX_FWActive;
+    float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)
+        ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW5 = ddFrameworkPreview
+        ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_ColorTone_OverrideDD, EFX_ColorTone_DebandMode, EFX_ColorTone_DebandStrength, EFX_ColorTone_DebandThreshold, EFX_ColorTone_DebandSampling, EFX_ColorTone_DitherMode, EFX_ColorTone_DitherStrength, EFX_ColorTone_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_ColorTone_OverrideGrain, EFX_ColorTone_Grain, EFX_ColorTone_GrainAmount, EFX_ColorTone_GrainSize,
                                                             EFX_ColorTone_GrainAnchor, EFX_ColorTone_GrainShadowReach, EFX_ColorTone_GrainHighlightReach,

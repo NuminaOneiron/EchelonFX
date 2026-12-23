@@ -546,10 +546,20 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // shared diagnostic consumes them. Local grain always uses this effect's
     // own controls when enabled; when disabled, Framework has already applied
     // its full-screen grain pass. No Framework grain texels are consumed here.
-    const bool ddNeeded = (EFX_Diffusion_OverrideDD && EFX_Diffusion_MasterActive())
-                       || (!EFX_Diffusion_OverrideDD && debugMode >= 9 && debugMode <= 11);
-    float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    // Framework texel 4 is needed for a local Global sampling tier or a
+    // global diagnostic preview. Texel 5 contains only global dither controls,
+    // so fetch it exclusively for the override-off preview path.
+    const bool ddFrameworkPreview = !EFX_Diffusion_OverrideDD
+                                 && debugMode >= 9 && debugMode <= 11
+                                 && EFX_FWActive;
+    const bool ddLocalGlobalSampling = EFX_Diffusion_OverrideDD
+                                    && EFX_Diffusion_MasterActive()
+                                    && EFX_Diffusion_DebandSampling == EFX_QUALITY_GLOBAL
+                                    && EFX_FWActive;
+    float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)
+        ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW5 = ddFrameworkPreview
+        ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Diffusion_OverrideGrain, EFX_Diffusion_Grain, EFX_Diffusion_GrainAmount, EFX_Diffusion_GrainSize,
                                                             EFX_Diffusion_GrainAnchor, EFX_Diffusion_GrainShadowReach, EFX_Diffusion_GrainHighlightReach,
                                                             EFX_Diffusion_GrainDecorrelation, EFX_Diffusion_GrainAnimationSpeed, EFX_FWActive, float4(0.0, 0.0, 0.0, 0.0), float4(0.0, 0.0, 0.0, 0.0));

@@ -813,10 +813,20 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // shared diagnostic consumes them. Local grain always uses this effect's
     // own controls when enabled; when disabled, Framework has already applied
     // its full-screen grain pass. No Framework grain texels are consumed here.
-    const bool ddNeeded = (EFX_Bloom_OverrideDD && EFX_Bloom_MasterActive())
-                       || (!EFX_Bloom_OverrideDD && debugMode >= 9 && debugMode <= 11);
-    float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    // Framework texel 4 is needed for a local Global sampling tier or a
+    // global diagnostic preview. Texel 5 contains only global dither controls,
+    // so fetch it exclusively for the override-off preview path.
+    const bool ddFrameworkPreview = !EFX_Bloom_OverrideDD
+                                 && debugMode >= 9 && debugMode <= 11
+                                 && EFX_FWActive;
+    const bool ddLocalGlobalSampling = EFX_Bloom_OverrideDD
+                                    && EFX_Bloom_MasterActive()
+                                    && EFX_Bloom_DebandSampling == EFX_QUALITY_GLOBAL
+                                    && EFX_FWActive;
+    float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)
+        ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW5 = ddFrameworkPreview
+        ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Bloom_OverrideGrain, EFX_Bloom_Grain, EFX_Bloom_GrainAmount, EFX_Bloom_GrainSize,
                                                             EFX_Bloom_GrainAnchor, EFX_Bloom_GrainShadowReach, EFX_Bloom_GrainHighlightReach,
                                                             EFX_Bloom_GrainDecorrelation, EFX_Bloom_GrainAnimationSpeed, EFX_FWActive, float4(0.0, 0.0, 0.0, 0.0), float4(0.0, 0.0, 0.0, 0.0));

@@ -184,6 +184,14 @@ def audit(root):
        f"{family}: composite presence must use {presence}")
     ck(len(scope_args)==7 and re.sub(r"\s+","",scope_args[6])=="grainPresence",
        f"{family}: composite scoping must return the shared grainPresence value")
+  dd_prefix="EFX_"+stem+"_"
+  dd_preview=f"const bool ddFrameworkPreview = !{dd_prefix}OverrideDD"
+  dd_local_global=f"const bool ddLocalGlobalSampling = {dd_prefix}OverrideDD"
+  ck(dd_preview in cb and dd_local_global in cb
+     and f"{dd_prefix}DebandSampling == EFX_QUALITY_GLOBAL" in cb
+     and "float4 EFX_FW4 = (ddFrameworkPreview || ddLocalGlobalSampling)" in cb
+     and "float4 EFX_FW5 = ddFrameworkPreview" in cb,
+     f"{family}: DD control fetches must preserve only Framework sampling fallback and override-off diagnostics")
   grain_calls=calls(cb,"EFX_Kernel_FilmGrainDelta")
   ck(len(grain_calls)==1,f"{family}: local film grain must be resolved exactly once")
   if len(grain_calls)==1:
