@@ -126,7 +126,7 @@ uniform bool EFX_TAA_UseDepth < ui_category = "Temporal Stabilization"; ui_label
         "and keeps only the epoch tag for freshness checks. The\n"
         "Framework Depth Range may still sample depth for region\n"
         "gating."; > = true;
-uniform float EFX_TAA_HistoryBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "History Contribution"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
+uniform float EFX_TAA_HistoryBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Base History Contribution"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
         "Base fraction of the output taken from reprojected history.\n"
         "Shimmer Reduction can raise it by up to 0.12 in calm\n"
         "neighborhoods; motion confidence and color/depth agreement\n"
@@ -313,7 +313,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     if (EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2)
         return float4(src.rgb, 0.0);
 
-    // Uniform-coherent zero-feedback fold: with History Contribution 0 AND
+    // Uniform-coherent zero-feedback fold: with Base History Contribution 0 AND
     // Temporal Shimmer Reduction 0 the final history weight is provably 0
     // under every weighting policy - the ceiling enters the weight
     // multiplicatively and the shimmer-target term (the only expression that
@@ -624,15 +624,15 @@ float4 EFX_TAA_StoreColor(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
 float2 EFX_TAA_StoreDepth(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float depth = 0.0;
-    float4 _sdFw0 = EFX_Kernel_Texel(0);
-    // Freshness-aware framework verdict (see the Resolve pass): the depth
-    // history must revert to the local depth-availability default once the
-    // framework technique stops publishing, not keep consuming the stale
-    // texel-1 depth-validity routing.
-    bool _sdFwActive = EFX_Kernel_FrameworkActive(_sdFw0, EFX_TAA_FrameCount);
-    float4 _sdFw1 = EFX_Kernel_Texel(1);
+    // The depth channel is consumed only when depth rejection is enabled.
+    // Keep Framework control reads and the depth sample behind that toggle.
     if (EFX_TAA_UseDepth)
     {
+        float4 _sdFw0 = EFX_Kernel_Texel(0);
+        // Freshness-aware Framework verdict: ignore stale depth routing after
+        // the Framework technique stops publishing.
+        bool _sdFwActive = EFX_Kernel_FrameworkActive(_sdFw0, EFX_TAA_FrameCount);
+        float4 _sdFw1 = EFX_Kernel_Texel(1);
         if (EFX_Kernel_DepthUsable(EFX_TAA_DepthAvailable, _sdFwActive, _sdFw1))
             depth = EFX_SampleDepth(uv);
     }
