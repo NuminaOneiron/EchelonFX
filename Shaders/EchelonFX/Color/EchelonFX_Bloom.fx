@@ -140,14 +140,14 @@ uniform float EFX_Bloom_BlurIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "B
         "governs the blur extent only).\n"
         ""; > = 1.0;
 uniform float EFX_Bloom_CurveSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Bloom Curve Spread"; ui_min = 0.15; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls how bloom is distributed across the base, wide,\n"
-        "and third blur scales. Lower values emphasize the wide\n"
-        "haze; higher values retain more structure.\n"
+        "Controls the scale blend in Multi-Scale and HDR Highlight\n"
+        "Bloom. Lower values emphasize the wide haze; higher values\n"
+        "retain more structure. Dual-Filter and Orton use fixed blends.\n"
         ""; > = 0.45;
 uniform float EFX_Bloom_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Edge-aware tap rejection in the bloom chain: taps are\n"
-        "weighted down when their color differs from the center\n"
-        "(highlight glow stops bleeding across bright/dark edges).\n"
+        "Rejects color-dissimilar taps to stop glow bleeding across\n"
+        "edges and suppresses isolated bright firefly samples. 0\n"
+        "disables both forms of rejection.\n"
         ""; > = 0.3;
 uniform int EFX_Bloom_HighlightExtractionHeader < ui_type = "radio"; ui_category = "Bloom"; ui_label = " "; ui_text = "\nBloom : Highlight Extraction"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
