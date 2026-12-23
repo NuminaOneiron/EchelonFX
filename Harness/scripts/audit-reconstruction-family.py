@@ -525,7 +525,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
                 continue
             if _read_ui_string(info["annotation"], "ui_type") == "radio":
                 continue
-            uses = len(re.findall(rf"\\b{re.escape(name)}\\b", clean))
+            uses = len(re.findall(rf"\b{re.escape(name)}\b", clean))
             _expect(
                 uses >= 2,
                 f"{rel}: visible control {info['label']!r} is declared but never consumed",
