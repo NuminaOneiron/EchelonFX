@@ -862,6 +862,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
 
     taa = (root / EFFECTS["TemporalStabilization"]["path"]).read_text(encoding="utf-8", errors="replace")
     taa_resolve = function_body(taa, "EFX_TAA_Resolve")
+    taa_output = function_body(taa, "EFX_TAA_Output")
     _expect(
         "float3 overlapMask = step(tightenedHistoryMin, tightenedHistoryMax);" in taa_resolve
         and "historyMin = lerp(historyMin, tightenedHistoryMin, overlapMask);" in taa_resolve
