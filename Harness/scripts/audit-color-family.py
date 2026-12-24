@@ -358,15 +358,41 @@ def audit(root):
  lut_source=ct_raw.find("uniform int EFX_ColorTone_LUTSource <")
  tone_mapping=ct_raw.find("uniform int EFX_ColorTone_TMOperator <")
  film_controls=ct_raw[film_look:ct_raw.find("uniform float EFX_ColorTone_Contrast <",film_look)]
- film_look_tip=ct_raw[film_look:film_strength]
- film_strength_tip=ct_raw[film_strength:ct_raw.find("uniform float EFX_ColorTone_Contrast <",film_strength)]
+ film_look_end=ct_raw.find("> = 0;",film_look)
+ film_strength_end=ct_raw.find("> = 0.75;",film_strength)
+ film_look_tip=ct_raw[film_look:film_look_end]
+ film_strength_tip=ct_raw[film_strength:film_strength_end]
  ck(lut_source >= 0 and film_header > lut_source and film_header < film_look < film_strength < tone_mapping
     and 'ui_category = "LUTs"' in film_controls
     and "dedicated LUT atlas" in ct_raw[max(0,film_header-400):film_look],
     "ColorTone: Film Look and Film Look Strength must follow LUT catalog controls inside the LUTs : Film Look subgroup")
- ck("Custom Pipeline" in film_look_tip and "Enable Color Grading" in film_look_tip and "LUT-Only" in film_look_tip
-    and "Custom Pipeline" in film_strength_tip and "Enable Color Grading" in film_strength_tip,
-    "ColorTone: Film Look tooltips must preserve their Custom Pipeline and Enable Color Grading dependency")
+ ck("LUT-Only" in film_look_tip and "Custom Pipeline" in film_look_tip
+    and "independently of Enable Color Grading" in film_look_tip
+    and "only in Custom Pipeline while Enable Color Grading is on" not in film_strength_tip
+    and "LUT-Only" in film_strength_tip and "Custom Pipeline" in film_strength_tip
+    and "independently of Enable Color Grading" in film_strength_tip,
+    "ColorTone: Film Look tooltips must state both implementations are independent of Enable Color Grading")
+
+ grade_body=block(ct_raw,r"float3\\s+EFX_ColorTone_Grade\\s*\\([^)]*\\)\\s*\\{") or ""
+ pixel_body=block(ct_raw,r"float4\\s+EFX_ColorTone_Pixel\\s*\\([^)]*\\)\\s*\\{") or ""
+ film_apply=pixel_body.find("postFilmLook = EFX_ColorTone_FilmLookTransform(filmInput, EFX_ColorTone_FilmLook);")
+ grade_call=pixel_body.find("postGrade = EFX_ColorTone_Grade(tmClamped);")
+ gamut_call=pixel_body.find("postGamut = EFX_ColorTone_GamutCompress(postFilmLook);")
+ lut_call=pixel_body.find("postLUT = EFX_ColorTone_ApplyLUT(postGamut, quality);")
+ film_gate=pixel_body.find("if (EFX_ColorTone_FilmLook != 0 && EFX_ColorTone_FilmLookStrength > 0.0)")
+ impl_gate=pixel_body.find("if (EFX_ColorTone_Implementation != 0)")
+ ck("FilmLook" not in grade_body and "filmDelta" not in grade_body,
+    "ColorTone: Film Look must be outside the analytical grading function")
+ ck(impl_gate >= 0 and impl_gate < grade_call < film_gate
+    and film_apply > film_gate and film_apply < gamut_call < lut_call
+    and "EFX_ColorTone_UseColorGrading" not in pixel_body[film_gate:gamut_call],
+    "ColorTone: Film Look must run independently between optional grading and the general LUT in both active implementations")
+ idle_start=pixel_body.find("const bool filmLookIdle")
+ idle_end=pixel_body.find("const bool ctNeutral",idle_start)
+ idle_logic=pixel_body[idle_start:idle_end]
+ ck(idle_start >= 0 and "filmLookIdle && generalLUTIdle" in idle_logic
+    and idle_logic.count("filmLookIdle") >= 2,
+    "ColorTone: Film Look activity must prevent the neutral-composite bypass in both active implementations")
 
  core_kernel=(root/"Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh").read_text(encoding="utf-8")
  pick_f=fn(core_kernel,"EFX_Kernel_PickF") or ""

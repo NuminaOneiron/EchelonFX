@@ -60,9 +60,9 @@ uniform bool  EFX_ColorTone_DepthAvailable < source = "bufready_depth"; hidden =
 uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0LUT-Only\0Custom Pipeline\0"; ui_tooltip =
         "Selects the color-processing path in increasing processing\n"
         "scope: Off bypasses tone mapping, grading, and LUT sampling;\n"
-        "LUT-Only applies only the selected 3D LUT; Custom Pipeline\n"
-        "runs the configured tone mapper, color grading, and LUT\n"
-        "stages.\n"
+        "LUT-Only applies the dedicated Film Look and selected 3D LUT;\n"
+        "Custom Pipeline runs tone mapping, optional color grading,\n"
+        "Film Look, and the general LUT stage.\n"
         "LUT paths add texture fetches. Quality changes catalog\n"
         "resolution and interpolation, not the analytic stages.";  ui_category_closed = 1;> = 2;
 
@@ -92,16 +92,17 @@ uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Qual
 
 // ---------------------------------------------------------------------------
 // "LUTs" group - the independent 3D LUT stage and the film-look LUT atlas.
-// The film-look controls have their own subgroup; their transform remains in
-// the Color Grading stage, before gamut mapping and the general LUT stage.
+// The film-look controls have their own subgroup; their transform is an
+// independent LUT stage after optional analytical grading/gamut mapping and
+// before the general LUT stage.
 // ---------------------------------------------------------------------------
 uniform int EFX_ColorTone_LUTProfile < ui_category = "LUTs"; ui_label = "LUT Selection"; ui_type = "combo"; ui_items = EFX_CATALOG_LUT_ITEMS; ui_tooltip =
-        "3D LUT applied after grading. Off (the initial selection)\n"
+        "3D LUT applied after optional grading and Film Look. Off (the initial selection)\n"
         "bypasses the whole stage: no LUT fetch, no domain\n"
         "handling, no interpolation and no strength mix run.\n"
         "";  ui_category_closed = 1;> = 0;
 uniform float EFX_ColorTone_LUTStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "LUTs"; ui_label = "LUT Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Mix of the selected LUT into the graded image.\n"
+        "Mix of the selected LUT into the processed image.\n"
         ""; > = 0.6;
 uniform int EFX_ColorTone_LUTDomain < ui_category = "LUTs"; ui_label = "LUT Domain Handling"; ui_type = "combo"; ui_items = "Clamp to domain\0Fade outside domain\0Extrapolate beyond domain\0"; ui_tooltip =
         "How input outside the catalog domain (an LUT describes an\n"
@@ -127,24 +128,24 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 
 uniform int EFX_ColorTone_FilmLookHeader < ui_type = "radio"; ui_category = "LUTs"; ui_label = " "; ui_text = "\nLUTs : Film Look"; ui_tooltip =
         "Section label only. The controls below select a film-stock\n"
-        "emulation from the dedicated LUT atlas. The look remains\n"
-        "part of the Color Grading stage; this subgroup groups its\n"
-        "LUT-backed controls without changing processing order.\n"
+        "emulation from the dedicated LUT atlas. The look is an\n"
+        "independent LUT stage after optional grading/gamut mapping\n"
+        "and before the general LUT stage in both active pipeline modes.\n"
         ""; > = 0;
 uniform int EFX_ColorTone_FilmLook < ui_category = "LUTs"; ui_label = "Film Look"; ui_type = "combo"; ui_items = "Off\0Agfa Precisa 100\0Agfa Ultra Color 100\0Agfa Vista 200\0Fuji 160C\0Fuji 3510 Print\0Fuji 400H\0Fuji 800Z\0Fuji Astia 100F\0Fuji FP 100C\0Fuji Provia 100F\0Fuji Provia 400F\0Fuji Provia 400X\0Fuji Sensia 100\0Fuji Superia 1600\0Fuji Superia 400\0Fuji Superia 800\0Fuji Superia HG 1600\0Fuji Superia Reala 100\0Fuji Superia X-Tra 800\0Fuji Velvia 100\0Fuji Velvia 50\0Fuji X-Trans III Astia\0Fuji X-Trans III Classic Chrome\0Fuji X-Trans III Pro Neg Hi\0Fuji X-Trans III Pro Neg Std\0Fuji X-Trans III Provia\0Fuji X-Trans III Sepia\0Fuji X-Trans III Velvia\0Jodak Ektachrome 100VS\0Kodak 2383 Print\0Kodak 2393 Print\0Kodak E-100 GX Ektachrome 100\0Kodak Ektar 100\0Kodak Elite 100 Xpro\0Kodak Elite Chrome 200\0Kodak Elite Chrome 400\0Kodak Elite Color 200\0Kodak Elite Color 400\0Kodak Kodachrome 200\0Kodak Kodachrome 25\0Kodak Kodachrome 64\0Kodak Portra 160\0Kodak Portra 400\0Kodak Portra 800\0Lomography Redscale 100\0Lomography X-Pro Slide 200\0Polaroid 669\0Polaroid 690\0Polaroid PX-680\0Polaroid PX-70\0Polaroid Polachrome\0Polaroid Time Zero Expired\0"; ui_tooltip =
         "Creative film grades: 52 film-stock emulation looks baked\n"
         "from .cube 3D LUTs into one packed panel atlas and sampled\n"
         "trilinearly in the display-referred domain, selected by\n"
         "this combo, weighted by Film Look Strength and reported by\n"
-        "the Film-Look Contribution debug view. Requires Custom Pipeline\n"
-        "with Enable Color Grading checked; LUT-Only bypasses this\n"
-        "grading-stage look.\n"
+        "the Film-Look Contribution debug view. Runs in both LUT-Only\n"
+        "and Custom Pipeline, independently of Enable Color Grading;\n"
+        "Implementation Off bypasses all processing stages.\n"
         ""; > = 0;
 
 uniform float EFX_ColorTone_FilmLookStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "LUTs"; ui_label = "Film Look Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Mix of the selected film-look LUT grade into the graded\n"
-        "image; 0 bypasses the look. Normal processing uses it\n"
-        "only in Custom Pipeline while Enable Color Grading is on.\n"
+        "Mix of the selected film-look LUT grade into the image; 0\n"
+        "bypasses the look. Active in LUT-Only and Custom Pipeline,\n"
+        "independently of Enable Color Grading.\n"
         ""; > = 0.75;
 
 // ---------------------------------------------------------------------------
@@ -320,8 +321,8 @@ uniform float EFX_ColorTone_PiecewiseShoulderAngle < __UNIFORM_SLIDER_FLOAT1 ui_
 
 // Color Grading controls are ordered by visual impact: the master switch,
 // then global contrast, saturation, gamma, temperature, tint and vibrance.
-// Film Look has its own LUTs subgroup; its transform remains part of this
-// stage. Specialized corrections follow in the subgroup order Lift Gamma Gain,
+// Film Look has its own LUTs subgroup and runs in the independent LUT stage
+// after optional grading/gamut mapping. Specialized corrections follow in the subgroup order Lift Gamma Gain,
 // Split Tone, Lab Shift and Hue Palette.
 // Gamut Mapping belongs to Lab Shift and is applied as the final grading step.
 // ---------------------------------------------------------------------------
@@ -1238,15 +1239,13 @@ bool EFX_ColorTone_HuePaletteActive()
 }
 
 // ---------------------------------------------------------------------------
-// Color grading stage. Order: contrast, gamma, temperature/tint,
-// shadow/midtone/highlight color, saturation, vibrance, the per-hue palette,
-// film look. Gamut mapping runs afterwards as the final grading operation
-// (see composite). The filmDelta output feeds the Film-Look Contribution
-// debug view only.
+// Analytical color-grading stage. Order: contrast, gamma, temperature/tint,
+// shadow/midtone/highlight color, saturation, vibrance and per-hue palette.
+// The independent Film Look LUT stage is composed after this optional stage;
+// gamut mapping follows Film Look when analytical grading is enabled.
 // ---------------------------------------------------------------------------
-float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
+float3 EFX_ColorTone_Grade(float3 inputColor)
 {
-    filmDelta = 0.0.xxx;
     float3 c = max(inputColor, 0.0);
     // Contrast: canonical smoothstep S-curve above 1, pivot flattening below.
     // The S-curve is evaluated on the [0,1] domain and the excess energy
@@ -1383,13 +1382,6 @@ float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
         hsv = EFX_ColorTone_HueBand(hsv, 0.875, EFX_ColorTone_HueMagentaSaturation, EFX_ColorTone_HueMagentaExposure);
         c = EFX_ColorTone_HsvToRgb(hsv);
     }
-    // Film look (strength gated inside the transform).
-    if (EFX_ColorTone_FilmLook != 0 && EFX_ColorTone_FilmLookStrength > 0.0)
-    {
-        float3 before = c;
-        c = EFX_ColorTone_FilmLookTransform(c, EFX_ColorTone_FilmLook);
-        filmDelta = c - before;
-    }
     return c;
 }
 
@@ -1468,6 +1460,7 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     float3 stageInput = max(src.rgb, 0.0);
     float3 postTM = stageInput;
     float3 postGrade = stageInput;
+    float3 postFilmLook = stageInput;
     float3 postGamut = stageInput;
     float3 postLUT = stageInput;
     float3 filmDelta = 0.0.xxx;
@@ -1481,31 +1474,37 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             postTM = EFX_ColorTone_ToneMapStage(stageInput, tmOperator);
         }
 
-        // 2. Color grading stage, then gamut mapping as the final grading op.
-        //    The 'Use color grading' master toggle bypasses the grading
-        //    transform at zero cost; the grading-dependent diagnostics
-        //    (8 transform, 9 gamut, 11 film look) keep computing while it is
-        //    off so the stage can be tuned before enabling (the documented
-        //    exemption policy - and the tuning path also works while
-        //    LUT-Only is selected).
-        const bool gradeRuns = (EFX_ColorTone_Implementation != 2 && EFX_ColorTone_UseColorGrading) || debugMode == 8 || debugMode == 9 || debugMode == 11;
-        // Reuse the clamped tone-mapped base for both grading and the
-        // neutral bypass; this avoids repeating the clamp expression.
+        // 2. Analytical color grading. Its master toggle bypasses only this
+        //    stage; Film Look is evaluated separately below, regardless of
+        //    that toggle and in both LUT-Only and Custom Pipeline modes.
+        //    Views 8 and 9 retain their grading/gamut tuning exemption.
+        const bool gradeRuns = (EFX_ColorTone_Implementation != 2 && EFX_ColorTone_UseColorGrading) || debugMode == 8 || debugMode == 9;
+        // Reuse the clamped tone-mapped base for grading and the neutral path.
         float3 tmClamped = max(postTM, 0.0);
         postGrade = tmClamped;
-        postGamut = postGrade;
         if (gradeRuns)
-            postGrade = EFX_ColorTone_Grade(tmClamped, filmDelta);
-        if (gradeRuns)
-            postGamut = EFX_ColorTone_GamutCompress(postGrade);
+            postGrade = EFX_ColorTone_Grade(tmClamped);
 
-        // 3. LUT stage (runs for every implementation except Off; the
-        //    Off-profile/zero-strength bypass lives inside ApplyLUT). The
-        //    whole stage block additionally runs under the LUT Contribution
-        //    diagnostic (view 10) while Off is selected, so the selected
-        //    LUT can be previewed before switching implementations - the
-        //    same tuning-exemption policy the grading diagnostics (8/9/11)
-        //    and the tone-mapping diagnostic (7) carry.
+        // 3. Dedicated Film Look LUT stage. This remains live when analytical
+        //    grading is disabled and when Implementation is LUT-Only. Its
+        //    contribution is captured before gamut mapping for debug view 11.
+        postFilmLook = postGrade;
+        if (EFX_ColorTone_FilmLook != 0 && EFX_ColorTone_FilmLookStrength > 0.0)
+        {
+            const float3 filmInput = postFilmLook;
+            postFilmLook = EFX_ColorTone_FilmLookTransform(filmInput, EFX_ColorTone_FilmLook);
+            filmDelta = postFilmLook - filmInput;
+        }
+
+        // 4. Gamut mapping follows the film-look stage when the Custom Pipeline
+        //    grading path is active. LUT-Only leaves analytic gamut mapping off.
+        postGamut = postFilmLook;
+        if (gradeRuns)
+            postGamut = EFX_ColorTone_GamutCompress(postFilmLook);
+
+        // 5. General catalog LUT stage. It runs in both active implementations
+        //    after the dedicated Film Look LUT; Off-profile/zero-strength
+        //    bypass is handled inside ApplyLUT.
         postLUT = EFX_ColorTone_ApplyLUT(postGamut, quality);
     }
     else if (debugMode == 10)
@@ -1529,20 +1528,23 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // would crush negative scRGB luma the file promises to pass through).
     // The same neutral contract extends to an all-stages-idle active
 
-    // Off operator (or zero Tone-Mapping Strength), color grading off and
-    // an idle LUT (Off profile or zero strength) - or LUT-Only with an
-    // idle LUT - provably reproduces the stage input (each stage's internal
+    // Off operator (or zero Tone-Mapping Strength), color grading off, an
+    // idle Film Look (Off selection or zero strength), and an idle general
+    // LUT - or LUT-Only with both LUT stages idle - reproduce the stage input
+    // (each stage's internal
     // bypass returns it unchanged), so the composite takes the region-0.0
     // bypass form too: an artistic blend override without an active effect
     // layer must never blend the untouched frame with itself (e.g.
     // Difference -> black, Add -> double). The effect-specific diagnostic
     // views 6-11 keep their tuning exemption (the stage math stays live
     // under them).
+    const bool filmLookIdle = EFX_ColorTone_FilmLook == 0 || EFX_ColorTone_FilmLookStrength <= 0.0;
+    const bool generalLUTIdle = EFX_ColorTone_LUTProfile == 0 || EFX_ColorTone_LUTStrength <= 0.0;
     const bool ctStagesIdle = (EFX_ColorTone_Implementation == 2)
-        ? (EFX_ColorTone_LUTProfile == 0 || EFX_ColorTone_LUTStrength <= 0.0)
+        ? (filmLookIdle && generalLUTIdle)
         : ((tmOperator <= 0 || EFX_ColorTone_TMStrength <= 0.0)
            && !EFX_ColorTone_UseColorGrading
-           && (EFX_ColorTone_LUTProfile == 0 || EFX_ColorTone_LUTStrength <= 0.0));
+           && filmLookIdle && generalLUTIdle);
     const bool ctNeutral = (EFX_ColorTone_Implementation == 0)
         || (ctStagesIdle && (debugMode < 6 || debugMode > 11));
     float4 raw = ctNeutral ? src : float4(postLUT, src.a);
@@ -1554,8 +1556,8 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // Presence-scaling override pattern: when the Override settings are
     // enabled, their effects are restricted to the areas where the color
     // tone effect is actually contributing (the color tone presence factor —
-    // the luminance delta between the graded output and the original
-    // source, amplified so even subtle tonal shifts register). When an
+    // the luminance delta between the final tone/LUT output and the original
+    // source, amplified so even subtle changes register). When an
     // override is disabled, its settings resolve to the Framework values.
     // The presence factor below still gates artistic blend modes so idle pixels
     // cannot be re-blended with themselves.
@@ -1625,7 +1627,7 @@ finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debu
     if (debugMode == 8)
         return float4(saturate(abs(postGrade - max(postTM, 0.0)) * 4.0), 1.0);
     if (debugMode == 9)
-        return float4(saturate(abs(postGamut - postGrade) * 4.0), 1.0);
+        return float4(saturate(abs(postGamut - postFilmLook) * 4.0), 1.0);
     if (debugMode == 10)
         return float4(saturate(0.5 + (postLUT - postGamut) * 4.0), 1.0);
     if (debugMode == 11)
