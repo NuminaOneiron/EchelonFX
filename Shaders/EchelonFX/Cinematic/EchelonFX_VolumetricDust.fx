@@ -525,11 +525,12 @@ uniform float EFX_Dust_Mote_OrganicClumping < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "patch. 0 preserves the existing independent-cell layout.\n"
         ""; > = 0.0;
 uniform float EFX_Dust_Mote_ParticleSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Particle Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Blends the particle edge toward a smoother radial profile and\n"
-        "suppresses low-alpha atlas noise while preserving the sprite's\n"
-        "main silhouette. It reduces harsh, granular specks rather than\n"
-        "increasing their radius. 0 preserves the existing profile.\n"
-        ""; > = 0.0;
+        "Controls the radial falloff of the 3D particle volume. Higher\n"
+        "values soften the edge transition and reduce high-contrast\n"
+        "specks without enlarging the outer radius. When the optional\n"
+        "sprite atlas is enabled, this also suppresses low-alpha atlas\n"
+        "fragments. 0 preserves the original hard-profile response.\n"
+        ""; > = 0.35;
 
 uniform float EFX_Dust_Mote_Extinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Extinction"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The motes' Beer-Lambert extinction coefficient: how\n"
@@ -550,11 +551,13 @@ uniform int EFX_Dust_Mote_SpriteLifecycleHeader < ui_type = "radio"; ui_category
         "lifecycle envelope.\n"
         ""; > = 0;
 uniform bool EFX_Dust_Mote_UseSpriteTexture < ui_category = "Dust Mote"; ui_label = "Use Sprite Texture"; ui_tooltip =
-        "Uses the shared 4x4 atlas as a real alpha coverage mask for\n"
-        "the particle silhouette and extinction, with its RGB as a\n"
-        "subtle albedo tint. UVs are inset by half a tile texel to\n"
-        "prevent bilinear filtering from bleeding across atlas cells.\n"
-        ""; > = true;
+        "Optional stylized 4x4 sprite-atlas modulation. When enabled,\n"
+        "the atlas alpha shapes particle coverage/extinction and its\n"
+        "RGB adds a subtle albedo tint. The 2D mask can introduce\n"
+        "fine holes and texture fragments in the volume. Keep this\n"
+        "off for smooth, solid 3D particles; UVs remain tile-inset\n"
+        "when the atlas is enabled.\n"
+        ""; > = false;
 uniform bool EFX_Dust_Mote_LifecycleEnable < ui_category = "Dust Mote"; ui_label = "Enable Lifecycle"; ui_tooltip =
         "The production mote spawn/hold/fade envelope: each mote\n"
         "cell carries a deterministic spawn time derived from its\n"
