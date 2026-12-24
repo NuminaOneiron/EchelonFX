@@ -373,8 +373,8 @@ def audit(root):
     and "independently of Enable Color Grading" in film_strength_tip,
     "ColorTone: Film Look tooltips must state both implementations are independent of Enable Color Grading")
 
- grade_body=block(ct_raw,r"float3\\s+EFX_ColorTone_Grade\\s*\\([^)]*\\)\\s*\\{") or ""
- pixel_body=block(ct_raw,r"float4\\s+EFX_ColorTone_Pixel\\s*\\([^)]*\\)\\s*\\{") or ""
+ grade_body=block(ct_raw,r"float3\s+EFX_ColorTone_Grade\s*\([^)]*\)\s*\{") or ""
+ pixel_body=block(ct_raw,r"float4\s+EFX_ColorTone_Pixel\s*\([^)]*\)\s*\{") or ""
  film_apply=pixel_body.find("postFilmLook = EFX_ColorTone_FilmLookTransform(filmInput, EFX_ColorTone_FilmLook);")
  grade_call=pixel_body.find("postGrade = EFX_ColorTone_Grade(tmClamped);")
  gamut_call=pixel_body.find("postGamut = EFX_ColorTone_GamutCompress(postFilmLook);")
