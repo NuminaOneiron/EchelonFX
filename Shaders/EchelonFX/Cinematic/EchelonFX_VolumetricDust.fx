@@ -105,7 +105,8 @@ uniform int EFX_Dust_Implementation < ui_category = "Volumetric Dust"; ui_label 
 uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Base volume-march quality is 8/12/16/20 steps. When motes are\n"
         "enabled, particle-aware coverage may raise the shared march\n"
-        "to at most 32 steps; haze-only keeps the base ladder. The\n"
+        "to at most 48 steps for smoother particle integration; haze-only\n"
+        "keeps the base ladder. The\n"
         "Ray Tracing budget remains 2/2/3/4 rays and 3/4/6/8 steps.\n"
         "Global follows the shared Framework quality level.\n"
         ""; > = 1;
@@ -442,27 +443,7 @@ uniform int EFX_Dust_Mote_StructureHeader < ui_type = "radio"; ui_category = "Du
         "and medium extinction.\n"
         ""; > = 0;
 
-uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls cursor/flow movement and depth-aware multi-baseline\n"
-        "normal refinement for this element as one response. View uses\n"
-        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
-        "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
-        "Tangent combines flow with a local depth-derived normal. 0\n"
-        "bypasses movement, refinement and mouse/motion sampling.\n"
-        ""; > = 1.0;
 
-uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Amplitude of the per-mote 3D wander: each mote drifts\n"
-        "around its cell anchor in view space with a per-cell\n"
-        "decorrelated phase (the lateral wander shifts the mote\n"
-        "across its cell; the depth wander modulates its apparent\n"
-        "size, reading as motes drifting toward and away from the\n"
-        "camera). 0 pins every mote to its cell anchor.\n"
-        ""; > = 0.25;
-
-uniform float EFX_Dust_Mote_WanderSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Wander Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Rate of the per-mote 3D wander phases.\n"
-        ""; > = 0.4;
 uniform float EFX_Dust_Mote_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The mote element's master contribution gate. 0 bypasses\n"
         "the motes entirely (their march steps, density evaluations\n"
@@ -544,6 +525,28 @@ uniform float EFX_Dust_Mote_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Du
         "air read). The floor joins the motes' base Density before\n"
         "the march; zero both to neutralize the motes.\n"
         ""; > = 0.0;
+
+uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls cursor/flow movement and depth-aware multi-baseline\n"
+        "normal refinement for this element as one response. View uses\n"
+        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
+        "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
+        "Tangent combines flow with a local depth-derived normal. 0\n"
+        "bypasses movement, refinement and mouse/motion sampling.\n"
+        ""; > = 1.0;
+
+uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Amplitude of the per-mote 3D wander: each mote drifts\n"
+        "around its cell anchor in view space with a per-cell\n"
+        "decorrelated phase (the lateral wander shifts the mote\n"
+        "across its cell; the depth wander modulates its apparent\n"
+        "size, reading as motes drifting toward and away from the\n"
+        "camera). 0 pins every mote to its cell anchor.\n"
+        ""; > = 0.25;
+
+uniform float EFX_Dust_Mote_WanderSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Wander Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Rate of the per-mote 3D wander phases.\n"
+        ""; > = 0.4;
 
 uniform int EFX_Dust_Mote_SpriteLifecycleHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Sprite & Lifecycle"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -1403,9 +1406,11 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     // the cell scale so it cannot become numerically unbounded.
     shapeAxis.x *= max(
         1.0 + (shapeHash.y - 0.5) * EFX_DUST_MOTE_SHAPE_VARIATION, 0.25);
-    // Squaring the uniform hash biases the population toward finer grains,
-    // while retaining occasional larger motes in the upper tail.
-    const float sizeSample = shapeHash.z * shapeHash.z;
+    // Use the hash linearly instead of squaring it: squaring over-populates
+    // the smallest-radius tail and makes distant motes read as fine grain.
+    // Linear sampling keeps the configured radius range while balancing the
+    // particle population toward fuller, more legible solid bodies.
+    const float sizeSample = shapeHash.z;
     const float organicRadiusBias =
         (clusterField - 0.5) * 0.10 * saturate(EFX_Dust_Mote_OrganicClumping);
     const float radiusBase = saturate(EFX_Dust_Mote_RadiusMin)
@@ -1871,11 +1876,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
             saturate(atmosphericPerspective));
         const float smallestMoteCell = max(
             moteBaseSize * smallestDepthScale, 0.1);
-        const float tierStepScale = lerp(0.48, 0.32,
+        const float tierStepScale = lerp(0.38, 0.28,
                                          saturate((float)quality / 3.0));
         const float targetMoteStep = max(smallestMoteCell * tierStepScale, 0.75);
         const int moteCoverageSteps = min(
-            int(ceil(marchDistance / targetMoteStep)), 32);
+            int(ceil(marchDistance / targetMoteStep)), 48);
         stepCount = max(requestedSteps, moteCoverageSteps);
     }
 
@@ -1957,10 +1962,10 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const float3 moteGlintColor = lerp(1.0.xxx, EFX_DUST_GLINT_TINT, moteGlint * EFX_DUST_GLINT_TINT_AMOUNT);
     const float moteLightEmission = max(EFX_Dust_Mote_LightEmission, 0.0);
 
-    // Keep the deterministic hash offset for the uniform-length dust
-    // march; the optional blue-noise jitter path has been removed.
+    // A static blue-noise phase distributes residual depth-integration error
+    // across pixels without introducing frame-random temporal shimmer.
     const float2 marchPixel = floor(uv / ReShade::PixelSize);
-    const float marchJitter = EFX_Deband_Hash12(marchPixel);
+    const float marchJitter = EFX_RT_JitterEx(marchPixel, false, 1);
     [loop] for (int i = 0; i < stepCount && marchDistance > 0.0 && (hazeEvalEnabled || moteEvalEnabled); ++i)
     {
         float stepT = ((float)i + marchJitter) / float(stepCount);
