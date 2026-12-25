@@ -74,15 +74,25 @@ run_chain() {
     --expected-passes "$expected_passes"
 }
 
+# The executor supplies a deterministic synthetic depth texture when no game
+# frame is attached. These hidden source uniforms represent a healthy depth
+# buffer; without them, the effects correctly take their no-depth bypass and
+# the measured estimator passes only copy neutral/black outputs.
 run_chain \
   "EchelonFX_AmbientOcclusion.fx" "EchelonFX_AmbientOcclusion" 14 \
-  "$REPORT_DIR/runtime-gpu-chain-ao.json" || failures=$((failures + 1))
+  "$REPORT_DIR/runtime-gpu-chain-ao.json" \
+  --uniform "EFX_AO_DepthAvailable=true" \
+  || failures=$((failures + 1))
 run_chain \
   "EchelonFX_GlobalIllumination.fx" "EchelonFX_GlobalIllumination" 12 \
-  "$REPORT_DIR/runtime-gpu-chain-gi.json" || failures=$((failures + 1))
+  "$REPORT_DIR/runtime-gpu-chain-gi.json" \
+  --uniform "EFX_SSGI_DepthAvailable=true" \
+  || failures=$((failures + 1))
 run_chain \
   "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
-  "$REPORT_DIR/runtime-gpu-chain-dust.json" || failures=$((failures + 1))
+  "$REPORT_DIR/runtime-gpu-chain-dust.json" \
+  --uniform "EFX_Dust_DepthAvailable=true" \
+  || failures=$((failures + 1))
 
 # Optional full primary-estimator selector sweep for local hardware profiling.
 # The default CI path intentionally runs only the shipped presets above.
