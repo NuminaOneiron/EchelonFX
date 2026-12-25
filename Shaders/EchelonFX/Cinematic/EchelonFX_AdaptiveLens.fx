@@ -533,6 +533,15 @@ uniform bool EFX_AL_ShaftBrightPass < ui_category = "Lens Flare"; ui_label = "Sh
         "scene detail does not smear into shafts. Disable to use the\n"
         "broader legacy scene-image tracking blur."; > = true;
 
+uniform int EFX_AL_ShaftTintMode < ui_category = "Lens Flare"; ui_label = "Shaft Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
+        "Natural preserves the shaft's native scene color; Chroma uses\n"
+        "the tracked light's chromaticity. Chromaticity Luma applies the\n"
+        "selected color's luminance to source chroma; Luminance Hue keeps\n"
+        "source luminance with the selected color's hue. Source uses the\n"
+        "tracked emitter RGB; Custom uses Shaft Atmospheric Tint.\n"
+        "Shaft Tint Strength controls the blend for non-Natural modes.\n"
+        ""; > = 5;
+
 uniform float3 EFX_AL_ShaftTint < ui_category = "Lens Flare"; ui_label = "Shaft Atmospheric Tint"; ui_type = "color"; ui_tooltip =
         "Optional atmospheric color cast for shaft light. Tint is\n"
         "luminance-normalized, so it changes hue rather than intensity.\n"
@@ -1758,6 +1767,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
         const float requestedTintLuma = EFX_Luma(requestedTint);
         settings.tintColor = (requestedTintLuma > 1.0e-4)
             ? requestedTint : 1.0.xxx;
+        settings.tintMode = clamp(EFX_AL_ShaftTintMode, 0, 5);
         settings.tintStrength = EFX_AL_ShaftTintStrength;
         settings.anisotropy = EFX_AL_ShaftAnisotropy;
         settings.extinction = EFX_AL_ShaftExtinction;
