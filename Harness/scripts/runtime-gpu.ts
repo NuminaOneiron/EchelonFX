@@ -2573,9 +2573,9 @@ technique FixtureMRT
 /** Uniform-dependent NaN fixture: 1/Amount at ui_min=0 is Inf — the exact
  *  class only uniform fuzzing can catch (defaults execute clean). */
 /**
- * Compare the vector-batched shared value-noise kernel against the original
- * scalar eight-corner implementation at many fractional 3D coordinates.
- * This is a GPU-side equivalence test, not a host approximation.
+ * Compare the shared value-noise kernel against an independent scalar
+ * eight-corner reference at many fractional 3D coordinates. This is a
+ * GPU-side numerical regression test, not a host approximation.
  */
 function fixtureVolumetricNoiseEquivalenceFx(): string {
   return `${FIX_COMMON}
@@ -3012,7 +3012,7 @@ OpMemberName %_struct_2 4 "Steps"
     `${v3d.verdict} ${v3d.detail} expected=${JSON.stringify(expectedVolumeSample)} actual=${JSON.stringify(v3d.mean)}`);
 
   const vNoise = runFixture(fixtureVolumetricNoiseEquivalenceFx(), 'FixtureNoiseEquivalence', 0);
-  check('e2e: batched volumetric noise matches the original scalar value-noise kernel',
+  check('e2e: volumetric value-noise kernel matches its scalar reference',
     vNoise.verdict === 'PASS' && vNoise.mean !== undefined
       && vNoise.mean.every(Number.isFinite)
       && vNoise.mean[0] < 1.0e-6
