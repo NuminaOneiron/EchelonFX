@@ -1267,7 +1267,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     float4 giCameraMotion = 0.0.xxxx;
     bool giCameraMotionAvailable = false;
     const float giMotionThreshold = EFX_SSGI_OverrideMotion ? EFX_SSGI_MotionConfidence : -1.0;
-    float giFastFrameIndex = 0.0;
+    bool giFastTemporalActive = false;
     // No depth-dependent work or scene-color fetch is evaluated when depth is unusable.
     float4 result = 0.0.xxxx;
     if (depthState.usable)
@@ -1318,11 +1318,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             giTemporalMotionAvailable = true;
         }
     }
-    giFastFrameIndex =
-        (EFX_SSGI_RTImplementation == 2 && giTemporalMotionAvailable
-         && EFX_Motion_IsValid(giTemporalMotion)
-         && EFX_Motion_Confidence(giTemporalMotion) >= giMotionThreshold)
-        ? (float)EFX_SSGI_FrameCount : 0.0;
+    giFastTemporalActive =
+        EFX_SSGI_RTImplementation == 2 && giTemporalMotionAvailable
+        && EFX_Motion_IsValid(giTemporalMotion)
+        && EFX_Motion_Confidence(giTemporalMotion) >= giMotionThreshold;
     float3 indirect = 0.0.xxx;
     float diagnosticWeightSum = 0.0;
     float diagnosticEdgeSum = 0.0;
@@ -1567,7 +1566,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     if (EFX_SSGI_RTUseFAST)
                     {
                         const float2 disk = EFX_FAST_UniformCircleSample(
-                            pos.xy, giFastFrameIndex * (float)rtRays + (float)ray);
+                            pos.xy, giFastTemporalActive
+                                ? EFX_RT_FASTSampleIndex((float)rtRays, (float)ray)
+                                : (float)ray);
                         rayDir = EFX_FAST_CosineDirection(
                             disk, hemisphereNormal, tangent, bitangent);
                     }

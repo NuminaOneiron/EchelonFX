@@ -181,6 +181,17 @@ float EFX_RT_TemporalFramePhase(float period)
     return elapsedReferenceFrames - period * floor(elapsedReferenceFrames / period);
 }
 
+// Map the shared wall-clock phase into the FAST UniformCircle sequence's
+// 128x128x32 sample volume (524,288 entries). The sequence advances at the
+// 60 Hz reference rate, not once per submitted frame, and wraps before float
+// integer precision can be lost during long-running sessions.
+float EFX_RT_FASTSampleIndex(float samplesPerFrame, float sampleOffset)
+{
+    const float samples = max(samplesPerFrame, 1.0);
+    const float framePeriod = 524288.0 / samples;
+    return EFX_RT_TemporalFramePhase(framePeriod) * samples + sampleOffset;
+}
+
 // ---------------------------------------------------------------------------
 // Stochastic sample sources.
 // ---------------------------------------------------------------------------

@@ -1558,7 +1558,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
             if (EFX_Fog_RTUseFAST)
             {
                 const float2 disk = EFX_FAST_UniformCircleSample(
-                    floor(uv / px), (float)EFX_Fog_FrameCount * (float)marchRays + (float)r);
+                    floor(uv / px), EFX_RT_FASTSampleIndex((float)marchRays, (float)r));
                 anchorUV = EFX_ClampUV(uv + disk * px * fogRadiusPx);
             }
             else

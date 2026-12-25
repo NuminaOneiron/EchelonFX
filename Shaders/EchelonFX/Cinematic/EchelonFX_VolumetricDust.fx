@@ -2245,7 +2245,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
             if (EFX_Dust_RTUseFAST)
             {
                 const float2 disk = EFX_FAST_UniformCircleSample(
-                    floor(uv / pxPT), (float)EFX_Dust_FrameCount * (float)marchRays + (float)rPT);
+                    floor(uv / pxPT), EFX_RT_FASTSampleIndex((float)marchRays, (float)rPT));
                 anchorUV = EFX_ClampUV(uv + disk * pxPT * gatherRadiusPx);
             }
             else

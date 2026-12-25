@@ -1606,7 +1606,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     float4 aoTemporalMotion = 0.0.xxxx;
     bool aoTemporalMotionAvailable = false;
     float aoMotionThreshold = EFX_AO_OverrideMotion ? EFX_AO_MotionConfidence : -1.0;
-    float aoFastFrameIndex = 0.0;
+    bool aoFastTemporalActive = false;
     // Adaptive Sampling resolution (the shared override contract): texel 6.y
     // carries the framework's global Adaptive Sampling master switch. Without
     // the local override, a framework switch that is off resolves the policy
@@ -1713,11 +1713,10 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         aoTemporalMotion = EFX_Motion_Sample(uv);
         aoTemporalMotionAvailable = true;
     }
-    aoFastFrameIndex =
-        (aoTemporalFlowNeeded && aoTemporalMotionAvailable
-         && EFX_Motion_IsValid(aoTemporalMotion)
-         && EFX_Motion_Confidence(aoTemporalMotion) >= aoMotionThreshold)
-        ? (float)EFX_AO_FrameCount : 0.0;
+    aoFastTemporalActive =
+        aoTemporalFlowNeeded && aoTemporalMotionAvailable
+        && EFX_Motion_IsValid(aoTemporalMotion)
+        && EFX_Motion_Confidence(aoTemporalMotion) >= aoMotionThreshold;
     float ao = 0.0;
     float shadowTerm = 1.0;
     // Temporal resample support for the effect-specific diagnostic.
@@ -1972,7 +1971,8 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     if (EFX_AO_RTUseFAST)
                     {
                         const float2 hzDisk = EFX_FAST_UniformCircleSample(
-                            pos.xy, aoFastFrameIndex);
+                            pos.xy, aoFastTemporalActive
+                                ? EFX_RT_FASTSampleIndex(1.0, 0.0) : 0.0);
                         hzRayDir = EFX_FAST_CosineDirection(
                             hzDisk, normalApprox, tangent, bitangent);
                     }
@@ -2106,7 +2106,11 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     if (EFX_AO_RTUseFAST)
                     {
                         const float2 disk = EFX_FAST_UniformCircleSample(
-                            pos.xy, aoFastFrameIndex * (float)rtRays * ((EFX_AO_RTImplementation == 5) ? 2.0 : 1.0) + (float)ray);
+                            pos.xy, aoFastTemporalActive
+                                ? EFX_RT_FASTSampleIndex(
+                                    (float)rtRays * ((EFX_AO_RTImplementation == 5) ? 2.0 : 1.0),
+                                    (float)ray)
+                                : (float)ray);
                         rayDir = EFX_FAST_CosineDirection(
                             disk, normalApprox, tangent, bitangent);
                     }
@@ -2160,7 +2164,10 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                             {
                                 const float2 secPixel = floor(march.uv / px);
                                 const float2 secDisk = EFX_FAST_UniformCircleSample(
-                                    secPixel, aoFastFrameIndex * (float)(rtRays * 2) + (float)rtRays + (float)ray);
+                                    secPixel, aoFastTemporalActive
+                                        ? EFX_RT_FASTSampleIndex((float)(rtRays * 2),
+                                            (float)rtRays + (float)ray)
+                                        : (float)rtRays + (float)ray);
                                 secDir = EFX_FAST_CosineDirection(
                                     secDisk, hitNormal, secTan, secBitan);
                             }
