@@ -21,7 +21,7 @@ import { analyzeUnit, applyAllowlist } from './analyze/index.ts';
 import { analyzeSemantics } from './analyze/semantics.ts';
 import { analyzePerf } from './analyze/perf.ts';
 import { checkTextureCollisions, loadTextureDump, parseTextureDump, type TextureDecl } from './analyze/crossEffect.ts';
-import { compareMetrics, compileTimeStats, mad, median, metricSetOf } from './metrics.ts';
+import { compareMetrics, compileTimeStats, ingestFrametimes, mad, median, metricSetOf } from './metrics.ts';
 import { isCompileWarningAllowlisted } from './analyze/index.ts';
 import { isExpectedVersionGuardSkip, isVersionGuardDiagnostic, parseDiagnostics } from './compile.ts';
 import { buildPromotionPackage, unifiedDiff, parseUnifiedPatch, applyUnifiedPatch } from './promote.ts';
@@ -2489,6 +2489,39 @@ technique T { pass { ComputeShader = w<1, 1, 1>; } }
     assert(Object.keys(legacy).length === 1 && legacy.compileTimeMsTotal === 500, 'no runs -> legacy single-key metric set (backward compatible)');
     const full = metricSetOf(null, 0, runs); // perf=null keeps it small; keys checked on timing part
     assert('compileTimeMsMedian' in full, 'median key present when runs supplied');
+
+    // External frame-time ingestion must discard configured warm-up samples
+    // and enforce the configured minimum on the remaining valid measurements.
+    const legacyFrameTimes = Array.from({ length: 10 }, () => '16.0').join('\\n');
+    const legacyIngest = ingestFrametimes(legacyFrameTimes);
+    assert(
+      legacyIngest !== null && legacyIngest.samples === 10 && legacyIngest.warmupSamplesDiscarded === 0,
+      'frame-time ingest retains the standalone 10-sample, zero-warmup default',
+    );
+
+    const measuredFrameTimes = [
+      'frame_ms',
+      ...Array.from({ length: 10 }, () => '1000.0'),
+      ...Array.from({ length: 60 }, (_, i) => String(16 + (i % 3))),
+    ].join('\\n');
+    const measuredIngest = ingestFrametimes(measuredFrameTimes, {
+      minimumSamples: 60,
+      warmupSamples: 10,
+    });
+    assert(
+      measuredIngest !== null
+        && measuredIngest.samples === 60
+        && measuredIngest.warmupSamplesDiscarded === 10
+        && measuredIngest.meanMs === 17
+        && measuredIngest.p99Ms === 18,
+      'frame-time ingest excludes the 10-sample warm-up before calculating statistics',
+    );
+
+    const tooFewFrameTimes = Array.from({ length: 69 }, () => '16.0').join('\\n');
+    assert(
+      ingestFrametimes(tooFewFrameTimes, { minimumSamples: 60, warmupSamples: 10 }) === null,
+      'frame-time ingest rejects fewer than 60 measured samples after warm-up',
+    );
 
     // Texture footprint model: semantic-bound (runtime-provided) textures
     // contribute zero effect-owned memory; ordinary declarations count
