@@ -4036,7 +4036,9 @@ def validate(root: Path) -> dict[str, Any]:
                 check(response_pos > max(projection_positions)
                       and header_pos > _uniform_decl_pos(src, "float", "EFX_AO_Intensity"),
                       f"{eid}: Camera Projection must follow the AO primary response controls and Camera Movement Response must follow Field of View Axis")
-                check("cameraHistoryWeight = EFX_AO_HistoryWeight" in src
+                check("cameraHistoryWeight = EFX_TimeNormalizedHistoryWeight(" in src
+                      and "EFX_AO_HistoryWeight, EFX_AO_FrameTimeMs)" in src
+                      and "saturate(EFX_AO_CameraResponse)" in src
                       and "saturate(EFX_AO_CameraResponse)" in src
                       and "if (positionSpace == 3)" in src
                       and "EFX_CameraProjection_MotionWeightedFactor(" in src
