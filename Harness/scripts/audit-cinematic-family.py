@@ -2112,6 +2112,44 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Depth of Field must retain deterministic CoC gather kernels without allocating radiance-reservoir history",
     )
 
+    shaft_tint_mode = re.search(
+        r'uniform\s+int\s+EFX_AL_ShaftTintMode\s*<(?P<meta>[^>]+)>\s*=\s*5\s*;',
+        lens,
+        re.S,
+    )
+    expected_shaft_tint_items = [
+        "Natural", "Chroma", "Chromaticity Luma",
+        "Luminance Hue", "Source", "Custom",
+    ]
+    shaft_tint_items = (
+        selector_items(lens, "EFX_AL_ShaftTintMode")
+        if shaft_tint_mode is not None else []
+    )
+    check(
+        shaft_tint_mode is not None
+        and metadata_string(shaft_tint_mode.group("meta"), "ui_category") == "Lens Flare"
+        and metadata_string(shaft_tint_mode.group("meta"), "ui_label") == "Shaft Tint Mode"
+        and shaft_tint_items == expected_shaft_tint_items
+        and lens.find('ui_label = "Shaft Tint Mode"') < lens.find('ui_label = "Shaft Atmospheric Tint"')
+        and "settings.tintMode = clamp(EFX_AL_ShaftTintMode, 0, 5);" in lens,
+        "Adaptive Lens Shaft Tint Mode must expose the six ordered Scene Color presets above its Custom tint control",
+    )
+    shaft_core_path = base / "Core" / "EchelonFX_LightShaftCore.fxh"
+    try:
+        shaft_core = strip_comments(shaft_core_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        check(False, f"Adaptive Lens shared shaft-color resolver unavailable: {exc}")
+        shaft_core = ""
+    virtual_lights = strip_comments(sources.get("VirtualLights", ""))
+    check(
+        '#include "EchelonFX_SceneColor.fxh"' in shaft_core
+        and "EFX_ResolveColorPreset(" in shaft_core
+        and "EFX_VCore_LocalChroma(" in shaft_core
+        and "if (settings.tintMode == EFX_PRESET_SOURCE)" in shaft_core
+        and "settings.tintMode = -1;" in virtual_lights,
+        "Shared shaft tint presets must use Scene Color while Virtual Lights keeps its legacy tint path",
+    )
+
     # Adaptive Lens runs a fixed, 1/16-resolution bright-pass plus twelve
     # separable Gaussian diffusion iterations for the ambient-dirt field.
     # Keep the disabled/zero-magnitude path lazy: all three pixel shaders must
