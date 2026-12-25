@@ -83,7 +83,8 @@ the remote options for real-hardware coverage.
   `RGPU_CHAIN_GPU=native RGPU_CHAIN_REPEAT=12 bash ci/run-echelonfx-gpu-chains.sh`
   from the Harness directory. For broader selector coverage, add
   `RGPU_CHAIN_IMPLEMENTATION_SWEEP=1` to run every primary SSAO/SSGI/Dust
-  implementation, and/or `RGPU_CHAIN_RAYTRACING_SWEEP=1` to run each local
+  implementation at Ultra quality, and/or `RGPU_CHAIN_RAYTRACING_SWEEP=1`
+  to run each local
   AO/GI/Dust ray-tracing implementation at Ultra quality. Those sweeps are
   opt-in because they execute many complete technique chains; use a physical
   GPU for the ray-traced matrix. The verifier prints per-pass host-process and
