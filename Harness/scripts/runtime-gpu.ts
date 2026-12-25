@@ -2573,6 +2573,58 @@ technique FixtureMRT
 /** Uniform-dependent NaN fixture: 1/Amount at ui_min=0 is Inf — the exact
  *  class only uniform fuzzing can catch (defaults execute clean). */
 /**
+ * Compare the vector-batched shared value-noise kernel against the original
+ * scalar eight-corner implementation at many fractional 3D coordinates.
+ * This is a GPU-side equivalence test, not a host approximation.
+ */
+function fixtureVolumetricNoiseEquivalenceFx(): string {
+  return `${FIX_COMMON}
+#include "EchelonFX/Core/EchelonFX_VolumetricNoiseColor.fxh"
+
+float LegacyHash31(float n)
+{
+  return frac(sin(n) * 43758.5453);
+}
+float LegacyValueNoise3(float3 p)
+{
+  const float3 lattice = floor(p);
+  float3 f = frac(p);
+  f = f * f * (3.0 - 2.0 * f);
+  const float base = dot(lattice, float3(1.0, 57.0, 113.0));
+  const float n000 = LegacyHash31(base);
+  const float n100 = LegacyHash31(base + 1.0);
+  const float n010 = LegacyHash31(base + 57.0);
+  const float n110 = LegacyHash31(base + 58.0);
+  const float n001 = LegacyHash31(base + 113.0);
+  const float n101 = LegacyHash31(base + 114.0);
+  const float n011 = LegacyHash31(base + 170.0);
+  const float n111 = LegacyHash31(base + 171.0);
+  const float nx00 = lerp(n000, n100, f.x);
+  const float nx10 = lerp(n010, n110, f.x);
+  const float nx01 = lerp(n001, n101, f.x);
+  const float nx11 = lerp(n011, n111, f.x);
+  const float nxy0 = lerp(nx00, nx10, f.y);
+  const float nxy1 = lerp(nx01, nx11, f.y);
+  return lerp(nxy0, nxy1, f.z);
+}
+float4 PS_main(float4 vpos : SV_Position, float2 texcoord : TEXCOORD) : SV_Target
+{
+  const float3 p = float3(
+    texcoord.x * 17.13 + 0.17,
+    texcoord.y * 29.71 + 1.31,
+    frac(vpos.x * 0.019 + vpos.y * 0.023) * 11.7 + 0.29);
+  const float reference = LegacyValueNoise3(p);
+  const float batched = EFX_VCore_ValueNoise3(p);
+  return float4(abs(reference - batched), reference, batched, 1.0);
+}
+technique FixtureNoiseEquivalence
+{
+  pass { VertexShader = PostProcessVS; PixelShader = PS_main; }
+}
+`;
+}
+
+/**
  * Minimal real Vulkan 3D-sampling fixture. Both source-backed RG8 DDS
  * volumes are sampled through point-filtered sampler3D descriptors; a passing
  * non-black result proves the loader, VK_IMAGE_TYPE_3D views and upload path.
@@ -2958,6 +3010,14 @@ OpMemberName %_struct_2 4 "Steps"
       && v3d.mean.length >= 4 && v3d.mean.every(Number.isFinite)
       && v3d.mean.every((value, index) => Math.abs(value - expectedVolumeSample[index]) < 0.01),
     `${v3d.verdict} ${v3d.detail} expected=${JSON.stringify(expectedVolumeSample)} actual=${JSON.stringify(v3d.mean)}`);
+
+  const vNoise = runFixture(fixtureVolumetricNoiseEquivalenceFx(), 'FixtureNoiseEquivalence', 0);
+  check('e2e: batched volumetric noise matches the original scalar value-noise kernel',
+    vNoise.verdict === 'PASS' && vNoise.mean !== undefined
+      && vNoise.mean.every(Number.isFinite)
+      && vNoise.mean[0] < 1.0e-6
+      && Math.abs(vNoise.mean[1] - vNoise.mean[2]) < 1.0e-6,
+    `${vNoise.verdict} ${vNoise.detail} mean=${JSON.stringify(vNoise.mean)}`);
 
   const vA2 = runFixture(fixtureUniformFx(), 'FixtureTint', 0);
   check('e2e: deterministic hash across runs', vA.hash === vA2.hash);
