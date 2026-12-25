@@ -1111,10 +1111,14 @@ static int self_check(void) {
                        : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? "integrated"
                        : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU ? "virtual"
                                                                              : "other";
-        printf("    { \"name\": \"%s\", \"api\": \"%u.%u.%u\", \"type\": \"%s\" }%s\n",
+        printf("    { \"name\": \"%s\", \"api\": \"%u.%u.%u\", \"type\": \"%s\", "
+               "\"vendorId\": %u, \"deviceId\": %u, \"driverVersion\": %u, "
+               "\"maxImageDimension2D\": %u, \"timestampPeriodNs\": %.9g }%s\n",
                p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion),
                VK_API_VERSION_MINOR(p.apiVersion), VK_API_VERSION_PATCH(p.apiVersion),
-               ty, i + 1 < n ? "," : "");
+               ty, p.vendorID, p.deviceID, p.driverVersion,
+               p.limits.maxImageDimension2D, (double)p.limits.timestampPeriod,
+               i + 1 < n ? "," : "");
     }
     printf("  ]\n}\n");
     free(devs);

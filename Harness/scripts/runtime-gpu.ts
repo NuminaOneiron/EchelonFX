@@ -75,6 +75,7 @@ interface Args {
   recordGoldens: boolean; budgetMs: number | null;
   families: { classic: boolean; selector: boolean; selectorLocal: boolean; globalChain: boolean; pair: boolean };
   gpu: GpuPolicy; device: number | null; deviceName: string | null; timestamps: boolean; repeat: number | null; chain: boolean;
+  width: number; height: number; frames: number;
   uniformOverrides: { name: string; value: string }[];
 }
 
@@ -98,7 +99,7 @@ function parseFamilies(spec: string): Args['families'] {
 
 function parseArgs(): Args {
   const argv = process.argv.slice(2);
-  const a: Args = { smoke: false, ci: false, group: [], json: false, selfTest: false, maxEffects: null, effect: null, fuzz: false, seed: null, fuzzVectors: null, recordGoldens: false, budgetMs: null, families: parseFamilies(''), gpu: 'auto', device: null, deviceName: null, timestamps: false, repeat: null, chain: false, uniformOverrides: [] };
+  const a: Args = { smoke: false, ci: false, group: [], json: false, selfTest: false, maxEffects: null, effect: null, fuzz: false, seed: null, fuzzVectors: null, recordGoldens: false, budgetMs: null, families: parseFamilies(''), gpu: 'auto', device: null, deviceName: null, timestamps: false, repeat: null, chain: false, width: 320, height: 180, frames: 1, uniformOverrides: [] };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--smoke') a.smoke = true;
     else if (argv[i] === '--ci') a.ci = true;
@@ -126,6 +127,9 @@ function parseArgs(): Args {
     else if (argv[i] === '--timestamps') a.timestamps = true;
     else if (argv[i] === '--chain') a.chain = true;
     else if (argv[i] === '--repeat') a.repeat = Number(argv[++i]);
+    else if (argv[i] === '--width') a.width = Number(argv[++i]);
+    else if (argv[i] === '--height') a.height = Number(argv[++i]);
+    else if (argv[i] === '--frames') a.frames = Number(argv[++i]);
     else if (argv[i] === '--uniform') {
       const assignment = String(argv[++i] ?? '');
       const separator = assignment.indexOf('=');
@@ -143,12 +147,28 @@ function parseArgs(): Args {
     }
     else {
       console.error(`error: unknown argument '${argv[i]}'`);
-      console.error('usage: runtime-gpu.ts [--smoke|--fuzz] [--ci] [--group NAME]... [--effect SUBSTR] [--json] [--self-test] [--max-effects N] [--seed N] [--fuzz-vectors N] [--families LIST] [--record-goldens] [--budget-ms N] [--gpu auto|native|software] [--device N] [--device-name SUBSTR] [--timestamps] [--repeat N] [--chain] [--uniform NAME=VALUE]...');
+      console.error('usage: runtime-gpu.ts [--smoke|--fuzz] [--ci] [--group NAME]... [--effect SUBSTR] [--json] [--self-test] [--max-effects N] [--seed N] [--fuzz-vectors N] [--families LIST] [--record-goldens] [--budget-ms N] [--gpu auto|native|software] [--device N] [--device-name SUBSTR] [--timestamps] [--repeat N] [--frames N] [--width N] [--height N] [--chain] [--uniform NAME=VALUE]...');
+      console.error('  --width/--height set the smoke backbuffer size (default 320x180; up to 33,177,600 pixels). --frames repeats each draw/dispatch in one vkexec submission and timestamps are normalized per draw.');
       console.error('  --uniform repeats on --smoke to override selected uniforms while preserving all other source defaults (for example --uniform EFX_Dust_Implementation=2).');
       console.error('  --fuzz runs the classic vector families (min/max/crossed/rand/mid at uniform extremes) PLUS four deterministic sweep families (release scope; CI keeps the classic five): the selector sweep (one vector per selector index, capped at 24 — every Implementation/Quality/Depth Range/Debug/Debanding & Dithering dispatch executes with the remaining uniforms at their defaults), the selector-local sweep (the same indices with every per-system Override toggle forced on, so the LOCAL blend/depth/CA/DD/MV mode drives the shared-contract dispatch instead of the framework-global fallback), the global-chain sweep for framework groups (the real framework publish passes run with swept framework selectors and their dumped controls/motion-vector/meta outputs are bound into consumer passes with the consumer at its defaults, so the GLOBAL branches — quality/blend/CA/depth/DD globals, the motion-vector-published temporal path and the usable-depth path — execute against real published values), and the selector-pair sweep (one deterministic vector per (primary Implementation, real quality tier) pair — the cross-selector configurations the diagonal sweeps produce only by random draw).');
       console.error('  --families LIST comma-selects the fuzz families (default all: classic,selector,selector-local,global-chain,selector-pair) — used to chunk long runs (sandbox command windows cap at 10 minutes) and to re-run a single family; vector indices are family-stable so golden keys are identical whichever families ran.');
       process.exit(2);
     }
+  }
+  const validDimension = (value: number): boolean =>
+    Number.isSafeInteger(value) && value >= 64 && value <= 8192;
+  if (!validDimension(a.width) || !validDimension(a.height)
+      || a.width * a.height > 33_177_600) {
+    console.error('error: --width/--height must each be 64..8192 and the total pixel count must not exceed 33,177,600');
+    process.exit(2);
+  }
+  if (!Number.isSafeInteger(a.frames) || a.frames < 1 || a.frames > 256) {
+    console.error('error: --frames must be an integer from 1 through 256');
+    process.exit(2);
+  }
+  if (a.repeat !== null && (!Number.isSafeInteger(a.repeat) || a.repeat < 1 || a.repeat > 100)) {
+    console.error('error: --repeat must be an integer from 1 through 100');
+    process.exit(2);
   }
   return a;
 }
@@ -230,7 +250,11 @@ function toolPath(harnessRoot: string, base: string): string {
 /* ------------------------------------------------------------------ */
 /* GPU selection                                                       */
 
-interface VkDeviceInfo { name: string; type: string; api?: string }
+interface VkDeviceInfo {
+  name: string; type: string; api?: string;
+  vendorId?: number; deviceId?: number; driverVersion?: number;
+  maxImageDimension2D?: number; timestampPeriodNs?: number;
+}
 
 let CLI_ARGS: Args | null = null;
 let DEVICE_ARGS: string[] = [];
@@ -943,7 +967,7 @@ interface PassVerdict {
   vector?: number; fuzzMode?: string; seed?: number;
   /** Host wall-clock milliseconds around vkexec (not device execution time). */
   timingsMs?: number[];
-  /** Vulkan command-buffer duration from device timestamp queries, when supported. */
+  /** Per-draw Vulkan command-buffer duration from device timestamps, when supported. */
   gpuTimingsMs?: number[];
   /** Null when not requested; false when requested but unsupported/unavailable. */
   gpuTimingAvailable?: boolean | null;
@@ -1029,7 +1053,8 @@ function runVkPass(ctx: EffectCtx, args: string[]): {
       gpuTimingAvailable = timing.available;
       if (timing.validBits !== null) gpuTimestampValidBits = timing.validBits;
       if (timing.periodNs !== null) gpuTimestampPeriodNs = timing.periodNs;
-      if (timing.available && timing.timeMs !== null) gpuTimingsMs.push(timing.timeMs);
+      if (timing.available && timing.timeMs !== null)
+        gpuTimingsMs.push(timing.timeMs / Math.max(1, CLI_ARGS?.frames ?? 1));
     } catch {
       gpuTimingAvailable = false;
     }
@@ -1524,7 +1549,8 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
     const args = ['compute', '--cs', cs.spv, '--ecs', cs.refl.entry,
       '--gx', String(Math.max(1, Math.ceil(w / Math.max(1, tx)))), '--gy', String(Math.max(1, Math.ceil(h / Math.max(1, ty)))), '--gz', '1',
       '--w', String(ctx.width), '--h', String(ctx.height), '--rtformat', tr.fmt,
-      '--sto', `2:0=${tr.w}x${tr.h}:${tr.fmt}`, '--stats', stats, ...deviceArgsFor()];
+      '--sto', `2:0=${tr.w}x${tr.h}:${tr.fmt}`, '--stats', stats, ...deviceArgsFor(),
+      '--frames', String(CLI_ARGS?.frames ?? 1)];
     const computeDump = dumpFile ?? (producedOutputs ? path.join(ctx.tmp, `chain_${techniqueName.replace(/[^A-Za-z0-9_]/g, '_')}_${passIdx}_0.raw`) : undefined);
     if (computeDump) args.push('--dump', computeDump);
     // Bind one chosen resource per sampled descriptor binding. Prefer
@@ -1621,7 +1647,8 @@ if (process.env.RGPU_DEBUG) console.error('      [d] ps compile');
   const stats = path.join(ctx.tmp, 'stats.json');
   const args = ['run', '--vs', vs.spv, '--evs', vs.refl.entry, '--ps', ps.spv, '--eps', ps.refl.entry,
     '--w', String(ctx.width), '--h', String(ctx.height), '--rtw', String(rtw), '--rth', String(rth),
-    '--rtformat', rtfmt, '--valid-comps', String(ps.refl.fragOutputComps), '--stats', stats, ...deviceArgsFor()];
+    '--rtformat', rtfmt, '--valid-comps', String(ps.refl.fragOutputComps), '--stats', stats, ...deviceArgsFor(),
+    '--frames', String(CLI_ARGS?.frames ?? 1)];
   for (const target of pass.renderTargets.length > 0 ? outputTargets : [])
     args.push('--rt', `${target.w}x${target.h}:${target.fmt}`);
 if (process.env.RGPU_DEBUG) console.error('      [d] binding loop start');
@@ -1858,6 +1885,70 @@ export function compareGoldens(
  * uniform at its declared source default avoids accidentally zeroing unrelated
  * controls while measuring a selected estimator implementation.
  */
+function gpuPercentile(samples: number[], quantile: number): number | null {
+  const finite = samples.filter((sample) => Number.isFinite(sample) && sample >= 0)
+    .sort((a, b) => a - b);
+  if (finite.length === 0) return null;
+  const q = Math.min(1, Math.max(0, quantile));
+  const position = (finite.length - 1) * q;
+  const lower = Math.floor(position);
+  const upper = Math.ceil(position);
+  const fraction = position - lower;
+  return finite[lower] + (finite[upper] - finite[lower]) * fraction;
+}
+
+/**
+ * Summarize repeated device timestamp samples without presenting isolated pass
+ * work as full-frame time. The sum of pass medians is a diagnostic ranking;
+ * it excludes host transfers, relaunches, other effects and presentation.
+ */
+function summarizeGpuPassTimings(verdicts: PassVerdict[]): {
+  perPass: Record<string, unknown>[];
+  perTechnique: Record<string, unknown>[];
+} {
+  const perPass: Record<string, unknown>[] = [];
+  const techniques = new Map<string, {
+    group: string; effect: string; technique: string; totalPasses: number;
+    timedPasses: number; sumOfPassMedianMs: number;
+    slowestPass: string | null; slowestPassMedianMs: number;
+    slowestPassP95Ms: number | null;
+  }>();
+  for (const verdict of verdicts) {
+    const key = JSON.stringify([verdict.group, verdict.effect, verdict.technique]);
+    let aggregate = techniques.get(key);
+    if (!aggregate) {
+      aggregate = {
+        group: verdict.group, effect: verdict.effect, technique: verdict.technique,
+        totalPasses: 0, timedPasses: 0, sumOfPassMedianMs: 0,
+        slowestPass: null, slowestPassMedianMs: 0, slowestPassP95Ms: null,
+      };
+      techniques.set(key, aggregate);
+    }
+    aggregate.totalPasses++;
+    const samples = verdict.gpuTimingsMs ?? [];
+    const medianMs = gpuPercentile(samples, 0.5);
+    if (medianMs === null) continue;
+    const p95Ms = gpuPercentile(samples, 0.95);
+    perPass.push({
+      group: verdict.group, effect: verdict.effect, technique: verdict.technique,
+      pass: verdict.pass, sampleCount: samples.length,
+      medianMs, p95Ms, minMs: Math.min(...samples), maxMs: Math.max(...samples),
+    });
+    aggregate.timedPasses++;
+    aggregate.sumOfPassMedianMs += medianMs;
+    if (medianMs > aggregate.slowestPassMedianMs || aggregate.slowestPass === null) {
+      aggregate.slowestPass = verdict.pass;
+      aggregate.slowestPassMedianMs = medianMs;
+      aggregate.slowestPassP95Ms = p95Ms;
+    }
+  }
+  const perTechnique = [...techniques.values()].map((item) => ({
+    ...item,
+    timingCoverage: item.totalPasses > 0 ? item.timedPasses / item.totalPasses : 0,
+  }));
+  return { perPass, perTechnique };
+}
+
 function smokeUniformOverrides(
   mod: FxModule,
   requested: { name: string; value: string }[],
@@ -1893,7 +1984,7 @@ function smoke(args: Args): number {
     return 0;
   }
 
-  const width = 320, height = 180; // execution resolution (macros; textures at declared sizes)
+  const width = args.width, height = args.height; // execution resolution (macros; textures at declared sizes)
   const verdicts: PassVerdict[] = [];
   const groups = discoverGroups(cfg).filter((g) => !EXCLUDED_GROUPS.has(g.name) && (args.group.length === 0 || args.group.includes(g.name)));
   const includeDirs: string[] = [];
@@ -2011,12 +2102,14 @@ function smoke(args: Args): number {
     ? verdicts.filter((v) => v.gpuTimingAvailable === false).length
     : 0;
   const hostTimedPasses = verdicts.filter((v) => (v.timingsMs?.length ?? 0) > 0).length;
+  const gpuTimingSummary = summarizeGpuPassTimings(verdicts);
   const report = {
     tool: 'runtime-gpu --smoke',
     platform: `${process.platform}-${process.arch}`,
     gpu: gpuReport(),
     host: JSON.parse(self.stdout) as unknown,
-    resolution: { width, height },
+    resolution: { width, height, pixelCount: width * height },
+    frameBatchSize: args.frames,
     resourceFlow: args.chain ? 'technique-chain (host readback/re-upload between pass processes)' : 'isolated-pass',
     uniformOverrides: args.uniformOverrides,
     effects,
@@ -2028,7 +2121,11 @@ function smoke(args: Args): number {
       deviceTimestampUnavailablePasses: gpuTimestampUnavailablePasses,
       hostTimedPasses,
       hostTimingField: 'timingsMs (vkexec process wall-clock; not GPU execution time)',
-      deviceTimingField: 'gpuTimingsMs (Vulkan device timestamps around draw/dispatch; excludes pipeline setup, input uploads and output readback)',
+      deviceTimingField: 'gpuTimingsMs (per-draw average from Vulkan device timestamps around the batched draw/dispatch; excludes pipeline setup, input uploads and output readback)',
+      frameBatchSize: args.frames,
+      timingSummaryMethod: 'linear-interpolated per-pass sample percentiles; per-technique sumOfPassMedianMs is diagnostic only, not whole-frame time',
+      perPass: gpuTimingSummary.perPass,
+      perTechnique: gpuTimingSummary.perTechnique,
       chainTimingCaveat: args.chain ? 'per-pass GPU time excludes host-mediated resource transfer and relaunch overhead; use external frame-time captures for full-frame cost' : null,
     },
     verdicts,
@@ -2049,7 +2146,7 @@ function smoke(args: Args): number {
       console.log(
         `  device timestamps: ${gpuTimestampPasses} pass(es) measured, `
         + `${gpuTimestampUnavailablePasses} pass(es) without supported results; `
-        + `timingsMs remains host process wall-clock time`,
+        + `per-draw averages over ${args.frames} draw(s), timingsMs remains host process wall-clock time`,
       );
     }
     for (const v of fails.slice(0, 20)) console.log(`  [${v.verdict}] [${v.group}] ${v.effect} ${v.technique}/${v.pass}: ${v.detail}`);
@@ -2791,6 +2888,24 @@ export function selfTestSuite(): number {
   check(
     'GPU timing: negative duration is rejected',
     !invalidGpuDuration.available && invalidGpuDuration.timeMs === null,
+  );
+  const timingPercentileFixture = [
+    { group: 'EchelonFX', effect: 'AO.fx', technique: 'AO', pass: 'pass0', gpuTimingsMs: [1, 2, 3, 4] },
+    { group: 'EchelonFX', effect: 'AO.fx', technique: 'AO', pass: 'pass1', gpuTimingsMs: [4, 5] },
+  ] as PassVerdict[];
+  const timingPercentileSummary = summarizeGpuPassTimings(timingPercentileFixture);
+  check(
+    'GPU timing summary: percentiles interpolate sorted repeat samples',
+    timingPercentileSummary.perPass.length === 2
+      && Math.abs((timingPercentileSummary.perPass[0].medianMs as number) - 2.5) < 1e-9
+      && Math.abs((timingPercentileSummary.perPass[0].p95Ms as number) - 3.85) < 1e-9,
+  );
+  check(
+    'GPU timing summary: technique totals sum pass medians and retain coverage',
+    timingPercentileSummary.perTechnique.length === 1
+      && timingPercentileSummary.perTechnique[0].timedPasses === 2
+      && timingPercentileSummary.perTechnique[0].totalPasses === 2
+      && Math.abs((timingPercentileSummary.perTechnique[0].sumOfPassMedianMs as number) - 7.0) < 1e-9,
   );
 
   // reflection parser tests (pure)

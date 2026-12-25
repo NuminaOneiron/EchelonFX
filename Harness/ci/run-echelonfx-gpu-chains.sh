@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run complete, resource-chained AO/GI/Dust smoke tests with Vulkan (lavapipe in CI).
+# Run complete, resource-chained AO/GI/Reflections/Dust smoke tests with Vulkan (lavapipe in CI).
 # Kept as a dedicated workflow step so an unrelated family-audit failure in
 # run-local.sh cannot prevent these targeted GPU diagnostics from executing.
 set -euo pipefail
@@ -13,6 +13,9 @@ GPU_MODE="${RGPU_CHAIN_GPU:-software}"
 REPEAT="${RGPU_CHAIN_REPEAT:-1}"
 IMPLEMENTATION_SWEEP="${RGPU_CHAIN_IMPLEMENTATION_SWEEP:-0}"
 RAY_TRACING_SWEEP="${RGPU_CHAIN_RAYTRACING_SWEEP:-0}"
+WIDTH="${RGPU_CHAIN_WIDTH:-320}"
+HEIGHT="${RGPU_CHAIN_HEIGHT:-180}"
+FRAMES="${RGPU_CHAIN_FRAMES:-1}"
 
 if [[ "$IMPLEMENTATION_SWEEP" != "0" && "$IMPLEMENTATION_SWEEP" != "1" ]]; then
   echo "error: RGPU_CHAIN_IMPLEMENTATION_SWEEP must be '0' or '1'." >&2
@@ -28,6 +31,15 @@ if [[ "$GPU_MODE" != "software" && "$GPU_MODE" != "native" ]]; then
 fi
 if [[ ! "$REPEAT" =~ ^[1-9][0-9]*$ ]] || (( REPEAT > 100 )); then
   echo "error: RGPU_CHAIN_REPEAT must be an integer from 1 through 100." >&2
+  exit 2
+fi
+if [[ ! "$WIDTH" =~ ^[0-9]+$ ]] || [[ ! "$HEIGHT" =~ ^[0-9]+$ ]] \
+    || (( WIDTH < 64 || WIDTH > 8192 || HEIGHT < 64 || HEIGHT > 8192 || WIDTH * HEIGHT > 33177600 )); then
+  echo "error: RGPU_CHAIN_WIDTH/HEIGHT must be 64..8192 and total at most 33,177,600 pixels." >&2
+  exit 2
+fi
+if [[ ! "$FRAMES" =~ ^[1-9][0-9]*$ ]] || (( FRAMES > 256 )); then
+  echo "error: RGPU_CHAIN_FRAMES must be an integer from 1 through 256." >&2
   exit 2
 fi
 
@@ -70,6 +82,10 @@ run_chain() {
       estimator_pass=4
       uniform_args+=(--uniform "EFX_SSGI_DepthAvailable=true")
       ;;
+    EchelonFX_Reflections.fx)
+      estimator_pass=8
+      uniform_args+=(--uniform "EFX_SSR_DepthAvailable=true")
+      ;;
     EchelonFX_VolumetricDust.fx)
       estimator_pass=2
       uniform_args+=(--uniform "EFX_Dust_DepthAvailable=true")
@@ -77,10 +93,11 @@ run_chain() {
     *) echo "error: no active-estimator pass is defined for $effect" >&2; return 2 ;;
   esac
 
-  echo "-- $effect: full technique chain ($expected_passes passes; GPU=$GPU_MODE repeat=$REPEAT)"
+  echo "-- $effect: full technique chain ($expected_passes passes; GPU=$GPU_MODE resolution=${WIDTH}x${HEIGHT} repeat=$REPEAT frames=$FRAMES)"
   if ! bun "$HARNESS_ROOT/scripts/runtime-gpu.ts" \
     --smoke --group EchelonFX --effect "$effect" \
-    --gpu "$GPU_MODE" --chain --timestamps --repeat "$REPEAT" "${uniform_args[@]}" --json > "$report"; then
+    --gpu "$GPU_MODE" --chain --timestamps --repeat "$REPEAT" \
+    --width "$WIDTH" --height "$HEIGHT" --frames "$FRAMES" "${uniform_args[@]}" --json > "$report"; then
     echo "error: Vulkan chained execution failed for $effect" >&2
     return 1
   fi
@@ -93,13 +110,16 @@ run_chain() {
 
 # The run_chain helper enables each effect's hidden depth-ready source
 # uniform, so its deterministic synthetic depth texture exercises the live
-# estimator in the default profile and every optional selector/RT sweep.
+# AO, GI, reflection and Dust estimator paths in the default profile/sweeps.
 run_chain \
   "EchelonFX_AmbientOcclusion.fx" "EchelonFX_AmbientOcclusion" 14 \
   "$REPORT_DIR/runtime-gpu-chain-ao.json" || failures=$((failures + 1))
 run_chain \
   "EchelonFX_GlobalIllumination.fx" "EchelonFX_GlobalIllumination" 12 \
   "$REPORT_DIR/runtime-gpu-chain-gi.json" || failures=$((failures + 1))
+run_chain \
+  "EchelonFX_Reflections.fx" "EchelonFX_Reflections" 16 \
+  "$REPORT_DIR/runtime-gpu-chain-reflections.json" || failures=$((failures + 1))
 run_chain \
   "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
   "$REPORT_DIR/runtime-gpu-chain-dust.json" || failures=$((failures + 1))
@@ -119,6 +139,12 @@ if [[ "$IMPLEMENTATION_SWEEP" == "1" ]]; then
       "$REPORT_DIR/runtime-gpu-chain-gi-impl-$selector.json" \
       --uniform "EFX_SSGI_Implementation=$selector" \
       --uniform "EFX_SSGI_Quality=3" || failures=$((failures + 1))
+  done
+  for selector in $(seq 0 5); do
+    run_chain "EchelonFX_Reflections.fx" "EchelonFX_Reflections" 16 \
+      "$REPORT_DIR/runtime-gpu-chain-reflections-impl-$selector.json" \
+      --uniform "EFX_SSR_Implementation=$selector" \
+      --uniform "EFX_SSR_Quality=3" || failures=$((failures + 1))
   done
   for selector in 0 1 2; do
     run_chain "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \

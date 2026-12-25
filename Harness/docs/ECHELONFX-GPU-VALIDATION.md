@@ -9,10 +9,10 @@ performance gates; it does not replace them.
 - The normal compile, permutation and static-cost pipeline does not execute the
   complete effect stack on a GPU.
 - The optional Vulkan runtime can execute supported passes on Mesa lavapipe,
-  but lavapipe is a CPU software renderer. Its current pass execution model
-  runs passes independently with synthetic inputs rather than chaining the
-  complete ReShade frame. Treat it as a numeric smoke test, not a visual or
-  frame-time benchmark.
+  but lavapipe is a CPU software renderer. In technique-chain mode the harness
+  binds actual named prior-pass outputs, but uses host readback/re-upload and a
+  fresh executor process between passes. Treat this as pass correctness and
+  diagnostic timing, not a full ReShade frame-time benchmark.
 - Windows per-entry-point profiles measure HLSL/DXBC compiler work. They are
   useful for shader-load regressions but are not GPU execution timings.
 - Visual comparison and external frame-time ingestion require captures supplied
@@ -104,12 +104,16 @@ For example, from the Harness directory:
 ```sh
 bun scripts/runtime-gpu.ts --smoke --group EchelonFX \
   --effect EchelonFX_AmbientOcclusion.fx \
-  --gpu native --chain --timestamps --repeat 12 --json
+  --gpu native --chain --timestamps --repeat 12 --frames 4 \
+  --width 1920 --height 1080 --json
 ```
 
 Replace the effect substring with
-`EchelonFX_GlobalIllumination.fx` or
-`EchelonFX_VolumetricDust.fx` to profile those effects. The JSON report
+`EchelonFX_GlobalIllumination.fx`, `EchelonFX_Reflections.fx` or
+`EchelonFX_VolumetricDust.fx` to profile those effects. The targeted chain
+runner covers all four effects and pins their pass counts at 14, 12, 16 and 6.
+The active estimator passes are AO pass 8, GI pass 4, Reflections pass 8 and
+Dust pass 2. The JSON report
 contains per-pass `gpuTimingsMs` when timestamp queries are supported, plus
 `gpuTimingAvailable`, `gpuTimestampValidBits` and
 `gpuTimestampPeriodNs`. `timingsMs` is retained for compatibility and means
@@ -118,15 +122,20 @@ host wall-clock duration of each `vkexec` process, not GPU execution time.
 The device query brackets the command-buffer draw/dispatch workload. It
 excludes shader compilation, Vulkan device/pipeline creation, source uploads
 and attachment readback. Repeats use fresh executor processes; warm-up runs
-are not included in the timing arrays. Rank passes only within the same GPU,
-driver, resolution and toolchain configuration. Timestamp support is
+are not included in the timing arrays. `--frames N` repeats the same draw or
+dispatch N times inside each executor invocation; the timestamp sample is
+divided by N to estimate mean per-draw cost. `--repeat N` supplies independent
+samples for median/P95 reporting. Rank passes only within the same GPU, driver,
+resolution, frame-batch size and toolchain configuration. Timestamp support is
 queue-family-specific; unsupported or unavailable queries are reported
 explicitly, never replaced with host wall-clock time.
 
 Graphics MRT outputs are captured in declared target order. In `--chain`
 mode, the executor reads each attachment back to a raw file and the next pass
 uploads that file as the corresponding sampled resource. This exercises the
-real named pass dependency for AO/GI estimator and Dust reconstruction passes.
+real named pass dependencies for AO/GI/Reflections estimators and Dust
+reconstruction. Use `--width` and `--height` to match the target backbuffer;
+defaults remain 320x180 for quick smoke testing.
 It is deliberately a correctness/profiling bridge rather than a GPU-resident
 frame: every link crosses the host and launches another executor process.
 Consequently `gpuTimingsMs` includes only the individual shader workload;
@@ -142,10 +151,28 @@ published for downstream use, and timestamp availability is reported honestly.
 The current pass-graph counts are pinned at 14, 12, and 6 respectively; a
 technique-topology change must update those expectations.
 
-This remains diagnostic pass-level profiling, not an end-to-end game
-frame-time result. Use physical-device paired scene captures and external
-whole-frame `frametime.csv` measurements described below for visual and
-frame-time acceptance.
+The report includes per-pass median/P95/min/max timestamp samples and
+per-technique sums of pass medians. Those sums are diagnostic rankings only:
+they are not complete frame times and omit host transfer, process launch,
+other effects, presentation and synchronization outside the measured draw.
+This remains diagnostic pass-level profiling, not an end-to-end game frame-time
+result. Use physical-device paired scene captures and external whole-frame
+`frametime.csv` measurements described below for visual and frame-time
+acceptance.
+
+For the four-effect hardware profiling sweep on Linux:
+
+```sh
+RGPU_CHAIN_GPU=native \
+RGPU_CHAIN_WIDTH=1920 RGPU_CHAIN_HEIGHT=1080 \
+RGPU_CHAIN_FRAMES=4 RGPU_CHAIN_REPEAT=12 \
+bash ci/run-echelonfx-gpu-chains.sh
+```
+
+Increase dimensions to the target display size only when VRAM capacity allows.
+Set `RGPU_CHAIN_IMPLEMENTATION_SWEEP=1` to profile all primary AO, GI,
+Reflections and Dust implementations at Ultra quality; this longer diagnostic
+sweep is intentionally excluded from default CI.
 
 ## External frame-time inputs
 

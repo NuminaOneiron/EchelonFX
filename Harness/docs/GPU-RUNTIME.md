@@ -80,22 +80,23 @@ the remote options for real-hardware coverage.
   branches, not as a full-frame performance result.
 - The dedicated chain runner defaults to lavapipe with one measured sample for
   CI correctness. For local profiling on a Vulkan-capable machine, run
-  `RGPU_CHAIN_GPU=native RGPU_CHAIN_REPEAT=12 bash ci/run-echelonfx-gpu-chains.sh`
+  `RGPU_CHAIN_GPU=native RGPU_CHAIN_WIDTH=1920 RGPU_CHAIN_HEIGHT=1080 RGPU_CHAIN_FRAMES=4 RGPU_CHAIN_REPEAT=12 bash ci/run-echelonfx-gpu-chains.sh`
   from the Harness directory. For broader selector coverage, add
-  `RGPU_CHAIN_IMPLEMENTATION_SWEEP=1` to run every primary SSAO/SSGI/Dust
+  `RGPU_CHAIN_IMPLEMENTATION_SWEEP=1` to run every primary AO/GI/Reflections/Dust
   implementation at Ultra quality, and/or `RGPU_CHAIN_RAYTRACING_SWEEP=1`
   to run each local
   AO/GI/Dust ray-tracing implementation at Ultra quality. Those sweeps are
   opt-in because they execute many complete technique chains; use a physical
-  GPU for the ray-traced matrix. The verifier prints per-pass host-process and
-  device-timestamp median/p95 values when supported; the host values include
-  process launch and transfer overhead, while device timestamps exclude them.
+  GPU for the ray-traced matrix. Reports include per-pass device-timestamp median/P95/min/max values when
+  supported and per-technique sums of pass medians for diagnostic ranking.
+  These device timings exclude host process launch and transfer overhead; they
+  are not full-frame timing measurements.
   Each JSON report records its exact uniform overrides, device, and resolution.
 - Chain-mode reports expose `chainedInputs`, `missingChainedInputs`, and
   `producedTargets` per pass. These distinguish a real prior-pass binding
   from a zero-filled fallback; isolated-pass reports do not include these
   fields. The Linux CI gate uses the report verifier on the complete AO, GI,
-  and Volumetric Dust techniques (14, 12, and 6 declared passes respectively),
+  Reflections and Volumetric Dust techniques (14, 12, 16 and 6 declared passes respectively),
   with timestamp metadata requested but not required to be supported by the
   selected software Vulkan queue. It runs as its own Linux workflow step
   before the broader source-family gate, so chain reports are retained even
@@ -172,7 +173,8 @@ driver on a Vulkan queue that reports non-zero timestamp support:
 ```sh
 bun scripts/runtime-gpu.ts --smoke --group EchelonFX \
   --effect EchelonFX_AmbientOcclusion.fx \
-  --gpu native --timestamps --repeat 12 --json
+  --gpu native --timestamps --repeat 12 --frames 4 \
+  --width 1920 --height 1080 --json
 ```
 
 Before using the new `--timestamps` option, rebuild the native executor from
