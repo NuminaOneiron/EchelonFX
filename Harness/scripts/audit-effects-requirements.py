@@ -4,7 +4,8 @@
 This audit is intentionally independent of the older family-specific checks.
 It pins the eight effect files, implementation/quality menu order, local
 override defaults and shared-kernel routing, effect-region postprocessing,
-tooltips, the Virtual Lights shaft contract, and recursive include closure.
+tooltips, the Virtual Lights shaft contract, optional volumetric blocked-step
+extinction, and recursive include closure.
 It does not claim to replace shader compilation or GPU image validation.
 """
 from __future__ import annotations
@@ -708,6 +709,121 @@ def audit_virtual_light_shafts(root: Path, errors: list[str]) -> None:
         errors.append(f"{rel}: shaft source must remain independently animated and gated only by Enable and Shaft Intensity")
 
 
+
+def shader_function_body(source: str, function_name: str) -> str:
+    """Return one balanced shader function body, excluding comments."""
+    clean = strip_comments(source)
+    match = re.search(r"\b" + re.escape(function_name) + r"\s*\(", clean)
+    if match is None:
+        return ""
+    open_paren = clean.find("(", match.start())
+    depth = 0
+    close_paren = -1
+    for index in range(open_paren, len(clean)):
+        if clean[index] == "(":
+            depth += 1
+        elif clean[index] == ")":
+            depth -= 1
+            if depth == 0:
+                close_paren = index
+                break
+    if close_paren < 0:
+        return ""
+    open_brace = clean.find("{", close_paren)
+    if open_brace < 0:
+        return ""
+    depth = 0
+    for index in range(open_brace, len(clean)):
+        if clean[index] == "{":
+            depth += 1
+        elif clean[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return clean[open_brace + 1:index]
+    return ""
+
+
+def audit_volumetric_occluded_step_extinction(root: Path, errors: list[str]) -> None:
+    """Pin the zero-default setting and its complete path through both volumetric effects."""
+    core_path = root / "Shaders/EchelonFX/Core/EchelonFX_RayTracingVolumetric.fxh"
+    if not core_path.is_file():
+        errors.append("Shaders/EchelonFX/Core/EchelonFX_RayTracingVolumetric.fxh: missing shared volumetric marcher")
+        return
+    core = core_path.read_text(encoding="utf-8", errors="replace")
+    core_clean = strip_comments(core)
+
+    for function_name in (
+        "EFX_RT_VolumetricMarchRay",
+        "EFX_RT_VolumetricPathTraceRay",
+        "EFX_RT_HybridVolumetricRay",
+    ):
+        signatures = extract_calls(core_clean, function_name)
+        if not signatures or "occludedStepExtinction" not in signatures[0][-1]:
+            errors.append(f"{function_name}: missing occludedStepExtinction parameter")
+
+    for function_name in ("EFX_RT_VolumetricMarchRay", "EFX_RT_VolumetricPathTraceRay"):
+        body = shader_function_body(core_clean, function_name)
+        blocked_branch = re.search(
+            r"else\s+if\s*\(\s*occludedExtinction\s*>\s*0\.0\s*\)\s*\{([^{}]*)\}",
+            body,
+        )
+        if not blocked_branch:
+            errors.append(f"{function_name}: fully blocked steps need a zero-cost-off extinction branch")
+            continue
+        branch = blocked_branch.group(1)
+        required = (
+            "max(opticalDepth, 0.0)" in branch
+            and "fNext - fPrev" in branch
+            and "exp2(" in branch
+            and "m.transmittance *= blockedStepT;" in branch
+        )
+        if not required:
+            errors.append(f"{function_name}: blocked-step extinction must update Beer-Lambert transmittance only")
+
+    hybrid_body = shader_function_body(core_clean, "EFX_RT_HybridVolumetricRay")
+    hybrid_calls = extract_calls(hybrid_body, "EFX_RT_VolumetricMarchRay")
+    if not hybrid_calls or hybrid_calls[0][-1] != "occludedStepExtinction":
+        errors.append("EFX_RT_HybridVolumetricRay: must forward occludedStepExtinction to the shared marcher")
+
+    for code in ("Fog", "Dust"):
+        rel = EFFECTS[code]["path"]
+        path = root / rel
+        if not path.is_file():
+            continue
+        source = path.read_text(encoding="utf-8", errors="replace")
+        clean = strip_comments(source)
+        uniforms = parse_uniforms(clean)
+        name = f"EFX_{code}_RTOccludedStepExtinction"
+        info = uniforms.get(name)
+        if info is None:
+            errors.append(f"{rel}: missing {name}")
+            continue
+        annotation = info["annotation"]
+        minimum = re.search(r"\bui_min\s*=\s*([-+0-9.eE]+)", annotation)
+        maximum = re.search(r"\bui_max\s*=\s*([-+0-9.eE]+)", annotation)
+        if (
+            info["type"] != "float"
+            or info["category"] != "Ray Tracing"
+            or info["label"] != "Occluded-Step Extinction"
+            or parse_default_number(info["default"]) != 0.0
+            or minimum is None or float(minimum.group(1)) != 0.0
+            or maximum is None or float(maximum.group(1)) != 1.0
+        ):
+            errors.append(f"{rel}: {name} must be a 0-1 Ray Tracing control defaulting to 0")
+        tooltip = info["tooltip"].lower()
+        if not all(term in tooltip for term in ("0 preserves", "legacy", "fully blocked", "hybrid", "volumetric path")):
+            errors.append(f"{rel}: {name} tooltip must explain the zero-default behavior and affected implementations")
+
+        for function_name in (
+            "EFX_RT_VolumetricMarchRay",
+            "EFX_RT_VolumetricPathTraceRay",
+            "EFX_RT_HybridVolumetricRay",
+        ):
+            calls = extract_calls(clean, function_name)
+            if not calls or any(not args or args[-1] != name for args in calls):
+                errors.append(f"{rel}: {function_name} must receive {name} at every call site")
+
+
 def self_test() -> int:
     fixture = r'''
 uniform bool FX_DepthAvailable < source = "bufready_depth"; hidden = true; >;
@@ -785,6 +901,7 @@ def main() -> int:
     if framework_path.is_file():
         closure_paths |= audit_include_closure(root, framework_path, errors)
     audit_virtual_light_shafts(root, errors)
+    audit_volumetric_occluded_step_extinction(root, errors)
 
     if errors:
         for issue in errors:
@@ -794,7 +911,7 @@ def main() -> int:
     print(
         f"PASS: {len(EFFECTS)} effects, {tooltip_count} tooltips, "
         f"{len(closure_paths)} unique include/dependency files; "
-        "Implementation/Quality order and legacy-ID maps, local overrides, regional scoping and Virtual Lights shafts verified."
+        "Implementation/Quality order and legacy-ID maps, local overrides, regional scoping, Virtual Lights shafts and volumetric occluded-step extinction verified."
     )
     return 0
 

@@ -955,11 +955,10 @@ uniform int EFX_Dust_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "
 uniform int EFX_Dust_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below are the advanced parameters of the path-traced dust\n"
-        "layer: the march tuning (Gather Radius, March Step Length,\n"
-        "Occlusion Shell Thickness) and the implementation-specific\n"
-        "scattering parameters (Scattering Albedo for Volumetric\n"
-        "Path Tracing, Hybrid Weight for Hybrid Screen-Space +\n"
-        "Volumetric).\n"
+        "layer: march tuning (Gather Radius, March Step Length,\n"
+        "Occlusion Shell Thickness, Occluded-Step Extinction) and\n"
+        "scattering controls (Scattering Albedo for Volumetric Path\n"
+        "Tracing, Hybrid Weight for Hybrid Screen-Space + Volumetric).\n"
         ""; > = 0;
 #if EFX_FAST_SAMPLING_AVAILABLE
 uniform bool EFX_Dust_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
@@ -991,6 +990,13 @@ uniform float EFX_Dust_RTOcclusionBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "light collection; thicker shells suppress more near-field\n"
         "contribution.\n"
         ""; > = 0.02;
+uniform float EFX_Dust_RTOccludedStepExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Occluded-Step Extinction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "How much Beer-Lambert extinction from fully blocked\n"
+        "steps is carried into later in-scattering. 0 preserves the\n"
+        "legacy result and skips this work; 1 applies the full\n"
+        "optical-depth share. Affects Hybrid and Volumetric Path\n"
+        "Tracing only; other march implementations are unchanged."; > = 0.0;
+
 uniform float EFX_Dust_RTScatteringAlbedo < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Scattering Albedo"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Single-scattering albedo of the Volumetric Path Tracing\n"
         "implementation: the per-step probability that a ray\n"
@@ -2284,7 +2290,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                                                                                   max(EFX_Dust_RTOcclusionBias, 1.0e-4),
                                                                                   1.0.xxx, rtAnisotropy,
                                                                                   saturate(EFX_Dust_RTScatteringAlbedo),
-                                                                                  tanV, tanH);
+                                                                                  tanV, tanH, EFX_Dust_RTOccludedStepExtinction);
                 lightSumPT += marchPT.light;
                 occlSumPT += marchPT.occlusion;
             }
@@ -2296,7 +2302,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                                                                                       max(EFX_Dust_RTOcclusionBias, 1.0e-4),
                                                                                       1.0.xxx, rtAnisotropy,
                                                                                       src.rgb, saturate(EFX_Dust_RTHybridWeight),
-                                                                                      tanV, tanH);
+                                                                                      tanV, tanH, EFX_Dust_RTOccludedStepExtinction);
                 lightSumPT += marchHybrid.light;
                 occlSumPT += marchHybrid.occlusion;
             }
@@ -2306,7 +2312,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                                                                                   stepBudget, strideMode,
                                                                                   dustOpticalDepth, jitterPhase,
                                                                                   max(EFX_Dust_RTOcclusionBias, 1.0e-4),
-                                                                                  1.0.xxx);
+                                                                                  1.0.xxx, EFX_Dust_RTOccludedStepExtinction);
                 lightSumPT += marchPT0.light;
                 occlSumPT += marchPT0.occlusion;
             }

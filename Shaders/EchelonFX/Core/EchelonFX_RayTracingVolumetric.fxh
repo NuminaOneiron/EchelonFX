@@ -104,12 +104,13 @@ EFX_RT_VolumetricMarch EFX_RT_VolumetricMarchRay(float2 uv, float receiverDepth,
                                                  float2 anchorUV, int steps,
                                                  int strideMode, float opticalDepth,
                                                  float jitterPhase, float thickness,
-                                                 float3 scatterGate)
+                                                 float3 scatterGate, float occludedStepExtinction)
 {
     EFX_RT_VolumetricMarch m;
     m.light = 0.0.xxx;
     m.transmittance = 1.0;
     m.occlusion = 0.0;
+    const float occludedExtinction = saturate(occludedStepExtinction);
     const int stepCount = min(max(steps, 1), EFX_RT_VOLUMETRIC_MAX_STEPS);
     const float stepCountF = (float)stepCount;
     // The stride weights (the shared schedule taxonomy). Pre-accumulated so
@@ -168,6 +169,15 @@ EFX_RT_VolumetricMarch EFX_RT_VolumetricMarchRay(float2 uv, float receiverDepth,
                 const float Tmid = m.transmittance * sqrt(stepT);
                 m.transmittance *= stepT;
                 m.light += sceneColor * scatterGate * (1.0 - blocker) * Tmid * (fNext - fPrev);
+            }
+            else if (occludedExtinction > 0.0)
+            {
+                // Fully depth-blocked steps still absorb the medium when this
+                // optional control is enabled; no blocked scene radiance is added.
+                const float blockedTau = max(opticalDepth, 0.0)
+                                       * (fNext - fPrev) * occludedExtinction;
+                const float blockedStepT = exp2(-blockedTau * 1.442695);
+                m.transmittance *= blockedStepT;
             }
             blockedSum += blocker;
             fPrev = fNext;
@@ -302,12 +312,13 @@ EFX_RT_VolumetricPT EFX_RT_VolumetricPathTraceRay(float2 receiverUV, float recei
                                                   int strideMode, float opticalDepth,
                                                   float jitterPhase, float thickness,
                                                   float3 scatterGate, float asymmetry,
-                                                  float albedo, float tanV, float tanH)
+                                                  float albedo, float tanV, float tanH, float occludedStepExtinction)
 {
     EFX_RT_VolumetricPT m;
     m.light = 0.0.xxx;
     m.transmittance = 1.0;
     m.occlusion = 0.0;
+    const float occludedExtinction = saturate(occludedStepExtinction);
     // The scatter gate already carries the medium's radiance response; the
     // ladder is active only when the medium actually scatters (albedo > 0).
     const bool ladderActive = albedo > 1.0e-4 && opticalDepth > 0.0;
@@ -423,6 +434,16 @@ EFX_RT_VolumetricPT EFX_RT_VolumetricPathTraceRay(float2 receiverUV, float recei
                     }
                 }
             }
+            else if (occludedExtinction > 0.0)
+            {
+                // Preserve Beer-Lambert absorption across fully blocked
+                // intervals so later secondary-scattering events see the
+                // remaining medium transmittance, without adding blocked light.
+                const float blockedTau = max(opticalDepth, 0.0)
+                                       * (fNext - fPrev) * occludedExtinction;
+                const float blockedStepT = exp2(-blockedTau * 1.442695);
+                m.transmittance *= blockedStepT;
+            }
             blockedSum += blocker;
             fPrev = fNext;
 #if __RENDERER__ == 0x9000
@@ -463,14 +484,14 @@ EFX_RT_VolumetricMarch EFX_RT_HybridVolumetricRay(float2 uv, float receiverDepth
                                                   float jitterPhase, float thickness,
                                                   float3 scatterGate, float asymmetry,
                                                   float3 ambientGate, float hybridWeight,
-                                                  float tanV, float tanH)
+                                                  float tanV, float tanH, float occludedStepExtinction)
 {
     // The screen-space half: the shared march (uniform-stride reference for
     // the hybrid - the analytic term already front-loads the near field, so
     // the march keeps the unbiased coverage).
     EFX_RT_VolumetricMarch march = EFX_RT_VolumetricMarchRay(uv, receiverDepth, anchorUV,
                                                              steps, strideMode, opticalDepth,
-                                                             jitterPhase, thickness, scatterGate);
+                                                             jitterPhase, thickness, scatterGate, occludedStepExtinction);
     // The analytic half: the closed-form single-scatter integral along the
     // view ray toward the anchor direction. The view-direction cosine folds
     // the HG phase of the medium into the collected radiance; the march's own
