@@ -2145,7 +2145,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         '#include "EchelonFX_SceneColor.fxh"' in shaft_core
         and "EFX_ResolveColorPreset(" in shaft_core
         and "EFX_VCore_LocalChroma(" in shaft_core
-        and "if (settings.tintMode == EFX_PRESET_SOURCE)" in shaft_core
+        and "EFX_ResolveColorPreset(" in shaft_core
+        and "EFX_SampleColor(lightUV).rgb" in shaft_core
         and "tintMode == EFX_PRESET_CUSTOM" in shaft_core
         and "shaft *= lerp(1.0.xxx, selectedTint / tintLuma, tintStrength);" in shaft_core
         and "settings.tintMode = -1;" in virtual_lights,
