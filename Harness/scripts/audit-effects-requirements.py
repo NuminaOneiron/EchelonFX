@@ -911,9 +911,10 @@ def audit_hot_loop_reuse(root: Path, errors: list[str]) -> None:
         gi = strip_comments(gi_path.read_text(encoding="utf-8", errors="replace"))
         gi_core = shader_function_body(gi, "EFX_SSGI_EstimateCore")
         if (
-            "const float rtRayInv = rcp((float)rtRays);" not in gi_core
-            or "indirect = accum * rtRayInv;" not in gi_core
-            or "rtHitFraction = hitCount * rtRayInv;" not in gi_core
+            "const float rtRayDenominator = max((float)rtRays, 1.0);" not in gi_core
+            or "indirect = accum / rtRayDenominator;" not in gi_core
+            or "rtHitFraction = hitCount / rtRayDenominator;" not in gi_core
+            or len(re.findall(r"rtRayDenominator", gi_core)) != 3
             or re.search(r"(?:indirect|rtHitFraction)\s*=\s*\w+\s*/\s*max\s*\(\s*\(float\)\s*rtRays", gi_core)
         ):
             errors.append(
