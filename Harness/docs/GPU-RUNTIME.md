@@ -78,6 +78,13 @@ the remote options for real-hardware coverage.
   readback/re-upload. Per-pass Vulkan timestamps exclude that transfer and
   process overhead. It is useful for exercising estimator and reconstruction
   branches, not as a full-frame performance result.
+- Chain-mode reports expose `chainedInputs`, `missingChainedInputs`, and
+  `producedTargets` per pass. These distinguish a real prior-pass binding
+  from a zero-filled fallback; isolated-pass reports do not include these
+  fields. The Linux CI gate uses the report verifier on the complete AO, GI,
+  and Volumetric Dust techniques (14, 12, and 6 declared passes respectively),
+  with timestamp metadata requested but not required to be supported by the
+  selected software Vulkan queue.
 - Custom vertex-input vertex shaders, geometry/tessellation, 3D textures and
   macro-generated entry-point names still decline with reasons.
 - Execution resolution is 320×180; effect textures execute at declared
