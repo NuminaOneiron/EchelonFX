@@ -9,6 +9,17 @@ HARNESS_ROOT="$(cd "$HERE/.." && pwd)"
 REPORT_DIR="$HARNESS_ROOT/reports"
 VERIFIER="$HARNESS_ROOT/scripts/verify-gpu-chain.py"
 PYTHON_BIN="$(command -v python3 || command -v python || true)"
+GPU_MODE="${RGPU_CHAIN_GPU:-software}"
+REPEAT="${RGPU_CHAIN_REPEAT:-1}"
+
+if [[ "$GPU_MODE" != "software" && "$GPU_MODE" != "native" ]]; then
+  echo "error: RGPU_CHAIN_GPU must be 'software' or 'native'." >&2
+  exit 2
+fi
+if [[ ! "$REPEAT" =~ ^[1-9][0-9]*$ ]] || (( REPEAT > 100 )); then
+  echo "error: RGPU_CHAIN_REPEAT must be an integer from 1 through 100." >&2
+  exit 2
+fi
 
 if [[ -z "$PYTHON_BIN" ]]; then
   echo "error: Python 3 is required for Vulkan chain report verification." >&2
@@ -30,10 +41,10 @@ run_chain() {
   local expected_passes="$3"
   local report="$4"
 
-  echo "-- $effect: full technique chain ($expected_passes passes)"
+  echo "-- $effect: full technique chain ($expected_passes passes; GPU=$GPU_MODE repeat=$REPEAT)"
   if ! bun "$HARNESS_ROOT/scripts/runtime-gpu.ts" \
     --smoke --group EchelonFX --effect "$effect" \
-    --gpu software --chain --timestamps --repeat 1 --json > "$report"; then
+    --gpu "$GPU_MODE" --chain --timestamps --repeat "$REPEAT" --json > "$report"; then
     echo "error: Vulkan chained execution failed for $effect" >&2
     return 1
   fi
