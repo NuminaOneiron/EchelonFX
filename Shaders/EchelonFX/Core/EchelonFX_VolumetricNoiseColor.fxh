@@ -40,28 +40,35 @@ float EFX_VCore_Hash31(float n)
     return frac(sin(n) * 43758.5453);
 }
 
+// Component-wise form of the same scalar hash. Batching independent lattice
+// corners lets FXC keep the hash inputs in vector registers, rather than
+// issuing eight scalar sine/hash sequences in the calling value-noise kernel.
+float4 EFX_VCore_Hash31x4(float4 n)
+{
+    return frac(sin(n) * 43758.5453);
+}
+
 float EFX_VCore_ValueNoise3(float3 p)
 {
     float3 i = floor(p);
     float3 f = frac(p);
     f = f * f * (3.0 - 2.0 * f);
-    // Every corner is the same integer lattice dot plus a fixed scalar offset.
-    // Factor the shared dot once instead of issuing eight identical vector dots.
+
+    // Every corner is the same integer lattice dot plus a fixed scalar
+    // offset. Factor the shared dot once, then evaluate the eight exact same
+    // scalar hash inputs as two independent component-wise float4 operations.
     const float latticeBase = dot(i, float3(1.0, 57.0, 113.0));
-    float n000 = EFX_VCore_Hash31(latticeBase);
-    float n100 = EFX_VCore_Hash31(latticeBase + 1.0);
-    float n010 = EFX_VCore_Hash31(latticeBase + 57.0);
-    float n110 = EFX_VCore_Hash31(latticeBase + 58.0);
-    float n001 = EFX_VCore_Hash31(latticeBase + 113.0);
-    float n101 = EFX_VCore_Hash31(latticeBase + 114.0);
-    float n011 = EFX_VCore_Hash31(latticeBase + 170.0);
-    float n111 = EFX_VCore_Hash31(latticeBase + 171.0);
-    float nx00 = lerp(n000, n100, f.x);
-    float nx10 = lerp(n010, n110, f.x);
-    float nx01 = lerp(n001, n101, f.x);
-    float nx11 = lerp(n011, n111, f.x);
-    float nxy0 = lerp(nx00, nx10, f.y);
-    float nxy1 = lerp(nx01, nx11, f.y);
+    const float4 n0 = EFX_VCore_Hash31x4(
+        latticeBase + float4(0.0, 1.0, 57.0, 58.0));
+    const float4 n1 = EFX_VCore_Hash31x4(
+        latticeBase + float4(113.0, 114.0, 170.0, 171.0));
+
+    const float nx00 = lerp(n0.x, n0.y, f.x);
+    const float nx10 = lerp(n0.z, n0.w, f.x);
+    const float nx01 = lerp(n1.x, n1.y, f.x);
+    const float nx11 = lerp(n1.z, n1.w, f.x);
+    const float nxy0 = lerp(nx00, nx10, f.y);
+    const float nxy1 = lerp(nx01, nx11, f.y);
     return lerp(nxy0, nxy1, f.z);
 }
 
