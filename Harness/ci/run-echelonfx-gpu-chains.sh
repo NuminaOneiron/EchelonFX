@@ -42,8 +42,16 @@ fi
 
 mkdir -p "$REPORT_DIR"
 
-echo "== Vulkan chain report verifier self-test =="
-"$PYTHON_BIN" "$VERIFIER" --self-test
+failures=0
+echo "== Vulkan executor and chain report self-tests =="
+if ! bun "$HARNESS_ROOT/scripts/runtime-gpu.ts" --self-test; then
+  echo "error: runtime-gpu executor self-test failed." >&2
+  failures=$((failures + 1))
+fi
+if ! "$PYTHON_BIN" "$VERIFIER" --self-test; then
+  echo "error: GPU chain report verifier self-test failed." >&2
+  failures=$((failures + 1))
+fi
 
 run_chain() {
   local effect="$1"
@@ -66,7 +74,6 @@ run_chain() {
     --expected-passes "$expected_passes"
 }
 
-failures=0
 run_chain \
   "EchelonFX_AmbientOcclusion.fx" "EchelonFX_AmbientOcclusion" 14 \
   "$REPORT_DIR/runtime-gpu-chain-ao.json" || failures=$((failures + 1))
