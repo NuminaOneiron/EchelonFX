@@ -376,9 +376,13 @@ float3 EFX_LightShaft_ResolveField(
         }
         else
         {
-            const float3 sourceTint = max(EFX_SampleColor(lightUV).rgb, 0.0.xxx);
-            const float3 sourceChroma = EFX_VCore_LocalChroma(sourceTint);
             const int tintMode = min(max(settings.tintMode, EFX_PRESET_NATURAL), EFX_PRESET_CUSTOM);
+            // Custom depends only on the existing tint picker; skip the
+            // tracked-emitter lookup and chroma normalization for that mode.
+            float3 sourceTint = 0.0.xxx;
+            if (tintMode != EFX_PRESET_CUSTOM)
+                sourceTint = max(EFX_SampleColor(lightUV).rgb, 0.0.xxx);
+            const float3 sourceChroma = EFX_VCore_LocalChroma(sourceTint);
             const float3 selectedTint = EFX_ResolveColorPreset(
                 tintMode, shaft, settings.tintColor, sourceTint, sourceChroma);
             if (tintMode == EFX_PRESET_CUSTOM)
