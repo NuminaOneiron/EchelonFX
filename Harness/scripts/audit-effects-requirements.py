@@ -518,6 +518,26 @@ def audit_effect(root: Path, code: str, spec: dict[str, Any], errors: list[str])
 
     check_selector(rel, clean, uniforms, prefix + "_Implementation", spec["implementation"], errors)
     check_selector(rel, clean, uniforms, prefix + "_RTImplementation", spec["rt"], errors)
+
+    if code == "Dust":
+        # The solid procedural volume is the default; the optional atlas is
+        # a stylized mask and must not punch holes through ordinary motes.
+        mote_defaults = {
+            "EFX_Dust_Mote_Size": 2.0,
+            "EFX_Dust_Mote_NearSize": 0.85,
+            "EFX_Dust_Mote_RadiusMin": 0.22,
+            "EFX_Dust_Mote_RadiusVar": 0.12,
+        }
+        for name, expected in mote_defaults.items():
+            info = uniforms.get(name)
+            if info is None or parse_default_number(info["default"]) != expected:
+                errors.append(f"{rel}: {name} must retain the tuned solid-mote default {expected:g}")
+        sprite_texture = uniforms.get("EFX_Dust_Mote_UseSpriteTexture")
+        if sprite_texture is None or sprite_texture["type"] != "bool" or sprite_texture["default"].lower() != "false":
+            errors.append(f"{rel}: optional sprite-atlas masking must be disabled by default to preserve solid 3D mote coverage")
+        mote_density = shader_function_body(clean, "EFX_Dust_MoteDensity")
+        if "const float3 scaledDelta = float3(" not in mote_density or "length(scaledDelta)" not in mote_density:
+            errors.append(f"{rel}: mote coverage must continue to use the continuous 3D particle volume rather than a screen-space point mask")
     for suffix, expected_mapping in spec.get("stable_mappings", {}).items():
         check_stable_mapping(
             rel, clean, prefix + "_" + suffix, expected_mapping, errors
