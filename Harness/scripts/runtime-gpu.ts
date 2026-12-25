@@ -1218,11 +1218,21 @@ function resolveSampler(mod: FxModule, name: string | null): { name: string; tex
 interface TexBind { file: string; w: number; h: number; d?: number; fmt: string }
 
 /** Encode the raw sampled texture dimensions in vkexec's input argument. */
-function sampledTextureArg(binding: number, texture: TexBind): string {
+function sampledTextureArg(
+  binding: number,
+  texture: TexBind,
+  sampler?: { states: Record<string, string> },
+): string {
   const dimensions = texture.d !== undefined && texture.d > 1
     ? `${texture.w}x${texture.h}x${texture.d}`
     : `${texture.w}x${texture.h}`;
-  return `1:${binding}=${texture.file}:${dimensions}:${texture.fmt}:linear`;
+  // Preserve the declared point/linear sampling contract; the FAST DDS
+  // sequence is explicitly point-sampled at exact texel centers.
+  const filterStates = [sampler?.states.MinFilter, sampler?.states.MagFilter]
+    .filter((value): value is string => typeof value === 'string')
+    .map((value) => value.toUpperCase());
+  const filter = filterStates.includes('POINT') ? 'point' : 'linear';
+  return `1:${binding}=${texture.file}:${dimensions}:${texture.fmt}:${filter}`;
 }
 
 export function runPass(
@@ -1305,7 +1315,7 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
       if ('decline' in t) return { ...base, verdict: 'DECLINE', detail: t.decline, kind: 'compute' };
       const texDecl = mod.textures.find((x) => x.name === texName);
       if (((texDecl !== undefined && (texDecl.semantic ?? '').toUpperCase() === '') || hasUpstreamOutput) && !hasChainedBinding) zeroFilledInputsCs++;
-      args.push('--tex', sampledTextureArg(d.binding, t));
+      args.push('--tex', sampledTextureArg(d.binding, t, samp));
     }
     const ubo = cs.refl.descs.find((d) => d.kind === 'ubo');
     let uniformPack = 'exact';
