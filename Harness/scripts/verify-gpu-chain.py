@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Validate a targeted, technique-chained Vulkan smoke report.
+
+The runtime's exit code alone is not sufficient for this gate: the smoke runner
+can report a successful process even when the selected executor path declines
+a pass or cannot connect an upstream render target. This validator requires a
+complete single-effect report, full expected pass coverage, actual upstream
+resource bindings, no missing chain links, and well-formed timestamp metadata.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+from typing import Any
+
+
+FAIL_VERDICTS = {"FLAG_NAN", "EXEC_FAIL", "EXEC_TIMEOUT", "DECLINE", "SKIP"}
+
+
+def validate_report(
+    report: Any,
+    effect_suffix: str,
+    expected_technique: str,
+    expected_passes: int,
+) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(report, dict):
+        return ["report root must be a JSON object"]
+
+    if report.get("resourceFlow") != "technique-chain (host readback/re-upload between pass processes)":
+        errors.append("report did not confirm technique-chain resource flow")
+    if report.get("effects") != 1:
+        errors.append(f"expected exactly one selected effect, got {report.get('effects')!r}")
+
+    profiling = report.get("profiling")
+    if not isinstance(profiling, dict) or profiling.get("deviceTimestampsRequested") is not True:
+        errors.append("Vulkan device timestamps were not requested")
+
+    verdicts = report.get("verdicts")
+    if not isinstance(verdicts, list):
+        return errors + ["verdicts must be an array"]
+    if len(verdicts) != expected_passes:
+        errors.append(f"expected {expected_passes} pass verdicts, got {len(verdicts)}")
+
+    prior_outputs: set[str] = set()
+    chained_bind_count = 0
+    produced_target_count = 0
+    seen_passes: list[str] = []
+
+    for index, item in enumerate(verdicts):
+        label = f"pass[{index}]"
+        if not isinstance(item, dict):
+            errors.append(f"{label} must be an object")
+            continue
+
+        effect = item.get("effect")
+        if not isinstance(effect, str) or not effect.endswith(effect_suffix):
+            errors.append(f"{label} belongs to unexpected effect {effect!r}")
+
+        if item.get("technique") != expected_technique:
+            errors.append(f"{label} has unexpected technique {item.get('technique')!r}")
+
+        pass_name = item.get("pass")
+        seen_passes.append(pass_name if isinstance(pass_name, str) else "")
+        if pass_name != f"pass{index}":
+            errors.append(f"{label} expected sequential pass{index}, got {pass_name!r}")
+
+        verdict = item.get("verdict")
+        if verdict in FAIL_VERDICTS:
+            errors.append(f"{label} verdict is {verdict}: {item.get('detail', '')}")
+        elif verdict not in {"PASS", "FLAG_BLACK"}:
+            errors.append(f"{label} has unknown or incomplete verdict {verdict!r}")
+
+        # New executor telemetry is mandatory for chain-mode reports. It lets
+        # this gate distinguish a real pass-to-pass binding from a zero-filled
+        # fallback that would otherwise still produce a syntactically valid run.
+        for key in ("chainedInputs", "missingChainedInputs", "producedTargets"):
+            if not isinstance(item.get(key), list) or any(
+                not isinstance(value, str) or not value for value in item.get(key, [])
+            ):
+                errors.append(f"{label} is missing a valid {key} array")
+
+        chained_inputs = item.get("chainedInputs", [])
+        missing_inputs = item.get("missingChainedInputs", [])
+        outputs = item.get("producedTargets", [])
+
+        if isinstance(chained_inputs, list):
+            chained_bind_count += len(chained_inputs)
+            unavailable = sorted(set(chained_inputs) - prior_outputs)
+            if unavailable:
+                errors.append(f"{label} binds inputs not published by earlier passes: {unavailable}")
+        if isinstance(missing_inputs, list) and missing_inputs:
+            errors.append(f"{label} has missing upstream render-target bindings: {sorted(set(missing_inputs))}")
+        if isinstance(outputs, list):
+            produced_target_count += len(outputs)
+            prior_outputs.update(outputs)
+
+        timing_available = item.get("gpuTimingAvailable")
+        timing_samples = item.get("gpuTimingsMs")
+        if not isinstance(timing_available, bool):
+            errors.append(f"{label} lacks a boolean gpuTimingAvailable result")
+        elif timing_available:
+            if not isinstance(timing_samples, list) or not timing_samples:
+                errors.append(f"{label} reports GPU timing available without samples")
+            elif any(
+                not isinstance(sample, (int, float))
+                or not math.isfinite(sample)
+                or sample < 0
+                for sample in timing_samples
+            ):
+                errors.append(f"{label} contains an invalid GPU timestamp sample")
+        elif timing_samples not in (None, []):
+            errors.append(f"{label} reports timestamp samples while timing is unavailable")
+
+    expected_sequence = [f"pass{i}" for i in range(expected_passes)]
+    if seen_passes != expected_sequence:
+        errors.append("pass sequence is incomplete or out of technique order")
+    if chained_bind_count == 0:
+        errors.append("no earlier-pass render target was actually bound by a later pass")
+    if produced_target_count == 0:
+        errors.append("no named render target was captured for downstream passes")
+
+    return errors
+
+
+def self_test() -> int:
+    fixture = {
+        "resourceFlow": "technique-chain (host readback/re-upload between pass processes)",
+        "effects": 1,
+        "profiling": {"deviceTimestampsRequested": True},
+        "verdicts": [
+            {
+                "effect": "EchelonFX/Lighting/EchelonFX_AmbientOcclusion.fx",
+                "technique": "EchelonFX_AmbientOcclusion",
+                "pass": "pass0",
+                "verdict": "PASS",
+                "detail": "synthetic",
+                "chainedInputs": [],
+                "missingChainedInputs": [],
+                "producedTargets": ["Mip0", "Normals"],
+                "gpuTimingAvailable": True,
+                "gpuTimingsMs": [0.25],
+            },
+            {
+                "effect": "EchelonFX/Lighting/EchelonFX_AmbientOcclusion.fx",
+                "technique": "EchelonFX_AmbientOcclusion",
+                "pass": "pass1",
+                "verdict": "FLAG_BLACK",
+                "detail": "valid black output",
+                "chainedInputs": ["Mip0"],
+                "missingChainedInputs": [],
+                "producedTargets": ["Mip1"],
+                "gpuTimingAvailable": False,
+                "gpuTimingsMs": [],
+            },
+        ],
+    }
+    errors = validate_report(fixture, "EchelonFX_AmbientOcclusion.fx", "EchelonFX_AmbientOcclusion", 2)
+    if errors:
+        print("self-test FAIL: valid chain fixture rejected: " + "; ".join(errors))
+        return 1
+
+    broken = json.loads(json.dumps(fixture))
+    broken["verdicts"][1]["missingChainedInputs"] = ["Mip0"]
+    broken["verdicts"][1]["chainedInputs"] = []
+    errors = validate_report(broken, "EchelonFX_AmbientOcclusion.fx", "EchelonFX_AmbientOcclusion", 2)
+    if not any("missing upstream" in error for error in errors):
+        print("self-test FAIL: missing upstream binding was not rejected")
+        return 1
+
+    no_chain = json.loads(json.dumps(fixture))
+    no_chain["verdicts"][1]["chainedInputs"] = ["NotPublished"]
+    errors = validate_report(no_chain, "EchelonFX_AmbientOcclusion.fx", "EchelonFX_AmbientOcclusion", 2)
+    if not any("not published" in error for error in errors):
+        print("self-test FAIL: unproduced texture binding was not rejected")
+        return 1
+
+    print("GPU chain report verifier self-test: 3 cases passed")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", nargs="?", type=Path)
+    parser.add_argument("--effect", help="expected effect filename suffix")
+    parser.add_argument("--technique", help="expected technique identifier")
+    parser.add_argument("--expected-passes", type=int)
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+
+    if args.self_test:
+        return self_test()
+    if args.report is None or not args.effect or not args.technique or args.expected_passes is None:
+        parser.error("report, --effect, --technique and --expected-passes are required")
+    if args.expected_passes <= 0:
+        parser.error("--expected-passes must be positive")
+
+    try:
+        with args.report.open("r", encoding="utf-8") as stream:
+            report = json.load(stream)
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"GPU chain report verifier: could not read {args.report}: {exc}", file=sys.stderr)
+        return 1
+
+    errors = validate_report(report, args.effect, args.technique, args.expected_passes)
+    if errors:
+        for error in errors:
+            print(f"FAIL: {error}", file=sys.stderr)
+        print(f"GPU chain report verifier: {len(errors)} failure(s)", file=sys.stderr)
+        return 1
+
+    verdicts = report["verdicts"]
+    chain_links = sum(len(item["chainedInputs"]) for item in verdicts)
+    targets = sum(len(item["producedTargets"]) for item in verdicts)
+    timed = sum(item["gpuTimingAvailable"] is True for item in verdicts)
+    print(
+        f"GPU chain report: PASS ({len(verdicts)} passes, "
+        f"{chain_links} upstream bindings, {targets} published targets, "
+        f"{timed}/{len(verdicts)} passes with device timestamps)"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
