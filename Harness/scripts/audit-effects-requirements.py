@@ -929,7 +929,8 @@ def audit_hot_loop_reuse(root: Path, errors: list[str]) -> None:
     dust = strip_comments(dust_path.read_text(encoding="utf-8", errors="replace"))
     composite = shader_function_body(dust, "EFX_Dust_CompositeCore")
     required_predicates = (
-        "const bool hazeEvalEnabled = hazeStrength > 0.0 && hazeDensity > 0.0 && !useReducedHaze;",
+        "const bool hazeConfiguredEnabled = hazeStrength > 0.0 && hazeDensity > 0.0;",
+        "const bool hazeEvalEnabled = hazeConfiguredEnabled && !useReducedHaze;",
         "const bool moteEvalEnabled = moteStrength > 0.0 && moteDensity > 0.0;",
     )
     if any(predicate not in composite for predicate in required_predicates):
@@ -938,7 +939,9 @@ def audit_hot_loop_reuse(root: Path, errors: list[str]) -> None:
     loop = shader_block_after(composite, "for (int i = 0; i < stepCount")
     required_loop = (
         "if (hazeEvalEnabled)",
-        "if (moteEvalEnabled)",
+        "if (hazeConfiguredEnabled)",
+        "if (!useReducedHaze)",
+        "[branch] if (moteEvalEnabled)",
         "EFX_Dust_HazeDensity(",
         "EFX_Dust_MoteDensity(",
         "EFX_VCore_StepTransmittance(hazeSigma, stepLen)",
@@ -949,7 +952,6 @@ def audit_hot_loop_reuse(root: Path, errors: list[str]) -> None:
     forbidden_loop = (
         "hazeStrength > 0.0 && hazeDensity > 0.0",
         "moteStrength > 0.0 && moteDensity > 0.0",
-        "!useReducedHaze",
     )
     if any(fragment in loop for fragment in forbidden_loop):
         errors.append(f"{dust_rel}: march loop repeats predicates already resolved before the loop")
