@@ -21,10 +21,10 @@
  *               [--ubosize BYTES --ubo FILE]
  *               [--tex SET:BINDING=FILE:WxH:FMT[:linear|point] ...]
  *               [--sto SET:BINDING=WxH:FMT ...]
- *               [--stats OUT.json]
+ *               [--stats OUT.json] [--timestamps]
  *
  *   vkexec compute --cs M.spv --ecs NAME --gx X --gy Y --gz Z
- *               ... same texture/ubo/stats options
+ *               ... same texture/ubo/stats options, including [--timestamps]
  *
  * SPIR-V contract (ReShade 6.8 FXC `--spirv --vulkan-semantics` backend,
  * one entry point per module):
@@ -152,6 +152,11 @@ struct RunCfg {
     const char *stats;
     const char *dump;
     int validComps; /* channels 0..validComps-1 are shader-written; the rest are undefined-by-spec */
+    int timestamps; /* request Vulkan device timestamp queries when supported */
+    uint32_t timestampValidBits;
+    double timestampPeriodNs;
+    int gpuTimingAvailable;
+    double gpuTimeMs;
 };
 
 /* ------------------------------------------------------------------ */
@@ -313,7 +318,9 @@ static void upload_image(VkDevice dev, VkPhysicalDevice pd, VkQueue queue,
 /* stats                                                               */
 
 static void write_stats(const char *path, const void *pixels, int w, int h,
-                        const struct FmtInfo *fmt, int frames) {
+                        const struct FmtInfo *fmt, int frames,
+                        int gpu_timing_available, double gpu_time_ms,
+                        uint32_t timestamp_valid_bits, double timestamp_period_ns) {
     const uint8_t *p = pixels;
     double mins[4] = { 1e300, 1e300, 1e300, 1e300 };
     double maxs[4] = { -1e300, -1e300, -1e300, -1e300 };
@@ -373,9 +380,19 @@ static void write_stats(const char *path, const void *pixels, int w, int h,
                   sums[0] / (double)npix, sums[1] / (double)npix,
                   sums[2] / (double)npix, sums[3] / (double)npix);
     o += snprintf(o, 64, "  \"hash\": \"%016llx\",\n", (unsigned long long)hash);
-    snprintf(o, 48, "  \"all_zero\": %s\n}\n",
-             (nan_count == 0 && inf_count == 0 && maxs[0] <= 0.0 && maxs[1] <= 0.0
-              && maxs[2] <= 0.0 && maxs[3] <= 0.0) ? "true" : "false");
+    o += snprintf(o, 128,
+        "  \"all_zero\": %s,\n  \"gpu_timing_available\": %s,\n",
+        (nan_count == 0 && inf_count == 0 && maxs[0] <= 0.0 && maxs[1] <= 0.0
+         && maxs[2] <= 0.0 && maxs[3] <= 0.0) ? "true" : "false",
+        gpu_timing_available ? "true" : "false");
+    if (gpu_timing_available)
+        o += snprintf(o, 96, "  \"gpu_time_ms\": %.9g,\n", gpu_time_ms);
+    else
+        o += snprintf(o, 64, "  \"gpu_time_ms\": null,\n");
+    snprintf(o, 160,
+        "  \"gpu_timestamp_valid_bits\": %u,\n"
+        "  \"gpu_timestamp_period_ns\": %.9g\n}\n",
+        timestamp_valid_bits, timestamp_period_ns);
     FILE *f = fopen(path, "wb");
     if (!f) die(2, "cannot write %s", path);
     fwrite(out, 1, strlen(out), f);
@@ -778,6 +795,20 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
         VKCHECK(vkCreateFramebuffer(dev, &fci, 0, &rt.fb));
     }
 
+    /* Optional device-side timing. Lack of timestamp support or query-pool
+     * creation failure is non-fatal; render/compute behavior is unchanged. */
+    VkQueryPool timestamp_pool = VK_NULL_HANDLE;
+    if (cfg->timestamps && cfg->timestampValidBits > 0
+        && cfg->timestampPeriodNs > 0.0 && isfinite(cfg->timestampPeriodNs)) {
+        VkQueryPoolCreateInfo qpi = {
+            .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+            .queryType = VK_QUERY_TYPE_TIMESTAMP,
+            .queryCount = 2,
+        };
+        if (vkCreateQueryPool(dev, &qpi, 0, &timestamp_pool) != VK_SUCCESS)
+            timestamp_pool = VK_NULL_HANDLE;
+    }
+
     /* record + submit */
     VkCommandBufferAllocateInfo cai = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
@@ -791,6 +822,10 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
     VKCHECK(vkBeginCommandBuffer(cmd, &bi));
+    if (timestamp_pool) {
+        vkCmdResetQueryPool(cmd, timestamp_pool, 0, 2);
+        vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestamp_pool, 0);
+    }
     if (!is_compute) {
         VkClearValue clear;
         memset(&clear, 0, sizeof(clear));
@@ -814,6 +849,9 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
         for (int f = 0; f < cfg->frames; f++)
             vkCmdDispatch(cmd, (uint32_t)cfg->gx, (uint32_t)cfg->gy, (uint32_t)cfg->gz);
     }
+    if (timestamp_pool)
+        vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamp_pool, 1);
+
     VkImageMemoryBarrier tb = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
         .srcAccessMask = is_compute ? VK_ACCESS_SHADER_WRITE_BIT
@@ -833,6 +871,26 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
                         .commandBufferCount = 1, .pCommandBuffers = &cmd };
     VKCHECK(vkQueueSubmit(queue, 1, &si, 0));
     VKCHECK(vkQueueWaitIdle(queue));
+
+    if (timestamp_pool) {
+        uint64_t timestamp_values[2] = { 0, 0 };
+        VkResult query_result = vkGetQueryPoolResults(
+            dev, timestamp_pool, 0, 2, sizeof(timestamp_values), timestamp_values,
+            sizeof(uint64_t), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+        if (query_result == VK_SUCCESS) {
+            const uint32_t bits = cfg->timestampValidBits > 64
+                ? 64 : cfg->timestampValidBits;
+            const uint64_t mask = bits >= 64
+                ? UINT64_MAX : ((UINT64_C(1) << bits) - UINT64_C(1));
+            const uint64_t elapsed_ticks = (timestamp_values[1] - timestamp_values[0]) & mask;
+            const double elapsed_ms = (double)elapsed_ticks
+                * cfg->timestampPeriodNs / 1000000.0;
+            if (isfinite(elapsed_ms) && elapsed_ms >= 0.0) {
+                cfg->gpuTimeMs = elapsed_ms;
+                cfg->gpuTimingAvailable = 1;
+            }
+        }
+    }
 
     /* readback */
     VkDeviceSize row = (VkDeviceSize)rt.w * rt.fmt->cpp;
@@ -885,7 +943,9 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
     for (int y = 0; y < rt.h; y++)
         memcpy(packed + (size_t)y * row, (char *)rbptr + (size_t)y * pitch, (size_t)row);
     if (cfg->stats)
-        write_stats(cfg->stats, packed, rt.w, rt.h, rt.fmt, cfg->frames);
+        write_stats(cfg->stats, packed, rt.w, rt.h, rt.fmt, cfg->frames,
+                    cfg->gpuTimingAvailable, cfg->gpuTimeMs,
+                    cfg->timestampValidBits, cfg->timestampPeriodNs);
     if (cfg->dump) {
         FILE *f = fopen(cfg->dump, "wb");
         if (!f) die(2, "cannot write %s", cfg->dump);
@@ -899,6 +959,7 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
     vkDestroyBuffer(dev, rb, 0);
     vkFreeCommandBuffers(dev, pool, 1, &cmd);
     vkFreeCommandBuffers(dev, pool, 1, &cmd2);
+    if (timestamp_pool) vkDestroyQueryPool(dev, timestamp_pool, 0);
 
     /* cleanup */
     if (!is_compute) {
@@ -1064,6 +1125,7 @@ static void parse_args(int argc, char **argv) {
         else if (!strcmp(a, "--ubosize")) g_cfg.ubosize = atoi(NEXT());
         else if (!strcmp(a, "--ubo")) g_cfg.ubo = NEXT();
         else if (!strcmp(a, "--stats")) g_cfg.stats = NEXT();
+        else if (!strcmp(a, "--timestamps")) g_cfg.timestamps = 1;
         else if (!strcmp(a, "--dump")) g_cfg.dump = NEXT();
         else if (!strcmp(a, "--valid-comps")) g_cfg.validComps = atoi(NEXT());
         else if (!strcmp(a, "--device")) g_device_index = atoi(NEXT());
@@ -1152,6 +1214,10 @@ int main(int argc, char **argv) {
     VKCHECK(vkCreateDevice(pd, &dci, 0, &dev));
     VkQueue queue;
     vkGetDeviceQueue(dev, qfam, 0, &queue);
+    VkPhysicalDeviceProperties pd_properties;
+    vkGetPhysicalDeviceProperties(pd, &pd_properties);
+    g_cfg.timestampValidBits = qp[qfam].timestampValidBits;
+    g_cfg.timestampPeriodNs = (double)pd_properties.limits.timestampPeriod;
 
     VkCommandPoolCreateInfo pci = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
