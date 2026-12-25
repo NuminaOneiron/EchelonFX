@@ -17,6 +17,7 @@ Use this page to find the operational reference. The root [Harness README](../RE
 - [API-COMPATIBILITY](API-COMPATIBILITY.md) — target matrix and backend limits.
 - [COLOR-PIPELINES](COLOR-PIPELINES.md) — sRGB, scRGB and HLG handling.
 - [GPU-RUNTIME](GPU-RUNTIME.md) — optional CPU-lavapipe execution and its limits.
+- [ECHELONFX-GPU-VALIDATION](ECHELONFX-GPU-VALIDATION.md) — real-device capture and frame-time comparison protocol for EchelonFX.
 
 ## Operate and maintain
 
