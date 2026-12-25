@@ -8,7 +8,7 @@ QUALITY=["Performance","Balanced","Quality","Ultra","Global"]
 S={
 "Bloom":("Bloom","EFX_Bloom_CompositePS","EFX_Bloom_Quality","EFX_Bloom_Implementation","EFX_Bloom_Implementation_Stable",["Dual-Filter Bloom","Multi-Scale Bloom","Orton Glow","HDR Highlight Bloom"],{0:1,1:0,2:2,3:3},["Extract","BloomA1","BloomA2","BloomB1","BloomB2","BloomScale3","Composite"],"EFX_Bloom_MasterActive","bloomPresence","EFX_Kernel_DepthState"),
 "Diffusion":("Diffusion","EFX_Diffusion_CompositePS","EFX_Diffusion_Quality","EFX_Diffusion_Implementation","EFX_Diffusion_Implementation_Stable",["Black Pro-Mist","Pro-Mist / Soft FX","Vintage Film Halation","Optical Printing Glow"],{0:1,1:0,2:2,3:3},["Source","Composite"],"EFX_Diffusion_MasterActive","diffusionPresence","EFX_Diffusion_EffectDepthState"),
-"HDR":("HDR","EFX_HDR_Pixel","EFX_HDR_Quality","EFX_HDR_Implementation","EFX_HDR_Implementation_Stable",["Highlight Expansion","Adaptive Normalization","Guided Range Recovery"],{0:1,1:2,2:0},["ExposureStatistics","AdaptExposure","StoreExposureHistory","NormMin","NormMax","NormAdaptMin","NormAdaptMax","NormStoreMin","NormStoreMax","GuidedBase","Composite"],None,"hdrPresence","EFX_Kernel_DepthState"),
+"HDR":("HDR","EFX_HDR_Pixel","EFX_HDR_Quality","EFX_HDR_Implementation","EFX_HDR_Implementation_Stable",["Highlight Expansion","Adaptive Normalization","Guided Range Recovery"],{0:1,1:2,2:0},["ExposureStatistics","AdaptExposure","StoreExposureHistory","NormStats","NormAdapt","NormStore","GuidedBase","Composite"],None,"hdrPresence","EFX_Kernel_DepthState"),
 "ColorTone":("ColorTone","EFX_ColorTone_Pixel","EFX_ColorTone_Quality","EFX_ColorTone_Implementation","EFX_ColorTone_Implementation_Stable",["Off","LUT-Only","Custom Pipeline"],{0:0,1:2,2:1},["Composite"],None,"colorTonePresence","EFX_Kernel_DepthState")}
 POOL={
  "Bloom":{
@@ -467,27 +467,50 @@ def audit(root):
      "HDR: implementation tooltip must describe the optional SDR transfer and encoded PQ/HLG path")
  ck('../Core/EchelonFX_Motion.fxh' not in hdr_raw and 'EFX_Motion_' not in hdr_raw,
     "HDR: remove the unused motion-vector dependency")
- norm_min=fn(hdr_source,"EFX_HDR_NormMinPS") or ""
- norm_max=fn(hdr_source,"EFX_HDR_NormMaxPS") or ""
- norm_adapt_min=fn(hdr_source,"EFX_HDR_NormAdaptMinPS") or ""
- norm_adapt_max=fn(hdr_source,"EFX_HDR_NormAdaptMaxPS") or ""
+ norm_stats=fn(hdr_source,"EFX_HDR_NormStatsPS") or ""
+ norm_adapt=fn(hdr_source,"EFX_HDR_NormAdaptPS") or ""
+ norm_store=fn(hdr_source,"EFX_HDR_NormStorePS") or ""
  ck("for (int y = 0; y < grid; ++y)" in hdr_source
     and "for (int x = 0; x < grid; ++x)" in hdr_source
     and "if (y < grid)" not in hdr_source
     and "if (x < grid)" not in hdr_source,
     "HDR metering: active grid bounds must drive the sampling loops")
- ck("const int taps = clamp(1 + max(quality, 0), 1, 4);" in norm_min
-    and "const int taps = clamp(1 + max(quality, 0), 1, 4);" in norm_max
-    and "for (int ty = 0; ty < taps; ++ty)" in norm_min
-    and "for (int tx = 0; tx < taps; ++tx)" in norm_max
-    and "if (ty < taps)" not in norm_min+norm_max
-    and "if (tx < taps)" not in norm_min+norm_max,
-    "HDR normalization: bounded tap counts must drive the statistics loops")
- ck("EFX_HDR_NormHistoryMaxSampler" in norm_adapt_min
-    and "EFX_HDR_PreviousExposureEpoch()" in norm_adapt_min
-    and "EFX_HDR_NormHistoryMinSampler" in norm_adapt_max
-    and "EFX_HDR_PreviousExposureTag()" in norm_adapt_max,
-    "HDR normalization histories: validate the paired frame tag and epoch")
+ ck("const int taps = clamp(1 + max(quality, 0), 1, 4);" in norm_stats
+    and "for (int ty = 0; ty < taps; ++ty)" in norm_stats
+    and "for (int tx = 0; tx < taps; ++tx)" in norm_stats
+    and "if (ty < taps)" not in norm_stats
+    and "if (tx < taps)" not in norm_stats
+    and norm_stats.count("EFX_SampleColor(cellUV)") == 1
+    and "minBounds = min(minBounds, sampleValue);" in norm_stats
+    and "maxBounds = max(maxBounds, sampleValue);" in norm_stats
+    and "minOutput = float4(0.0, 0.0, 0.0, 1.0);" in norm_stats
+    and "maxOutput = float4(1.0, 1.0, 1.0, 1.0);" in norm_stats
+    and "minOutput : SV_Target0" in norm_stats
+    and "maxOutput : SV_Target1" in norm_stats,
+    "HDR normalization: one bounded source traversal must produce both identity-safe min/max MRT outputs")
+ ck("EFX_HDR_NormHistoryMinSampler" in norm_adapt
+    and "EFX_HDR_NormHistoryMaxSampler" in norm_adapt
+    and "EFX_HDR_PreviousExposureTag()" in norm_adapt
+    and "EFX_HDR_PreviousExposureEpoch()" in norm_adapt
+    and "for (int y = 0; y < 32; ++y)" in norm_adapt
+    and "for (int x = 0; x < 32; ++x)" in norm_adapt
+    and "currentMin = min(currentMin, minSample);" in norm_adapt
+    and "currentMax = max(currentMax, maxSample);" in norm_adapt
+    and "minOutput = float4(adaptedMin, EFX_HDR_CurrentExposureTag());" in norm_adapt
+    and "maxOutput = float4(adaptedMax, EFX_HDR_CurrentExposureEpoch());" in norm_adapt,
+    "HDR normalization: paired temporal reduction must preserve both bounds and their frame tag/epoch histories")
+ ck("EFX_HDR_NormAdaptedMinSampler" in norm_store
+    and "EFX_HDR_NormAdaptedMaxSampler" in norm_store
+    and "historyMin : SV_Target0" in norm_store
+    and "historyMax : SV_Target1" in norm_store,
+    "HDR normalization: one MRT store must persist both adapted bound histories")
+ ck("RenderTarget0 = EFX_HDR_NormMinTex;" in hdr_raw
+    and "RenderTarget1 = EFX_HDR_NormMaxTex;" in hdr_raw
+    and "RenderTarget0 = EFX_HDR_NormAdaptedMinTex;" in hdr_raw
+    and "RenderTarget1 = EFX_HDR_NormAdaptedMaxTex;" in hdr_raw
+    and "RenderTarget0 = EFX_HDR_NormHistoryMinTex;" in hdr_raw
+    and "RenderTarget1 = EFX_HDR_NormHistoryMaxTex;" in hdr_raw,
+    "HDR normalization: each paired MRT output must be bound to its matching min/max texture")
  quality_scale=(root/"Shaders/EchelonFX/Core/EchelonFX_QualityScaling.fxh").read_text(encoding="utf-8")
  ck(all(token in quality_scale for token in (
   "(quality == 0) ? 0.75", "(quality == 2) ? 1.25",
@@ -606,12 +629,12 @@ def audit(root):
  ck("EFX_HDR_DefogOffset()" in exposure_stats
     and "EFX_HDR_DefogOffset()" in guided_base
     and "EFX_HDR_DefogOffset()" in expand
-    and "EFX_HDR_DefogOffset()" in norm_min
-    and "EFX_HDR_DefogOffset()" in norm_max,
+    and "EFX_HDR_DefogOffset()" in norm_stats
+    and "EFX_HDR_DefogOffset()" in norm_stats,
     "HDR Defog: metering, guided analysis, highlight peaks and normalization bounds must share one source-domain offset")
  ck("EFX_HDR_ToLinearHDR(EFX_SampleColor(sampleUV).rgb - defogSub)" in exposure_stats
-    and "EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb - defogSub)" in norm_min
-    and "EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb - defogSub)" in norm_max,
+    and "EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb - defogSub)" in norm_stats
+    and "EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb - defogSub)" in norm_stats,
     "HDR Defog: statistics must measure the same defogged pre-exposure samples as reconstruction")
  ck("min(8 + 2 * max(quality, 0), 16)" in exposure_stats
     and "for (int y = 0; y < grid; ++y)" in exposure_stats
