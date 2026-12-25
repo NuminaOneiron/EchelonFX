@@ -708,8 +708,8 @@ uniform float EFX_Fog_RTOccludedStepExtinction < __UNIFORM_SLIDER_FLOAT1 ui_cate
         "How much Beer-Lambert extinction from fully blocked\n"
         "steps is carried into later in-scattering. 0 preserves the\n"
         "legacy result and skips this work; 1 applies the full\n"
-        "optical-depth share. Affects Hybrid and Volumetric Path\n"
-        "Tracing only; other march implementations are unchanged."; > = 0.0;
+        "optical-depth share. Applies to every ray-march implementation,\n"
+        "including Hybrid and Volumetric Path Tracing."; > = 0.0;
 
 uniform float EFX_Fog_RTScatteringAlbedo < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Scattering Albedo"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Single-scattering albedo of the Volumetric Path Tracing\n"
