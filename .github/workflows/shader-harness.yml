@@ -182,6 +182,8 @@ jobs:
             Harness/reports/latest/
             Harness/reports/history/
             Harness/reports/baselines/
+            Harness/reports/runtime-gpu-chain-*.json
+            Harness/reports/runtime-gpu-timestamp-smoke.json
             Harness/artifacts/logs/
             Harness/artifacts/ci/
             Harness/artifacts/metrics/
