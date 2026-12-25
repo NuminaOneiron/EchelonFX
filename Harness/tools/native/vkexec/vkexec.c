@@ -1216,7 +1216,11 @@ int main(int argc, char **argv) {
     vkGetDeviceQueue(dev, qfam, 0, &queue);
     VkPhysicalDeviceProperties pd_properties;
     vkGetPhysicalDeviceProperties(pd, &pd_properties);
-    g_cfg.timestampValidBits = qp[qfam].timestampValidBits;
+    // Timestamp queries on this graphics/compute queue are valid only when
+    // the device advertises graphics/compute timestamp support as well as a
+    // non-zero queue-family timestamp width.
+    g_cfg.timestampValidBits = pd_properties.limits.timestampComputeAndGraphics
+        ? qp[qfam].timestampValidBits : 0;
     g_cfg.timestampPeriodNs = (double)pd_properties.limits.timestampPeriod;
 
     VkCommandPoolCreateInfo pci = {
