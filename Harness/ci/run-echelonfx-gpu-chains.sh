@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Run complete, resource-chained AO/GI/Dust technique smoke tests on lavapipe.
+# Kept as a dedicated workflow step so an unrelated family-audit failure in
+# run-local.sh cannot prevent these targeted GPU diagnostics from executing.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HARNESS_ROOT="$(cd "$HERE/.." && pwd)"
+REPORT_DIR="$HARNESS_ROOT/reports"
+VERIFIER="$HARNESS_ROOT/scripts/verify-gpu-chain.py"
+PYTHON_BIN="$(command -v python3 || command -v python || true)"
+
+if [[ -z "$PYTHON_BIN" ]]; then
+  echo "error: Python 3 is required for Vulkan chain report verification." >&2
+  exit 1
+fi
+if ! command -v bun >/dev/null 2>&1; then
+  echo "error: Bun is required to run runtime-gpu.ts in this CI job." >&2
+  exit 1
+fi
+
+mkdir -p "$REPORT_DIR"
+
+echo "== Vulkan chain report verifier self-test =="
+"$PYTHON_BIN" "$VERIFIER" --self-test
+
+run_chain() {
+  local effect="$1"
+  local technique="$2"
+  local expected_passes="$3"
+  local report="$4"
+
+  echo "-- $effect: full technique chain ($expected_passes passes)"
+  if ! bun "$HARNESS_ROOT/scripts/runtime-gpu.ts" \
+    --smoke --group EchelonFX --effect "$effect" \
+    --gpu software --chain --timestamps --repeat 1 --json > "$report"; then
+    echo "error: Vulkan chained execution failed for $effect" >&2
+    return 1
+  fi
+
+  "$PYTHON_BIN" "$VERIFIER" "$report" \
+    --effect "$effect" --technique "$technique" \
+    --expected-passes "$expected_passes"
+}
+
+failures=0
+run_chain \
+  "EchelonFX_AmbientOcclusion.fx" "EchelonFX_AmbientOcclusion" 14 \
+  "$REPORT_DIR/runtime-gpu-chain-ao.json" || failures=$((failures + 1))
+run_chain \
+  "EchelonFX_GlobalIllumination.fx" "EchelonFX_GlobalIllumination" 12 \
+  "$REPORT_DIR/runtime-gpu-chain-gi.json" || failures=$((failures + 1))
+run_chain \
+  "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
+  "$REPORT_DIR/runtime-gpu-chain-dust.json" || failures=$((failures + 1))
+
+if [[ "$failures" -ne 0 ]]; then
+  echo "error: $failures targeted EchelonFX Vulkan chain test(s) failed." >&2
+  exit 1
+fi
+
+echo "All targeted EchelonFX Vulkan technique chains passed."
