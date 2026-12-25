@@ -2492,7 +2492,7 @@ technique T { pass { ComputeShader = w<1, 1, 1>; } }
 
     // External frame-time ingestion must discard configured warm-up samples
     // and enforce the configured minimum on the remaining valid measurements.
-    const legacyFrameTimes = Array.from({ length: 10 }, () => '16.0').join('\\n');
+    const legacyFrameTimes = Array.from({ length: 10 }, () => '16.0').join('\n');
     const legacyIngest = ingestFrametimes(legacyFrameTimes);
     assert(
       legacyIngest !== null && legacyIngest.samples === 10 && legacyIngest.warmupSamplesDiscarded === 0,
@@ -2503,7 +2503,7 @@ technique T { pass { ComputeShader = w<1, 1, 1>; } }
       'frame_ms',
       ...Array.from({ length: 10 }, () => '1000.0'),
       ...Array.from({ length: 60 }, (_, i) => String(16 + (i % 3))),
-    ].join('\\n');
+    ].join('\n');
     const measuredIngest = ingestFrametimes(measuredFrameTimes, {
       minimumSamples: 60,
       warmupSamples: 10,
@@ -2517,7 +2517,7 @@ technique T { pass { ComputeShader = w<1, 1, 1>; } }
       'frame-time ingest excludes the 10-sample warm-up before calculating statistics',
     );
 
-    const tooFewFrameTimes = Array.from({ length: 69 }, () => '16.0').join('\\n');
+    const tooFewFrameTimes = Array.from({ length: 69 }, () => '16.0').join('\n');
     assert(
       ingestFrametimes(tooFewFrameTimes, { minimumSamples: 60, warmupSamples: 10 }) === null,
       'frame-time ingest rejects fewer than 60 measured samples after warm-up',
