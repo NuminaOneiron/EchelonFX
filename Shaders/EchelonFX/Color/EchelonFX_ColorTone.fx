@@ -93,8 +93,8 @@ uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Qual
 // ---------------------------------------------------------------------------
 // "LUTs" group - the independent 3D LUT stage and the film-look LUT atlas.
 // The film-look controls have their own subgroup; their transform is an
-// independent LUT stage after optional analytical grading/gamut mapping and
-// before the general LUT stage.
+// independent LUT stage after optional analytical grading and before
+// gamut compression (when active) and the general LUT stage.
 // ---------------------------------------------------------------------------
 uniform int EFX_ColorTone_LUTProfile < ui_category = "LUTs"; ui_label = "LUT Selection"; ui_type = "combo"; ui_items = EFX_CATALOG_LUT_ITEMS; ui_tooltip =
         "3D LUT applied after optional grading and Film Look. Off (the initial selection)\n"
@@ -129,8 +129,9 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 uniform int EFX_ColorTone_FilmLookHeader < ui_type = "radio"; ui_category = "LUTs"; ui_label = " "; ui_text = "\nLUTs : Film Look"; ui_tooltip =
         "Section label only. The controls below select a film-stock\n"
         "emulation from the dedicated LUT atlas. The look is an\n"
-        "independent LUT stage after optional grading/gamut mapping\n"
-        "and before the general LUT stage in both active pipeline modes.\n"
+        "independent LUT stage after optional analytical grading\n"
+        "and before gamut compression (when active) and the\n"
+        "general LUT stage in both active pipeline modes.\n"
         ""; > = 0;
 uniform int EFX_ColorTone_FilmLook < ui_category = "LUTs"; ui_label = "Film Look"; ui_type = "combo"; ui_items = "Off\0Agfa Precisa 100\0Agfa Ultra Color 100\0Agfa Vista 200\0Fuji 160C\0Fuji 3510 Print\0Fuji 400H\0Fuji 800Z\0Fuji Astia 100F\0Fuji FP 100C\0Fuji Provia 100F\0Fuji Provia 400F\0Fuji Provia 400X\0Fuji Sensia 100\0Fuji Superia 1600\0Fuji Superia 400\0Fuji Superia 800\0Fuji Superia HG 1600\0Fuji Superia Reala 100\0Fuji Superia X-Tra 800\0Fuji Velvia 100\0Fuji Velvia 50\0Fuji X-Trans III Astia\0Fuji X-Trans III Classic Chrome\0Fuji X-Trans III Pro Neg Hi\0Fuji X-Trans III Pro Neg Std\0Fuji X-Trans III Provia\0Fuji X-Trans III Sepia\0Fuji X-Trans III Velvia\0Jodak Ektachrome 100VS\0Kodak 2383 Print\0Kodak 2393 Print\0Kodak E-100 GX Ektachrome 100\0Kodak Ektar 100\0Kodak Elite 100 Xpro\0Kodak Elite Chrome 200\0Kodak Elite Chrome 400\0Kodak Elite Color 200\0Kodak Elite Color 400\0Kodak Kodachrome 200\0Kodak Kodachrome 25\0Kodak Kodachrome 64\0Kodak Portra 160\0Kodak Portra 400\0Kodak Portra 800\0Lomography Redscale 100\0Lomography X-Pro Slide 200\0Polaroid 669\0Polaroid 690\0Polaroid PX-680\0Polaroid PX-70\0Polaroid Polachrome\0Polaroid Time Zero Expired\0"; ui_tooltip =
         "Creative film grades: 52 film-stock emulation looks baked\n"
@@ -321,8 +322,9 @@ uniform float EFX_ColorTone_PiecewiseShoulderAngle < __UNIFORM_SLIDER_FLOAT1 ui_
 
 // Color Grading controls are ordered by visual impact: the master switch,
 // then global contrast, saturation, gamma, temperature, tint and vibrance.
-// Film Look has its own LUTs subgroup and runs in the independent LUT stage
-// after optional grading/gamut mapping. Specialized corrections follow in the subgroup order Lift Gamma Gain,
+// Film Look has its own LUTs subgroup and runs after optional analytical
+// grading, before gamut compression (when active) and the general LUT.
+// Specialized corrections follow in the subgroup order Lift Gamma Gain,
 // Split Tone, Lab Shift and Hue Palette.
 // Gamut Mapping belongs to Lab Shift and is applied as the final grading step.
 // ---------------------------------------------------------------------------
@@ -1401,9 +1403,9 @@ float3 EFX_ColorTone_GamutCompress(float3 inputColor)
 }
 
 // ---------------------------------------------------------------------------
-// Composite. The full documented processing order: tone mapping (plus
-// highlight desaturation) -> color grading -> gamut mapping -> LUT -> one
-// shared blending pass -> the shared Debanding & Dithering stage -> the
+// Composite. The processing order is tone mapping (plus highlight
+// desaturation) -> optional analytical grading -> Film Look -> optional
+// gamut mapping -> general LUT -> blending -> Debanding & Dithering ->
 // shared debug compositor, all behind the Implementation selector. No stage
 // runs twice; the depth gate applies to the final contribution only.
 // ---------------------------------------------------------------------------
