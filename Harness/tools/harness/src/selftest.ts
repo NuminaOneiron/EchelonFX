@@ -21,7 +21,7 @@ import { analyzeUnit, applyAllowlist } from './analyze/index.ts';
 import { analyzeSemantics } from './analyze/semantics.ts';
 import { analyzePerf } from './analyze/perf.ts';
 import { checkTextureCollisions, loadTextureDump, parseTextureDump, type TextureDecl } from './analyze/crossEffect.ts';
-import { compareMetrics, compileTimeStats, ingestFrametimes, mad, median, metricSetOf } from './metrics.ts';
+import { compareMetrics, compileTimeStats, externalFrametimePolicyMatches, ingestFrametimes, mad, median, metricSetOf } from './metrics.ts';
 import { isCompileWarningAllowlisted } from './analyze/index.ts';
 import { isExpectedVersionGuardSkip, isVersionGuardDiagnostic, parseDiagnostics } from './compile.ts';
 import { buildPromotionPackage, unifiedDiff, parseUnifiedPatch, applyUnifiedPatch } from './promote.ts';
@@ -2515,6 +2515,37 @@ technique T { pass { ComputeShader = w<1, 1, 1>; } }
         && measuredIngest.meanMs === 17
         && measuredIngest.p99Ms === 18,
       'frame-time ingest excludes the 10-sample warm-up before calculating statistics',
+    );
+
+    const currentTimingPolicy = {
+      externalTimingPolicyVersion: 2,
+      externalTimingMinimumSamples: 60,
+      externalTimingWarmupSamples: 10,
+    };
+    assert(
+      externalFrametimePolicyMatches(currentTimingPolicy, { ...currentTimingPolicy }),
+      'frame-time baselines compare when warm-up and measured-sample policies match',
+    );
+    assert(
+      !externalFrametimePolicyMatches(currentTimingPolicy, {
+        externalTimingMinimumSamples: 10,
+        externalTimingWarmupSamples: 0,
+      }),
+      'legacy frame-time baselines without a policy version are not comparable',
+    );
+    assert(
+      !externalFrametimePolicyMatches(currentTimingPolicy, {
+        ...currentTimingPolicy,
+        externalTimingMinimumSamples: 120,
+      }),
+      'frame-time baselines with a different measured-sample minimum are not comparable',
+    );
+    assert(
+      !externalFrametimePolicyMatches(currentTimingPolicy, {
+        ...currentTimingPolicy,
+        externalTimingWarmupSamples: 30,
+      }),
+      'frame-time baselines with a different warm-up policy are not comparable',
     );
 
     const tooFewFrameTimes = Array.from({ length: 69 }, () => '16.0').join('\n');
