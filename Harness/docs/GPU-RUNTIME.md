@@ -101,8 +101,13 @@ the remote options for real-hardware coverage.
   when an unrelated family audit subsequently fails. Use
   `ci/run-echelonfx-gpu-chains.sh` to reproduce the same targeted gate locally
   with Bun, Python 3 and the software Vulkan runtime installed.
-- Custom vertex-input vertex shaders, geometry/tessellation, 3D textures and
-  macro-generated entry-point names still decline with reasons.
+- Custom vertex-input vertex shaders and geometry/tessellation still decline.
+  Sampled source-backed DX10 `R8G8_UNORM` 3D DDS textures are supported with
+  depth-aware image creation, upload and `VK_IMAGE_VIEW_TYPE_3D` descriptors;
+  the current loader validates the FAST asset subset (single array layer,
+  one mip level or no mip chain). Other 3D formats/containers, 3D storage
+  images, 3D render targets and macro-generated entry-point names still
+  decline with explicit reasons.
 - Execution resolution is 320×180; effect textures execute at declared
   sizes. `--dump` writes each requested output in raw format; external
   captures are still required for visual-diff and full-frame validation.
