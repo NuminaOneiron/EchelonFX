@@ -119,6 +119,25 @@ export function compareMetrics(
   return out;
 }
 
+
+/**
+ * Frame-time baselines include their capture policy. Version 2 discards the
+ * configured warm-up and requires the configured measured-sample minimum;
+ * earlier baselines were produced without warm-up and are not comparable.
+ */
+export const EXTERNAL_FRAMETIME_POLICY_VERSION = 2;
+
+/** Compare external timings only when both captures used the same policy. */
+export function externalFrametimePolicyMatches(
+  current: Record<string, number>,
+  baseline: Record<string, number>,
+): boolean {
+  return current.externalTimingPolicyVersion === EXTERNAL_FRAMETIME_POLICY_VERSION
+    && baseline.externalTimingPolicyVersion === EXTERNAL_FRAMETIME_POLICY_VERSION
+    && current.externalTimingMinimumSamples === baseline.externalTimingMinimumSamples
+    && current.externalTimingWarmupSamples === baseline.externalTimingWarmupSamples;
+}
+
 export interface FrametimeIngestOptions {
   /** Minimum number of measured samples required after warm-up is discarded. */
   minimumSamples?: number;
