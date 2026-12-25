@@ -27,6 +27,7 @@ def validate_report(
     effect_suffix: str,
     expected_technique: str,
     expected_passes: int,
+    required_nonblack_passes: set[int] | None = None,
 ) -> list[str]:
     errors: list[str] = []
     if not isinstance(report, dict):
@@ -75,6 +76,11 @@ def validate_report(
             errors.append(f"{label} verdict is {verdict}: {item.get('detail', '')}")
         elif verdict not in {"PASS", "FLAG_BLACK"}:
             errors.append(f"{label} has unknown or incomplete verdict {verdict!r}")
+        if required_nonblack_passes and index in required_nonblack_passes and verdict != "PASS":
+            errors.append(
+                f"{label} is an active estimator pass and must produce non-black output; "
+                f"got {verdict!r}"
+            )
 
         # New executor telemetry is mandatory for chain-mode reports. It lets
         # this gate distinguish a real pass-to-pass binding from a zero-filled
@@ -191,7 +197,18 @@ def self_test() -> int:
         print("self-test FAIL: unproduced texture binding was not rejected")
         return 1
 
-    print("GPU chain report verifier self-test: 3 cases passed")
+    errors = validate_report(
+        fixture,
+        "EchelonFX_AmbientOcclusion.fx",
+        "EchelonFX_AmbientOcclusion",
+        2,
+        required_nonblack_passes={1},
+    )
+    if not any("must produce non-black output" in error for error in errors):
+        print("self-test FAIL: configured estimator pass accepted an all-black output")
+        return 1
+
+    print("GPU chain report verifier self-test: 4 cases passed")
     return 0
 
 
@@ -201,6 +218,13 @@ def main() -> int:
     parser.add_argument("--effect", help="expected effect filename suffix")
     parser.add_argument("--technique", help="expected technique identifier")
     parser.add_argument("--expected-passes", type=int)
+    parser.add_argument(
+        "--require-nonblack-pass",
+        action="append",
+        type=int,
+        default=[],
+        help="pass index that must execute the active estimator and produce non-black output; repeat as needed",
+    )
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
 
@@ -210,6 +234,8 @@ def main() -> int:
         parser.error("report, --effect, --technique and --expected-passes are required")
     if args.expected_passes <= 0:
         parser.error("--expected-passes must be positive")
+    if any(index < 0 or index >= args.expected_passes for index in args.require_nonblack_pass):
+        parser.error("--require-nonblack-pass indices must be within the expected pass range")
 
     try:
         with args.report.open("r", encoding="utf-8") as stream:
@@ -218,7 +244,13 @@ def main() -> int:
         print(f"GPU chain report verifier: could not read {args.report}: {exc}", file=sys.stderr)
         return 1
 
-    errors = validate_report(report, args.effect, args.technique, args.expected_passes)
+    errors = validate_report(
+        report,
+        args.effect,
+        args.technique,
+        args.expected_passes,
+        required_nonblack_passes=set(args.require_nonblack_pass),
+    )
     if errors:
         for error in errors:
             print(f"FAIL: {error}", file=sys.stderr)
