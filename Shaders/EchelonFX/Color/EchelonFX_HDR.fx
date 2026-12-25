@@ -60,28 +60,14 @@ uniform bool EFX_HDR_ResetExposure < source = "key"; keycode = 0x79; mode = "pre
 // no effect on the image and exist only to visually delimit the sections.
 // ---------------------------------------------------------------------------
 uniform int EFX_HDR_Implementation < ui_category = "HDR"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Highlight Expansion\0Adaptive Normalization\0Guided Range Recovery\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                               EchelonFX | HDR                               *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Adapts exposure and reconstructs highlight and shadow detail across the   *\n"
-        "*   scene's luminance range.                                                  *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. Highlight Expansion: adds neighborhood-limited headroom to bright        *\n"
-        "*    regions.                                                                 *\n"
-        "*                                                                             *\n"
-        "* 2. Adaptive Normalization: remaps measured channel ranges using frame-local *\n"
-        "*    statistics and temporal adaptation.                                      *\n"
-        "*                                                                             *\n"
-        "* 3. Guided Range Recovery: uses edge-aware local guidance to recover tonal   *\n"
-        "*    range.                                                                   *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   Exposure and reconstruction Strength are independent controls. SDR uses   *\n"
-        "*   gamma 2.2 unless Exact sRGB Transfer is enabled.                          *\n"
-        "*******************************************************************************\n"
-    ;  ui_category_closed = 1;> = 2;
+        "Selects the HDR reconstruction method:\n"
+        "Highlight Expansion adds neighborhood-limited headroom.\n"
+        "Adaptive Normalization remaps measured channel ranges.\n"
+        "Guided Range Recovery uses edge-aware local guidance.\n"
+        "Exposure and reconstruction Strength are independent.\n"
+        "SDR uses gamma-2.2 unless Exact sRGB Transfer is enabled.\n"
+        "scRGB remains linear; PQ/HLG stay encoded and are not\n"
+        "converted to an absolute-nit working space in this path.";  ui_category_closed = 1;> = 2;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_HDR_Implementation_Stable()
@@ -1489,9 +1475,28 @@ technique EchelonFX_HDR <
     enabled = false;
     ui_label = "EchelonFX | HDR";
     ui_tooltip =
-        "Expands highlight headroom and restores tonal separation\n"
-        "using scene exposure and local detail. Pair with Color Tone\n"
-        "to map extended values for display.";
+        "****************************************************************\n"
+        "*                       EchelonFX | HDR                        *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Adapts exposure and reconstructs highlight and shadow      *\n"
+        "*   detail across the scene's luminance range.                 *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Highlight Expansion: adds neighborhood-limited headroom   *\n"
+        "*    to bright regions.                                        *\n"
+        "*                                                              *\n"
+        "* 2. Adaptive Normalization: remaps measured channel ranges    *\n"
+        "*    using frame-local statistics and temporal adaptation.     *\n"
+        "*                                                              *\n"
+        "* 3. Guided Range Recovery: uses edge-aware local guidance to  *\n"
+        "*    recover tonal range.                                      *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   Exposure and reconstruction Strength are independent. SDR  *\n"
+        "*   uses gamma 2.2 unless Exact sRGB Transfer is enabled.      *\n"
+        "****************************************************************\n"
+    ;
     ui_category_order = "HDR\0Exposure\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

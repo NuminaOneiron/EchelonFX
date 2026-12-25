@@ -62,28 +62,13 @@ uniform bool  EFX_Bloom_DepthAvailable < source = "bufready_depth"; hidden = tru
 // Adaptation (the luminance-driven intensity and saturation controls).
 // ---------------------------------------------------------------------------
 uniform int EFX_Bloom_Implementation < ui_category = "Bloom"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Dual-Filter Bloom\0Multi-Scale Bloom\0Orton Glow\0HDR Highlight Bloom\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                              EchelonFX | Bloom                              *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Extracts or softens scene highlights and blends the resulting glow back   *\n"
-        "*   over the source image.                                                    *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. Dual-Filter Bloom: uses paired downsample and upsample filters.          *\n"
-        "*                                                                             *\n"
-        "* 2. Multi-Scale Bloom: combines blur responses from several spatial scales.  *\n"
-        "*                                                                             *\n"
-        "* 3. Orton Glow: blends a softened, threshold-free scene with the original.   *\n"
-        "*                                                                             *\n"
-        "* 4. HDR Highlight Bloom: builds a highlight-focused glow with controlled     *\n"
-        "*    roll-off.                                                                *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   Strength controls the final mix; Intensity controls the bloom-layer gain  *\n"
-        "*   before that mix.                                                          *\n"
-        "*******************************************************************************\n"
-    ;  ui_category_closed = 1;> = 1;
+        "Selects the bloom algorithm:\n"
+        "Dual-Filter uses paired downsample and upsample filters.\n"
+        "Multi-Scale combines blur responses at several scales.\n"
+        "Orton Glow blends a threshold-free softened scene with\n"
+        "the source.\n"
+        "HDR Highlight Bloom adds a highlight-focused glow with\n"
+        "controlled highlight roll-off.";  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the pre-existing shader implementation ID.
 int EFX_Bloom_Implementation_Stable()
@@ -1081,9 +1066,31 @@ technique EchelonFX_Bloom <
     enabled = false;
     ui_label = "EchelonFX | Bloom";
     ui_tooltip =
-        "Extracts bright scene regions and spreads them into a\n"
-        "controllable highlight glow. Choose an implementation,\n"
-        "then tune its threshold, color and radius controls.";
+        "****************************************************************\n"
+        "*                      EchelonFX | Bloom                       *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Extracts or softens scene highlights and blends the        *\n"
+        "*   resulting glow back over the source image.                 *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Dual-Filter Bloom: uses paired downsample and upsample    *\n"
+        "*    filters.                                                  *\n"
+        "*                                                              *\n"
+        "* 2. Multi-Scale Bloom: combines blur responses from several   *\n"
+        "*    spatial scales.                                           *\n"
+        "*                                                              *\n"
+        "* 3. Orton Glow: blends a softened, threshold-free scene with  *\n"
+        "*    the original.                                             *\n"
+        "*                                                              *\n"
+        "* 4. HDR Highlight Bloom: builds a highlight-focused glow with *\n"
+        "*    controlled roll-off.                                      *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   Strength controls the final mix; Intensity controls        *\n"
+        "*   bloom-layer gain before that mix.                          *\n"
+        "****************************************************************\n"
+    ;
     ui_category_order = "Bloom\0Color Management\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

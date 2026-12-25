@@ -67,28 +67,11 @@ uniform int EFX_Framework_Quality <
     ui_type = "combo";
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0";
     ui_tooltip =
-        "*******************************************************************************\n"
-        "*                            EchelonFX | Framework                            *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Centralizes shared presentation controls and per-frame services consumed  *\n"
-        "*   by EchelonFX effects.                                                     *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. Shared presentation: global quality, internal resolution, blend mode,    *\n"
-        "*    opacity, and depth-range controls.                                       *\n"
-        "*                                                                             *\n"
-        "* 2. Global image processing: film grain, chromatic aberration, debanding,    *\n"
-        "*    and dithering.                                                           *\n"
-        "*                                                                             *\n"
-        "* 3. Shared services: depth validation, motion-vector estimation, adaptive    *\n"
-        "*    sampling, ray tracing, and radiance-reservoir history.                   *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   Effects inherit the global quality tier when their local Quality selector *\n"
-        "*   is set to Global. Per-effect overrides take precedence where available.   *\n"
-        "*******************************************************************************\n"
-    ; ui_category_closed = 1;> = 1;
+        "Shared quality tier used by effects whose local Quality\n"
+        "selector is set to Global. Performance minimizes GPU cost;\n"
+        "Balanced balances fidelity and speed; Quality increases\n"
+        "detail; Ultra selects the highest supported quality tier.\n"
+        ""; ui_category_closed = 1;> = 1;
 uniform int EFX_Framework_Resolution <
     ui_category = "Quality";
     ui_label = "Resolution";
@@ -1798,13 +1781,30 @@ float2 EFX_Framework_MotionStoreDepthPixel(float4 pos : SV_Position, float2 uv :
 technique EchelonFX_Framework <
     ui_label = "EchelonFX | Framework";
     ui_tooltip =
-        "Publishes shared quality, blending, film grain, depth,\n"
-        "ray tracing, adaptive sampling, motion vectors, radiance\n"
-        "reuse, chromatic aberration, debanding/dithering and\n"
-        "debug controls for EchelonFX effects.\n"
-        "Effects inherit these settings unless a local override\n"
-        "is enabled. Set an effect's Quality to Global to use\n"
-        "the Framework quality tier.";
+        "****************************************************************\n"
+        "*                    EchelonFX | Framework                     *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Centralizes shared presentation controls and per-frame     *\n"
+        "*   services consumed by EchelonFX effects.                    *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Global Controls: quality, internal resolution, blend      *\n"
+        "*    mode, opacity, depth range and debug output.              *\n"
+        "*                                                              *\n"
+        "* 2. Shared Processing: full-screen film grain, chromatic      *\n"
+        "*    aberration, debanding and dithering.                      *\n"
+        "*                                                              *\n"
+        "* 3. Shared Services: depth validation, motion-vector          *\n"
+        "*    estimation, adaptive sampling, ray tracing and            *\n"
+        "*    radiance-reservoir history.                               *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   Effects inherit these settings unless a local override is  *\n"
+        "*   enabled. Set an effect's Quality to Global to use the      *\n"
+        "*   Framework quality tier.                                    *\n"
+        "****************************************************************\n"
+    ;
     ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Radiance Reservoir\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

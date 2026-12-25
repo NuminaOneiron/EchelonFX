@@ -206,29 +206,13 @@ static const float2 EFX_SSGI_Dirs[12] = {
 // ===========================================================================
 
 uniform int EFX_SSGI_Implementation < ui_category = "Global Illumination"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Neighborhood\0Depth-Weighted Gather\0Diffuse Color Bleed\0Edge-Aware Clamped Gather\0Multi-Scale Edge-Aware Indirect\0Light-Source Emitter Gather\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                       EchelonFX | Global Illumination                       *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Adds indirect diffuse illumination using visible scene color and depth,   *\n"
-        "*   with separate screen-space and ray-traced estimator paths.                *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. Fast Neighborhood and Depth-Weighted Gather: sample nearby scene color,  *\n"
-        "*    with the latter prioritizing depth-compatible neighbors.                 *\n"
-        "*                                                                             *\n"
-        "* 2. Diffuse Color Bleed and Edge-Aware Clamped Gather: transfer neighbor     *\n"
-        "*    chroma or reject contributions that cross depth edges.                   *\n"
-        "*                                                                             *\n"
-        "* 3. Multi-Scale Edge-Aware Indirect and Light-Source Emitter Gather: combine *\n"
-        "*    radial scales or emphasize bright neighboring sources.                   *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   This selector controls the screen-space gather. Ray-traced estimators are *\n"
-        "*   configured separately in the Ray Tracing group. Requires usable game      *\n"
-        "*   depth.                                                                    *\n"
-        "*******************************************************************************\n"
-    ;  ui_category_closed = 1;> = 0;
+        "Selects the deterministic screen-space gather method.\n"
+        "Fast Neighborhood is the compact baseline; Depth-Weighted\n"
+        "Gather prioritizes depth-compatible neighbors; Diffuse Color\n"
+        "Bleed transfers neighbor chroma; Edge-Aware Clamped Gather\n"
+        "limits edge-crossing contributions; Multi-Scale combines\n"
+        "radial bands; Emitter Gather emphasizes bright neighbors.\n"
+        "Ray-traced estimators use the separate Ray Tracing selector.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_SSGI_Quality < ui_category = "Global Illumination"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
@@ -3023,13 +3007,33 @@ technique EchelonFX_GlobalIllumination <
     enabled = false;
     ui_label = "EchelonFX | Global Illumination";
     ui_tooltip =
-        "Adds screen-space indirect lighting from the current\n"
-        "frame's depth and color buffers. Choose a deterministic\n"
-        "gather or enable one of the screen-space ray estimators.\n"
-        "These estimators cannot recover off-screen or hidden\n"
-        "geometry. Temporal ray modes require the Framework Motion\n"
-        "Vectors provider and reject invalid or stale history.\n"
-        "Optional SSIL shares a quality-tier march-sample budget with RT.\n";
+        "****************************************************************\n"
+        "*               EchelonFX | Global Illumination                *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Adds indirect diffuse illumination using visible scene     *\n"
+        "*   color and depth, with separate screen-space and ray-traced *\n"
+        "*   estimator paths.                                           *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Screen-Space Gather: Fast Neighborhood, Depth-Weighted    *\n"
+        "*    Gather, Diffuse Color Bleed, Edge-Aware Clamped Gather,   *\n"
+        "*    Multi-Scale Edge-Aware Indirect and Light-Source Emitter  *\n"
+        "*    Gather.                                                   *\n"
+        "*                                                              *\n"
+        "* 2. Ray-Traced GI: Diffuse Rays, Diffuse Rays + Hit Bounce,   *\n"
+        "*    Temporal Diffuse Rays and Glossy VNDF Rays.               *\n"
+        "*                                                              *\n"
+        "* 3. Optional SSIL: adds screen-space indirect-light sampling  *\n"
+        "*    using a quality-tier step budget.                         *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   The main Implementation selector controls the screen-space *\n"
+        "*   gather. Ray-traced estimators are selected separately in   *\n"
+        "*   the Ray Tracing group. Requires usable game depth;         *\n"
+        "*   temporal modes require valid Framework motion data.        *\n"
+        "****************************************************************\n"
+    ;
     ui_category_order = "Global Illumination\0Indirect Lighting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {

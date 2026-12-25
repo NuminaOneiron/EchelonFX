@@ -256,28 +256,14 @@ uniform int EFX_SSR_Implementation <
     ui_category = "Reflections"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Linear Trace SSR\0Exponential Trace SSR\0Stochastic SSR\0Adaptive Thickness SSR\0Glossy Blend SSR\0Hi-Z Conservative SSR\0";
     ui_tooltip =
-        "*******************************************************************************\n"
-        "*                           EchelonFX | Reflections                           *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Reconstructs reflections by tracing the visible scene depth and color,    *\n"
-        "*   with methods for different step patterns and surface roughness.           *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. Linear Trace SSR and Exponential Trace SSR: deterministic depth marches  *\n"
-        "*    with different step spacing.                                             *\n"
-        "*                                                                             *\n"
-        "* 2. Stochastic SSR and Adaptive Thickness SSR: use GGX visible-normal        *\n"
-        "*    sampling or a variable hit-thickness search.                             *\n"
-        "*                                                                             *\n"
-        "* 3. Glossy Blend SSR and Hi-Z Conservative SSR: support rough reflection     *\n"
-        "*    lobes or traverse a hierarchical depth pyramid.                          *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   Screen-space reflections cannot see off-screen geometry. Temporal reuse   *\n"
-        "*   requires valid motion data.                                               *\n"
-        "*******************************************************************************\n"
-    ; ui_category_closed = 1;> = 0;
+        "Selects the screen-space reflection traversal method.\n"
+        "Linear and Exponential use deterministic depth marches;\n"
+        "Stochastic uses GGX visible-normal sampling; Adaptive Thickness\n"
+        "varies the hit search; Glossy Blend supports rough lobes;\n"
+        "Hierarchical Conservative uses a per-effect min-depth\n"
+        "pyramid. Off-screen geometry is\n"
+        "unavailable, and temporal reuse requires valid motion data.\n"
+        ""; ui_category_closed = 1;> = 0;
 
 
 
@@ -4728,11 +4714,32 @@ technique EchelonFX_Reflections <
     enabled = false;
     ui_label = "EchelonFX | Reflections";
     ui_tooltip =
-        "Screen-space reflections with six traversal methods, including\n"
-        "a per-effect hierarchical min-depth conservative marcher.\n"
-        "Requires scene color and usable depth. Reflections cannot\n"
-        "show hidden or off-screen geometry; temporal reuse needs\n"
-        "fresh Framework motion vectors.";
+        "****************************************************************\n"
+        "*                   EchelonFX | Reflections                    *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Reconstructs reflections by tracing the visible scene      *\n"
+        "*   depth and color, with traversal methods for different step *\n"
+        "*   patterns and surface roughness.                            *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Linear Trace SSR: uses a deterministic linear depth       *\n"
+        "*    march. Exponential Trace SSR: increases the spacing       *\n"
+        "*    between depth steps.                                      *\n"
+        "*                                                              *\n"
+        "* 2. Stochastic SSR: samples visible GGX surface normals.      *\n"
+        "*    Adaptive Thickness SSR: varies the hit search thickness.  *\n"
+        "*                                                              *\n"
+        "* 3. Glossy Blend SSR: supports rough reflection lobes. Hi-Z   *\n"
+        "*    Conservative SSR: traverses a per-effect hierarchical     *\n"
+        "*    min-depth pyramid.                                        *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   Requires scene color and usable depth. Screen-space        *\n"
+        "*   reflections cannot show hidden or off-screen geometry.     *\n"
+        "*   Temporal reuse requires valid motion data.                 *\n"
+        "****************************************************************\n"
+    ;
     ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {

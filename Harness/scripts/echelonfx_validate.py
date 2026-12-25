@@ -1336,6 +1336,29 @@ def _category_order(source: str) -> list[str]:
     return _combo_items(match.group(1)) if match else []
 
 
+def _is_effect_tooltip_banner(value: str, label: str) -> bool:
+    """Validate the fixed-width technique-level EchelonFX description banner."""
+    lines = value.splitlines()
+    expected_title = "*" + label.center(62) + "*"
+    if len(lines) < 9:
+        return False
+    if lines[0] != "*" * 64 or lines[-1] != "*" * 64:
+        return False
+    if lines[1] != expected_title or any(len(line) != 64 for line in lines):
+        return False
+    if any("\t" in line for line in lines):
+        return False
+    if not all(line.startswith("*") and line.endswith("*") for line in lines):
+        return False
+    inner = [line[1:-1].strip() for line in lines]
+    return (
+        "Description:" in inner
+        and "Implementations:" in inner
+        and "Usage:" in inner
+        and any(re.match(r"^\d+\.\s", line) for line in inner)
+    )
+
+
 def validate(root: Path) -> dict[str, Any]:
     shaders_root = root / "Shaders"
     group = shaders_root / "EchelonFX"
@@ -4624,6 +4647,28 @@ def validate(root: Path) -> dict[str, Any]:
               f"{eid}: each UI category must occupy one contiguous declaration block")
         check(_category_order(src) == declared_categories,
               f"{eid}: ui_category_order metadata must mirror ReShade's uniform declaration order")
+        technique_match = re.search(
+            r"\btechnique\s+[A-Za-z_]\w*\s*<(?P<header>.*?)>\s*\{",
+            src,
+            re.S,
+        )
+        technique_header = technique_match.group("header") if technique_match else ""
+        technique_label = re.search(r'\bui_label\s*=\s*"([^"]+)"', technique_header)
+        technique_tip_match = re.search(
+            r'\bui_tooltip\s*=\s*((?:"(?:\\.|[^"\\])*"\s*)+);',
+            technique_header,
+            re.S,
+        )
+        technique_tip = (
+            "".join(re.findall(r'"((?:\\.|[^"\\])*)"', technique_tip_match.group(1)))
+            .replace(r"\n", "\n")
+            if technique_tip_match else ""
+        )
+        check(
+            technique_label is not None
+            and _is_effect_tooltip_banner(technique_tip, technique_label.group(1)),
+            f"{eid}: main technique tooltip must use the centered 64-column EchelonFX banner format",
+        )
         if effect.get("framework") is True:
             check(declared_categories == FRAMEWORK_GROUP_ORDER,
                   f"{eid}: Framework UI groups must follow the canonical shared order {FRAMEWORK_GROUP_ORDER!r}")
@@ -4645,12 +4690,11 @@ def validate(root: Path) -> dict[str, Any]:
             framework_tooltip_lines = framework_tooltip_text.splitlines()
             framework_tooltip_flat = " ".join(framework_tooltip_text.split()).lower()
             check(framework_tooltip is not None
-                  and len(framework_tooltip_lines) <= 8
-                  and max((len(line) for line in framework_tooltip_lines), default=0) <= 72
+                  and _is_effect_tooltip_banner(framework_tooltip_text, "EchelonFX | Framework")
                   and "local override" in framework_tooltip_flat
                   and "quality to global" in framework_tooltip_flat
                   and "framework quality tier" in framework_tooltip_flat,
-                  f"{eid}: the Framework technique tooltip must be concise and accurately explain shared controls and Global inheritance")
+                  f"{eid}: the Framework banner must explain shared controls and Global inheritance")
         else:
             present_shared = [category for category in declared_categories
                               if category in EFFECT_SHARED_GROUP_SET]

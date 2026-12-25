@@ -235,6 +235,30 @@ def tooltip_text(annotation: str | None) -> str | None:
     return "".join(parts).replace(r"\n", "\n")
 
 
+def is_effect_tooltip_banner(value: str | None, label: str) -> bool:
+    """Check the centered 64-column EchelonFX technique-tooltip format."""
+    if value is None:
+        return False
+    lines = value.splitlines()
+    if len(lines) < 9:
+        return False
+    if lines[0] != "*" * 64 or lines[-1] != "*" * 64:
+        return False
+    if lines[1] != "*" + label.center(62) + "*":
+        return False
+    if any(len(line) != 64 or "\t" in line for line in lines):
+        return False
+    if not all(line.startswith("*") and line.endswith("*") for line in lines):
+        return False
+    inner = [line[1:-1].strip() for line in lines]
+    return (
+        "Description:" in inner
+        and "Implementations:" in inner
+        and "Usage:" in inner
+        and any(re.match(r"^\d+\.\s", line) for line in inner)
+    )
+
+
 def string_items(annotation: str | None) -> list[str] | None:
     if annotation is None:
         return None
@@ -530,18 +554,26 @@ def audit(root: Path) -> tuple[int, list[str]]:
                 uniform_annotation(source, spec["implementation"])
             )
             technique_tooltip_text = tooltip_text(header)
-            for tooltip_label, tooltip in (
-                ("Implementation", implementation_tooltip),
-                ("technique", technique_tooltip_text),
-            ):
-                ck(
-                    tooltip is not None
-                    and len(tooltip) <= 240
-                    and len(tooltip.splitlines()) <= 5
-                    and all(len(line) <= 64 for line in tooltip.splitlines())
-                    and not any(line.strip().startswith("*****") for line in tooltip.splitlines()),
-                    f"{family}: {tooltip_label} tooltip must be concise and line-broken",
-                )
+            implementation_lines = (
+                implementation_tooltip.splitlines()
+                if implementation_tooltip is not None else []
+            )
+            ck(
+                implementation_tooltip is not None
+                and len(implementation_tooltip) <= 240
+                and 1 <= len(implementation_lines) <= 5
+                and all(len(line) <= 64 for line in implementation_lines),
+                f"{family}: Implementation tooltip must be concise and line-broken",
+            )
+            technique_label = re.search(r'\bui_label\s*=\s*"([^"]+)"', header)
+            ck(
+                technique_label is not None
+                and is_effect_tooltip_banner(
+                    technique_tooltip_text,
+                    technique_label.group(1) if technique_label else "",
+                ),
+                f"{family}: technique tooltip must use the centered 64-column EchelonFX banner",
+            )
         else:
             ck(False, f"{family}: technique metadata header is missing")
 

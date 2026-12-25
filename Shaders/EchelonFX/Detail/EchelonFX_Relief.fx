@@ -35,28 +35,9 @@ and depth cues.
  * Relief group — Implementation first, Quality second.
  */
 uniform int EFX_Relief_Implementation < ui_category = "Relief"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Directional Emboss\0Smart Emboss (Contrast-Weighted)\0Color-Derived Relief\0Depth-Gradient Relief\0Parallax Height Relief\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                             EchelonFX | Relief                              *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Creates screen-space relief by converting image or depth gradients into   *\n"
-        "*   directional shading and height-based displacement.                        *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. Directional Emboss and Smart Emboss: derive directional relief, with     *\n"
-        "*    Smart Emboss weighting the response by local contrast.                   *\n"
-        "*                                                                             *\n"
-        "* 2. Color-Derived Relief and Depth-Gradient Relief: derive surface gradients *\n"
-        "*    from image color or scene depth.                                         *\n"
-        "*                                                                             *\n"
-        "* 3. Parallax Height Relief: offsets sampling along a height field to add a   *\n"
-        "*    parallax-style surface response.                                         *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   Depth-Gradient Relief requires usable game depth. The other methods       *\n"
-        "*   derive their relief from screen-space image data.                         *\n"
-        "*******************************************************************************\n"
-    ;  ui_category_closed = 1;> = 2;
+        "Selects a screen-space relief model, from directional and\n"
+        "contrast-weighted embossing through color/depth gradients\n"
+        "to parallax height-field displacement.\n";  ui_category_closed = 1;> = 2;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_Relief_Implementation_Stable()
@@ -935,8 +916,31 @@ technique EchelonFX_Relief <
     enabled = false;
     ui_label = "EchelonFX | Relief";
     ui_tooltip =
-        "Adds screen-space relief shading from image color or game\n"
-        "depth. Parallax is an approximation; geometry is unchanged.\n";
+        "****************************************************************\n"
+        "*                      EchelonFX | Relief                      *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Creates screen-space relief by converting image or depth   *\n"
+        "*   gradients into directional shading and height-based        *\n"
+        "*   displacement.                                              *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Directional Emboss: applies a directional gradient        *\n"
+        "*    response. Smart Emboss: weights the relief by local       *\n"
+        "*    contrast.                                                 *\n"
+        "*                                                              *\n"
+        "* 2. Color-Derived Relief: derives surface gradients from      *\n"
+        "*    image color. Depth-Gradient Relief: derives them from     *\n"
+        "*    scene depth.                                              *\n"
+        "*                                                              *\n"
+        "* 3. Parallax Height Relief: offsets screen-space sampling     *\n"
+        "*    along a height field to create a parallax-style response. *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   Depth-Gradient Relief requires usable game depth. Other    *\n"
+        "*   methods derive their relief from screen-space image data.  *\n"
+        "****************************************************************\n"
+    ;
     ui_category_order = "Relief\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

@@ -156,29 +156,10 @@ uniform bool EFX_VL_Enable <
     ui_category = "Virtual Lights";
     ui_label = "Enable Virtual Lights";
     ui_tooltip =
-        "*******************************************************************************\n"
-        "*                         EchelonFX | Virtual Lights                          *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Adds up to three independently configured screen-space lights with        *\n"
-        "*   optional depth-based visibility and volumetric light scattering.          *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. Screen-space light sources: configure each light's position, color,      *\n"
-        "*    intensity, size, and animation independently.                            *\n"
-        "*                                                                             *\n"
-        "* 2. Binary Occlusion Rays: use a low-cost hard visibility test for each      *\n"
-        "*    light.                                                                   *\n"
-        "*                                                                             *\n"
-        "* 3. Standard Ray Tracing and Volumetric Raymarching: add partial blocker     *\n"
-        "*    attenuation or gather in-scattered scene light.                          *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   Ray-based visibility requires usable game depth and the Framework Ray     *\n"
-        "*   Tracing control. Each light's shafts are driven by Shaft Intensity; a     *\n"
-        "*   value above zero enables that light's shaft contribution.                 *\n"
-        "*******************************************************************************\n"
-    ;
+        "Enables up to three independently configured screen-space\n"
+        "lights with per-light position, intensity, color and animation.\n"
+        "Depth-based visibility requires usable game depth; volumetric\n"
+        "raymarching also gathers in-scattered scene light.";
  ui_category_closed = 1;> = false;
 
 
@@ -3567,11 +3548,33 @@ technique EchelonFX_VirtualLights <
     enabled = false;
     ui_label = "EchelonFX | Virtual Lights";
     ui_tooltip =
-        "Up to three independently configured screen-space lights\n"
-        "with depth-based visibility, optional volumetric\n"
-        "in-scattering, and motion-aware world-space anchors.\n"
-        "Requires usable game depth. Local post-process overrides\n"
-        "apply only where an enabled light contributes.";
+        "****************************************************************\n"
+        "*                  EchelonFX | Virtual Lights                  *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Adds up to three independently configured screen-space     *\n"
+        "*   lights with optional depth-based visibility and volumetric *\n"
+        "*   light scattering.                                          *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Virtual Light Sources: configure up to three lights       *\n"
+        "*    independently, each with position, color, intensity, size *\n"
+        "*    and animation controls.                                   *\n"
+        "*                                                              *\n"
+        "* 2. Binary Occlusion Rays: use a low-cost hard visibility     *\n"
+        "*    test. Standard Ray Tracing: adds partial attenuation for  *\n"
+        "*    thin and shallow blockers.                                *\n"
+        "*                                                              *\n"
+        "* 3. Volumetric Raymarching: gathers in-scattered scene light  *\n"
+        "*    along the visibility ray.                                 *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   Ray-based visibility requires usable game depth and the    *\n"
+        "*   Framework Ray Tracing control. Each light's shafts are     *\n"
+        "*   driven by Shaft Intensity; a value above zero enables that *\n"
+        "*   light's shaft contribution.                                *\n"
+        "****************************************************************\n"
+    ;
     ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

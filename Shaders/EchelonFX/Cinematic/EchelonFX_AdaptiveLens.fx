@@ -129,29 +129,10 @@ sampler EFX_AL_MotionMetricSampler   { Texture = EFX_AL_MotionMetricTex;   Addre
 // 1. Adaptive Lens (master enablement, quality)
 // ---------------------------------------------------------------------------
 uniform bool EFX_AL_Enable < ui_category = "Adaptive Lens"; ui_label = "Enable Adaptive Lens"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                          EchelonFX | Adaptive Lens                          *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Combines lens-dirt overlays, optical flares, anamorphic streaks, light    *\n"
-        "*   shafts, and vignette around bright scene content.                         *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. Ambient and modulation dirt: texture-driven diffusion and localized      *\n"
-        "*    grime overlays, with separate texture and color controls.                *\n"
-        "*                                                                             *\n"
-        "* 2. Flare systems: Ghost, Chapman, and anamorphic flare paths with optional  *\n"
-        "*    sprite masking and streak shaping.                                       *\n"
-        "*                                                                             *\n"
-        "* 3. Tracked light and edge effects: source-tracked shafts, adaptive          *\n"
-        "*    vignette, and local image-processing overrides.                          *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   Enable Adaptive Lens is the master switch. Disabling it bypasses the lens *\n"
-        "*   contribution and its local post-process overrides without changing        *\n"
-        "*   Framework-wide processing.                                                *\n"
-        "*******************************************************************************\n"
-    ;  ui_category_closed = 1;> = false;
+        "Master switch for lens dirt, optical flares, anamorphic\n"
+        "streaks, light shafts and vignette. When disabled, the lens\n"
+        "contribution and its local post-process overrides are\n"
+        "bypassed; Framework-wide processing remains unchanged.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_AL_Quality < ui_category = "Adaptive Lens"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
@@ -4540,9 +4521,33 @@ technique EchelonFX_AdaptiveLens <
     enabled = false;
     ui_label = "EchelonFX | Adaptive Lens";
     ui_tooltip =
-        "Adds lens dirt, optical flares, anamorphic streaks and vignette\n"
-        "to bright scene content. Enable individual lens modules to\n"
-        "control which optical effects are active.";
+        "****************************************************************\n"
+        "*                  EchelonFX | Adaptive Lens                   *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Adds lens dirt, optical flares, anamorphic streaks,        *\n"
+        "*   tracked light shafts and adaptive vignette to bright scene *\n"
+        "*   content.                                                   *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Lens Dirt: ambient dirt diffuses scene light through a    *\n"
+        "*    selected texture; dirt modulation adds a localized grime  *\n"
+        "*    overlay.                                                  *\n"
+        "*                                                              *\n"
+        "* 2. Flare Systems: Ghost and Chapman flares, plus the         *\n"
+        "*    separate Anamorphic Flares path, shape bright-source      *\n"
+        "*    artifacts and streaks.                                    *\n"
+        "*                                                              *\n"
+        "* 3. Light Shafts and Vignette: track bright sources for       *\n"
+        "*    radial scattering and adapt edge darkening to image       *\n"
+        "*    content.                                                  *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   Enable Adaptive Lens is the master switch. Individual      *\n"
+        "*   modules are controlled in their Lens Dirt, Lens Flare,     *\n"
+        "*   Light Shafts and Vignette groups.                          *\n"
+        "****************************************************************\n"
+    ;
     ui_category_order = "Adaptive Lens\0Lens Dirt\0Lens Flare\0Lens Vignette\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

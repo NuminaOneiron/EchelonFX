@@ -98,27 +98,11 @@ sampler2D EFX_Fog_QuarterLayerPoint
 //    the Volumetric Dust effect's element groups use)
 // ---------------------------------------------------------------------------
 uniform int EFX_Fog_Implementation < ui_category = "Volumetric Fog"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Distance Fog\0Homogeneous Fog\0Depth Band Fog\0Scattered Fog\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                         EchelonFX | Volumetric Fog                          *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Renders depth-aware atmospheric fog using selectable density              *\n"
-        "*   distributions and light-scattering responses.                             *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. Distance Fog: applies exponential extinction as view distance increases. *\n"
-        "*                                                                             *\n"
-        "* 2. Homogeneous Fog: uses a uniform density along the view ray.              *\n"
-        "*                                                                             *\n"
-        "* 3. Depth Band Fog: confines fog to a selected scene-depth interval.         *\n"
-        "*                                                                             *\n"
-        "* 4. Scattered Fog: adds a scene-light gather to the fog response.            *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   Requires usable game depth. Ray-traced illumination is configured         *\n"
-        "*   separately in the Ray Tracing group.                                      *\n"
-        "*******************************************************************************\n"
-    ;  ui_category_closed = 1;> = 0;
+        "Distance Fog uses exponential extinction; Homogeneous Fog\n"
+        "uses uniform density; Depth Band Fog limits fog to a\n"
+        "selected depth interval; Scattered Fog adds a scene-light\n"
+        "gather. Ray-traced illumination is configured separately.\n"
+        "Requires usable game depth.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Processing fidelity. Scattered Fog scales its spiral\n"
@@ -2247,11 +2231,33 @@ technique EchelonFX_VolumetricFog <
     enabled = false;
     ui_label = "EchelonFX | Volumetric Fog";
     ui_tooltip =
-        "Distance Fog uses exponential extinction; Homogeneous Fog\n"
-        "uses uniform density; Depth Band Fog limits fog to a selected\n"
-        "depth interval; Scattered Fog adds a scene-light gather.\n"
-        "Ray-traced illumination is a separate additive layer.\n"
-        "Requires usable game depth.";
+        "****************************************************************\n"
+        "*                  EchelonFX | Volumetric Fog                  *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Renders depth-aware atmospheric fog using selectable       *\n"
+        "*   density distributions and light-scattering responses.      *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Distance Fog: uses exponential extinction as view         *\n"
+        "*    distance increases.                                       *\n"
+        "*                                                              *\n"
+        "* 2. Homogeneous Fog: uses uniform density along the view ray. *\n"
+        "*                                                              *\n"
+        "* 3. Depth Band Fog: confines fog to a selected scene-depth    *\n"
+        "*    interval.                                                 *\n"
+        "*                                                              *\n"
+        "* 4. Scattered Fog: adds a scene-light gather. Ray-traced      *\n"
+        "*    lighting offers Screen-Space Path March,                  *\n"
+        "*    Exponential-Stride Path March, Long-Range Scatter Rays,   *\n"
+        "*    Hybrid Screen-Space + Volumetric, and Volumetric Path     *\n"
+        "*    Tracing.                                                  *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   Requires usable game depth. Ray-traced illumination is     *\n"
+        "*   configured separately in the Ray Tracing group.            *\n"
+        "****************************************************************\n"
+    ;
     ui_category_order = "Volumetric Fog\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {

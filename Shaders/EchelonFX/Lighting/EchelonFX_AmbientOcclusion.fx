@@ -207,30 +207,10 @@ sampler2D EFX_AO_SmoothedNormalsPoint
 static const float EFX_AO_RadiusScaleFactor = 0.15;
 
 uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Compact SSAO\0Horizon-Weighted SSAO\0Multi-Radius SSAO\0Depth-Bilateral AO\0Short-Range Contact AO\0Ground-Truth GTAO\0Thickness-Aware Bitmask GTAO\0Solid-Angle GTAO\0Multi-Layer GTAO\0HBAO+\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                        EchelonFX | Ambient Occlusion                        *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Estimates local ambient occlusion from scene depth, with separate         *\n"
-        "*   screen-space and ray-traced estimator paths.                              *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. SSAO estimators: Compact, Horizon-Weighted, Multi-Radius,                *\n"
-        "*    Depth-Bilateral, and Short-Range Contact AO use different sampling and   *\n"
-        "*    depth-weighting strategies.                                              *\n"
-        "*                                                                             *\n"
-        "* 2. GTAO estimators: Ground-Truth, Thickness-Aware Bitmask, Solid-Angle, and *\n"
-        "*    Multi-Layer GTAO refine horizon and occluder representation.             *\n"
-        "*                                                                             *\n"
-        "* 3. HBAO+: estimates occlusion from depth-derived horizons around the        *\n"
-        "*    receiver.                                                                *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   This selector controls the screen-space estimator. Ray-traced estimators  *\n"
-        "*   are selected separately in the Ray Tracing group. Requires usable game    *\n"
-        "*   depth.                                                                    *\n"
-        "*******************************************************************************\n"
-    ;  ui_category_closed = 1;> = 0;
+        "Selects the screen-space ambient-occlusion estimator.\n"
+        "Options progress from compact and horizon-based SSAO through\n"
+        "multi-radius and depth-bilateral estimators to GTAO variants\n"
+        "and HBAO+. Ray-traced AO options are in the Ray Tracing group.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
@@ -3487,12 +3467,34 @@ technique EchelonFX_AmbientOcclusion <
     enabled = false;
     ui_label = "EchelonFX | Ambient Occlusion";
     ui_tooltip =
-        "Depth-aware ambient occlusion with ten deterministic\n"
-        "screen-space estimators and optional depth-buffer\n"
-        "ray-marched visibility. Requires usable game depth.\n"
-        "Temporal ray-marched modes also need fresh Framework\n"
-        "motion vectors. Screen-space methods cannot see hidden\n"
-        "or off-screen geometry.";
+        "****************************************************************\n"
+        "*                EchelonFX | Ambient Occlusion                 *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Estimates local ambient occlusion from scene depth, with   *\n"
+        "*   separate screen-space and ray-traced visibility            *\n"
+        "*   estimators.                                                *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Screen-Space AO: Compact SSAO, Horizon-Weighted SSAO,     *\n"
+        "*    Multi-Radius SSAO, Depth-Bilateral AO and Short-Range     *\n"
+        "*    Contact AO.                                               *\n"
+        "*                                                              *\n"
+        "* 2. GTAO Variants: Ground-Truth GTAO, Thickness-Aware Bitmask *\n"
+        "*    GTAO, Solid-Angle GTAO and Multi-Layer GTAO. HBAO+        *\n"
+        "*    provides a separate horizon-based option.                 *\n"
+        "*                                                              *\n"
+        "* 3. Ray-Traced AO: Stochastic Contact Rays, Long-Range        *\n"
+        "*    Visibility Rays, Exponential-March Contact Rays, Hi-Z     *\n"
+        "*    Visibility Rays, Hemisphere Multi-Bounce Rays, Temporal   *\n"
+        "*    Contact Rays and Temporal Hi-Z Visibility Rays.           *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   Requires usable game depth. Temporal ray-traced modes also *\n"
+        "*   require fresh Framework motion vectors. Screen-space       *\n"
+        "*   estimators cannot see hidden or off-screen geometry.       *\n"
+        "****************************************************************\n"
+    ;
     ui_category_order = "Ambient Occlusion\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {

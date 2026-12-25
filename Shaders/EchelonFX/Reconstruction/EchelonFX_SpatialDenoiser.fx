@@ -31,30 +31,10 @@ variance-guided filters.
 #include "../Core/EchelonFX_Neighborhood.fxh"
 
 uniform int EFX_DN_Implementation < ui_category = "Spatial Denoising"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Cross-Bilateral 5-Tap\0Atrous-Inspired 9-Tap\0Impulse / Firefly Clamp\0Variance-Guided Adaptive Filter\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                        EchelonFX | Spatial Denoiser                         *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Reduces image noise with selectable spatial filters that balance          *\n"
-        "*   smoothing against local edge and detail preservation.                     *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. Cross-Bilateral 5-Tap: filters a compact cross-shaped neighborhood using *\n"
-        "*    color and depth weights.                                                 *\n"
-        "*                                                                             *\n"
-        "* 2. Atrous-Inspired 9-Tap: applies a dilated, edge-aware neighborhood        *\n"
-        "*    filter.                                                                  *\n"
-        "*                                                                             *\n"
-        "* 3. Impulse / Firefly Clamp: limits isolated bright or dark outliers.        *\n"
-        "*                                                                             *\n"
-        "* 4. Variance-Guided Adaptive Filter: adjusts filtering using local variance  *\n"
-        "*    and edge information.                                                    *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   Depth- and normal-aware weighting are optional controls. Enable them only *\n"
-        "*   when the corresponding scene buffers are usable.                          *\n"
-        "*******************************************************************************\n"
-    ;  ui_category_closed = 1;> = 0;
+        "Cross-Bilateral: compact color/depth-weighted cross.\n"
+        "Atrous-Inspired: dilated edge-aware neighborhood.\n"
+        "Impulse / Firefly: clamps isolated bright or dark outliers.\n"
+        "Variance-Guided: adapts filtering to local variance and edges.";  ui_category_closed = 1;> = 0;
 uniform int EFX_DN_Quality < ui_category = "Spatial Denoising"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Filter footprint per tier: tap spacing 1.0/1.25/2.0/3.0\n"
         "pixels at Performance/Balanced/Quality/Ultra.\n"
@@ -535,9 +515,32 @@ technique EchelonFX_SpatialDenoiser <
     enabled = false;
     ui_label = "EchelonFX | Spatial Denoiser";
     ui_tooltip =
-        "Single-pass spatial denoising with four techniques, from\n"
-        "a compact bilateral cross to variance-guided adaptive\n"
-        "filtering. Depth weighting requires a usable game depth buffer.";
+        "****************************************************************\n"
+        "*                 EchelonFX | Spatial Denoiser                 *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Reduces image noise with spatial filters that balance      *\n"
+        "*   smoothing against local edge and detail preservation.      *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Cross-Bilateral 5-Tap: filters a compact cross-shaped     *\n"
+        "*    neighborhood using color and depth weights.               *\n"
+        "*                                                              *\n"
+        "* 2. Atrous-Inspired 9-Tap: applies a dilated, edge-aware      *\n"
+        "*    neighborhood filter.                                      *\n"
+        "*                                                              *\n"
+        "* 3. Impulse / Firefly Clamp: limits isolated bright or dark   *\n"
+        "*    outliers.                                                 *\n"
+        "*                                                              *\n"
+        "* 4. Variance-Guided Adaptive Filter: adjusts filtering using  *\n"
+        "*    local variance and edge information.                      *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   Depth- and normal-aware weighting are optional controls.   *\n"
+        "*   Enable them only when the corresponding scene buffers are  *\n"
+        "*   usable.                                                    *\n"
+        "****************************************************************\n"
+    ;
     // Enforce the category display order so the primary group leads and the
     // spatial-only effect carries no Motion Vectors group (ReShade sorts
     // categories alphabetically by default; this annotation overrides that

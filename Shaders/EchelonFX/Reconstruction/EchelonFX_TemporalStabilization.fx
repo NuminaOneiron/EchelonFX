@@ -80,29 +80,10 @@ uniform int   EFX_TAA_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_TAA_DepthAvailable < source = "bufready_depth"; hidden = true; >;
 uniform bool EFX_TAA_ResetHistory < source = "key"; keycode = 0x78; mode = "press"; hidden = true; >; // F9, one-frame history reset
 uniform int EFX_TAA_OutputMode < ui_category = "Temporal Stabilization"; ui_label = "Output Mode"; ui_type = "combo"; ui_items = "Temporal Stabilization\0Motion Blur (Estimated Flow)\0Filtered Motion Blur\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                     EchelonFX | Temporal Stabilization                      *\n"
-        "*                                                                             *\n"
-        "* Description:                                                                *\n"
-        "*   Uses frame-to-frame motion data either to stabilize image detail through  *\n"
-        "*   history reuse or to generate motion blur.                                 *\n"
-        "*                                                                             *\n"
-        "* Implementations:                                                            *\n"
-        "* 1. Temporal Stabilization: reprojects and validates previous-frame color to *\n"
-        "*    reduce shimmer and temporal noise.                                       *\n"
-        "*                                                                             *\n"
-        "* 2. Motion Blur (Estimated Flow): samples along the published motion field   *\n"
-        "*    to create a motion streak.                                               *\n"
-        "*                                                                             *\n"
-        "* 3. Filtered Motion Blur: applies filtered motion sampling with shutter and  *\n"
-        "*    sample controls.                                                         *\n"
-        "*                                                                             *\n"
-        "* Usage:                                                                      *\n"
-        "*   Temporal Stabilization requires valid published motion data. The two blur *\n"
-        "*   modes use motion vectors without the history-reprojection path; depth     *\n"
-        "*   rejection is optional and requires usable game depth.                     *\n"
-        "*******************************************************************************\n"
-    ;  ui_category_closed = 1;> = 0;
+        "Reprojects validated frame history to stabilize detail, or\n"
+        "applies motion blur from the published motion field.\n"
+        "Temporal Stabilization requires current, valid motion data.\n"
+        "The two blur modes use published motion without history.";  ui_category_closed = 1;> = 0;
 uniform int EFX_TAA_Quality < ui_category = "Temporal Stabilization"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "History validation uses 5/9/13/17 neighborhood samples\n"
         "from Performance through Ultra. Motion Blur uses 2/3/4/6\n"
@@ -1002,9 +983,31 @@ technique EchelonFX_TemporalStabilization <
     enabled = false;
     ui_label = "EchelonFX | Temporal Stabilization";
     ui_tooltip =
-        "Reprojects validated frame history or applies motion blur\n"
-        "from the published motion field. History stabilization\n"
-        "requires valid current-frame motion data.";
+        "****************************************************************\n"
+        "*              EchelonFX | Temporal Stabilization              *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*   Uses frame-to-frame motion data to stabilize image detail  *\n"
+        "*   through history reuse or generate motion blur.             *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "* 1. Temporal Stabilization: reprojects and validates          *\n"
+        "*    previous-frame color to reduce shimmer and temporal       *\n"
+        "*    noise.                                                    *\n"
+        "*                                                              *\n"
+        "* 2. Motion Blur (Estimated Flow): samples along the published *\n"
+        "*    motion field to create a motion streak.                   *\n"
+        "*                                                              *\n"
+        "* 3. Filtered Motion Blur: applies filtered motion sampling    *\n"
+        "*    with shutter and sample controls.                         *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*   Temporal Stabilization requires valid published motion     *\n"
+        "*   data. The two blur modes use motion vectors without        *\n"
+        "*   history reprojection; depth rejection is optional and      *\n"
+        "*   requires usable game depth.                                *\n"
+        "****************************************************************\n"
+    ;
     // Enforce the category display order so the primary group leads, the
     // consumer-side Motion Vectors group sits between the primary group and
     // the Debanding & Dithering group, and Debug stays last (ReShade sorts
