@@ -1509,6 +1509,30 @@ export function compareGoldens(
   return regressions;
 }
 
+/**
+ * Build a complete, typed uniform vector for smoke execution when callers
+ * request one or more explicit NAME=VALUE overrides. Keeping every other
+ * uniform at its declared source default avoids accidentally zeroing unrelated
+ * controls while measuring a selected estimator implementation.
+ */
+function smokeUniformOverrides(
+  mod: FxModule,
+  requested: { name: string; value: string }[],
+): { name: string; type: string; defaultValue: string }[] | undefined {
+  if (requested.length === 0) return undefined;
+  const byName = new Map(requested.map((item) => [item.name, item.value]));
+  const knownNames = new Set(mod.uniforms.map((uniform) => uniform.name));
+  const unknown = requested.find((item) => !knownNames.has(item.name));
+  if (unknown) {
+    throw new Error(`uniform '${unknown.name}' is not declared by this effect`);
+  }
+  return mod.uniforms.map((uniform) => ({
+    name: uniform.name,
+    type: uniform.type,
+    defaultValue: byName.get(uniform.name) ?? uniform.defaultValue ?? '0',
+  }));
+}
+
 function smoke(args: Args): number {
   const cfg = loadConfigs(undefined);
   const harnessRoot = cfg.root;
@@ -1571,6 +1595,13 @@ function smoke(args: Args): number {
         continue;
       }
       if (mod.techniques.length === 0) continue;
+      let uniformOverride: { name: string; type: string; defaultValue: string }[] | undefined;
+      try {
+        uniformOverride = smokeUniformOverrides(mod, args.uniformOverrides);
+      } catch (error) {
+        console.error(`runtime GPU smoke: ${(error as Error).message}`);
+        return 1;
+      }
       effects++;
       const tEffect = Date.now();
       const ctx: EffectCtx = {
@@ -1598,7 +1629,7 @@ function smoke(args: Args): number {
               const tp = Date.now();
               const produced = args.chain ? new Map<string, TexBind>() : undefined;
               v = runPass(ctx, mod, abs, rel, t.name, passes[pi], pi, g.name,
-                upstreamRts, undefined, techniqueTexOverrides, undefined, produced);
+                upstreamRts, uniformOverride, techniqueTexOverrides, undefined, produced);
               if (produced) for (const [name, binding] of produced) techniqueTexOverrides.set(name, binding);
               if (process.env.RGPU_VERBOSE) console.error(`    pass ${rel}#${t.name}/pass${pi}: ${v.verdict} (${((Date.now() - tp) / 1000).toFixed(1)}s)`);
             } catch (e) {
@@ -1644,6 +1675,7 @@ function smoke(args: Args): number {
     host: JSON.parse(self.stdout) as unknown,
     resolution: { width, height },
     resourceFlow: args.chain ? 'technique-chain (host readback/re-upload between pass processes)' : 'isolated-pass',
+    uniformOverrides: args.uniformOverrides,
     effects,
     elapsedSec: Number(dt),
     counts,
