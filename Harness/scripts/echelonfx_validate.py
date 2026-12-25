@@ -5548,12 +5548,12 @@ def validate(root: Path) -> dict[str, Any]:
         # parameters are consumed only by the algorithm that gives them meaning.
         advanced_contracts = {
             "EchelonFX_VolumetricFog": (
-                ["EFX_Fog_RTStepLength", "EFX_Fog_RTOcclusionBias", "EFX_Fog_RTScatteringAlbedo", "EFX_Fog_RTHybridWeight", "EFX_Fog_RTLightingStrength"],
-                ["max(EFX_Fog_RTStepLength, 0.05)", "EFX_RT_VolumetricMarchRay(", "saturate(EFX_Fog_RTScatteringAlbedo)", "saturate(EFX_Fog_RTHybridWeight)", "rtLightingStrength > 0.0"],
+                ["EFX_Fog_RTStepLength", "EFX_Fog_RTOcclusionBias", "EFX_Fog_RTOccludedStepExtinction", "EFX_Fog_RTScatteringAlbedo", "EFX_Fog_RTHybridWeight", "EFX_Fog_RTLightingStrength"],
+                ["max(EFX_Fog_RTStepLength, 0.05)", "EFX_RT_VolumetricMarchRay(", "EFX_Fog_RTOccludedStepExtinction", "saturate(EFX_Fog_RTScatteringAlbedo)", "saturate(EFX_Fog_RTHybridWeight)", "rtLightingStrength > 0.0"],
             ),
             "EchelonFX_VolumetricDust": (
-                ["EFX_Dust_RTGatherRadius", "EFX_Dust_RTStepLength", "EFX_Dust_RTOcclusionBias", "EFX_Dust_RTScatteringAlbedo", "EFX_Dust_RTHybridWeight", "EFX_Dust_RTLightingStrength"],
-                ["EFX_Dust_RTGatherRadius", "max(EFX_Dust_RTStepLength, 0.05)", "EFX_RT_VolumetricMarchRay(", "saturate(EFX_Dust_RTScatteringAlbedo)", "saturate(EFX_Dust_RTHybridWeight)", "rtLightingStrength > 0.0"],
+                ["EFX_Dust_RTGatherRadius", "EFX_Dust_RTStepLength", "EFX_Dust_RTOcclusionBias", "EFX_Dust_RTOccludedStepExtinction", "EFX_Dust_RTScatteringAlbedo", "EFX_Dust_RTHybridWeight", "EFX_Dust_RTLightingStrength"],
+                ["EFX_Dust_RTGatherRadius", "max(EFX_Dust_RTStepLength, 0.05)", "EFX_RT_VolumetricMarchRay(", "EFX_Dust_RTOccludedStepExtinction", "saturate(EFX_Dust_RTScatteringAlbedo)", "saturate(EFX_Dust_RTHybridWeight)", "rtLightingStrength > 0.0"],
             ),
             "EchelonFX_VirtualLights": (
                 ["EFX_VL_RTStepLength", "EFX_VL_RTOcclusionBias", "EFX_VL_RTOcclusionDensity"],

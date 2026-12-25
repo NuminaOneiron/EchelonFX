@@ -1971,6 +1971,7 @@
                 "FAST Spatiotemporal Samples",
                 "March Step Length",
                 "Occlusion Shell Thickness",
+                "Occluded-Step Extinction",
                 "Scattering Albedo",
                 "Hybrid Weight",
                 "Path-Traced Lighting Strength"
@@ -2288,6 +2289,7 @@
                 "Gather Radius",
                 "March Step Length",
                 "Occlusion Shell Thickness",
+                "Occluded-Step Extinction",
                 "Scattering Albedo",
                 "Hybrid Weight",
                 "Path-Traced Lighting Strength"
