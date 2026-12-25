@@ -362,11 +362,11 @@ float3 EFX_LightShaft_ResolveField(
     float3 shaft = EFX_LightShaft_ShapeAverage(averagedScene, settings.curveStops);
 
     // Adaptive Lens resolves its public tint presets through the shared
-    // Scene Color contract. Natural is an exact bypass; Source performs one
-    // tracked-emitter sample only when explicitly selected. Virtual Lights
-    // uses tintMode < 0 to preserve its existing HDR-safe normalized tint.
+    // Scene Color contract. Natural bypasses all tint math. Custom keeps the
+    // pre-selector luminance-normalized multiplier so existing saved presets
+    // with nonzero Shaft Tint Strength retain their prior appearance.
     const float tintStrength = saturate(settings.tintStrength);
-    if (tintStrength > 0.0)
+    if (tintStrength > 0.0 && settings.tintMode != EFX_PRESET_NATURAL)
     {
         if (settings.tintMode < 0)
         {
@@ -374,16 +374,20 @@ float3 EFX_LightShaft_ResolveField(
             const float tintLuma = max(EFX_Luma(tint), 1.0e-4);
             shaft *= lerp(1.0.xxx, tint / tintLuma, tintStrength);
         }
-        else if (settings.tintMode != EFX_PRESET_NATURAL)
+        else
         {
-            float3 sourceTint = max(averagedScene, 0.0.xxx);
-            if (settings.tintMode == EFX_PRESET_SOURCE)
-                sourceTint = max(EFX_SampleColor(lightUV).rgb, 0.0.xxx);
+            const float3 sourceTint = max(EFX_SampleColor(lightUV).rgb, 0.0.xxx);
             const float3 sourceChroma = EFX_VCore_LocalChroma(sourceTint);
             const int tintMode = min(max(settings.tintMode, EFX_PRESET_NATURAL), EFX_PRESET_CUSTOM);
             const float3 selectedTint = EFX_ResolveColorPreset(
                 tintMode, shaft, settings.tintColor, sourceTint, sourceChroma);
-            shaft = lerp(shaft, max(selectedTint, 0.0.xxx), tintStrength);
+            if (tintMode == EFX_PRESET_CUSTOM)
+            {
+                const float tintLuma = max(EFX_Luma(selectedTint), 1.0e-4);
+                shaft *= lerp(1.0.xxx, selectedTint / tintLuma, tintStrength);
+            }
+            else
+                shaft = lerp(shaft, max(selectedTint, 0.0.xxx), tintStrength);
         }
     }
 
