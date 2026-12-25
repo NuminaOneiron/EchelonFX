@@ -172,6 +172,7 @@ jobs:
         continue-on-error: true
         env:
           RGPU_CHAIN_REPEAT: "3"
+          RGPU_CHAIN_FRAMES: "2"
         shell: bash
         run: bash Harness/ci/run-echelonfx-gpu-chains.sh
 

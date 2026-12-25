@@ -205,7 +205,10 @@ pass uses isolated synthetic inputs. In `--chain` mode, pass output files
 from the preceding pass are uploaded by the next process; the chain therefore
 exercises actual named pass-to-pass resources but is not a single command
 stream or a full ReShade frame. Device timestamps still measure the individual
-draw/dispatch only and exclude upload, readback, relaunch and pipeline setup.
+draw/dispatch workload and exclude upload, readback, relaunch and pipeline
+setup. When a compute pass is batched with `--frames N`, explicit compute-stage
+memory barriers order writes between dispatches; the reported per-dispatch
+average includes those required barriers.
 
 A queue with `timestampValidBits == 0`, query-pool creation failure, or
 unavailable query results is reported as `gpuTimingAvailable: false`; no

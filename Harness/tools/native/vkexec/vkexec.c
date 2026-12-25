@@ -916,8 +916,25 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, playout,
                                 0, 3, dsets, 0, 0);
-        for (int f = 0; f < cfg->frames; f++)
+        /*
+         * Repeated dispatches target the same storage image. Order earlier
+         * shader writes before later reads/writes; identical output values do
+         * not remove Vulkan's storage-image memory-dependency requirement.
+         */
+        const VkMemoryBarrier repeat_dispatch_barrier = {
+            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+            .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+        };
+        for (int f = 0; f < cfg->frames; f++) {
+            if (f > 0) {
+                vkCmdPipelineBarrier(cmd,
+                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                    0, 1, &repeat_dispatch_barrier, 0, 0, 0, 0);
+            }
             vkCmdDispatch(cmd, (uint32_t)cfg->gx, (uint32_t)cfg->gy, (uint32_t)cfg->gz);
+        }
     }
     if (timestamp_pool)
         vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamp_pool, 1);
