@@ -956,6 +956,25 @@ def audit_hot_loop_reuse(root: Path, errors: list[str]) -> None:
     if any(fragment in loop for fragment in forbidden_loop):
         errors.append(f"{dust_rel}: march loop repeats predicates already resolved before the loop")
 
+    dead_density_outputs = (
+        "densityDebug",
+        "moteDebug",
+        "hazeDensityDebug",
+        "moteDensityDebug",
+        "stepHazeDebug",
+        "stepMoteDebug",
+    )
+    if any(re.search(r"\\b" + re.escape(name) + r"\\b", dust) for name in dead_density_outputs):
+        errors.append(f"{dust_rel}: unused per-element density debug outputs/accumulators must remain removed")
+    if "out float densityDebug" in dust or "out float moteDebug" in dust:
+        errors.append(f"{dust_rel}: density helpers must not expose unread debug out parameters")
+    if (
+        "float densityFieldDebug = 0.0;" not in composite
+        or "densityFieldDebug = max(densityFieldDebug, max(hazeD, moteD));" not in composite
+        or "else if (debugMode == 8) diagnostic = densityFieldDebug.xxx;" not in composite
+    ):
+        errors.append(f"{dust_rel}: combined Density Field diagnostic must continue to use live haze/mote density values")
+
 def shader_function_body(source: str, function_name: str) -> str:
     """Return one balanced shader function body, excluding comments."""
     clean = strip_comments(source)
@@ -1159,7 +1178,7 @@ def main() -> int:
     print(
         f"PASS: {len(EFFECTS)} effects, {tooltip_count} tooltips, "
         f"{len(closure_paths)} unique include/dependency files; "
-        "Implementation/Quality order and legacy-ID maps, local overrides, regional scoping, Virtual Lights shafts, Adaptive Lens filter topology, AO/GI/Dust hot-loop reuse and volumetric occluded-step extinction verified."
+        "Implementation/Quality order and legacy-ID maps, local overrides, regional scoping, Virtual Lights shafts, Adaptive Lens filter topology, AO/GI/Dust hot-loop reuse, Dust debug-output cleanup and volumetric occluded-step extinction verified."
     )
     return 0
 
