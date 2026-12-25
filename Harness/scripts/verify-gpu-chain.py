@@ -229,6 +229,16 @@ def main() -> int:
     chain_links = sum(len(item["chainedInputs"]) for item in verdicts)
     targets = sum(len(item["producedTargets"]) for item in verdicts)
     timed = sum(item["gpuTimingAvailable"] is True for item in verdicts)
+    gpu_info = report.get("gpu") if isinstance(report.get("gpu"), dict) else {}
+    device_info = gpu_info.get("device") if isinstance(gpu_info.get("device"), dict) else {}
+    resolution = report.get("resolution") if isinstance(report.get("resolution"), dict) else {}
+    device_name = device_info.get("name") or gpu_info.get("detail") or "unknown Vulkan device"
+    device_type = device_info.get("type")
+    device_label = f"{device_name} ({device_type})" if device_type else str(device_name)
+    print(
+        f"GPU execution: {gpu_info.get('mode', 'unknown')} / {device_label}; "
+        f"resolution={resolution.get('width', '?')}x{resolution.get('height', '?')}"
+    )
     print(
         f"GPU chain report: PASS ({len(verdicts)} passes, "
         f"{chain_links} upstream bindings, {targets} published targets, "
