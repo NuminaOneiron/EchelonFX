@@ -1328,10 +1328,12 @@ function planSampledBindings(
 
     // Prefer the source-backed descriptor over unused framework globals.
     // If there is no source match, preserve the first framework/global binding.
+    const fallbackDescriptor = group[0];
+    const fallbackSampler = resolveSampler(mod, fallbackDescriptor.name);
     bindings.push(candidates[0] ?? {
-      descriptor: group[0],
-      sampler: undefined,
-      textureName: undefined,
+      descriptor: fallbackDescriptor,
+      sampler: fallbackSampler,
+      textureName: fallbackSampler?.texture ?? resolveTextureName(mod, fallbackDescriptor.name),
     });
   }
   return { bindings };
