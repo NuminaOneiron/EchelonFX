@@ -486,7 +486,8 @@ def audit(root):
     and "minOutput = float4(0.0, 0.0, 0.0, 1.0);" in norm_stats
     and "maxOutput = float4(1.0, 1.0, 1.0, 1.0);" in norm_stats
     and "minOutput : SV_Target0" in norm_stats
-    and "maxOutput : SV_Target1" in norm_stats,
+    and "maxOutput : SV_Target1" in norm_stats
+    and "EFX_Kernel_Texel(1)" not in norm_stats,
     "HDR normalization: one bounded source traversal must produce both identity-safe min/max MRT outputs")
  ck("EFX_HDR_NormHistoryMinSampler" in norm_adapt
     and "EFX_HDR_NormHistoryMaxSampler" in norm_adapt
