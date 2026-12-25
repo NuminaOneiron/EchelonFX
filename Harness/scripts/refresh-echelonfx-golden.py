@@ -163,6 +163,7 @@ def validate_refresh(mode: str, old: dict[str, Any], new: dict[str, Any],
         string_inventory(old, key)
         string_inventory(new, key)
 
+    validate_report(report, new, baseline)
     changed = {key for key in old if old.get(key) != new.get(key)}
     if mode == "metadata":
         require(changed == {"uniformDetails"},
@@ -179,7 +180,6 @@ def validate_refresh(mode: str, old: dict[str, Any], new: dict[str, Any],
             "structural refresh must preserve effect inventory and order")
     require(old.get("techniques") == new.get("techniques"),
             "structural refresh must preserve technique identities and order")
-    validate_report(report, new, baseline)
     return (
         f"Validated structural update: {len(new['effects'])} effects, "
         f"{len(new['techniques'])} techniques, {len(new_names)} uniforms, "
