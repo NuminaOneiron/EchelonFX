@@ -1324,13 +1324,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             sprite_mask_pos = code.find("moteD *= spriteCoverage;")
             sprite_coverage_start = code.find("float spriteCoverage = saturate(moteSpriteSample.a);")
             mote_contribution_pos = code.find("const float moteContribution =")
+            mote_density_start = code.find("float EFX_Dust_MoteDensity(")
+            mote_density_body = braced_body(code, mote_density_start) if mote_density_start >= 0 else ""
+            sprite_uv_gate_pos = mote_density_body.find("if (EFX_Dust_Mote_UseSpriteTexture)")
+            sprite_uv_gate = braced_body(mote_density_body, sprite_uv_gate_pos) if sprite_uv_gate_pos >= 0 else ""
             check(
                 sprite_mask_pos >= 0 and sprite_coverage_start >= 0
                 and sprite_mask_pos > sprite_coverage_start
                 and mote_contribution_pos > sprite_mask_pos
                 and "moteSpriteSample.rgb" in code
-                and "moteAtlasInset = 1.0 / 128.0" in code,
-                "Volumetric Dust sprite alpha must be softened before density reaches extinction, RGB must tint radiance, and atlas UVs must use a half-texel inset",
+                and "moteAtlasInset = 1.0 / 128.0" in sprite_uv_gate
+                and "spriteSeed = frac(" in sprite_uv_gate
+                and mote_density_body.count("spriteSeed = frac(") == 1,
+                "Volumetric Dust must preserve the optional atlas alpha/RGB path while gating all per-mote UV/hash work behind its uniform switch",
             )
             check(
                 "length(scaledDelta)" in code
