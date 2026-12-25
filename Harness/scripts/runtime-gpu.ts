@@ -258,7 +258,7 @@ interface VkDeviceInfo {
 
 let CLI_ARGS: Args | null = null;
 let DEVICE_ARGS: string[] = [];
-let DEVICE_INFO: { index: number; name: string; type: string; api?: string } | null = null;
+let DEVICE_INFO: ({ index: number } & VkDeviceInfo) | null = null;
 let VULKAN_MODE: 'native' | 'software' | 'declined' = 'declined';
 let VULKAN_DETAIL = '';
 
@@ -946,7 +946,7 @@ function evalDims(expr: string | null | undefined, bw: number, bh: number, fallb
   try {
      
     const v = Function(`"use strict"; return (${s});`)() as number;
-    return Number.isFinite(v) && v >= 1 ? Math.min(Math.floor(v), 4096) : fallback;
+    return Number.isFinite(v) && v >= 1 ? Math.min(Math.floor(v), 8192) : fallback;
   } catch {
     return fallback;
   }
@@ -1985,6 +1985,16 @@ function smoke(args: Args): number {
   }
 
   const width = args.width, height = args.height; // execution resolution (macros; textures at declared sizes)
+  const selectedDevice = DEVICE_INFO ? DEVICES[DEVICE_INFO.index] : undefined;
+  const maxImageDimension = selectedDevice?.maxImageDimension2D;
+  if (maxImageDimension !== undefined
+      && Math.max(width, height) > maxImageDimension) {
+    console.error(
+      `runtime GPU smoke: requested ${width}x${height} exceeds device '${selectedDevice.name}' `
+      + `maxImageDimension2D=${maxImageDimension}`,
+    );
+    return 2;
+  }
   const verdicts: PassVerdict[] = [];
   const groups = discoverGroups(cfg).filter((g) => !EXCLUDED_GROUPS.has(g.name) && (args.group.length === 0 || args.group.includes(g.name)));
   const includeDirs: string[] = [];

@@ -144,12 +144,12 @@ measurement includes that host-side cost for that pass invocation, but not a
 single consolidated chain cost.
 
 The Linux CI gate additionally runs full technique-chain smoke tests for
-Ambient Occlusion, Global Illumination, and Volumetric Dust. The verifier checks
-that every declared pass executes, every sampled dependency produced by an
-earlier pass is actually bound (rather than zero-filled), named outputs are
-published for downstream use, and timestamp availability is reported honestly.
-The current pass-graph counts are pinned at 14, 12, and 6 respectively; a
-technique-topology change must update those expectations.
+Ambient Occlusion, Global Illumination, Reflections and Volumetric Dust. The
+verifier checks that every declared pass executes, every sampled dependency
+produced by an earlier pass is actually bound (rather than zero-filled), named
+outputs are published for downstream use, and timestamp availability is
+reported honestly. The current pass-graph counts are pinned at 14, 12, 16 and 6
+respectively; a technique-topology change must update those expectations.
 
 The report includes per-pass median/P95/min/max timestamp samples and
 per-technique sums of pass medians. Those sums are diagnostic rankings only:
