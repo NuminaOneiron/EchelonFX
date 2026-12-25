@@ -1459,6 +1459,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // near-origin density while extending the far reach at Ultra for
 
             int rtRays = (quality == 0) ? 1 : ((quality == 1) ? 2 : ((quality == 2) ? 4 : 8));
+            // The ray count is positive and invariant for this receiver pixel.
+            // Resolve its reciprocal once for the post-loop radiance and hit
+            // coverage normalization instead of repeating the same divide.
+            const float rtRayInv = rcp((float)rtRays);
             int rtSteps = (quality == 0) ? 8 : ((quality == 1) ? 12 : ((quality == 2) ? 16 : 24));
             rtSteps = EFX_AdaptiveSampleCount(rtSteps, min(4, rtSteps), samplingPolicyResolved,
                 giEdgeComplexity, EFX_SSGI_FrameTimeMs, asTargetMs, asMinRatio);
@@ -1732,7 +1736,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     if (hitStatsNeeded) { hitCount += 1.0; hitTAccum += march.t; }
                 }
             }
-            indirect = accum / max((float)rtRays, 1.0);
+            indirect = accum * rtRayInv;
             // Tier 2 wiring: bent-normal specular occlusion (the shared
             // EFX_RT_SpecularOcclusion foundation, the Horvath bent-cone
             // energy law) on the glossy indirect evidence (opt-in, applied
@@ -1753,7 +1757,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     indirect *= lerp(1.0, soTerm, saturate(EFX_SSGI_SpecularOcclusion));
                 }
             }
-            rtHitFraction = hitCount / max((float)rtRays, 1.0);
+            rtHitFraction = hitCount * rtRayInv;
             rtMeanHitT = hitTAccum / max(hitCount, 1.0);
             if (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3)
             {
