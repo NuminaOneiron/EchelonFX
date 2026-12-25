@@ -2708,8 +2708,16 @@ OpMemberName %_struct_2 4 "Steps"
       return !!item && fs.existsSync(item.file) && fs.statSync(item.file).size === item.w * item.h * 16;
     }), JSON.stringify([...mrtOutputs.keys()]));
   const chainOutputs = new Map<string, TexBind>();
+  // The fixture is a hard contract for descriptor-to-texture resolution.
+  // Enable the driver's existing sampler-binding trace only for this pass so
+  // CI logs show the reflected descriptor, resolved texture, and upstream
+  // override availability when a regression occurs.
+  const previousDebug = process.env.RGPU_DEBUG;
+  process.env.RGPU_DEBUG = '1';
   const vChain = runPass(ctx, mrtMod, mrtFx, 'fixture.fx', 'FixtureMRT', mrtTechnique.passes[1], 1,
     '_fixture', new Set(['A', 'B']), undefined, mrtOutputs, undefined, chainOutputs);
+  if (previousDebug === undefined) delete process.env.RGPU_DEBUG;
+  else process.env.RGPU_DEBUG = previousDebug;
   check('e2e: chained pass samples the actual MRT output',
     vChain.verdict === 'PASS' && vChain.mean !== undefined
       && Math.abs(vChain.mean[0] - 0.75) < 0.02
