@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run complete, resource-chained AO/GI/Dust technique smoke tests on lavapipe.
+# Run complete, resource-chained AO/GI/Dust smoke tests with Vulkan (lavapipe in CI).
 # Kept as a dedicated workflow step so an unrelated family-audit failure in
 # run-local.sh cannot prevent these targeted GPU diagnostics from executing.
 set -euo pipefail
