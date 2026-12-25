@@ -181,15 +181,15 @@ Total: 31 permutations. Define keys that collide with runtime built-ins are pass
 
 `maxAbsoluteDelta` fails when the value changes by more than the absolute amount (for integer counts where percent is meaningless).
 
-### `externalTiming` (documented parameters for frametime ingest)
+### `externalTiming` (frame-time ingest and comparison)
 
 | Field | Value | Meaning |
 |---|---|---|
-| `framerateRegressionPercent` | `5.0` | Intended regression threshold |
-| `minSamplesForDecision` | `60` | Intended minimum sample count |
-| `warmupSamples` | `10` | Intended warmup discard |
+| `framerateRegressionPercent` | `5.0` | Maximum mean-frame-time regression before the external timing comparison fails |
+| `minSamplesForDecision` | `60` | Minimum measured samples required after warm-up is discarded |
+| `warmupSamples` | `10` | Initial valid samples discarded before calculating mean, P99 and FPS |
 
-Honest note: the ingest currently requires >= 10 samples (hardcoded floor in `metrics.ts`), records mean/p99/FPS in the baseline and report, and feeds the external-timing regression gate implemented in `commands.ts` (a frametime regression beyond `framerateRegressionPercent` fails the performance gate when both baseline and current carry ingested measurements) — the remaining values document intended parameters.
+The benchmark discards the first `warmupSamples` valid readings, then requires at least `minSamplesForDecision` measured samples. It records measured-sample count, mean, P99 and FPS; when both the stored baseline and current run contain an ingested mean, a regression beyond `framerateRegressionPercent` fails the performance gate. A short capture is reported as ignored rather than used for a decision.
 
 ### `compileTime`
 
