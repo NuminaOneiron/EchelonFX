@@ -12,9 +12,14 @@ PYTHON_BIN="$(command -v python3 || command -v python || true)"
 GPU_MODE="${RGPU_CHAIN_GPU:-software}"
 REPEAT="${RGPU_CHAIN_REPEAT:-1}"
 IMPLEMENTATION_SWEEP="${RGPU_CHAIN_IMPLEMENTATION_SWEEP:-0}"
+RAY_TRACING_SWEEP="${RGPU_CHAIN_RAYTRACING_SWEEP:-0}"
 
 if [[ "$IMPLEMENTATION_SWEEP" != "0" && "$IMPLEMENTATION_SWEEP" != "1" ]]; then
   echo "error: RGPU_CHAIN_IMPLEMENTATION_SWEEP must be '0' or '1'." >&2
+  exit 2
+fi
+if [[ "$RAY_TRACING_SWEEP" != "0" && "$RAY_TRACING_SWEEP" != "1" ]]; then
+  echo "error: RGPU_CHAIN_RAYTRACING_SWEEP must be '0' or '1'." >&2
   exit 2
 fi
 if [[ "$GPU_MODE" != "software" && "$GPU_MODE" != "native" ]]; then
@@ -90,6 +95,35 @@ if [[ "$IMPLEMENTATION_SWEEP" == "1" ]]; then
     run_chain "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
       "$REPORT_DIR/runtime-gpu-chain-dust-impl-$selector.json" \
       --uniform "EFX_Dust_Implementation=$selector" || failures=$((failures + 1))
+  done
+fi
+
+# Ray-traced estimator sweep. The local OverrideRT uniform is the actual enable
+# for these paths; Dust also needs non-zero path-traced lighting strength.
+if [[ "$RAY_TRACING_SWEEP" == "1" ]]; then
+  echo "== Ray-traced estimator implementation sweep (Ultra quality) =="
+  for selector in $(seq 0 6); do
+    run_chain "EchelonFX_AmbientOcclusion.fx" "EchelonFX_AmbientOcclusion" 14 \
+      "$REPORT_DIR/runtime-gpu-chain-ao-rt-$selector.json" \
+      --uniform "EFX_AO_OverrideRT=true" \
+      --uniform "EFX_AO_RTImplementation=$selector" \
+      --uniform "EFX_AO_Quality=3" || failures=$((failures + 1))
+  done
+  for selector in $(seq 0 3); do
+    run_chain "EchelonFX_GlobalIllumination.fx" "EchelonFX_GlobalIllumination" 12 \
+      "$REPORT_DIR/runtime-gpu-chain-gi-rt-$selector.json" \
+      --uniform "EFX_SSGI_OverrideRT=true" \
+      --uniform "EFX_SSGI_RTImplementation=$selector" \
+      --uniform "EFX_SSGI_Quality=3" || failures=$((failures + 1))
+  done
+  for selector in $(seq 0 4); do
+    run_chain "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
+      "$REPORT_DIR/runtime-gpu-chain-dust-rt-$selector.json" \
+      --uniform "EFX_Dust_Implementation=2" \
+      --uniform "EFX_Dust_OverrideRT=true" \
+      --uniform "EFX_Dust_RTImplementation=$selector" \
+      --uniform "EFX_Dust_RTLightingStrength=1.0" \
+      --uniform "EFX_Dust_Quality=3" || failures=$((failures + 1))
   done
 fi
 
