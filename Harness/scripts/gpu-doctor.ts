@@ -20,6 +20,7 @@
 import * as fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import { loadConfigs } from '../tools/harness/src/config.ts';
+import { resolveTool } from '../tools/harness/src/platform.ts';
 
 interface Capability { name: string; present: boolean; detail: string; unlocks: string }
 
@@ -139,8 +140,11 @@ async function main(): Promise<number> {
   capabilities.push({ name: 'X display / Xvfb', present: display !== '' || hasXvfb, detail: display !== '' ? `DISPLAY=${display}` : hasXvfb ? 'Xvfb available (start with xvfb-run)' : 'no display and no Xvfb', unlocks: 'GL/Vulkan hosts that need a surface' });
 
   // Real execution probe through the vendored host (authoritative).
-  const vkexec = path.join(cfg.root, 'tools', 'bin', 'vkexec');
-  if (fs.existsSync(vkexec)) {
+  // Use the same platform-aware resolver as runtime-gpu.ts. This finds
+  // linux-x64/vkexec, win32-x64/vkexec.exe, environment overrides, and the
+  // supported legacy path without ever selecting a Linux ELF on Windows.
+  const vkexec = resolveTool(cfg.root, 'vkexec');
+  if (vkexec !== null) {
     const icdJson = envIcd;
     const execEnv = icdJson ? { VK_DRIVER_FILES: icdJson, VK_ICD_FILENAMES: icdJson } : (hasVendoredLvp ? undefined : undefined);
     // When only the vendored .so is present (no env ICD), the loader needs a
