@@ -1,0 +1,3 @@
+mode=structural
+reason=Refresh the stale EchelonFX uniform, texture and cost snapshot only after full compile, permutation, stress, resource, collision and source audits pass.
+scope=unchanged effect and technique inventory; regenerated uniform, texture and validated performance metrics.

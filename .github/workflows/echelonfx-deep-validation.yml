@@ -176,6 +176,7 @@ jobs:
           run_audit python Harness/scripts/audit-echelonfx-ui.py --root .
           run_audit python Harness/scripts/echelonfx_validate.py .
           run_audit python Harness/scripts/echelonfx_validate.py --self-test
+          run_audit python Harness/scripts/refresh-echelonfx-golden.py --self-test
           run_audit python Harness/scripts/audit-lighting-family.py --self-test
           run_audit python Harness/scripts/audit-lighting-family.py --root .
           run_audit python Harness/scripts/audit-cinematic-family.py --self-test
@@ -224,24 +225,35 @@ jobs:
           fi
           echo "All EchelonFX source, UI, hygiene and architecture audits passed."
 
-      # This one-time opt-in is used only to refresh the checked-in golden
-      # after a complete successful EchelonFX run demonstrates that the ONLY
-      # difference is an intentional default/label metadata change. The marker
-      # is removed in the same commit as the refreshed golden; it cannot loop.
+      # Metadata refreshes retain the original strict policy. Structural
+      # refreshes require a separate one-time marker and full validation of
+      # the candidate against the compile, stress, resource and perf reports.
       - name: Validate and stage approved EchelonFX golden refresh
         id: golden_refresh
         if: always() && github.ref == 'refs/heads/work/echelonfx'
         shell: bash
         run: |
           set -euo pipefail
-          marker="Harness/tests/regression/goldens/EchelonFX.accept-refresh"
+          metadata_marker="Harness/tests/regression/goldens/EchelonFX.accept-refresh"
+          structural_marker="Harness/tests/regression/goldens/EchelonFX.accept-structural-refresh"
           echo "requested=false" >> "$GITHUB_OUTPUT"
           echo "updated=false" >> "$GITHUB_OUTPUT"
-          if [[ ! -f "$marker" ]]; then
+          if [[ -f "$metadata_marker" && -f "$structural_marker" ]]; then
+            echo "::error::Only one EchelonFX golden-refresh marker may be present."
+            exit 1
+          elif [[ -f "$metadata_marker" ]]; then
+            mode="metadata"
+            marker="$metadata_marker"
+          elif [[ -f "$structural_marker" ]]; then
+            mode="structural"
+            marker="$structural_marker"
+          else
             echo "No one-time EchelonFX golden-refresh marker present."
             exit 0
           fi
           echo "requested=true" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
 
           for step in resource_audit collision_audit source_audit; do
             outcome="${{ steps.resource_audit.outcome }}"
@@ -255,37 +267,7 @@ jobs:
             fi
           done
 
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          report_path = Path("Harness/reports/latest/EchelonFX.json")
-          golden_path = Path("Harness/tests/regression/goldens/EchelonFX.json")
-          candidate_path = Path("Harness/tests/regression/goldens/EchelonFX.last-run.json")
-          report = json.loads(report_path.read_text(encoding="utf-8"))
-          failures = [g["gate"] for g in report.get("gates", []) if g.get("status") == "fail"]
-          if report.get("overall") != "fail" or failures != ["regression.goldens"]:
-              raise SystemExit(
-                  "Refusing golden refresh: expected the golden gate to be the only failure; "
-                  f"overall={report.get('overall')!r}, failures={failures!r}"
-              )
-
-          old = json.loads(golden_path.read_text(encoding="utf-8"))
-          new = json.loads(candidate_path.read_text(encoding="utf-8"))
-          changed = sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
-          if changed != ["uniformDetails"]:
-              raise SystemExit(f"Refusing golden refresh: unexpected changed sections: {changed!r}")
-          old_names = [v.get("n") for v in old["uniformDetails"]]
-          new_names = [v.get("n") for v in new["uniformDetails"]]
-          if old_names != new_names:
-              raise SystemExit("Refusing golden refresh: uniform names/order changed; this approval is metadata-only.")
-          if len(new_names) != len(set(new_names)):
-              raise SystemExit("Refusing golden refresh: duplicate uniform names in candidate metadata.")
-          if old.get("schemaVersion") != new.get("schemaVersion"):
-              raise SystemExit("Refusing golden refresh: snapshot schema version changed.")
-          golden_path.write_text(json.dumps(new, indent=2) + "\n", encoding="utf-8")
-          print(f"Approved uniform default/label metadata refresh for {len(new_names)} stable uniforms.")
-          PY
+          python Harness/scripts/refresh-echelonfx-golden.py --mode "$mode"
           rm "$marker"
           echo "updated=true" >> "$GITHUB_OUTPUT"
 
@@ -305,12 +287,19 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- Harness/tests/regression/goldens/EchelonFX.json Harness/tests/regression/goldens/EchelonFX.accept-refresh
+          marker="${{ steps.golden_refresh.outputs.marker }}"
+          mode="${{ steps.golden_refresh.outputs.mode }}"
+          git add -- Harness/tests/regression/goldens/EchelonFX.json
+          git add -u -- "$marker"
           if git diff --cached --quiet; then
             echo "error: approved golden refresh produced no staged changes." >&2
             exit 1
           fi
-          git commit -m "Refresh EchelonFX uniform metadata golden"
+          if [[ "$mode" == "structural" ]]; then
+            git commit -m "Refresh EchelonFX structural regression golden"
+          else
+            git commit -m "Refresh EchelonFX uniform metadata golden"
+          fi
           # The deep suite is long-running; concurrent branch maintenance may
           # have advanced the tip after this job checked out GITHUB_SHA. Rebase
           # this isolated golden commit onto the latest branch tip before push.
