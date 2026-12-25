@@ -17,11 +17,11 @@
  *
  *   vkexec run  --vs M.spv --evs NAME --ps M.spv --eps NAME
  *               --w W --h H [--frames N] [--rtw W2 --rth H2]
- *               --rtformat FMT
+ *               --rtformat FMT [--rt WxH:FMT ...]
  *               [--ubosize BYTES --ubo FILE]
  *               [--tex SET:BINDING=FILE:WxH:FMT[:linear|point] ...]
  *               [--sto SET:BINDING=WxH:FMT ...]
- *               [--stats OUT.json] [--timestamps]
+ *               [--stats OUT.json] [--dump FILE ...] [--timestamps]
  *
  *   vkexec compute --cs M.spv --ecs NAME --gx X --gy Y --gz Z
  *               ... same texture/ubo/stats options, including [--timestamps]
@@ -48,6 +48,7 @@
 
 #define MAX_SET1 64
 #define MAX_SET2 8
+#define MAX_RT 8
 
 static const char *g_prog = "vkexec";
 static int g_validComps = 4; /* stats mask: channels >= this are undefined-by-spec */
@@ -149,8 +150,11 @@ struct RunCfg {
     int ntex;
     struct TexSpec sto[MAX_SET2];
     int nsto;
+    struct TexSpec rt[MAX_RT];
+    int nrt;
     const char *stats;
-    const char *dump;
+    const char *dumps[MAX_RT];
+    int ndumps;
     int validComps; /* channels 0..validComps-1 are shader-written; the rest are undefined-by-spec */
     int timestamps; /* request Vulkan device timestamp queries when supported */
     uint32_t timestampValidBits;
@@ -214,8 +218,7 @@ static void make_image(VkDevice dev, VkPhysicalDevice pd, int w, int h,
     VkMemoryAllocateInfo ai = {
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
         .allocationSize = req.size,
-        .memoryTypeIndex = find_mem(pd, req,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
+        .memoryTypeIndex = find_mem(pd, req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
     };
     VKCHECK(vkAllocateMemory(dev, &ai, 0, mem));
     VKCHECK(vkBindImageMemory(dev, *img, *mem, 0));
@@ -296,14 +299,15 @@ static void upload_image(VkDevice dev, VkPhysicalDevice pd, VkQueue queue,
     VkImageMemoryBarrier b2 = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
         .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
-        .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
         .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+        .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         .image = img,
         .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
     };
     vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, 0, 0, 0, 1, &b2);
+                         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                         0, 0, 0, 0, 0, 1, &b2);
     VKCHECK(vkEndCommandBuffer(cmd));
     VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
                         .commandBufferCount = 1, .pCommandBuffers = &cmd };
@@ -406,8 +410,28 @@ static void write_stats(const char *path, const void *pixels, int w, int h,
 static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
                    VkQueue queue, VkCommandPool pool, struct RunCfg *cfg) {
     const int is_compute = cfg->cs != NULL;
-    const int rtw = cfg->rtw > 0 ? cfg->rtw : cfg->w;
-    const int rth = cfg->rth > 0 ? cfg->rth : cfg->h;
+    const int nout = is_compute ? 1 : (cfg->nrt > 0 ? cfg->nrt : 1);
+    const int rtw = cfg->nrt > 0 ? cfg->rt[0].w : (cfg->rtw > 0 ? cfg->rtw : cfg->w);
+    const int rth = cfg->nrt > 0 ? cfg->rt[0].h : (cfg->rth > 0 ? cfg->rth : cfg->h);
+    VkPhysicalDeviceProperties device_properties;
+    vkGetPhysicalDeviceProperties(pd, &device_properties);
+    if (!is_compute) {
+        if (nout > MAX_RT) die(3, "MRT count %d exceeds executor limit %d", nout, MAX_RT);
+        if ((uint32_t)nout > device_properties.limits.maxColorAttachments
+            || (uint32_t)nout > device_properties.limits.maxFragmentOutputAttachments)
+            die(3, "device supports fewer color outputs than requested (%d)", nout);
+        for (int i = 0; i < nout; i++) {
+            const struct TexSpec *t = cfg->nrt > 0 ? &cfg->rt[i] : NULL;
+            const int tw = t ? t->w : rtw, th = t ? t->h : rth;
+            if (tw != rtw || th != rth)
+                die(3, "MRT dimensions must match (target 0 is %dx%d, target %d is %dx%d)", rtw, rth, i, tw, th);
+            const struct FmtInfo *fmt = t ? t->fmt : cfg->rtfmt;
+            VkFormatProperties format_properties;
+            vkGetPhysicalDeviceFormatProperties(pd, fmt->vk, &format_properties);
+            if (!(format_properties.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT))
+                die(3, "render-target format %s is not supported for optimal color attachments", fmt->name);
+        }
+    }
 
     /* shader modules */
     VkShaderModule mods[2] = { 0, 0 };
@@ -487,24 +511,30 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
                 .module = mods[1], .pName = cfg->eps,
             },
         };
-        VkAttachmentDescription att = {
-            .format = cfg->rtfmt->vk,
-            .samples = VK_SAMPLE_COUNT_1_BIT,
-            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-            .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-            .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
-            .initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            .finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        };
-        VkAttachmentReference aref = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
+        VkAttachmentDescription attachments[MAX_RT];
+        VkAttachmentReference color_refs[MAX_RT];
+        VkPipelineColorBlendAttachmentState blend_attachments[MAX_RT];
+        memset(attachments, 0, sizeof(attachments));
+        for (int i = 0; i < nout; i++) {
+            const struct FmtInfo *fmt = cfg->nrt > 0 ? cfg->rt[i].fmt : cfg->rtfmt;
+            attachments[i] = (VkAttachmentDescription) {
+                .format = fmt->vk, .samples = VK_SAMPLE_COUNT_1_BIT,
+                .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+                .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+                .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+                .finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            };
+            color_refs[i] = (VkAttachmentReference) { (uint32_t)i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
+            blend_attachments[i] = (VkPipelineColorBlendAttachmentState) { .colorWriteMask = 0xf };
+        }
         VkSubpassDescription sub = {
             .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS,
-            .colorAttachmentCount = 1, .pColorAttachments = &aref,
+            .colorAttachmentCount = (uint32_t)nout, .pColorAttachments = color_refs,
         };
         VkRenderPassCreateInfo rpci = {
             .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
-            .attachmentCount = 1, .pAttachments = &att,
+            .attachmentCount = (uint32_t)nout, .pAttachments = attachments,
             .subpassCount = 1, .pSubpasses = &sub,
         };
         VKCHECK(vkCreateRenderPass(dev, &rpci, 0, &rpass));
@@ -536,10 +566,9 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
         VkPipelineDepthStencilStateCreateInfo ds = {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
         };
-        VkPipelineColorBlendAttachmentState cba = { .colorWriteMask = 0xf };
         VkPipelineColorBlendStateCreateInfo cb = {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
-            .attachmentCount = 1, .pAttachments = &cba,
+            .attachmentCount = (uint32_t)nout, .pAttachments = blend_attachments,
         };
         VkGraphicsPipelineCreateInfo gpi = {
             .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
@@ -766,33 +795,40 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
         upload_image(dev, pd, queue, pool, t->image, t->w, t->h, t->fmt, t->file);
     }
 
-    /* readback target: the color attachment, or the first storage image */
-    struct TexSpec rt;
-    memset(&rt, 0, sizeof(rt));
+    struct TexSpec single_rt;
+    memset(&single_rt, 0, sizeof(single_rt));
+    struct TexSpec *out_rts = NULL;
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    VkImageView rt_views[MAX_RT] = { VK_NULL_HANDLE };
     if (is_compute) {
-        if (cfg->nsto == 0)
-            die(3, "compute run without a storage image to read back");
-        rt = cfg->sto[0];
-        rt.fb = 0;
+        if (cfg->nsto == 0) die(3, "compute run without a storage image to read back");
+        out_rts = cfg->sto;
     } else {
-        rt.w = rtw;
-        rt.h = rth;
-        rt.fmt = cfg->rtfmt;
-        make_image(dev, pd, rtw, rth, cfg->rtfmt->vk,
-                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, &rt.image, &rt.mem);
-        VkImageViewCreateInfo vci = {
-            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-            .image = rt.image, .viewType = VK_IMAGE_VIEW_TYPE_2D,
-            .format = cfg->rtfmt->vk,
-            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-        };
-        VKCHECK(vkCreateImageView(dev, &vci, 0, &rt.view));
+        if (cfg->nrt > 0) out_rts = cfg->rt;
+        else {
+            single_rt.w = rtw; single_rt.h = rth; single_rt.fmt = cfg->rtfmt;
+            out_rts = &single_rt;
+        }
+        for (int i = 0; i < nout; i++) {
+            struct TexSpec *target = &out_rts[i];
+            const struct FmtInfo *fmt = cfg->nrt > 0 ? target->fmt : cfg->rtfmt;
+            target->w = rtw; target->h = rth; target->fmt = fmt;
+            make_image(dev, pd, rtw, rth, fmt->vk, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+                       &target->image, &target->mem);
+            VkImageViewCreateInfo vci = {
+                .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+                .image = target->image, .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = fmt->vk,
+                .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
+            };
+            VKCHECK(vkCreateImageView(dev, &vci, 0, &target->view));
+            rt_views[i] = target->view;
+        }
         VkFramebufferCreateInfo fci = {
             .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
-            .renderPass = rpass, .attachmentCount = 1, .pAttachments = &rt.view,
-            .width = (uint32_t)rtw, .height = (uint32_t)rth, .layers = 1,
+            .renderPass = rpass, .attachmentCount = (uint32_t)nout,
+            .pAttachments = rt_views, .width = (uint32_t)rtw, .height = (uint32_t)rth, .layers = 1,
         };
-        VKCHECK(vkCreateFramebuffer(dev, &fci, 0, &rt.fb));
+        VKCHECK(vkCreateFramebuffer(dev, &fci, 0, &framebuffer));
     }
 
     /* Optional device-side timing. Lack of timestamp support or query-pool
@@ -822,18 +858,35 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
     VKCHECK(vkBeginCommandBuffer(cmd, &bi));
+    /* Storage images must be in GENERAL before any compute access. */
+    if (is_compute && cfg->nsto > 0) {
+        VkImageMemoryBarrier init_barriers[MAX_SET2];
+        memset(init_barriers, 0, sizeof(init_barriers));
+        for (int i = 0; i < cfg->nsto; i++) {
+            init_barriers[i] = (VkImageMemoryBarrier) {
+                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                .srcAccessMask = 0,
+                .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+                .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                .image = cfg->sto[i].image,
+                .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
+            };
+        }
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+            0, 0, 0, 0, 0, (uint32_t)cfg->nsto, init_barriers);
+    }
     if (timestamp_pool) {
         vkCmdResetQueryPool(cmd, timestamp_pool, 0, 2);
         vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestamp_pool, 0);
     }
     if (!is_compute) {
-        VkClearValue clear;
-        memset(&clear, 0, sizeof(clear));
+        VkClearValue clears[MAX_RT];
+        memset(clears, 0, sizeof(clears));
         VkRenderPassBeginInfo rbi = {
             .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
-            .renderPass = rpass, .framebuffer = rt.fb,
+            .renderPass = rpass, .framebuffer = framebuffer,
             .renderArea = { { 0, 0 }, { (uint32_t)rtw, (uint32_t)rth } },
-            .clearValueCount = 1, .pClearValues = &clear,
+            .clearValueCount = (uint32_t)nout, .pClearValues = clears,
         };
         vkCmdBeginRenderPass(cmd, &rbi, VK_SUBPASS_CONTENTS_INLINE);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
@@ -852,20 +905,21 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
     if (timestamp_pool)
         vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamp_pool, 1);
 
-    VkImageMemoryBarrier tb = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-        .srcAccessMask = is_compute ? VK_ACCESS_SHADER_WRITE_BIT
-                                    : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-        .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
-        .oldLayout = is_compute ? VK_IMAGE_LAYOUT_GENERAL
-                                : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-        .image = rt.image,
-        .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-    };
-    vkCmdPipelineBarrier(cmd, is_compute ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT
-                                         : VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &tb);
+    VkImageMemoryBarrier output_barriers[MAX_RT];
+    memset(output_barriers, 0, sizeof(output_barriers));
+    for (int i = 0; i < nout; i++) {
+        output_barriers[i] = (VkImageMemoryBarrier) {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .srcAccessMask = is_compute ? VK_ACCESS_SHADER_WRITE_BIT : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+            .oldLayout = is_compute ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            .image = out_rts[i].image,
+            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
+        };
+    }
+    vkCmdPipelineBarrier(cmd, is_compute ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, (uint32_t)nout, output_barriers);
     VKCHECK(vkEndCommandBuffer(cmd));
     VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
                         .commandBufferCount = 1, .pCommandBuffers = &cmd };
@@ -892,81 +946,82 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
         }
     }
 
-    /* readback */
-    VkDeviceSize row = (VkDeviceSize)rt.w * rt.fmt->cpp;
-    VkDeviceSize pitch = (row + 255) & ~(VkDeviceSize)255;
-    VkDeviceSize bytes = pitch * rt.h;
-    VkBufferCreateInfo bci2 = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = bytes, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-    };
-    VkBuffer rb;
-    VKCHECK(vkCreateBuffer(dev, &bci2, 0, &rb));
-    VkMemoryRequirements req;
-    vkGetBufferMemoryRequirements(dev, rb, &req);
-    VkMemoryAllocateInfo ai = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-        .allocationSize = req.size,
-        .memoryTypeIndex = find_mem(pd, req,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
-    };
-    VkDeviceMemory rbmem;
-    VKCHECK(vkAllocateMemory(dev, &ai, 0, &rbmem));
-    VKCHECK(vkBindBufferMemory(dev, rb, rbmem, 0));
-    void *rbptr;
-    VKCHECK(vkMapMemory(dev, rbmem, 0, req.size, 0, &rbptr));
+    /* Read outputs independently. Stats describe target zero; --dump paths
+     * are ordered exactly like RenderTarget / RenderTargetN. */
+    for (int oi = 0; oi < nout; oi++) {
+        struct TexSpec *target = &out_rts[oi];
+        const VkDeviceSize row = (VkDeviceSize)target->w * target->fmt->cpp;
+        const VkDeviceSize pitch = (row + 255) & ~(VkDeviceSize)255;
+        const VkDeviceSize bytes = pitch * target->h;
+        VkBufferCreateInfo bci2 = {
+            .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = bytes,
+            .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT, .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        };
+        VkBuffer rb;
+        VKCHECK(vkCreateBuffer(dev, &bci2, 0, &rb));
+        VkMemoryRequirements req;
+        vkGetBufferMemoryRequirements(dev, rb, &req);
+        VkMemoryAllocateInfo ai = {
+            .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = req.size,
+            .memoryTypeIndex = find_mem(pd, req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
+        };
+        VkDeviceMemory rbmem;
+        VKCHECK(vkAllocateMemory(dev, &ai, 0, &rbmem));
+        VKCHECK(vkBindBufferMemory(dev, rb, rbmem, 0));
+        void *rbptr;
+        VKCHECK(vkMapMemory(dev, rbmem, 0, req.size, 0, &rbptr));
 
-    VkCommandBuffer cmd2;
-    VKCHECK(vkAllocateCommandBuffers(dev, &cai, &cmd2));
-    VkCommandBufferBeginInfo bi2 = {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
-    };
-    VKCHECK(vkBeginCommandBuffer(cmd2, &bi2));
-    VkBufferImageCopy copy = {
-        .bufferOffset = 0,
-        .bufferRowLength = (uint32_t)(pitch / (VkDeviceSize)rt.fmt->cpp),
-        .bufferImageHeight = 0,
-        .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .imageOffset = { 0, 0, 0 },
-        .imageExtent = { (uint32_t)rt.w, (uint32_t)rt.h, 1 },
-    };
-    vkCmdCopyImageToBuffer(cmd2, rt.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rb, 1, &copy);
-    VKCHECK(vkEndCommandBuffer(cmd2));
-    VkSubmitInfo si2 = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-                         .commandBufferCount = 1, .pCommandBuffers = &cmd2 };
-    VKCHECK(vkQueueSubmit(queue, 1, &si2, 0));
-    VKCHECK(vkQueueWaitIdle(queue));
+        VkCommandBuffer cmd2;
+        VKCHECK(vkAllocateCommandBuffers(dev, &cai, &cmd2));
+        VkCommandBufferBeginInfo bi2 = {
+            .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+            .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+        };
+        VKCHECK(vkBeginCommandBuffer(cmd2, &bi2));
+        VkBufferImageCopy copy = {
+            .bufferOffset = 0,
+            .bufferRowLength = (uint32_t)(pitch / (VkDeviceSize)target->fmt->cpp),
+            .bufferImageHeight = 0,
+            .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+            .imageOffset = { 0, 0, 0 },
+            .imageExtent = { (uint32_t)target->w, (uint32_t)target->h, 1 },
+        };
+        vkCmdCopyImageToBuffer(cmd2, target->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rb, 1, &copy);
+        VKCHECK(vkEndCommandBuffer(cmd2));
+        VkSubmitInfo si2 = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cmd2 };
+        VKCHECK(vkQueueSubmit(queue, 1, &si2, 0));
+        VKCHECK(vkQueueWaitIdle(queue));
 
-    char *packed = xmalloc((size_t)row * (size_t)rt.h);
-    for (int y = 0; y < rt.h; y++)
-        memcpy(packed + (size_t)y * row, (char *)rbptr + (size_t)y * pitch, (size_t)row);
-    if (cfg->stats)
-        write_stats(cfg->stats, packed, rt.w, rt.h, rt.fmt, cfg->frames,
-                    cfg->gpuTimingAvailable, cfg->gpuTimeMs,
-                    cfg->timestampValidBits, cfg->timestampPeriodNs);
-    if (cfg->dump) {
-        FILE *f = fopen(cfg->dump, "wb");
-        if (!f) die(2, "cannot write %s", cfg->dump);
-        fwrite(packed, 1, (size_t)row * (size_t)rt.h, f);
-        fclose(f);
+        char *packed = xmalloc((size_t)row * (size_t)target->h);
+        for (int y = 0; y < target->h; y++)
+            memcpy(packed + (size_t)y * row, (char *)rbptr + (size_t)y * pitch, (size_t)row);
+        if (oi == 0 && cfg->stats)
+            write_stats(cfg->stats, packed, target->w, target->h, target->fmt, cfg->frames,
+                        cfg->gpuTimingAvailable, cfg->gpuTimeMs,
+                        cfg->timestampValidBits, cfg->timestampPeriodNs);
+        if (oi < cfg->ndumps && cfg->dumps[oi]) {
+            FILE *f = fopen(cfg->dumps[oi], "wb");
+            if (!f) die(2, "cannot write %s", cfg->dumps[oi]);
+            fwrite(packed, 1, (size_t)row * (size_t)target->h, f);
+            fclose(f);
+        }
+        free(packed);
+        vkUnmapMemory(dev, rbmem);
+        vkFreeMemory(dev, rbmem, 0);
+        vkDestroyBuffer(dev, rb, 0);
+        vkFreeCommandBuffers(dev, pool, 1, &cmd2);
     }
-
-    free(packed);
-    vkUnmapMemory(dev, rbmem);
-    vkFreeMemory(dev, rbmem, 0);
-    vkDestroyBuffer(dev, rb, 0);
     vkFreeCommandBuffers(dev, pool, 1, &cmd);
-    vkFreeCommandBuffers(dev, pool, 1, &cmd2);
     if (timestamp_pool) vkDestroyQueryPool(dev, timestamp_pool, 0);
 
-    /* cleanup */
     if (!is_compute) {
-        vkDestroyFramebuffer(dev, rt.fb, 0);
-        vkDestroyImageView(dev, rt.view, 0);
-        vkDestroyImage(dev, rt.image, 0);
-        vkFreeMemory(dev, rt.mem, 0);
+        if (framebuffer) vkDestroyFramebuffer(dev, framebuffer, 0);
+        for (int i = 0; i < nout; i++) {
+            struct TexSpec *target = &out_rts[i];
+            if (target->view) vkDestroyImageView(dev, target->view, 0);
+            if (target->image) vkDestroyImage(dev, target->image, 0);
+            if (target->mem) vkFreeMemory(dev, target->mem, 0);
+        }
     }
     for (int i = 0; i < cfg->ntex; i++) {
         struct TexSpec *t = &cfg->tex[i];
@@ -1099,6 +1154,16 @@ static void parse_tex(struct TexSpec *t, const char *spec, int storage) {
     if (t->w <= 0 || t->h <= 0) die(2, "texture dims must be positive in %s", spec);
 }
 
+static void parse_rt(struct TexSpec *t, const char *spec) {
+    char fmtname[64];
+    memset(t, 0, sizeof(*t));
+    if (sscanf(spec, "%dx%d:%63s", &t->w, &t->h, fmtname) != 3)
+        die(2, "bad --rt spec %s (expected WxH:FORMAT)", spec);
+    t->fmt = fmt_of(fmtname);
+    if (!t->fmt) die(3, "unsupported render-target format '%s'", fmtname);
+    if (t->w <= 0 || t->h <= 0) die(2, "render-target dimensions must be positive in %s", spec);
+}
+
 static void parse_args(int argc, char **argv) {
     memset(&g_cfg, 0, sizeof(g_cfg));
     g_cfg.frames = 1;
@@ -1119,6 +1184,9 @@ static void parse_args(int argc, char **argv) {
         else if (!strcmp(a, "--rtformat")) {
             g_cfg.rtfmt = fmt_of(NEXT());
             if (!g_cfg.rtfmt) die(3, "unsupported rt format");
+        } else if (!strcmp(a, "--rt")) {
+            if (g_cfg.nrt >= MAX_RT) die(3, "too many render targets (max %d)", MAX_RT);
+            parse_rt(&g_cfg.rt[g_cfg.nrt++], NEXT());
         } else if (!strcmp(a, "--gx")) g_cfg.gx = atoi(NEXT());
         else if (!strcmp(a, "--gy")) g_cfg.gy = atoi(NEXT());
         else if (!strcmp(a, "--gz")) g_cfg.gz = atoi(NEXT());
@@ -1126,7 +1194,10 @@ static void parse_args(int argc, char **argv) {
         else if (!strcmp(a, "--ubo")) g_cfg.ubo = NEXT();
         else if (!strcmp(a, "--stats")) g_cfg.stats = NEXT();
         else if (!strcmp(a, "--timestamps")) g_cfg.timestamps = 1;
-        else if (!strcmp(a, "--dump")) g_cfg.dump = NEXT();
+        else if (!strcmp(a, "--dump")) {
+            if (g_cfg.ndumps >= MAX_RT) die(3, "too many output dumps (max %d)", MAX_RT);
+            g_cfg.dumps[g_cfg.ndumps++] = NEXT();
+        }
         else if (!strcmp(a, "--valid-comps")) g_cfg.validComps = atoi(NEXT());
         else if (!strcmp(a, "--device")) g_device_index = atoi(NEXT());
         else if (!strcmp(a, "--tex")) {
@@ -1144,7 +1215,11 @@ static void parse_args(int argc, char **argv) {
         die(2, "graphics run needs --vs --evs --ps --eps");
     if (g_cfg.cs && !g_cfg.ecs) die(2, "compute run needs --ecs");
     if (g_cfg.w <= 0 || g_cfg.h <= 0) die(2, "--w/--h required");
-    if (!g_cfg.rtfmt) die(2, "--rtformat required");
+    if (!g_cfg.rtfmt && g_cfg.nrt == 0) die(2, "--rtformat or --rt required");
+    if (g_cfg.nrt > 0 && !g_cfg.rtfmt) g_cfg.rtfmt = g_cfg.rt[0].fmt;
+    if (g_cfg.ndumps > 0 && g_cfg.ndumps != (g_cfg.nrt > 0 ? g_cfg.nrt : 1))
+        die(2, "number of --dump paths (%d) must match target count (%d)",
+            g_cfg.ndumps, g_cfg.nrt > 0 ? g_cfg.nrt : 1);
     if (g_cfg.frames < 1) die(2, "--frames must be >= 1");
     if (g_cfg.cs && (g_cfg.gx <= 0 || g_cfg.gy <= 0 || g_cfg.gz <= 0))
         die(2, "compute run needs --gx/--gy/--gz >= 1");

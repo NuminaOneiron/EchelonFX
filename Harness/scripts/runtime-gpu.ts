@@ -74,7 +74,7 @@ interface Args {
   fuzz: boolean; seed: number | null; fuzzVectors: number | null;
   recordGoldens: boolean; budgetMs: number | null;
   families: { classic: boolean; selector: boolean; selectorLocal: boolean; globalChain: boolean; pair: boolean };
-  gpu: GpuPolicy; device: number | null; deviceName: string | null; timestamps: boolean; repeat: number | null;
+  gpu: GpuPolicy; device: number | null; deviceName: string | null; timestamps: boolean; repeat: number | null; chain: boolean;
 }
 
 const FAMILY_NAMES = ['classic', 'selector', 'selector-local', 'global-chain', 'selector-pair'] as const;
@@ -97,7 +97,7 @@ function parseFamilies(spec: string): Args['families'] {
 
 function parseArgs(): Args {
   const argv = process.argv.slice(2);
-  const a: Args = { smoke: false, ci: false, group: [], json: false, selfTest: false, maxEffects: null, effect: null, fuzz: false, seed: null, fuzzVectors: null, recordGoldens: false, budgetMs: null, families: parseFamilies(''), gpu: 'auto', device: null, deviceName: null, timestamps: false, repeat: null };
+  const a: Args = { smoke: false, ci: false, group: [], json: false, selfTest: false, maxEffects: null, effect: null, fuzz: false, seed: null, fuzzVectors: null, recordGoldens: false, budgetMs: null, families: parseFamilies(''), gpu: 'auto', device: null, deviceName: null, timestamps: false, repeat: null, chain: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--smoke') a.smoke = true;
     else if (argv[i] === '--ci') a.ci = true;
@@ -123,10 +123,11 @@ function parseArgs(): Args {
     else if (argv[i] === '--device') a.device = Number(argv[++i]);
     else if (argv[i] === '--device-name') a.deviceName = String(argv[++i]);
     else if (argv[i] === '--timestamps') a.timestamps = true;
+    else if (argv[i] === '--chain') a.chain = true;
     else if (argv[i] === '--repeat') a.repeat = Number(argv[++i]);
     else {
       console.error(`error: unknown argument '${argv[i]}'`);
-      console.error('usage: runtime-gpu.ts [--smoke|--fuzz] [--ci] [--group NAME]... [--effect SUBSTR] [--json] [--self-test] [--max-effects N] [--seed N] [--fuzz-vectors N] [--families LIST] [--record-goldens] [--budget-ms N] [--gpu auto|native|software] [--device N] [--device-name SUBSTR] [--timestamps] [--repeat N]');
+      console.error('usage: runtime-gpu.ts [--smoke|--fuzz] [--ci] [--group NAME]... [--effect SUBSTR] [--json] [--self-test] [--max-effects N] [--seed N] [--fuzz-vectors N] [--families LIST] [--record-goldens] [--budget-ms N] [--gpu auto|native|software] [--device N] [--device-name SUBSTR] [--timestamps] [--repeat N] [--chain]');
       console.error('  --fuzz runs the classic vector families (min/max/crossed/rand/mid at uniform extremes) PLUS four deterministic sweep families (release scope; CI keeps the classic five): the selector sweep (one vector per selector index, capped at 24 — every Implementation/Quality/Depth Range/Debug/Debanding & Dithering dispatch executes with the remaining uniforms at their defaults), the selector-local sweep (the same indices with every per-system Override toggle forced on, so the LOCAL blend/depth/CA/DD/MV mode drives the shared-contract dispatch instead of the framework-global fallback), the global-chain sweep for framework groups (the real framework publish passes run with swept framework selectors and their dumped controls/motion-vector/meta outputs are bound into consumer passes with the consumer at its defaults, so the GLOBAL branches — quality/blend/CA/depth/DD globals, the motion-vector-published temporal path and the usable-depth path — execute against real published values), and the selector-pair sweep (one deterministic vector per (primary Implementation, real quality tier) pair — the cross-selector configurations the diagonal sweeps produce only by random draw).');
       console.error('  --families LIST comma-selects the fuzz families (default all: classic,selector,selector-local,global-chain,selector-pair) — used to chunk long runs (sandbox command windows cap at 10 minutes) and to re-run a single family; vector indices are family-stable so golden keys are identical whichever families ran.');
       process.exit(2);
@@ -1112,7 +1113,8 @@ function resolveSampler(mod: FxModule, name: string | null): { name: string; tex
 }
 
 /** A concrete raw texture binding (round-48 global-chain family: real
- *  framework publish outputs bound into consumer passes). */
+ *  framework publish outputs bound into consumer passes and technique-chain
+ *  mode). */
 interface TexBind { file: string; w: number; h: number; fmt: string }
 
 export function runPass(
@@ -1122,6 +1124,7 @@ export function runPass(
   uniformOverride?: { name: string; type: string; defaultValue: string }[],
   texOverrides: Map<string, TexBind> = new Map(),
   dumpFile?: string,
+  producedOutputs?: Map<string, TexBind>,
 ): PassVerdict {
   const label = `${rel}#${techniqueName}/pass${passIdx}`;
   const base: PassVerdict = { group, effect: rel, technique: techniqueName, pass: `pass${passIdx}`, kind: 'graphics', verdict: 'PASS', detail: '' };
@@ -1165,6 +1168,8 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
       '--gx', String(Math.max(1, Math.ceil(w / Math.max(1, tx)))), '--gy', String(Math.max(1, Math.ceil(h / Math.max(1, ty)))), '--gz', '1',
       '--w', String(ctx.width), '--h', String(ctx.height), '--rtformat', tr.fmt,
       '--sto', `2:0=${tr.w}x${tr.h}:${tr.fmt}`, '--stats', stats, ...deviceArgsFor()];
+    const computeDump = dumpFile ?? (producedOutputs ? path.join(ctx.tmp, `chain_${techniqueName.replace(/[^A-Za-z0-9_]/g, '_')}_${passIdx}_0.raw`) : undefined);
+    if (computeDump) args.push('--dump', computeDump);
     // sampled inputs: bind every declared set1 sampled binding with a texture
     const seenCs = new Set<string>();
     let zeroFilledInputsCs = 0;
@@ -1202,6 +1207,7 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
     if (r.status !== 0) return { ...base, verdict: 'EXEC_FAIL', detail: `vkexec exit ${r.status}: ${(r.stderr || r.stdout).split('\n')[0].slice(0, 160)}`, kind: 'compute', uniformPack };
     const s = JSON.parse(fs.readFileSync(stats, 'utf8')) as { nan_count: number; inf_count: number; all_zero: boolean; hash: string; mean: number[] };
     const verdict: PassVerdict['verdict'] = s.nan_count > 0 || s.inf_count > 0 ? 'FLAG_NAN' : s.all_zero ? 'FLAG_BLACK' : 'PASS';
+    if (producedOutputs && computeDump) producedOutputs.set(rtName, { file: computeDump, w: tr.w, h: tr.h, fmt: tr.fmt });
     const detailC = `compute ${tr.w}x${tr.h} ${tr.fmt}${verdict === 'FLAG_NAN' && zeroFilledInputsCs > 0 ? ` [unchained-input NaN: ${zeroFilledInputsCs} zero-filled RT input(s)]` : ''}${uniformOverride ? ` [fuzz]` : ''}`;
     return {
       ...base, verdict, detail: detailC, hash: s.hash, nan: s.nan_count, inf: s.inf_count,
@@ -1217,17 +1223,20 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
   const vsName = pass.entryPoints.find((e) => e.kind === 'vertex')?.name;
   const psName = pass.entryPoints.find((e) => e.kind === 'pixel')?.name;
   if (!vsName || !psName) return { ...base, verdict: 'DECLINE', detail: 'pass without both vertex and pixel entry points' };
-  if (pass.renderTargets.length > 1) return { ...base, verdict: 'DECLINE', detail: 'multi-RT (MRT) pass' };
-  const rtName = pass.renderTargets[0];
-  let rtw = ctx.width, rth = ctx.height, rtfmt = 'rgba32f';
-  if (rtName) {
-    const tex = mod.textures.find((t) => t.name === rtName);
-    rtw = evalDims(tex?.widthExpression ?? tex?.width?.toString() ?? null, ctx.width, ctx.height, 256);
-    rth = evalDims(tex?.heightExpression ?? tex?.height?.toString() ?? null, ctx.width, ctx.height, 256);
-    const f = mapFormat(tex?.format);
-    if (!f) return { ...base, verdict: 'DECLINE', detail: `unsupported RT format '${tex?.format}'` };
-    rtfmt = f === 'rgba8' ? 'rgba8' : f; // attachment formats map 1:1 in vkexec
+  if (pass.renderTargets.length > 8) return { ...base, verdict: 'DECLINE', detail: `MRT count ${pass.renderTargets.length} exceeds executor limit 8` };
+  const outputTargets: { name: string | null; w: number; h: number; fmt: string }[] = [];
+  for (const name of pass.renderTargets) {
+    const tex = mod.textures.find((t) => t.name === name);
+    const w = evalDims(tex?.widthExpression ?? tex?.width?.toString() ?? null, ctx.width, ctx.height, 256);
+    const h = evalDims(tex?.heightExpression ?? tex?.height?.toString() ?? null, ctx.width, ctx.height, 256);
+    const fmt = mapFormat(tex?.format);
+    if (!fmt) return { ...base, verdict: 'DECLINE', detail: `unsupported RT format '${tex?.format}' on ${name}` };
+    outputTargets.push({ name, w, h, fmt });
   }
+  if (outputTargets.length === 0) outputTargets.push({ name: null, w: ctx.width, h: ctx.height, fmt: 'rgba32f' });
+  const rtw = outputTargets[0].w, rth = outputTargets[0].h, rtfmt = outputTargets[0].fmt;
+  if (outputTargets.some((t) => t.w !== rtw || t.h !== rth))
+    return { ...base, verdict: 'DECLINE', detail: 'MRT targets have mismatched dimensions' };
 if (process.env.RGPU_DEBUG) console.error('      [d] vs compile');
   const vs = compileModule(ctx, effectAbs, mangled.get(vsName) ?? vsName, 'vs');
   if (!vs.spv || !vs.refl) return { ...base, verdict: 'EXEC_FAIL', detail: vs.error ?? 'compile failed' };
@@ -1240,6 +1249,8 @@ if (process.env.RGPU_DEBUG) console.error('      [d] ps compile');
   const args = ['run', '--vs', vs.spv, '--evs', vs.refl.entry, '--ps', ps.spv, '--eps', ps.refl.entry,
     '--w', String(ctx.width), '--h', String(ctx.height), '--rtw', String(rtw), '--rth', String(rth),
     '--rtformat', rtfmt, '--valid-comps', String(ps.refl.fragOutputComps), '--stats', stats, ...deviceArgsFor()];
+  for (const target of pass.renderTargets.length > 0 ? outputTargets : [])
+    args.push('--rt', `${target.w}x${target.h}:${target.fmt}`);
 if (process.env.RGPU_DEBUG) console.error('      [d] binding loop start');
   const seen = new Set<string>();
   let zeroFilledInputs = 0;
@@ -1271,10 +1282,19 @@ if (process.env.RGPU_DEBUG) console.error('      [d] binding loop start');
     fs.writeFileSync(uf, blob);
     args.push('--ubosize', String(blob.length), '--ubo', uf);
   }
-  // Round-48: optional attachment dump — the global-chain family captures
-  // the real publish-pass outputs (controls / motion vectors / meta) this
-  // way and re-binds them into consumer passes.
-  if (dumpFile) args.push('--dump', dumpFile);
+  // Dump outputs in RT order when a caller requests the primary dump or
+  // when technique-chain mode must publish them to downstream passes.
+  const outputDumpPaths: string[] = [];
+  if (dumpFile || producedOutputs) {
+    for (let i = 0; i < outputTargets.length; i++) {
+      const name = outputTargets[i].name ?? 'backbuffer';
+      const outPath = i === 0 && dumpFile
+        ? dumpFile
+        : path.join(ctx.tmp, `chain_${techniqueName.replace(/[^A-Za-z0-9_]/g, '_')}_${passIdx}_${i}_${name.replace(/[^A-Za-z0-9_]/g, '_')}.raw`);
+      outputDumpPaths.push(outPath);
+      args.push('--dump', outPath);
+    }
+  }
 if (process.env.RGPU_DEBUG) console.error(`      [d] vkexec start args=${args.map((a) => (a.length > 40 ? a.slice(0, 40) + '...' : a)).join(' ')}`);
   const {
       r, timings, gpuTimingsMs, gpuTimingAvailable,
@@ -1287,6 +1307,13 @@ if (process.env.RGPU_DEBUG) console.error(`      [d] vkexec start args=${args.ma
   if (r.status === 3) return { ...base, verdict: 'DECLINE', detail: (r.stderr || 'declined').split('\n')[0].slice(0, 160), uniformPack };
   if (r.status !== 0) return { ...base, verdict: 'EXEC_FAIL', detail: `vkexec exit ${r.status}: ${(r.stderr || r.stdout).split('\n')[0].slice(0, 160)}`, uniformPack };
   const s = JSON.parse(fs.readFileSync(stats, 'utf8')) as { nan_count: number; inf_count: number; all_zero: boolean; hash: string; mean: number[] };
+  if (producedOutputs) {
+    for (let i = 0; i < outputTargets.length; i++) {
+      const target = outputTargets[i];
+      if (target.name && outputDumpPaths[i])
+        producedOutputs.set(target.name, { file: outputDumpPaths[i], w: target.w, h: target.h, fmt: target.fmt });
+    }
+  }
   const verdict: PassVerdict['verdict'] = s.nan_count > 0 || s.inf_count > 0 ? 'FLAG_NAN' : s.all_zero ? 'FLAG_BLACK' : 'PASS';
   // NaN classification: a pass whose sampled inputs include zero-filled
   // effect textures (pass-independent execution does not chain upstream RT
@@ -1295,7 +1322,7 @@ if (process.env.RGPU_DEBUG) console.error(`      [d] vkexec start args=${args.ma
   // FXShaders AdaptiveTonemapper MainPS: compiler-embedded defaults NaN
   // identically, confirming the unchained-zero cause, not uniform packing).
   const unchained = zeroFilledInputs > 0 || isDocumentedNan(rel, techniqueName, `pass${passIdx}`);
-  const detail = `${rtw}x${rth} ${rtfmt}${verdict === 'FLAG_NAN' && unchained ? ` [unchained-input NaN: ${zeroFilledInputs} zero-filled RT input(s)${zeroFilledInputs === 0 ? ', documented exception' : ''}]` : ''}${uniformOverride ? ` [fuzz]` : ''}`;
+  const detail = `${rtw}x${rth} ${rtfmt}${outputTargets.length > 1 ? ` MRTx${outputTargets.length}` : ''}${verdict === 'FLAG_NAN' && unchained ? ` [unchained-input NaN: ${zeroFilledInputs} zero-filled RT input(s)${zeroFilledInputs === 0 ? ', documented exception' : ''}]` : ''}${uniformOverride ? ` [fuzz]` : ''}`;
   return {
     ...base, verdict, detail, hash: s.hash, nan: s.nan_count, inf: s.inf_count,
     mean: s.mean, min: s.min, max: s.max, uniformPack, allZero: s.all_zero,
@@ -1516,6 +1543,8 @@ function smoke(args: Args): number {
         // per-pass smoke (--smoke, 45s budget) is the release-grade artifact.
         const techniquesToRun = args.ci ? mod.techniques.slice(0, 1) : mod.techniques;
         for (const t of techniquesToRun) {
+          // Keep pass-produced resources scoped to this technique only.
+          const techniqueTexOverrides = new Map<string, TexBind>();
           const passes = args.ci ? t.passes.slice(0, 1) : t.passes;
           for (let pi = 0; pi < passes.length; pi++) {
             const upstreamRts = new Set<string>();
@@ -1524,7 +1553,10 @@ function smoke(args: Args): number {
             try {
               if (process.env.RGPU_VERBOSE) console.error(`    pass ${rel}#${t.name}/pass${pi} ...`);
               const tp = Date.now();
-              v = runPass(ctx, mod, abs, rel, t.name, passes[pi], pi, g.name, upstreamRts);
+              const produced = args.chain ? new Map<string, TexBind>() : undefined;
+              v = runPass(ctx, mod, abs, rel, t.name, passes[pi], pi, g.name,
+                upstreamRts, undefined, techniqueTexOverrides, undefined, produced);
+              if (produced) for (const [name, binding] of produced) techniqueTexOverrides.set(name, binding);
               if (process.env.RGPU_VERBOSE) console.error(`    pass ${rel}#${t.name}/pass${pi}: ${v.verdict} (${((Date.now() - tp) / 1000).toFixed(1)}s)`);
             } catch (e) {
               v = { group: g.name, effect: rel, technique: t.name, pass: `pass${pi}`, kind: 'graphics', verdict: 'EXEC_FAIL', detail: `driver exception: ${(e as Error).message.slice(0, 160)}` };
@@ -1568,6 +1600,7 @@ function smoke(args: Args): number {
     gpu: gpuReport(),
     host: JSON.parse(self.stdout) as unknown,
     resolution: { width, height },
+    resourceFlow: args.chain ? 'technique-chain (host readback/re-upload between pass processes)' : 'isolated-pass',
     effects,
     elapsedSec: Number(dt),
     counts,
@@ -1577,7 +1610,8 @@ function smoke(args: Args): number {
       deviceTimestampUnavailablePasses: gpuTimestampUnavailablePasses,
       hostTimedPasses,
       hostTimingField: 'timingsMs (vkexec process wall-clock; not GPU execution time)',
-      deviceTimingField: 'gpuTimingsMs (Vulkan device timestamps around draw/dispatch; excludes pipeline setup and readback)',
+      deviceTimingField: 'gpuTimingsMs (Vulkan device timestamps around draw/dispatch; excludes pipeline setup, input uploads and output readback)',
+      chainTimingCaveat: args.chain ? 'per-pass GPU time excludes host-mediated resource transfer and relaunch overhead; use external frame-time captures for full-frame cost' : null,
     },
     verdicts,
   };
@@ -1592,6 +1626,7 @@ function smoke(args: Args): number {
   } else {
     console.log(`runtime GPU smoke (${VULKAN_MODE} Vulkan, ${width}x${height}): ${effects} effects, ${verdicts.length} passes in ${dt}s`);
     console.log(`  verdicts: ${Object.entries(counts).map(([k, n]) => `${k}=${n}`).join(', ')}${timeouts > 0 ? ` (EXEC_TIMEOUT passes are CPU-budget-limited at default uniform parameters, not failures)` : ''}`);
+    if (args.chain) console.log('  resource flow: pass outputs are read back and re-uploaded as sampled inputs; transfer/process overhead is excluded from GPU timestamps');
     if (args.timestamps) {
       console.log(
         `  device timestamps: ${gpuTimestampPasses} pass(es) measured, `
@@ -2093,15 +2128,26 @@ technique FixtureCompute
 
 function fixtureMrtFx(): string {
   return `${FIX_COMMON}
-texture A { Width = 32; Height = 32; };
-texture B { Width = 32; Height = 32; };
-float4 PS_main(float4 vpos : SV_Position, float2 texcoord : TEXCOORD) : SV_Target
+texture A { Width = 32; Height = 32; Format = RGBA32F; };
+texture B { Width = 32; Height = 32; Format = RGBA32F; };
+texture C { Width = 32; Height = 32; Format = RGBA32F; };
+sampler2D SamplerA { Texture = A; };
+struct MRTResult { float4 first : SV_Target0; float4 second : SV_Target1; };
+MRTResult PS_mrt(float4 vpos : SV_Position, float2 texcoord : TEXCOORD)
 {
-  return float4(1, 0, 0, 1);
+  MRTResult o;
+  o.first = float4(0.75, 0.125, 0.25, 1.0);
+  o.second = float4(0.1, 0.8, 0.35, 1.0);
+  return o;
+}
+float4 PS_copy(float4 vpos : SV_Position, float2 texcoord : TEXCOORD) : SV_Target
+{
+  return tex2D(SamplerA, texcoord);
 }
 technique FixtureMRT
 {
-  pass { VertexShader = PostProcessVS; PixelShader = PS_main; RenderTarget = A; RenderTarget1 = B; }
+  pass { VertexShader = PostProcessVS; PixelShader = PS_mrt; RenderTarget = A; RenderTarget1 = B; }
+  pass { VertexShader = PostProcessVS; PixelShader = PS_copy; RenderTarget = C; }
 }
 `;
 }
@@ -2359,8 +2405,30 @@ OpMemberName %_struct_2 4 "Steps"
   const vC2 = runFixture(fixtureComputeFx(), 'FixtureCompute', 1);
   check('e2e: second pass of same technique executes', vC2.verdict === 'PASS', `${vC2.verdict} ${vC2.detail}`);
 
-  const vM = runFixture(fixtureMrtFx(), 'FixtureMRT', 0);
-  check('e2e: MRT pass -> DECLINE with reason', vM.verdict === 'DECLINE' && /multi-RT/.test(vM.detail), `${vM.verdict} ${vM.detail}`);
+  const mrtFx = path.join(tmp, 'fx_FixtureMRT_Chain.fx');
+  const mrtSource = fixtureMrtFx();
+  fs.writeFileSync(mrtFx, mrtSource);
+  const mrtMod = parseModule(mrtSource, 'fixture.fx');
+  const mrtTechnique = mrtMod.techniques.find((t) => t.name === 'FixtureMRT')!;
+  const mrtOutputs = new Map<string, TexBind>();
+  const vM = runPass(ctx, mrtMod, mrtFx, 'fixture.fx', 'FixtureMRT', mrtTechnique.passes[0], 0,
+    '_fixture', new Set(), undefined, new Map(), undefined, mrtOutputs);
+  check('e2e: MRT pass executes both color attachments', vM.verdict === 'PASS' && /MRTx2/.test(vM.detail), `${vM.verdict} ${vM.detail}`);
+  check('e2e: MRT output dumps preserve target names and byte sizes',
+    ['A', 'B'].every((name) => {
+      const item = mrtOutputs.get(name);
+      return !!item && fs.existsSync(item.file) && fs.statSync(item.file).size === item.w * item.h * 16;
+    }), JSON.stringify([...mrtOutputs.keys()]));
+  const chainOutputs = new Map<string, TexBind>();
+  const vChain = runPass(ctx, mrtMod, mrtFx, 'fixture.fx', 'FixtureMRT', mrtTechnique.passes[1], 1,
+    '_fixture', new Set(['A', 'B']), undefined, mrtOutputs, undefined, chainOutputs);
+  check('e2e: chained pass samples the actual MRT output',
+    vChain.verdict === 'PASS' && vChain.mean !== undefined
+      && Math.abs(vChain.mean[0] - 0.75) < 0.02
+      && Math.abs(vChain.mean[1] - 0.125) < 0.02
+      && Math.abs(vChain.mean[2] - 0.25) < 0.02,
+    `${vChain.verdict} ${JSON.stringify(vChain.mean)}`);
+  check('e2e: chained pass publishes its next render target', chainOutputs.has('C'));
   }
 
   // ---- fuzz machinery (tier-3 item 11) ----

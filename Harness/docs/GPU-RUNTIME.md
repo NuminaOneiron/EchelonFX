@@ -43,7 +43,7 @@ the remote options for real-hardware coverage.
 | `FLAG_BLACK` | executed; every pixel zero (legitimate for clamping passes on synthetic input) |
 | `FLAG_NAN` | executed; NaN/Inf present — subclassified: `[unchained-input NaN]` (upstream RTs are zero-filled in pass-independent execution, or a documented exception) vs a clean NaN (CI failure) |
 | `EXEC_TIMEOUT` | pass budget exhausted (llvmpipe CPU cost at default uniform parameters, e.g. a Radius-40 deband) — not a failure |
-| `DECLINE` | unsupported feature with reason (multi-RT passes, custom-vertex-input VS, exotic formats, macro-generated entry names) |
+| `DECLINE` | unsupported feature with reason (custom-vertex-input VS, exotic formats, macro-generated entry names, or unsupported compute MRT) |
 | `EXEC_FAIL` | compile/device error — CI failure |
 | `SKIP` | no execution host (capability-gated; exit 0) |
 
@@ -65,17 +65,24 @@ the remote options for real-hardware coverage.
 
 ### Scope and limitations (honest)
 
-- Passes execute **independently**, not as a chained frame: upstream render
-  targets read by a pass are zero-filled, so feedback/temporal passes show
-  `FLAG_NAN`/`FLAG_BLACK` artifacts of the harness, not the shader (each
-  such verdict is marked; a documented-exception list with per-case evidence
-  lives in `runtime-gpu.ts`).
-- MRT passes, custom vertex-input vertex shaders, geometry/tessellation,
-  3D textures and macro-generated entry-point names decline with reasons
-  (99 declines tree-wide in the round-9 full sweep, all classified).
+- Isolated-pass execution remains the default. With `--chain`, each technique
+  runs in pass order; every named graphics output is read back and re-uploaded
+  as a sampled input for later passes in that same technique. Missing or
+  unsupported inputs remain explicitly zero-filled/classified.
+- Graphics MRT supports up to eight attachments (subject to physical-device
+  limits), with matching dimensions and per-target formats. Output ordering
+  follows `RenderTarget`, `RenderTarget1`, etc. Compute passes currently
+  publish one storage-image output; compute MRT is not implemented.
+- `--chain` is a host-mediated validation path, not a single GPU-resident
+  frame: pass invocations are separate vkexec processes, and each link incurs
+  readback/re-upload. Per-pass Vulkan timestamps exclude that transfer and
+  process overhead. It is useful for exercising estimator and reconstruction
+  branches, not as a full-frame performance result.
+- Custom vertex-input vertex shaders, geometry/tessellation, 3D textures and
+  macro-generated entry-point names still decline with reasons.
 - Execution resolution is 320×180; effect textures execute at declared
-  sizes. Golden-frame capture (`--dump` raw readback) exists in vkexec;
-  SSIM/visual-diff goldens against chained frames are future work.
+  sizes. `--dump` writes each requested output in raw format; external
+  captures are still required for visual-diff and full-frame validation.
 
 ## 2. Round-9 results (full-tree smoke, this sandbox)
 
@@ -117,7 +124,7 @@ use option 2 only if real-hardware coverage is required.
 - `tools/native/vkexec/` — the C execution host + `build.sh` (gcc, vendored
   headers, system `libvulkan.so.1` loader).
 - `scripts/runtime-gpu.ts` — driver: `--smoke [--ci] [--group NAME]...
-  [--effect SUBSTR] [--json] [--timestamps] [--repeat N]`,
+  [--effect SUBSTR] [--json] [--timestamps] [--repeat N] [--chain]`,
   `--fuzz [--ci] [--seed N] [--fuzz-vectors N] [--record-goldens]`,
   `--budget-ms N`, `--gpu native|software`, `--self-test`.
 - `scripts/gpu-doctor.ts` — capability matrix (loader, ICDs incl.
@@ -162,9 +169,12 @@ Each pass result keeps two timing sources distinct:
 
 The initial execution is a warm-up. Hardware Vulkan and explicit repeated runs
 perform an additional warm-up; these executions are excluded from both timing
-arrays. Each measured repeat launches a fresh `vkexec` process, so these are
-isolated per-pass timings, not measurements of a chained frame or of the full
-ReShade application frame.
+arrays. Each measured repeat launches a fresh `vkexec` process. In default mode the
+pass uses isolated synthetic inputs. In `--chain` mode, pass output files
+from the preceding pass are uploaded by the next process; the chain therefore
+exercises actual named pass-to-pass resources but is not a single command
+stream or a full ReShade frame. Device timestamps still measure the individual
+draw/dispatch only and exclude upload, readback, relaunch and pipeline setup.
 
 A queue with `timestampValidBits == 0`, query-pool creation failure, or
 unavailable query results is reported as `gpuTimingAvailable: false`; no
@@ -172,10 +182,20 @@ device duration is fabricated. Software Vulkan implementations may also
 provide timestamp queries, but those values describe the software device
 implementation and must not be compared directly with hardware-GPU timings.
 
-Use the results to rank supported passes on the same device, driver and
-settings. This facility does not provide scene captures, chained render-target
-history, temporal stability measurements or end-user ReShade frame times.
-Those still require the external image and frame-time inputs described in
+Use `--chain` to include named upstream render-target dependencies:
+```sh
+bun scripts/runtime-gpu.ts --smoke --group EchelonFX \
+  --effect EchelonFX_AmbientOcclusion.fx \
+  --gpu native --chain --timestamps --repeat 12 --json
+```
+
+The same mode can be used with
+`EchelonFX_GlobalIllumination.fx` and
+`EchelonFX_VolumetricDust.fx`. This is valuable for measuring each estimator
+draw/dispatch with its actual pass inputs, but its per-pass GPU timestamps do
+not include the readback/re-upload link cost and do not represent the full
+ReShade frame. Use physical-device scene captures and external frame-time CSVs
+for visual quality and end-to-end performance acceptance; see
 `ECHELONFX-GPU-VALIDATION.md`.
 
 ## 6. Round 10: uniform-value fuzzing (tier-3 item 11) + quantized goldens (tier-3 item 10)

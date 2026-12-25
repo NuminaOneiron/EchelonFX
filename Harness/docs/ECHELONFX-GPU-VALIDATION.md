@@ -85,7 +85,7 @@ It records image metrics and writes heat-map difference images beneath
 candidate pass; investigate the heat map and the affected effect before
 considering a reviewed tolerance change.
 
-## Isolated pass profiling with Vulkan timestamps
+## Pass profiling and technique resource chains with Vulkan timestamps
 
 For supported passes, use the native Vulkan runtime's optional device timing
 rather than interpreting the `timingsMs` process measurements as GPU time.
@@ -104,7 +104,7 @@ For example, from the Harness directory:
 ```sh
 bun scripts/runtime-gpu.ts --smoke --group EchelonFX \
   --effect EchelonFX_AmbientOcclusion.fx \
-  --gpu native --timestamps --repeat 12 --json
+  --gpu native --chain --timestamps --repeat 12 --json
 ```
 
 Replace the effect substring with
@@ -116,18 +116,28 @@ contains per-pass `gpuTimingsMs` when timestamp queries are supported, plus
 host wall-clock duration of each `vkexec` process, not GPU execution time.
 
 The device query brackets the command-buffer draw/dispatch workload. It
-excludes shader compilation, Vulkan device/pipeline creation and attachment
-readback. Repeats use fresh executor processes; warm-up runs are not included
-in the timing arrays. Rank passes only within the same GPU, driver, resolution
-and toolchain configuration. Timestamp support is queue-family-specific; an
-unsupported or unavailable query is reported explicitly, never replaced with
-host wall-clock time.
+excludes shader compilation, Vulkan device/pipeline creation, source uploads
+and attachment readback. Repeats use fresh executor processes; warm-up runs
+are not included in the timing arrays. Rank passes only within the same GPU,
+driver, resolution and toolchain configuration. Timestamp support is
+queue-family-specific; unsupported or unavailable queries are reported
+explicitly, never replaced with host wall-clock time.
 
-This is diagnostic pass-level profiling, not an end-to-end frame-time result.
-The executor still runs a pass independently with synthetic inputs, not the
-full chained ReShade frame. Real effect and temporal behavior still require
-the paired scene captures and whole-frame `frametime.csv` measurements
-described below.
+Graphics MRT outputs are captured in declared target order. In `--chain`
+mode, the executor reads each attachment back to a raw file and the next pass
+uploads that file as the corresponding sampled resource. This exercises the
+real named pass dependency for AO/GI estimator and Dust reconstruction passes.
+It is deliberately a correctness/profiling bridge rather than a GPU-resident
+frame: every link crosses the host and launches another executor process.
+Consequently `gpuTimingsMs` includes only the individual shader workload;
+it excludes the upload/readback/relaunch overhead. The `timingsMs` process
+measurement includes that host-side cost for that pass invocation, but not a
+single consolidated chain cost.
+
+This remains diagnostic pass-level profiling, not an end-to-end game
+frame-time result. Use physical-device paired scene captures and external
+whole-frame `frametime.csv` measurements described below for visual and
+frame-time acceptance.
 
 ## External frame-time inputs
 
