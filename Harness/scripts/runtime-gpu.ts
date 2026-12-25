@@ -1393,6 +1393,14 @@ if (process.env.RGPU_DEBUG) console.error('      [d] vs compile');
 if (process.env.RGPU_DEBUG) console.error('      [d] ps compile');
   const ps = compileModule(ctx, effectAbs, mangled.get(psName) ?? psName, 'ps');
   if (!ps.spv || !ps.refl) return { ...base, verdict: 'EXEC_FAIL', detail: ps.error ?? 'compile failed' };
+  if (process.env.RGPU_DEBUG) {
+    console.error(`      [d] reflected sampled descriptors: ${JSON.stringify(ps.refl.descs)}`);
+    console.error(`      [d] module samplers: ${JSON.stringify(mod.samplers)}`);
+    console.error(`      [d] module textures: ${JSON.stringify(mod.textures.map((texture) => ({
+      name: texture.name, source: texture.source, width: texture.width,
+      height: texture.height, depth: texture.depth, format: texture.format,
+    }))) }`);
+  }
 
   const stats = path.join(ctx.tmp, 'stats.json');
   const args = ['run', '--vs', vs.spv, '--evs', vs.refl.entry, '--ps', ps.spv, '--eps', ps.refl.entry,
