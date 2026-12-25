@@ -119,8 +119,45 @@ export function compareMetrics(
   return out;
 }
 
-/** External frametime CSV ingest: rows of "ms" values (one per frame). */
-export function ingestFrametimes(csv: string): { samples: number; meanMs: number; p99Ms: number; fps: number } | null {
+export interface FrametimeIngestOptions {
+  /** Minimum number of measured samples required after warm-up is discarded. */
+  minimumSamples?: number;
+  /** Number of valid frame-time samples discarded from the start of the capture. */
+  warmupSamples?: number;
+}
+
+export interface FrametimeIngestResult {
+  /** Number of measured samples used for the statistics (excludes warm-up). */
+  samples: number;
+  /** Number of initial valid samples discarded as warm-up. */
+  warmupSamplesDiscarded: number;
+  meanMs: number;
+  p99Ms: number;
+  fps: number;
+}
+
+/**
+ * Ingest frame-time CSV rows in milliseconds. Invalid/out-of-range rows and
+ * headers are ignored before the configured warm-up window is removed, so a
+ * malformed line cannot consume one of the measured-sample slots.
+ *
+ * Defaults preserve the original standalone helper contract (10 measured
+ * samples, no warm-up). The benchmark command supplies its configured
+ * minSamplesForDecision and warmupSamples values explicitly.
+ */
+export function ingestFrametimes(
+  csv: string,
+  options: FrametimeIngestOptions = {},
+): FrametimeIngestResult | null {
+  const requestedMinimum = options.minimumSamples ?? 10;
+  const requestedWarmup = options.warmupSamples ?? 0;
+  const minimumSamples = Number.isFinite(requestedMinimum)
+    ? Math.max(1, Math.floor(requestedMinimum))
+    : 10;
+  const warmupSamples = Number.isFinite(requestedWarmup)
+    ? Math.max(0, Math.floor(requestedWarmup))
+    : 0;
+
   const values: number[] = [];
   for (const line of csv.split(/\r?\n/)) {
     const t = line.trim();
@@ -128,9 +165,19 @@ export function ingestFrametimes(csv: string): { samples: number; meanMs: number
     const v = Number(t.split(/[,;\s]+/)[0]);
     if (Number.isFinite(v) && v >= 0.01 && v < 10000) values.push(v);
   }
-  if (values.length < 10) return null;
-  values.sort((a, b) => a - b);
-  const mean = values.reduce((a, b) => a + b, 0) / values.length;
-  const p99 = values[Math.min(values.length - 1, Math.floor(values.length * 0.99))];
-  return { samples: values.length, meanMs: mean, p99Ms: p99, fps: 1000 / mean };
+
+  const warmupDiscarded = Math.min(warmupSamples, values.length);
+  const measured = values.slice(warmupDiscarded);
+  if (measured.length < minimumSamples) return null;
+
+  measured.sort((a, b) => a - b);
+  const mean = measured.reduce((a, b) => a + b, 0) / measured.length;
+  const p99 = measured[Math.min(measured.length - 1, Math.floor(measured.length * 0.99))];
+  return {
+    samples: measured.length,
+    warmupSamplesDiscarded: warmupDiscarded,
+    meanMs: mean,
+    p99Ms: p99,
+    fps: 1000 / mean,
+  };
 }
