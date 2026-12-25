@@ -1015,11 +1015,13 @@ export async function runPipeline(
       });
       if (ing) {
         currentMetrics.externalMeanFrameMs = Number(ing.meanMs.toFixed(3));
+        currentMetrics.externalP99FrameMs = Number(ing.p99Ms.toFixed(3));
         currentMetrics.externalFps = Number(ing.fps.toFixed(2));
         logger.info(
           `Ingested external frametimes: ${ing.samples} measured samples, `
           + `${ing.warmupSamplesDiscarded} warm-up samples discarded, `
-          + `mean ${ing.meanMs.toFixed(2)} ms (~${ing.fps.toFixed(1)} FPS)`,
+          + `mean ${ing.meanMs.toFixed(2)} ms, P99 ${ing.p99Ms.toFixed(2)} ms `
+          + `(~${ing.fps.toFixed(1)} FPS)`,
         );
       } else {
         const required = externalTiming.minSamplesForDecision + externalTiming.warmupSamples;
