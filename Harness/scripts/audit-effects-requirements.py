@@ -858,6 +858,84 @@ def audit_adaptive_lens_pass_architecture(root: Path, errors: list[str]) -> None
     ):
         errors.append(f"{rel}: vignette must remain a math-only transmission factor fused into the final composite")
 
+
+def shader_block_after(source: str, anchor: str) -> str:
+    """Extract the balanced brace block following an exact source anchor."""
+    start = source.find(anchor)
+    if start < 0:
+        return ""
+    open_brace = source.find("{", start + len(anchor))
+    if open_brace < 0:
+        return ""
+    depth = 0
+    for index in range(open_brace, len(source)):
+        if source[index] == "{":
+            depth += 1
+        elif source[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[open_brace + 1:index]
+    return ""
+
+
+def audit_hot_loop_reuse(root: Path, errors: list[str]) -> None:
+    """Protect exact invariant reuse in the AO and Dust per-pixel hot loops."""
+    ao_rel = EFFECTS["AO"]["path"]
+    ao_path = root / ao_rel
+    if not ao_path.is_file():
+        errors.append(f"{ao_rel}: missing AO source for hot-loop reuse audit")
+    else:
+        ao = strip_comments(ao_path.read_text(encoding="utf-8", errors="replace"))
+        gtao = shader_function_body(ao, "EFX_AO_GTAOVisibility")
+        required_ao = (
+            "float sampleDist0 = length(sampleDelta0);",
+            "float sampleDist1 = length(sampleDelta1);",
+            "sampleDelta0 / max(sampleDist0, 1.0e-5)",
+            "sampleDelta1 / max(sampleDist1, 1.0e-5)",
+            "saturate(sampleDist0 * falloffMul + falloffAdd)",
+            "saturate(sampleDist1 * falloffMul + falloffAdd)",
+        )
+        if not gtao or any(fragment not in gtao for fragment in required_ao):
+            errors.append(
+                f"{ao_rel}: GTAO arc taps must reuse raw sample distances for falloff "
+                "while retaining the epsilon-floored horizon denominators"
+            )
+        if "falloffBase0" in gtao or "falloffBase1" in gtao:
+            errors.append(f"{ao_rel}: GTAO arc taps still compute redundant falloff lengths")
+
+    dust_rel = EFFECTS["Dust"]["path"]
+    dust_path = root / dust_rel
+    if not dust_path.is_file():
+        errors.append(f"{dust_rel}: missing Dust source for hot-loop reuse audit")
+        return
+    dust = strip_comments(dust_path.read_text(encoding="utf-8", errors="replace"))
+    composite = shader_function_body(dust, "EFX_Dust_CompositeCore")
+    required_predicates = (
+        "const bool hazeEvalEnabled = hazeStrength > 0.0 && hazeDensity > 0.0 && !useReducedHaze;",
+        "const bool moteEvalEnabled = moteStrength > 0.0 && moteDensity > 0.0;",
+    )
+    if any(predicate not in composite for predicate in required_predicates):
+        errors.append(f"{dust_rel}: per-receiver haze/mote activity predicates must be resolved before marching")
+
+    loop = shader_block_after(composite, "for (int i = 0; i < stepCount")
+    required_loop = (
+        "if (hazeEvalEnabled)",
+        "if (moteEvalEnabled)",
+        "EFX_Dust_HazeDensity(",
+        "EFX_Dust_MoteDensity(",
+        "EFX_VCore_StepTransmittance(hazeSigma, stepLen)",
+        "EFX_VCore_StepTransmittance(moteSigma, stepLen)",
+    )
+    if not loop or any(fragment not in loop for fragment in required_loop):
+        errors.append(f"{dust_rel}: march loop must reuse resolved activity predicates for density and transmittance work")
+    forbidden_loop = (
+        "hazeStrength > 0.0 && hazeDensity > 0.0",
+        "moteStrength > 0.0 && moteDensity > 0.0",
+        "!useReducedHaze",
+    )
+    if any(fragment in loop for fragment in forbidden_loop):
+        errors.append(f"{dust_rel}: march loop repeats predicates already resolved before the loop")
+
 def shader_function_body(source: str, function_name: str) -> str:
     """Return one balanced shader function body, excluding comments."""
     clean = strip_comments(source)
@@ -1050,6 +1128,7 @@ def main() -> int:
         closure_paths |= audit_include_closure(root, framework_path, errors)
     audit_virtual_light_shafts(root, errors)
     audit_adaptive_lens_pass_architecture(root, errors)
+    audit_hot_loop_reuse(root, errors)
     audit_volumetric_occluded_step_extinction(root, errors)
 
     if errors:
@@ -1060,7 +1139,7 @@ def main() -> int:
     print(
         f"PASS: {len(EFFECTS)} effects, {tooltip_count} tooltips, "
         f"{len(closure_paths)} unique include/dependency files; "
-        "Implementation/Quality order and legacy-ID maps, local overrides, regional scoping, Virtual Lights shafts, Adaptive Lens filter topology and volumetric occluded-step extinction verified."
+        "Implementation/Quality order and legacy-ID maps, local overrides, regional scoping, Virtual Lights shafts, Adaptive Lens filter topology, AO/Dust hot-loop reuse and volumetric occluded-step extinction verified."
     )
     return 0
 
