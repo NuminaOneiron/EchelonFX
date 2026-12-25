@@ -62,9 +62,18 @@ run_chain() {
   local -a uniform_args=("$@")
   local estimator_pass
   case "$effect" in
-    EchelonFX_AmbientOcclusion.fx) estimator_pass=8 ;;
-    EchelonFX_GlobalIllumination.fx) estimator_pass=4 ;;
-    EchelonFX_VolumetricDust.fx) estimator_pass=2 ;;
+    EchelonFX_AmbientOcclusion.fx)
+      estimator_pass=8
+      uniform_args+=(--uniform "EFX_AO_DepthAvailable=true")
+      ;;
+    EchelonFX_GlobalIllumination.fx)
+      estimator_pass=4
+      uniform_args+=(--uniform "EFX_SSGI_DepthAvailable=true")
+      ;;
+    EchelonFX_VolumetricDust.fx)
+      estimator_pass=2
+      uniform_args+=(--uniform "EFX_Dust_DepthAvailable=true")
+      ;;
     *) echo "error: no active-estimator pass is defined for $effect" >&2; return 2 ;;
   esac
 
@@ -82,25 +91,18 @@ run_chain() {
     --require-nonblack-pass "$estimator_pass"
 }
 
-# The executor supplies a deterministic synthetic depth texture when no game
-# frame is attached. These hidden source uniforms represent a healthy depth
-# buffer; without them, the effects correctly take their no-depth bypass and
-# the measured estimator passes only copy neutral/black outputs.
+# The run_chain helper enables each effect's hidden depth-ready source
+# uniform, so its deterministic synthetic depth texture exercises the live
+# estimator in the default profile and every optional selector/RT sweep.
 run_chain \
   "EchelonFX_AmbientOcclusion.fx" "EchelonFX_AmbientOcclusion" 14 \
-  "$REPORT_DIR/runtime-gpu-chain-ao.json" \
-  --uniform "EFX_AO_DepthAvailable=true" \
-  || failures=$((failures + 1))
+  "$REPORT_DIR/runtime-gpu-chain-ao.json" || failures=$((failures + 1))
 run_chain \
   "EchelonFX_GlobalIllumination.fx" "EchelonFX_GlobalIllumination" 12 \
-  "$REPORT_DIR/runtime-gpu-chain-gi.json" \
-  --uniform "EFX_SSGI_DepthAvailable=true" \
-  || failures=$((failures + 1))
+  "$REPORT_DIR/runtime-gpu-chain-gi.json" || failures=$((failures + 1))
 run_chain \
   "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
-  "$REPORT_DIR/runtime-gpu-chain-dust.json" \
-  --uniform "EFX_Dust_DepthAvailable=true" \
-  || failures=$((failures + 1))
+  "$REPORT_DIR/runtime-gpu-chain-dust.json" || failures=$((failures + 1))
 
 # Optional full primary-estimator selector sweep for local hardware profiling.
 # The default CI path intentionally runs only the shipped presets above.
