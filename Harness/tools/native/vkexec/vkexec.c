@@ -29,8 +29,8 @@
  * SPIR-V contract (ReShade 6.8 FXC `--spirv --vulkan-semantics` backend,
  * one entry point per module):
  *   set 0 binding 0  = uniform cbuffer (std140-style Block)
- *   set 1 binding N  = combined image samplers (2D float, deduped per
- *                      texture unit by the compiler)
+ *   set 1 binding N  = combined image samplers (2D and supported sampled
+ *                      3D images, deduped per texture unit by the compiler)
  *   set 2 binding N  = storage images (compute writes)
  *
  * Exit codes: 0 = ran + stats written; 2 = usage; 3 = unsupported
