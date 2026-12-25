@@ -1273,6 +1273,7 @@ interface SampledBindingPlan {
 function planSampledBindings(
   mod: FxModule,
   descriptors: readonly DescEntry[],
+  upstreamRts: ReadonlySet<string> = new Set(),
 ): { bindings: SampledBindingPlan[]; error?: string } {
   const groups = new Map<string, DescEntry[]>();
   for (const descriptor of descriptors) {
@@ -1290,7 +1291,21 @@ function planSampledBindings(
       const sampler = resolveSampler(mod, descriptor.name);
       const directTexture = sampler ? undefined : resolveTextureName(mod, descriptor.name);
       const textureName = sampler?.texture ?? directTexture;
-      if (textureName) candidates.push({ descriptor, sampler, textureName });
+      const texture = textureName
+        ? mod.textures.find((item) => item.name === textureName)
+        : undefined;
+      const semantic = texture?.semantic?.toUpperCase() ?? '';
+      // Keep declared effect resources (including intermediate RTs and
+      // source-backed 3D volumes), but do not let unused ReShade BackBuffer /
+      // DepthBuffer aliases shadow them merely because they share a binding.
+      const sourceBacked = !!texture && (
+        upstreamRts.has(textureName!)
+        || !!texture.source
+        || texture.dims === '3D'
+        || (texture.depth ?? 1) > 1
+        || (semantic !== 'COLOR' && semantic !== 'DEPTH')
+      );
+      if (textureName && sourceBacked) candidates.push({ descriptor, sampler, textureName });
     }
 
     const distinctSources = new Map<string, SampledBindingPlan>();
@@ -1381,7 +1396,7 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
     if (computeDump) args.push('--dump', computeDump);
     // Bind one chosen resource per sampled descriptor binding. Prefer
     // source-declared samplers over dead ReShade globals that may alias them.
-    const computePlan = planSampledBindings(mod, cs.refl.descs);
+    const computePlan = planSampledBindings(mod, cs.refl.descs, upstreamRts);
     if (computePlan.error) return { ...base, verdict: 'DECLINE', detail: computePlan.error, kind: 'compute' };
     let zeroFilledInputsCs = 0;
     for (const binding of computePlan.bindings) {
@@ -1477,7 +1492,7 @@ if (process.env.RGPU_DEBUG) console.error('      [d] ps compile');
   for (const target of pass.renderTargets.length > 0 ? outputTargets : [])
     args.push('--rt', `${target.w}x${target.h}:${target.fmt}`);
 if (process.env.RGPU_DEBUG) console.error('      [d] binding loop start');
-  const graphicsPlan = planSampledBindings(mod, ps.refl.descs);
+  const graphicsPlan = planSampledBindings(mod, ps.refl.descs, upstreamRts);
   if (graphicsPlan.error) return { ...base, verdict: 'DECLINE', detail: graphicsPlan.error };
   if (process.env.RGPU_DEBUG) {
     console.error(`      [d] selected sampled bindings: ${JSON.stringify(graphicsPlan.bindings.map((item) => ({
@@ -1507,7 +1522,7 @@ if (process.env.RGPU_DEBUG) console.error('      [d] binding loop start');
     const isSemantic = texDecl === undefined || (texDecl.semantic ?? '').toUpperCase() !== '';
     if ((!isSemantic || hasUpstreamOutput) && !hasChainedBinding) zeroFilledInputs++;
     if (process.env.RGPU_DEBUG) console.error(`      [d] tex=${texName} zeroCount=${zeroFilledInputs}`);
-    args.push('--tex', sampledTextureArg(d.binding, t));
+    args.push('--tex', sampledTextureArg(d.binding, t, samp));
   }
   const ubo = ps.refl.descs.find((d) => d.kind === 'ubo');
   let uniformPack = 'exact';
@@ -2778,7 +2793,20 @@ OpMemberName %_struct_2 4 "Steps"
   check('e2e: fixture sampler and direct texture descriptor names resolve',
     resolveSampler(mrtMod, 'FixtureMRT__SamplerA')?.texture === 'A'
       && resolveTextureName(mrtMod, 'FixtureMRT__A') === 'A');
-  const duplicateBindingPlan = planSampledBindings(mrtMod, [
+  const descriptorPlanFixture = {
+    ...mrtMod,
+    textures: [
+      ...mrtMod.textures,
+      { name: 'BackBufferTex', semantic: 'COLOR', source: null, dims: '2D', depth: 1 },
+      { name: 'DepthBufferTex', semantic: 'DEPTH', source: null, dims: '2D', depth: 1 },
+    ],
+    samplers: [
+      ...mrtMod.samplers,
+      { name: 'ReShade__BackBuffer', texture: 'BackBufferTex', states: { MinFilter: 'LINEAR' }, line: 8, file: 'fixture.fx' },
+      { name: 'ReShade__DepthBuffer', texture: 'DepthBufferTex', states: { MinFilter: 'POINT' }, line: 9, file: 'fixture.fx' },
+    ],
+  } as FxModule;
+  const duplicateBindingPlan = planSampledBindings(descriptorPlanFixture, [
     { set: 1, binding: 0, kind: 'sampled', name: 'ReShade__BackBuffer' },
     { set: 1, binding: 1, kind: 'sampled', name: 'ReShade__DepthBuffer' },
     { set: 1, binding: 0, kind: 'sampled', name: 'FixtureMRT__SamplerA' },
