@@ -173,12 +173,14 @@ jobs:
         shell: bash
         run: bash Harness/ci/run-echelonfx-gpu-chains.sh
 
-      - name: GPU chain report verifier self-test (Windows)
+      - name: GPU runtime and chain verifier self-tests (Windows)
         id: efx-gpu-chain-verifier
         if: matrix.os == 'windows-2025'
         continue-on-error: true
         shell: pwsh
         run: |
+          bun Harness/scripts/runtime-gpu.ts --self-test
+          if ($LASTEXITCODE -ne 0) { throw "GPU runtime self-test failed: $LASTEXITCODE" }
           python Harness/scripts/verify-gpu-chain.py --self-test
           if ($LASTEXITCODE -ne 0) { throw "GPU chain report verifier self-test failed: $LASTEXITCODE" }
 
