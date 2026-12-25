@@ -458,7 +458,7 @@ foreach ($Audit in @("audit-include-hygiene.ts", "audit-shader-dead-functions.ts
 Write-Host "== round-8 annotation widget audit (informational - the tool documents its declines and always exits 0; not a gate)"
 & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\audit-ui-annotations.ts")
 Write-Host "== Vulkan technique-chain report verifier self-test =="
-& $PythonCommand @PythonPrefix (Join-Path $Root "scripts\verify-gpu-chain.py") --self-test
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\verify-gpu-chain.py") --self-test
 if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
 Write-Host "== round-9 GPU smoke gate (real lavapipe execution; capability-gated) =="
 & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --self-test
