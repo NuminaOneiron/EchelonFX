@@ -1664,7 +1664,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     }
 
     const float dustDepth = (receiverDepth >= 0.0) ? receiverDepth : EFX_SampleDepth(uv);
-    const bool hazeEvalEnabled = hazeStrength > 0.0 && hazeDensity > 0.0 && !useReducedHaze;
+    // Keep the density enable as a draw-uniform predicate for the
+    // per-step branch hint. Reduced-layer ownership is pixel-dependent, so it
+    // remains a separate guard and is folded only into the work-activity flag.
+    const bool hazeConfiguredEnabled = hazeStrength > 0.0 && hazeDensity > 0.0;
+    const bool hazeEvalEnabled = hazeConfiguredEnabled && !useReducedHaze;
     const bool moteEvalEnabled = moteStrength > 0.0 && moteDensity > 0.0;
 
     // Mote sizing controls are draw-uniform. Clamp them once per receiver
@@ -2049,18 +2053,20 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         float stepHazeDebug = 0.0;
         float stepMoteDebug = 0.0;
 
-        // Reuse the per-receiver activity predicates resolved before the
-        // march. hazeEvalEnabled already includes the reduced-layer exclusion,
-        // so this single guard replaces the former nested strength/density and
-        // !useReducedHaze tests without changing which pixels evaluate haze.
+        // Reuse the draw-uniform enable test while retaining a separate
+        // per-pixel guard for receivers already supplied by the coarse layer.
         [branch]
-        if (hazeEvalEnabled)
+        if (hazeConfiguredEnabled)
         {
-            hazeD = EFX_Dust_HazeDensity(hazePos, stepDepth, marchDistance,
-                hazeBrightGate, hazeLightResponseVal, sceneLumaAdapt, atmosphericPerspective,
-                hazeWindOffset,
-                stepHazeDebug);
-            hazeDensityDebug = max(hazeDensityDebug, stepHazeDebug);
+            [branch]
+            if (!useReducedHaze)
+            {
+                hazeD = EFX_Dust_HazeDensity(hazePos, stepDepth, marchDistance,
+                    hazeBrightGate, hazeLightResponseVal, sceneLumaAdapt, atmosphericPerspective,
+                    hazeWindOffset,
+                    stepHazeDebug);
+                hazeDensityDebug = max(hazeDensityDebug, stepHazeDebug);
+            }
         }
 
         // moteEvalEnabled is the same strength/density predicate used for
