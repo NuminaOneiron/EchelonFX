@@ -117,9 +117,9 @@ use option 2 only if real-hardware coverage is required.
 - `tools/native/vkexec/` — the C execution host + `build.sh` (gcc, vendored
   headers, system `libvulkan.so.1` loader).
 - `scripts/runtime-gpu.ts` — driver: `--smoke [--ci] [--group NAME]...
-  [--effect SUBSTR] [--json]`, `--fuzz [--ci] [--seed N] [--fuzz-vectors N]
-  [--record-goldens] [--budget-ms N]`, `--self-test` (≈56 assertions incl.
-  real end-to-end execution fixtures).
+  [--effect SUBSTR] [--json] [--timestamps] [--repeat N]`,
+  `--fuzz [--ci] [--seed N] [--fuzz-vectors N] [--record-goldens]`,
+  `--budget-ms N`, `--gpu native|software`, `--self-test`.
 - `scripts/gpu-doctor.ts` — capability matrix (loader, ICDs incl.
   `VK_DRIVER_FILES`/`VK_ICD_FILENAMES` and the vendored bundle, Xvfb,
   static validators).
@@ -128,7 +128,46 @@ use option 2 only if real-hardware coverage is required.
 - `scripts/backend-cross-validate.ts` — SPIR-V/GLSL emitted-code validation
   via the vendored spirv-val + glslang (static, always available).
 
-## 5. Round 10: uniform-value fuzzing (tier-3 item 11) + quantized goldens (tier-3 item 10)
+## 5. Per-pass Vulkan device timestamps
+
+For pass-level device timing, use `--timestamps --repeat N` with the smoke
+driver on a Vulkan queue that reports non-zero timestamp support:
+
+```sh
+bun scripts/runtime-gpu.ts --smoke --group EchelonFX \
+  --effect EchelonFX_AmbientOcclusion.fx \
+  --gpu native --timestamps --repeat 12 --json
+```
+
+Each pass result keeps two timing sources distinct:
+
+- `timingsMs` is host wall-clock time around each `vkexec` process. It
+  includes process/device/pipeline setup, queue submission, readback and host
+  overhead. It is **not** GPU execution time.
+- `gpuTimingsMs` contains Vulkan device timestamp-query durations around the
+  draw or dispatch commands, in milliseconds. It excludes shader compilation,
+  Vulkan-device/pipeline creation and attachment readback. It is emitted only
+  when the selected queue supports timestamps and the query results are valid.
+
+The initial execution is a warm-up. Hardware Vulkan and explicit repeated runs
+perform an additional warm-up; these executions are excluded from both timing
+arrays. Each measured repeat launches a fresh `vkexec` process, so these are
+isolated per-pass timings, not measurements of a chained frame or of the full
+ReShade application frame.
+
+A queue with `timestampValidBits == 0`, query-pool creation failure, or
+unavailable query results is reported as `gpuTimingAvailable: false`; no
+device duration is fabricated. Software Vulkan implementations may also
+provide timestamp queries, but those values describe the software device
+implementation and must not be compared directly with hardware-GPU timings.
+
+Use the results to rank supported passes on the same device, driver and
+settings. This facility does not provide scene captures, chained render-target
+history, temporal stability measurements or end-user ReShade frame times.
+Those still require the external image and frame-time inputs described in
+`ECHELONFX-GPU-VALIDATION.md`.
+
+## 6. Round 10: uniform-value fuzzing (tier-3 item 11) + quantized goldens (tier-3 item 10)
 
 `--fuzz` re-executes passes with DETERMINISTIC uniform vectors instead of
 parsed defaults, surfacing uniform-dependent failures that default-parameter
