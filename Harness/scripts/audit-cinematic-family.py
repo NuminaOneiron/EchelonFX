@@ -1438,11 +1438,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Volumetric Dust lifecycle must smoothly fade in/out and clamp fades to the live window",
             )
             check(
-                uniforms.get("EFX_Dust_Mote_UseSpriteTexture", ("", "false"))[1].lower() == "true"
+                uniforms.get("EFX_Dust_Mote_UseSpriteTexture", ("", "true"))[1].lower() == "false"
                 and uniforms.get("EFX_Dust_Mote_Scattering", ("", "0"))[1] == "0.75"
                 and uniforms.get("EFX_Dust_Mote_Visibility", ("", "0"))[1] == "1.0"
                 and uniforms.get("EFX_Dust_Mote_LightEmission", ("", "0"))[1] == "0.15",
-                "Volumetric Dust shipped mote defaults must render lit textured particles instead of dark extinction-only specks",
+                "Volumetric Dust defaults must render solid lit 3D particles; sprite-atlas masking stays optional and off by default",
             )
             check(
                 "EFX_Dust_MotePhaseResponse" in code
