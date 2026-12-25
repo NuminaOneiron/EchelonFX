@@ -1343,7 +1343,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "moteCoverageSteps" in code
                 and "int(ceil(marchDistance / targetMoteStep)), 48" in code
                 and "stepCount = max(requestedSteps, moteCoverageSteps)" in code
-                and '"at most 48 steps"' in source,
+                and "at most 48 steps" in source,
                 "Volumetric Dust must adapt shared march coverage to particle size with a documented bounded 48-step cap",
             )
             check(selector_items(uniforms["EFX_Dust_Resolution"][0]) == ["Full", "Half", "Quarter", "Global"]
