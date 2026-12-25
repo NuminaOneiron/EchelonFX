@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import statistics
 import sys
 from pathlib import Path
 from typing import Any
@@ -98,6 +99,15 @@ def validate_report(
         if isinstance(outputs, list):
             produced_target_count += len(outputs)
             prior_outputs.update(outputs)
+
+        host_samples = item.get("timingsMs")
+        if not isinstance(host_samples, list) or not host_samples or any(
+            not isinstance(sample, (int, float))
+            or not math.isfinite(sample)
+            or sample < 0
+            for sample in host_samples
+        ):
+            errors.append(f"{label} lacks valid host-process timing samples")
 
         timing_available = item.get("gpuTimingAvailable")
         timing_samples = item.get("gpuTimingsMs")
@@ -222,6 +232,27 @@ def main() -> int:
         f"{chain_links} upstream bindings, {targets} published targets, "
         f"{timed}/{len(verdicts)} passes with device timestamps)"
     )
+
+    def timing_summary(values: list[float]) -> str:
+        ordered = sorted(float(value) for value in values)
+        p95_index = 0.95 * (len(ordered) - 1)
+        lower = math.floor(p95_index)
+        upper = math.ceil(p95_index)
+        fraction = p95_index - lower
+        p95 = ordered[lower] * (1.0 - fraction) + ordered[upper] * fraction
+        median = statistics.median(ordered)
+        return f"median={median:.3f}ms p95={p95:.3f}ms n={len(ordered)}"
+
+    for item in verdicts:
+        host = timing_summary(item["timingsMs"])
+        gpu_samples = item.get("gpuTimingsMs") or []
+        gpu = timing_summary(gpu_samples) if item.get("gpuTimingAvailable") else "unavailable"
+        print(
+            f"  {item['pass']} {item.get('detail', '')}: "
+            f"host[{host}] device[{gpu}] "
+            f"chainedInputs={len(item['chainedInputs'])} "
+            f"producedTargets={len(item['producedTargets'])}"
+        )
     return 0
 
 
