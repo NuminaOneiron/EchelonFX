@@ -429,11 +429,11 @@ echo "== round-8 annotation widget audit (informational - the tool documents its
 echo "== round-9 GPU smoke gate (real lavapipe execution; capability-gated) =="
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/runtime-gpu.ts" --self-test || GATE_RC=1
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/runtime-gpu.ts" --smoke --ci || GATE_RC=1
-echo "== Vulkan timestamp-query contract smoke (EchelonFX AO representative pass) =="
+echo "== Vulkan timestamp-query contract smoke (single-target Adaptive Lens pass) =="
 TIMESTAMP_REPORT="$ROOT/reports/runtime-gpu-timestamp-smoke.json"
 mkdir -p "$ROOT/reports"
 if "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/runtime-gpu.ts" \
-  --smoke --ci --group EchelonFX --effect EchelonFX_AmbientOcclusion.fx \
+  --smoke --ci --group EchelonFX --effect EchelonFX_AdaptiveLens.fx \
   --gpu software --timestamps --repeat 2 --json > "$TIMESTAMP_REPORT"; then
   python3 - "$TIMESTAMP_REPORT" <<'PY'
 import json
