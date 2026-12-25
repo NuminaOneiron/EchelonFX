@@ -3823,9 +3823,12 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_BilateralUpsampleRGBA(" in src and "useReducedHaze = coarseHazeLayer.a >= 0.0;" in src
                   and "if (useReducedHaze)" in src and "hazeColor = 1.0.xxx;" in src,
                   f"{eid}: full-resolution composition must reconstruct haze, avoid double tinting and fall back on unsupported footprints")
-            check("hazeEvalEnabled = hazeStrength > 0.0 && hazeDensity > 0.0 && !useReducedHaze" in src
-                  and "if (moteEvalEnabled)" in src,
-                  f"{eid}: reduced haze must skip only the full-resolution haze march while preserving independent mote evaluation")
+            check("const bool hazeConfiguredEnabled = hazeStrength > 0.0 && hazeDensity > 0.0;" in src
+                  and "const bool hazeEvalEnabled = hazeConfiguredEnabled && !useReducedHaze;" in src
+                  and "if (hazeConfiguredEnabled)" in src
+                  and "if (!useReducedHaze)" in src
+                  and "[branch] if (moteEvalEnabled)" in src,
+                  f"{eid}: reduced haze must skip only the full-resolution haze density work while preserving independent mote evaluation")
             check("EFX_Dust_MoteDensity(motePos, effectiveMoteSize" in src
                   and "EFX_Dust_MoteSampler" in src and "EFX_Dust_RTImplementation" in src
                   and "dustAmount = saturate(1.0 - hazeTransmittance * moteTransmittance)" in src,
