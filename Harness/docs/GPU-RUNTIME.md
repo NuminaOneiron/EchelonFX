@@ -84,7 +84,11 @@ the remote options for real-hardware coverage.
   fields. The Linux CI gate uses the report verifier on the complete AO, GI,
   and Volumetric Dust techniques (14, 12, and 6 declared passes respectively),
   with timestamp metadata requested but not required to be supported by the
-  selected software Vulkan queue.
+  selected software Vulkan queue. It runs as its own Linux workflow step
+  before the broader source-family gate, so chain reports are retained even
+  when an unrelated family audit subsequently fails. Use
+  `ci/run-echelonfx-gpu-chains.sh` to reproduce the same targeted gate locally
+  with Bun, Python 3 and the software Vulkan runtime installed.
 - Custom vertex-input vertex shaders, geometry/tessellation, 3D textures and
   macro-generated entry-point names still decline with reasons.
 - Execution resolution is 320×180; effect textures execute at declared
