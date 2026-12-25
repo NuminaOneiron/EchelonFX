@@ -923,33 +923,110 @@ interface PassVerdict {
   uniformPack?: string;
   allZero?: boolean;
   vector?: number; fuzzMode?: string; seed?: number;
-  /** Wall-clock milliseconds per measured run (warm-up excluded). */
+  /** Host wall-clock milliseconds around vkexec (not device execution time). */
   timingsMs?: number[];
+  /** Vulkan command-buffer duration from device timestamp queries, when supported. */
+  gpuTimingsMs?: number[];
+  /** Null when not requested; false when requested but unsupported/unavailable. */
+  gpuTimingAvailable?: boolean | null;
+  gpuTimestampValidBits?: number;
+  gpuTimestampPeriodNs?: number;
+}
+
+export interface GpuTimestampStats {
+  available: boolean;
+  timeMs: number | null;
+  validBits: number | null;
+  periodNs: number | null;
+}
+
+/** Parse optional device timing fields without confusing host timing with GPU time. */
+export function parseGpuTimestampStats(statsText: string): GpuTimestampStats {
+  try {
+    const parsed = JSON.parse(statsText) as {
+      gpu_timing_available?: unknown;
+      gpu_time_ms?: unknown;
+      gpu_timestamp_valid_bits?: unknown;
+      gpu_timestamp_period_ns?: unknown;
+    };
+    const validBits = typeof parsed.gpu_timestamp_valid_bits === 'number'
+      && Number.isInteger(parsed.gpu_timestamp_valid_bits)
+      && parsed.gpu_timestamp_valid_bits >= 0
+      ? parsed.gpu_timestamp_valid_bits : null;
+    const periodNs = typeof parsed.gpu_timestamp_period_ns === 'number'
+      && Number.isFinite(parsed.gpu_timestamp_period_ns)
+      && parsed.gpu_timestamp_period_ns > 0
+      ? parsed.gpu_timestamp_period_ns : null;
+    const timeMs = typeof parsed.gpu_time_ms === 'number'
+      && Number.isFinite(parsed.gpu_time_ms)
+      && parsed.gpu_time_ms >= 0
+      ? parsed.gpu_time_ms : null;
+    const available = parsed.gpu_timing_available === true
+      && timeMs !== null
+      && validBits !== null && validBits > 0
+      && periodNs !== null;
+    return { available, timeMs: available ? timeMs : null, validBits, periodNs };
+  } catch {
+    return { available: false, timeMs: null, validBits: null, periodNs: null };
+  }
 }
 
 /**
  * Execute a vkexec pass with a warm-up and optional repeats.
  *
- * GPU clocks and shader caches need a first dispatch to settle, so a warm-up
- * always runs for hardware Vulkan or explicit repeats; it is excluded from the
- * timings. The last run supplies the stats file consumed by the caller.
+ * timings measures the complete vkexec process on the host. When requested,
+ * gpuTimingsMs separately records Vulkan device timestamps around the draw or
+ * dispatch commands; it excludes pipeline setup and readback.
  */
-function runVkPass(ctx: EffectCtx, args: string[]): { r: ReturnType<typeof runBin>; timings: number[] } {
+function runVkPass(ctx: EffectCtx, args: string[]): {
+  r: ReturnType<typeof runBin>;
+  timings: number[];
+  gpuTimingsMs: number[];
+  gpuTimingAvailable: boolean | null;
+  gpuTimestampValidBits: number | undefined;
+  gpuTimestampPeriodNs: number | undefined;
+} {
   const repeat = Math.max(1, CLI_ARGS?.repeat ?? 1);
   const warmup = VULKAN_MODE === 'native' || repeat > 1 ? 1 : 0;
   const timings: number[] = [];
-  let r = runBin(ctx.vkexec, args, ctx.env, ctx.budgetMs);
+  const gpuTimingsMs: number[] = [];
+  const timestampsRequested = CLI_ARGS?.timestamps ?? false;
+  const statsIndex = args.indexOf('--stats');
+  const statsPath = statsIndex >= 0 ? args[statsIndex + 1] : undefined;
+  let gpuTimingAvailable: boolean | null = timestampsRequested ? false : null;
+  let gpuTimestampValidBits: number | undefined;
+  let gpuTimestampPeriodNs: number | undefined;
+  const runArgs = timestampsRequested ? [...args, '--timestamps'] : args;
+
+  const collectGpuTiming = (): void => {
+    if (!timestampsRequested || !statsPath) return;
+    try {
+      const timing = parseGpuTimestampStats(fs.readFileSync(statsPath, 'utf8'));
+      gpuTimingAvailable = timing.available;
+      if (timing.validBits !== null) gpuTimestampValidBits = timing.validBits;
+      if (timing.periodNs !== null) gpuTimestampPeriodNs = timing.periodNs;
+      if (timing.available && timing.timeMs !== null) gpuTimingsMs.push(timing.timeMs);
+    } catch {
+      gpuTimingAvailable = false;
+    }
+  };
+
+  let r = runBin(ctx.vkexec, runArgs, ctx.env, ctx.budgetMs);
   for (let w = 0; w < warmup; w++) {
     if (r.timedOut || r.status !== 0) break;
-    r = runBin(ctx.vkexec, args, ctx.env, ctx.budgetMs);
+    r = runBin(ctx.vkexec, runArgs, ctx.env, ctx.budgetMs);
   }
   for (let i = 0; i < repeat; i++) {
     const t0 = Date.now();
-    r = runBin(ctx.vkexec, args, ctx.env, ctx.budgetMs);
+    r = runBin(ctx.vkexec, runArgs, ctx.env, ctx.budgetMs);
     timings.push(Date.now() - t0);
+    if (r.status === 0) collectGpuTiming();
     if (r.timedOut || r.status !== 0) break;
   }
-  return { r, timings };
+  return {
+    r, timings, gpuTimingsMs, gpuTimingAvailable,
+    gpuTimestampValidBits, gpuTimestampPeriodNs,
+  };
 }
 
 interface EffectCtx {
@@ -1116,14 +1193,24 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
       fs.writeFileSync(uf, blob);
       args.push('--ubosize', String(blob.length), '--ubo', uf);
     }
-    const { r, timings } = runVkPass(ctx, args);
+    const {
+      r, timings, gpuTimingsMs, gpuTimingAvailable,
+      gpuTimestampValidBits, gpuTimestampPeriodNs,
+    } = runVkPass(ctx, args);
     if (r.timedOut) return { ...base, verdict: 'EXEC_TIMEOUT', detail: 'pass budget exhausted (llvmpipe CPU cost at default uniform parameters)', kind: 'compute', uniformPack };
     if (r.status === 3) return { ...base, verdict: 'DECLINE', detail: (r.stderr || 'declined').split('\n')[0].slice(0, 160), kind: 'compute', uniformPack };
     if (r.status !== 0) return { ...base, verdict: 'EXEC_FAIL', detail: `vkexec exit ${r.status}: ${(r.stderr || r.stdout).split('\n')[0].slice(0, 160)}`, kind: 'compute', uniformPack };
     const s = JSON.parse(fs.readFileSync(stats, 'utf8')) as { nan_count: number; inf_count: number; all_zero: boolean; hash: string; mean: number[] };
     const verdict: PassVerdict['verdict'] = s.nan_count > 0 || s.inf_count > 0 ? 'FLAG_NAN' : s.all_zero ? 'FLAG_BLACK' : 'PASS';
     const detailC = `compute ${tr.w}x${tr.h} ${tr.fmt}${verdict === 'FLAG_NAN' && zeroFilledInputsCs > 0 ? ` [unchained-input NaN: ${zeroFilledInputsCs} zero-filled RT input(s)]` : ''}${uniformOverride ? ` [fuzz]` : ''}`;
-    return { ...base, verdict, detail: detailC, hash: s.hash, nan: s.nan_count, inf: s.inf_count, mean: s.mean, min: s.min, max: s.max, kind: 'compute', uniformPack, allZero: s.all_zero, timingsMs: timings };
+    return {
+      ...base, verdict, detail: detailC, hash: s.hash, nan: s.nan_count, inf: s.inf_count,
+      mean: s.mean, min: s.min, max: s.max, kind: 'compute', uniformPack, allZero: s.all_zero,
+      timingsMs: timings,
+      ...(CLI_ARGS?.timestamps ? {
+        gpuTimingsMs, gpuTimingAvailable, gpuTimestampValidBits, gpuTimestampPeriodNs,
+      } : {}),
+    };
   }
 
   // graphics pass
@@ -1189,7 +1276,10 @@ if (process.env.RGPU_DEBUG) console.error('      [d] binding loop start');
   // way and re-binds them into consumer passes.
   if (dumpFile) args.push('--dump', dumpFile);
 if (process.env.RGPU_DEBUG) console.error(`      [d] vkexec start args=${args.map((a) => (a.length > 40 ? a.slice(0, 40) + '...' : a)).join(' ')}`);
-  const { r, timings } = runVkPass(ctx, args);
+  const {
+      r, timings, gpuTimingsMs, gpuTimingAvailable,
+      gpuTimestampValidBits, gpuTimestampPeriodNs,
+    } = runVkPass(ctx, args);
   if (process.env.RGPU_DEBUG) console.error(`      [d] vkexec done status=${r.status} timedOut=${r.timedOut}`);
   if (r.timedOut) return { ...base, verdict: 'EXEC_TIMEOUT', detail: uniformOverride
     ? `pass budget exhausted (llvmpipe CPU cost at the fuzzed uniform vector)`
@@ -1206,7 +1296,14 @@ if (process.env.RGPU_DEBUG) console.error(`      [d] vkexec start args=${args.ma
   // identically, confirming the unchained-zero cause, not uniform packing).
   const unchained = zeroFilledInputs > 0 || isDocumentedNan(rel, techniqueName, `pass${passIdx}`);
   const detail = `${rtw}x${rth} ${rtfmt}${verdict === 'FLAG_NAN' && unchained ? ` [unchained-input NaN: ${zeroFilledInputs} zero-filled RT input(s)${zeroFilledInputs === 0 ? ', documented exception' : ''}]` : ''}${uniformOverride ? ` [fuzz]` : ''}`;
-  return { ...base, verdict, detail, hash: s.hash, nan: s.nan_count, inf: s.inf_count, mean: s.mean, min: s.min, max: s.max, uniformPack, allZero: s.all_zero, timingsMs: timings };
+  return {
+    ...base, verdict, detail, hash: s.hash, nan: s.nan_count, inf: s.inf_count,
+    mean: s.mean, min: s.min, max: s.max, uniformPack, allZero: s.all_zero,
+    timingsMs: timings,
+    ...(CLI_ARGS?.timestamps ? {
+      gpuTimingsMs, gpuTimingAvailable, gpuTimestampValidBits, gpuTimestampPeriodNs,
+    } : {}),
+  };
 }
 
 function groupDefFiles(groupDir: string): string[] {
