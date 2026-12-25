@@ -117,7 +117,7 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 1,
-          "lastPass": 9,
+          "lastPass": 7,
           "notes": "Current-frame adapted exposure and validity tags; pooled output. Persistent previous-frame state lives in EFX_HDR_ExposureHistoryTex."
         },
         {
@@ -141,7 +141,7 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 3,
-          "lastPass": 5,
+          "lastPass": 4,
           "notes": "32x32 per-channel min statistics; pooled scratch, early-outs to identity while Adaptive Normalization is inactive."
         },
         {
@@ -152,8 +152,8 @@
           "depth": 1,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 4,
-          "lastPass": 6,
+          "firstPass": 3,
+          "lastPass": 4,
           "notes": "32x32 per-channel max statistics; pooled scratch, early-outs to identity while Adaptive Normalization is inactive."
         },
         {
@@ -164,8 +164,8 @@
           "depth": 1,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 5,
-          "lastPass": 9,
+          "firstPass": 4,
+          "lastPass": 7,
           "notes": "Current-frame adapted measured-min result; pooled output. Persistent previous-frame state lives in EFX_HDR_NormHistoryMinTex."
         },
         {
@@ -176,8 +176,8 @@
           "depth": 1,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 6,
-          "lastPass": 9,
+          "firstPass": 4,
+          "lastPass": 7,
           "notes": "Current-frame adapted measured-max result; pooled output. Persistent previous-frame state lives in EFX_HDR_NormHistoryMaxTex."
         },
         {
@@ -188,8 +188,8 @@
           "depth": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 5,
-          "lastPass": 7,
+          "firstPass": 4,
+          "lastPass": 5,
           "notes": "Persistent measured-min history; never pooled."
         },
         {
@@ -200,8 +200,8 @@
           "depth": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 6,
-          "lastPass": 8,
+          "firstPass": 4,
+          "lastPass": 5,
           "notes": "Persistent measured-max history; never pooled."
         },
         {
@@ -210,8 +210,8 @@
           "heightScale": 0.5,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 9,
-          "lastPass": 10,
+          "firstPass": 6,
+          "lastPass": 7,
           "notes": "Half-resolution guided analysis for Guided Range Recovery (GuidedBase pass): rgb = quality-scaled ring mean, a = ring spread luma; the composite reconstructs it bilinearly instead of running the former inline full-resolution ring gather (4x lower full-resolution-equivalent gather cost at Ultra). Transient per-frame data, pooled; the pass early-outs while another implementation is selected."
         }
       ],
@@ -258,7 +258,7 @@
         }
       },
       "assets": [],
-      "notes": "Eleven-pass pipeline: a 1x1 exposure statistics target, a current-frame adapted exposure result, and an unpooled persistent exposure history; two pooled 32x32 normalization statistics grids, two current-frame adapted normalization results, and two unpooled persistent normalization histories; one pooled half-resolution Guided Range Recovery analysis target; and the full-resolution composite. All current-frame intermediates are pool-eligible; only the three previous-frame history textures remain unpooled. Color Tone owns the display transform, grading and LUT stages and should follow HDR when Highlight Expansion is selected."
+      "notes": "Eight-pass pipeline: a 1x1 exposure statistics target, a current-frame adapted exposure result, and an unpooled persistent exposure history; two pooled 32x32 normalization statistics grids written together by one MRT pass, two current-frame adapted normalization results reduced together by one MRT pass, and two unpooled persistent normalization histories stored together by one MRT pass; one pooled half-resolution Guided Range Recovery analysis target; and the full-resolution composite. All current-frame intermediates are pool-eligible; only the three previous-frame history textures remain unpooled. The paired normalization passes share each source traversal and reduce the technique from eleven passes to eight without changing the stored min/max values or frame tags. Color Tone owns the display transform, grading and LUT stages and should follow HDR when Highlight Expansion is selected."
     },
     {
       "id": "EchelonFX_ColorTone",
