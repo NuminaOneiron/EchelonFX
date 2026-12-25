@@ -35,6 +35,7 @@ resolve and HDR composite math.
 #pragma once
 
 #include "EchelonFX_Common.fxh"
+#include "EchelonFX_SceneColor.fxh"
 #include "EchelonFX_HighlightCore.fxh"
 #include "EchelonFX_Noise.fxh"
 #include "EchelonFX_Motion.fxh"
@@ -73,6 +74,7 @@ struct EFX_LightShaft_Settings
     int occlusionSteps;
     float frameIndex;
     float3 tintColor;
+    int tintMode; // -1 preserves the legacy raw-color tint path for non-UI consumers.
     float tintStrength;
     float anisotropy;
     float extinction;
@@ -359,12 +361,31 @@ float3 EFX_LightShaft_ResolveField(
 {
     float3 shaft = EFX_LightShaft_ShapeAverage(averagedScene, settings.curveStops);
 
-    // Normalize tint to unit Rec.709 luminance so color does not double as
-    // another brightness control.
-    const float3 tint = max(settings.tintColor, 0.0);
-    const float tintLuma = max(EFX_Luma(tint), 1.0e-4);
-    const float3 normalizedTint = tint / tintLuma;
-    shaft *= lerp(1.0.xxx, normalizedTint, saturate(settings.tintStrength));
+    // Adaptive Lens resolves its public tint presets through the shared
+    // Scene Color contract. Natural is an exact bypass; Source performs one
+    // tracked-emitter sample only when explicitly selected. Virtual Lights
+    // uses tintMode < 0 to preserve its existing HDR-safe normalized tint.
+    const float tintStrength = saturate(settings.tintStrength);
+    if (tintStrength > 0.0)
+    {
+        if (settings.tintMode < 0)
+        {
+            const float3 tint = max(settings.tintColor, 0.0);
+            const float tintLuma = max(EFX_Luma(tint), 1.0e-4);
+            shaft *= lerp(1.0.xxx, tint / tintLuma, tintStrength);
+        }
+        else if (settings.tintMode != EFX_PRESET_NATURAL)
+        {
+            float3 sourceTint = max(averagedScene, 0.0.xxx);
+            if (settings.tintMode == EFX_PRESET_SOURCE)
+                sourceTint = max(EFX_SampleColor(lightUV).rgb, 0.0.xxx);
+            const float3 sourceChroma = EFX_VCore_LocalChroma(sourceTint);
+            const int tintMode = min(max(settings.tintMode, EFX_PRESET_NATURAL), EFX_PRESET_CUSTOM);
+            const float3 selectedTint = EFX_ResolveColorPreset(
+                tintMode, shaft, settings.tintColor, sourceTint, sourceChroma);
+            shaft = lerp(shaft, max(selectedTint, 0.0.xxx), tintStrength);
+        }
+    }
 
     const float shaftDepthGate = EFX_LightShaft_NearDepthGate(
         pixelDepth, settings.shaftNearDepthFloor);
