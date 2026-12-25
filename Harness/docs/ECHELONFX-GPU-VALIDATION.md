@@ -41,7 +41,7 @@ ghosting or history instability.
 A useful timing run is at least 1,000 measured frames after warm-up, repeated
 five times for each build. Keep the raw per-frame values for every run; do not
 compare only a rounded average. The harness records the mean and P99 after it
-ingests a CSV with at least ten valid samples.
+ingests a CSV after discarding 10 valid warm-up samples and retaining at least 60 measured samples.
 
 ## Visual capture inputs
 
@@ -104,8 +104,10 @@ frame_ms
 ```
 
 The parser uses the first field, accepts values in [0.01, 10000) ms and requires
-at least ten valid samples. It reports sample count, mean frame time, P99 and
-mean-derived FPS. Preserve separate files for baseline and candidate runs
+at least 10 valid warm-up samples followed by 60 measured samples. The first
+10 valid samples are discarded; the measured-sample count, mean frame time,
+P99 and mean-derived FPS are then reported. An undersized file is ignored
+with a warning. Preserve separate files for baseline and candidate runs
 outside the harness input directory, then copy the selected run's CSV into the
 input directory before each benchmark. Do not concatenate repeated runs into a
 single timing set unless that aggregation is intentional and documented.
