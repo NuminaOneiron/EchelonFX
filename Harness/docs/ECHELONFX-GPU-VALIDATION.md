@@ -1,0 +1,133 @@
+# EchelonFX real-device visual and frame-time validation
+
+This protocol is for comparing a reviewed baseline build with a candidate build
+on the same physical GPU. It complements the source, compile, stress and static
+performance gates; it does not replace them.
+
+## What the current harness can and cannot establish
+
+- The normal compile, permutation and static-cost pipeline does not execute the
+  complete effect stack on a GPU.
+- The optional Vulkan runtime can execute supported passes on Mesa lavapipe,
+  but lavapipe is a CPU software renderer. Its current pass execution model
+  runs passes independently with synthetic inputs rather than chaining the
+  complete ReShade frame. Treat it as a numeric smoke test, not a visual or
+  frame-time benchmark.
+- Windows per-entry-point profiles measure HLSL/DXBC compiler work. They are
+  useful for shader-load regressions but are not GPU execution timings.
+- Visual comparison and external frame-time ingestion require captures supplied
+  from outside the harness. Without those inputs, the corresponding gates stay
+  skipped; absence of captures is not evidence of visual equivalence.
+
+## Test conditions to keep fixed
+
+For every baseline/candidate pair, record and keep the same:
+
+- GPU model, driver version, OS build, ReShade build and EchelonFX preset.
+- Display/backbuffer dimensions, refresh rate, render scale and HDR/color-space
+  mode.
+- Scene, camera transform, depth availability, motion-vector source and all
+  effect settings. Record the exact frame or simulation state used for each
+  image pair.
+- Capture tool and timing method, including whether VSync, frame caps, overlays
+  and background capture are enabled.
+
+Use the same hardware and driver for both builds. Close unrelated GPU workloads.
+Warm up the scene and shader cache before measuring. Exclude loading, compilation
+and menu interaction from frame-time samples. Capture multiple matched frames
+for temporal effects; one still image cannot measure temporal shimmer,
+ghosting or history instability.
+
+A useful timing run is at least 1,000 measured frames after warm-up, repeated
+five times for each build. Keep the raw per-frame values for every run; do not
+compare only a rounded average. The harness records the mean and P99 after it
+ingests a CSV with at least ten valid samples.
+
+## Visual capture inputs
+
+Place externally captured images under:
+
+`Harness/sandbox/input/EchelonFX/`
+
+Auto-discovery pairs files sharing a stem:
+
+```text
+Harness/sandbox/input/EchelonFX/
+  Scene01.base.png
+  Scene01.candidate.png
+  Scene01-frame0001.base.png
+  Scene01-frame0001.candidate.png
+  Scene01-frame0002.base.png
+  Scene01-frame0002.candidate.png
+```
+
+PNG, BMP and TGA are supported. JPEG and DDS are not pixel-decoded by the
+visual path. Use identical dimensions and matching scene/frame states. For
+temporal effects, include multiple matched frames, not only a single still.
+
+Alternatively, provide `pairs.json` in that directory:
+
+```json
+[
+  { "base": "Scene01.base.png", "candidate": "Scene01.candidate.png" },
+  {
+    "base": "Scene01-frame0001.base.png",
+    "candidate": "Scene01-frame0001.candidate.png",
+    "colorSpace": "srgb"
+  }
+]
+```
+
+The harness compares supplied pairs in scene-linear light using the selected
+color-space pipeline and thresholds in `Harness/config/harness.config.json`.
+It records image metrics and writes heat-map difference images beneath
+`Harness/artifacts/diffs/<runId>/`. Do not change tolerances just to make a
+candidate pass; investigate the heat map and the affected effect before
+considering a reviewed tolerance change.
+
+## External frame-time inputs
+
+Place a per-frame CSV at:
+
+```text
+Harness/sandbox/input/EchelonFX/frametime.csv
+```
+
+Use one frame time in milliseconds per line. A header and comment lines are
+ignored. For example:
+
+```csv
+frame_ms
+16.82
+16.75
+16.91
+```
+
+The parser uses the first field, accepts values in [0.01, 10000) ms and requires
+at least ten valid samples. It reports sample count, mean frame time, P99 and
+mean-derived FPS. Preserve separate files for baseline and candidate runs
+outside the harness input directory, then copy the selected run's CSV into the
+input directory before each benchmark. Do not concatenate repeated runs into a
+single timing set unless that aggregation is intentional and documented.
+
+For an external timing comparison, the performance baseline and current run
+must both contain the ingested external timing metric. The benchmark compares
+the mean frame time against the configured external regression threshold.
+Retain the raw CSVs and the capture-condition manifest alongside the report so
+that the numbers can be reproduced.
+
+## Recommended acceptance order
+
+1. Run the source-contract, UI, dependency, resource, required compile,
+   selector/quality permutation and stress checks.
+2. Run Windows entry-point profiling to identify compile-time regressions.
+3. Capture matched baseline/candidate images and run visual comparison.
+4. Capture frame-time samples on the same physical GPU and run the static +
+   external benchmark.
+5. Review source and report diffs. Only then consider accepting a visual,
+   performance or regression-golden baseline change.
+
+A regression-golden snapshot tracks effect/technique/uniform/texture structure
+and static cost metrics. It is not a render golden. A structural snapshot
+refresh must be reviewed separately from visual capture acceptance, and must
+not be used to waive an unrelated failing source-contract audit.
