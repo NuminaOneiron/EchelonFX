@@ -1555,6 +1555,13 @@ function smoke(args: Args): number {
   for (const v of verdicts) counts[v.verdict] = (counts[v.verdict] ?? 0) + 1;
   const fails = verdicts.filter((v) => v.verdict === 'EXEC_FAIL' || (v.verdict === 'FLAG_NAN' && !v.detail.includes('unchained-input NaN')));
   const timeouts = verdicts.filter((v) => v.verdict === 'EXEC_TIMEOUT').length;
+  const gpuTimestampPasses = verdicts.filter(
+    (v) => v.gpuTimingAvailable === true && (v.gpuTimingsMs?.length ?? 0) > 0,
+  ).length;
+  const gpuTimestampUnavailablePasses = args.timestamps
+    ? verdicts.filter((v) => v.gpuTimingAvailable === false).length
+    : 0;
+  const hostTimedPasses = verdicts.filter((v) => (v.timingsMs?.length ?? 0) > 0).length;
   const report = {
     tool: 'runtime-gpu --smoke',
     platform: `${process.platform}-${process.arch}`,
@@ -1564,6 +1571,14 @@ function smoke(args: Args): number {
     effects,
     elapsedSec: Number(dt),
     counts,
+    profiling: {
+      deviceTimestampsRequested: args.timestamps,
+      deviceTimestampPasses: gpuTimestampPasses,
+      deviceTimestampUnavailablePasses: gpuTimestampUnavailablePasses,
+      hostTimedPasses,
+      hostTimingField: 'timingsMs (vkexec process wall-clock; not GPU execution time)',
+      deviceTimingField: 'gpuTimingsMs (Vulkan device timestamps around draw/dispatch; excludes pipeline setup and readback)',
+    },
     verdicts,
   };
   const reportDir = path.join(harnessRoot, 'reports');
@@ -1577,6 +1592,13 @@ function smoke(args: Args): number {
   } else {
     console.log(`runtime GPU smoke (${VULKAN_MODE} Vulkan, ${width}x${height}): ${effects} effects, ${verdicts.length} passes in ${dt}s`);
     console.log(`  verdicts: ${Object.entries(counts).map(([k, n]) => `${k}=${n}`).join(', ')}${timeouts > 0 ? ` (EXEC_TIMEOUT passes are CPU-budget-limited at default uniform parameters, not failures)` : ''}`);
+    if (args.timestamps) {
+      console.log(
+        `  device timestamps: ${gpuTimestampPasses} pass(es) measured, `
+        + `${gpuTimestampUnavailablePasses} pass(es) without supported results; `
+        + `timingsMs remains host process wall-clock time`,
+      );
+    }
     for (const v of fails.slice(0, 20)) console.log(`  [${v.verdict}] [${v.group}] ${v.effect} ${v.technique}/${v.pass}: ${v.detail}`);
   }
   return fails.length === 0 ? 0 : 1;
@@ -2113,6 +2135,45 @@ export function selfTestSuite(): number {
     if (ok) console.log(`  ok  ${name}`);
     else { console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ''}`); failed++; }
   };
+
+  // Device timestamps are distinct from the host-side Date.now() measurements.
+  const validGpuTiming = parseGpuTimestampStats(JSON.stringify({
+    gpu_timing_available: true,
+    gpu_time_ms: 2.75,
+    gpu_timestamp_valid_bits: 36,
+    gpu_timestamp_period_ns: 1.0,
+  }));
+  check(
+    'GPU timing: valid device query is accepted',
+    validGpuTiming.available && validGpuTiming.timeMs === 2.75
+      && validGpuTiming.validBits === 36 && validGpuTiming.periodNs === 1.0,
+  );
+  const unsupportedGpuTiming = parseGpuTimestampStats(JSON.stringify({
+    gpu_timing_available: false,
+    gpu_time_ms: null,
+    gpu_timestamp_valid_bits: 0,
+    gpu_timestamp_period_ns: 1.0,
+  }));
+  check(
+    'GPU timing: unsupported queue is explicit and has no fabricated duration',
+    !unsupportedGpuTiming.available && unsupportedGpuTiming.timeMs === null
+      && unsupportedGpuTiming.validBits === 0,
+  );
+  const malformedGpuTiming = parseGpuTimestampStats('not-json');
+  check(
+    'GPU timing: malformed stats are unavailable rather than a numeric result',
+    !malformedGpuTiming.available && malformedGpuTiming.timeMs === null,
+  );
+  const invalidGpuDuration = parseGpuTimestampStats(JSON.stringify({
+    gpu_timing_available: true,
+    gpu_time_ms: -1,
+    gpu_timestamp_valid_bits: 36,
+    gpu_timestamp_period_ns: 1.0,
+  }));
+  check(
+    'GPU timing: negative duration is rejected',
+    !invalidGpuDuration.available && invalidGpuDuration.timeMs === null,
+  );
 
   // reflection parser tests (pure)
   const dis1 = `OpEntryPoint Fragment %165 "E__PS" %gl_FragCoord %in %out
