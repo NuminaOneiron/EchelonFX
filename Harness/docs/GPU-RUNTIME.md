@@ -78,6 +78,12 @@ the remote options for real-hardware coverage.
   readback/re-upload. Per-pass Vulkan timestamps exclude that transfer and
   process overhead. It is useful for exercising estimator and reconstruction
   branches, not as a full-frame performance result.
+- The dedicated chain runner defaults to lavapipe with one measured sample for
+  CI correctness. For local profiling on a Vulkan-capable machine, run
+  `RGPU_CHAIN_GPU=native RGPU_CHAIN_REPEAT=12 bash ci/run-echelonfx-gpu-chains.sh`
+  from the Harness directory. The verifier prints per-pass host-process and
+  device-timestamp median/p95 values when supported; the host values include
+  process launch and transfer overhead, while device timestamps exclude them.
 - Chain-mode reports expose `chainedInputs`, `missingChainedInputs`, and
   `producedTargets` per pass. These distinguish a real prior-pass binding
   from a zero-filled fallback; isolated-pass reports do not include these
