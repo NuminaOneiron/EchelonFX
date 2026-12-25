@@ -2122,7 +2122,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Luminance Hue", "Source", "Custom",
     ]
     shaft_tint_items = (
-        selector_items(lens, "EFX_AL_ShaftTintMode")
+        selector_items(shaft_tint_mode.group("meta"))
         if shaft_tint_mode is not None else []
     )
     check(
