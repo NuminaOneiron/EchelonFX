@@ -710,6 +710,154 @@ def audit_virtual_light_shafts(root: Path, errors: list[str]) -> None:
 
 
 
+
+def audit_adaptive_lens_pass_architecture(root: Path, errors: list[str]) -> None:
+    """Protect the existing exact/region-safe Adaptive Lens filter topology.
+
+    The dirt chain is iterative and thresholded at every axis stage, so it is
+    not a linear convolution that can be replaced by one wider Gaussian.
+    The flare chain already uses bilinear tap pairing on a separable Gaussian.
+    Vignette transmission is evaluated in the final composite, not a separate
+    full-screen image pass.
+    """
+    rel = EFFECTS["AL"]["path"]
+    path = root / rel
+    if not path.is_file():
+        errors.append(f"{rel}: missing Adaptive Lens source")
+        return
+
+    clean = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
+    pass_names = re.findall(r"\bpass\s+([A-Za-z_]\w*)\s*\{", clean)
+    expected_dirt = ["AmbientDirtBrightPass"] + [
+        name for iteration in range(1, 13)
+        for name in (f"AmbientDirtH{iteration}", f"AmbientDirtV{iteration}")
+    ]
+    dirt_start = next(
+        (index for index in range(len(pass_names) - len(expected_dirt) + 1)
+         if pass_names[index:index + len(expected_dirt)] == expected_dirt),
+        None,
+    )
+    if dirt_start is None:
+        errors.append(f"{rel}: ambient dirt must retain the bright-pass and twelve ordered H/V ping-pong iterations")
+    if len(pass_names) != 42 or pass_names[-1:] != ["AdaptiveLens"]:
+        errors.append(f"{rel}: unexpected Adaptive Lens technique pass topology ({len(pass_names)} passes)")
+
+    def pass_body(name: str) -> str:
+        match = re.search(
+            r"\bpass\s+" + re.escape(name) + r"\s*\{([^{}]*)\}",
+            clean,
+        )
+        return match.group(1) if match else ""
+
+    for texture_name in ("EFX_AL_AlInTex", "EFX_AL_AlOutTex"):
+        texture = re.search(
+            r"\btexture\s+" + re.escape(texture_name)
+            + r"\s*<([^>]*)>\s*\{([^}]*)\}",
+            clean,
+        )
+        if not texture:
+            errors.append(f"{rel}: missing pooled ambient-dirt scratch texture {texture_name}")
+            continue
+        annotations, descriptor = texture.groups()
+        if (
+            not re.search(r"\bpooled\s*=\s*true\b", annotations)
+            or not re.search(r"\bWidth\s*=\s*BUFFER_WIDTH\s*/\s*16\b", descriptor)
+            or not re.search(r"\bHeight\s*=\s*BUFFER_HEIGHT\s*/\s*16\b", descriptor)
+            or not re.search(r"\bFormat\s*=\s*RGBA32F\b", descriptor)
+        ):
+            errors.append(f"{rel}: {texture_name} must remain pooled 1/16-resolution RGBA32F scratch")
+
+    for iteration in range(1, 13):
+        for axis, shader, target in (
+            ("H", "EFX_AL_AlHGB", "EFX_AL_AlOutTex"),
+            ("V", "EFX_AL_AlVGB", "EFX_AL_AlInTex"),
+        ):
+            name = f"AmbientDirt{axis}{iteration}"
+            body = pass_body(name)
+            if not body:
+                errors.append(f"{rel}: missing {name} pass")
+                continue
+            if (
+                f"PixelShader = {shader};" not in body
+                or f"RenderTarget = {target};" not in body
+            ):
+                errors.append(f"{rel}: {name} must preserve the H/V scratch ping-pong mapping")
+
+    for function_name, sampler in (
+        ("EFX_AL_AlHGB", "EFX_AL_AlInSampler"),
+        ("EFX_AL_AlVGB", "EFX_AL_AlOutSampler"),
+    ):
+        body = shader_function_body(clean, function_name)
+        fetch_count = len(re.findall(r"\btex2D\s*\(\s*" + sampler + r"\b", body))
+        gate_expression = (
+            "max(hgb.rgb - EFX_AL_AmbientDirtGate, 0.0)"
+            if function_name == "EFX_AL_AlHGB"
+            else "max(vgb.rgb - EFX_AL_AmbientDirtGate, 0.0)"
+        )
+        if (
+            not body
+            or fetch_count != 9
+            or gate_expression not in body
+            or "sampleOffsets[5]" not in body
+            or "sampleWeights[5]" not in body
+            or "stepMult = 1.08" not in body
+            or "EFX_AL_AmbientDirtLightInt <= 0.0 && debugMode != 7" not in body
+        ):
+            errors.append(
+                f"{rel}: {function_name} must retain its gated 9-tap axis kernel and zero-work guard"
+            )
+
+    dirt_detect = shader_function_body(clean, "EFX_AL_AlDetectHigh")
+    if "EFX_AL_AmbientDirtLightInt <= 0.0 && debugMode != 7" not in dirt_detect:
+        errors.append(f"{rel}: ambient-dirt bright pass must bypass inactive output except its diagnostic view")
+
+    gaussian = shader_function_body(clean, "EFX_AL_GaussBlur22")
+    if (
+        "blurOffsets[6]" not in gaussian
+        or "blurWeights[6]" not in gaussian
+        or not re.search(r"for\s*\(\s*int\s+i\s*=\s*1\s*;\s*i\s*<\s*6\s*;\s*\+\+\s*i\s*\)", gaussian)
+        or len(re.findall(r"\btex2Dlod\s*\(", gaussian)) != 3
+        or "coord + offset" not in gaussian
+        or "coord - offset" not in gaussian
+    ):
+        errors.append(f"{rel}: flare Gaussian must keep the center plus five paired bilinear offsets (11 effective samples)")
+
+    for sampler_name in ("EFX_AL_Flare1Sampler", "EFX_AL_Flare2Sampler"):
+        sampler = re.search(
+            r"\bsampler\s+" + re.escape(sampler_name) + r"\s*\{([^}]*)\}",
+            clean,
+        )
+        if not sampler or not all(
+            re.search(r"\b" + key + r"\s*=\s*LINEAR\b", sampler.group(1))
+            for key in ("MinFilter", "MagFilter")
+        ):
+            errors.append(f"{rel}: {sampler_name} must use linear filtering for exact Gaussian tap pairing")
+
+    flare_start = next(
+        (index for index in range(len(pass_names) - 2)
+         if pass_names[index:index + 3] == ["FlarePass0", "FlareBlurV", "FlareBlurH"]),
+        None,
+    )
+    if flare_start is None:
+        errors.append(f"{rel}: flare extraction and vertical/horizontal blur passes must remain ordered")
+    if (
+        "EFX_AL_GaussBlur22(texcoord, EFX_AL_Flare1Sampler, blurMult, true)" not in shader_function_body(clean, "EFX_AL_FlareBlurV")
+        or "EFX_AL_GaussBlur22(texcoord, EFX_AL_Flare2Sampler, blurMult, false)" not in shader_function_body(clean, "EFX_AL_FlareBlurH")
+    ):
+        errors.append(f"{rel}: flare blur stages must preserve their source textures and vertical-then-horizontal directions")
+
+    composite = shader_function_body(clean, "EFX_AL_Pixel")
+    vignette = shader_function_body(clean, "EFX_AL_VignetteFactor")
+    if (
+        "EFX_AL_VignetteFactor(" not in composite
+        or "rawRGB *= vignetteTransmission;" not in composite
+        or not vignette
+        or re.search(r"\btex2D(?:lod)?\s*\(", vignette)
+        or not re.search(r"\bpass\s+AdaptiveLens\s*\{", clean)
+        or re.search(r"\bpass\s+(?:Lens)?Vignette(?:Apply|Composite|Pass)\w*\s*\{", clean)
+    ):
+        errors.append(f"{rel}: vignette must remain a math-only transmission factor fused into the final composite")
+
 def shader_function_body(source: str, function_name: str) -> str:
     """Return one balanced shader function body, excluding comments."""
     clean = strip_comments(source)
@@ -901,6 +1049,7 @@ def main() -> int:
     if framework_path.is_file():
         closure_paths |= audit_include_closure(root, framework_path, errors)
     audit_virtual_light_shafts(root, errors)
+    audit_adaptive_lens_pass_architecture(root, errors)
     audit_volumetric_occluded_step_extinction(root, errors)
 
     if errors:
@@ -911,7 +1060,7 @@ def main() -> int:
     print(
         f"PASS: {len(EFFECTS)} effects, {tooltip_count} tooltips, "
         f"{len(closure_paths)} unique include/dependency files; "
-        "Implementation/Quality order and legacy-ID maps, local overrides, regional scoping, Virtual Lights shafts and volumetric occluded-step extinction verified."
+        "Implementation/Quality order and legacy-ID maps, local overrides, regional scoping, Virtual Lights shafts, Adaptive Lens filter topology and volumetric occluded-step extinction verified."
     )
     return 0
 
