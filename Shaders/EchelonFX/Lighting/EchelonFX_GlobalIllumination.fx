@@ -2016,8 +2016,16 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // 1 - step/16 form).
             float3 giSamplePos = EFX_RT_ViewPos(sampleUV, neighborDepth, giTanV, giTanH);
             float3 giToSample = giSamplePos - giPosC;
-            float giNDotD = max(0.0, dot(giNormal, EFX_SafeNormalize(giToSample)));
-            float giDistFalloff = 1.0 / (1.0 + length(giToSample) * 8.0);
+            // Share the vector-length dot product between normalization and
+            // distance falloff. This preserves EFX_SafeNormalize's exact
+            // epsilon floor while avoiding a second identical dot reduction
+            // in every accepted gather tap.
+            const float giDistanceSq = dot(giToSample, giToSample);
+            const float3 giSampleDirection = giToSample
+                * rsqrt(max(giDistanceSq, EFX_EPSILON));
+            const float giDistance = sqrt(giDistanceSq);
+            float giNDotD = max(0.0, dot(giNormal, giSampleDirection));
+            float giDistFalloff = 1.0 / (1.0 + giDistance * 8.0);
             // Depth bias: a tolerance subtracted from the depth difference so
             // curved or rough surfaces do not over-reject their own bleeding
 
