@@ -22,7 +22,8 @@ SOFTWARE.
 
 EchelonFX | Diffusion
 
-Softens bright highlights with film-style diffusion and optional halation.
+Softens bright highlights with selectable film-style diffusion models and
+optional halation.
 
 ===============================================================================*/
 
@@ -52,11 +53,27 @@ uniform bool  EFX_Diffusion_DepthAvailable < source = "bufready_depth"; hidden =
 // Halation group configures its separately gated spectral-scatter stage.
 // ---------------------------------------------------------------------------
 uniform int EFX_Diffusion_Implementation < ui_category = "Diffusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Black Pro-Mist\0Pro-Mist / Soft FX\0Vintage Film Halation\0Optical Printing Glow\0"; ui_tooltip =
-        "Selects the diffusion model:\n"
-        "Black Pro-Mist adds a darker contrast veil.\n"
-        "Pro-Mist / Soft FX creates a highlight-keyed soft veil.\n"
-        "Vintage Film Halation adds warm spectral backscatter.\n"
-        "Optical Printing Glow combines broad and tight gathers.";  ui_category_closed = 1;> = 1;
+        "*******************************************************************************\n"
+        "*                            EchelonFX | Diffusion                            *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Softens bright highlights with selectable diffusion responses and a       *\n"
+        "*   separately controlled halation stage.                                     *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Black Pro-Mist: adds a darker contrast veil.                             *\n"
+        "*                                                                             *\n"
+        "* 2. Pro-Mist / Soft FX: creates a highlight-keyed soft veil.                 *\n"
+        "*                                                                             *\n"
+        "* 3. Vintage Film Halation: adds warm spectral backscatter.                   *\n"
+        "*                                                                             *\n"
+        "* 4. Optical Printing Glow: combines broad and tight light gathers.           *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   Enable Halation controls the halation sub-stage independently of the      *\n"
+        "*   diffusion model.                                                          *\n"
+        "*******************************************************************************\n"
+    ;  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_Diffusion_Implementation_Stable()

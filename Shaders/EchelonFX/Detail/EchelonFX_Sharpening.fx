@@ -22,7 +22,8 @@ SOFTWARE.
 
 EchelonFX | Sharpening
 
-Enhances local detail with spatial sharpening and shared edge protection.
+Enhances fine detail with selectable edge-aware, directional, and
+multiscale sharpening filters.
 
 ===============================================================================*/
 
@@ -50,9 +51,30 @@ uniform int EFX_Sharp_Implementation <
     ui_category = "Sharpening"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "High-Pass Residual\0Adaptive Contrast\0Edge-Adaptive Amplification\0Weighted Neural-Style Residual\0Directional Edge Sharpening\0Multi-Scale Residual\0Variable-Sigma (NVGFE)\0Robust Contrast Adaptive (RCAS)\0Laplacian-Inspired Detail Remap\0";
     ui_tooltip =
-        "Selects a sharpening kernel, from high-pass residuals\n"
-        "through directional and multi-scale filters to RCAS and\n"
-        "a Laplacian-inspired local detail remap.\n";
+        "*******************************************************************************\n"
+        "*                           EchelonFX | Sharpening                            *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Sharpens local image detail with selectable residual, edge-adaptive,      *\n"
+        "*   directional, and multiscale filters.                                      *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. High-Pass Residual and Adaptive Contrast: sharpen local residual detail  *\n"
+        "*    with fixed or contrast-aware gain.                                       *\n"
+        "*                                                                             *\n"
+        "* 2. Edge-Adaptive Amplification, Weighted Neural-Style Residual, and         *\n"
+        "*    Directional Edge Sharpening: adapt sharpening to local structure and     *\n"
+        "*    edge direction.                                                          *\n"
+        "*                                                                             *\n"
+        "* 3. Multi-Scale Residual, Variable-Sigma (NVGFE), RCAS, and                  *\n"
+        "*    Laplacian-Inspired Detail Remap: use scale-dependent or                  *\n"
+        "*    contrast-adaptive detail enhancement.                                    *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   These are spatial sharpening methods; increase Strength and local gain    *\n"
+        "*   carefully to avoid emphasizing noise or edge ringing.                     *\n"
+        "*******************************************************************************\n"
+    ;
  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the original shader implementation ID.

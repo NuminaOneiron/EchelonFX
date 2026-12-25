@@ -22,7 +22,8 @@ SOFTWARE.
 
 EchelonFX | Framework
 
-Provides shared controls and per-frame data used by EchelonFX effects.
+Provides shared quality, compositing, depth, motion, and sampling controls
+used by EchelonFX effects.
 
 ===============================================================================*/
 
@@ -66,11 +67,28 @@ uniform int EFX_Framework_Quality <
     ui_type = "combo";
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0";
     ui_tooltip =
-        "Shared quality tier used by effects whose local Quality\n"
-        "selector is set to Global. Performance minimizes GPU cost;\n"
-        "Balanced balances fidelity and speed; Quality increases\n"
-        "detail; Ultra selects the highest supported quality tier.\n"
-        ""; ui_category_closed = 1;> = 1;
+        "*******************************************************************************\n"
+        "*                            EchelonFX | Framework                            *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Centralizes shared presentation controls and per-frame services consumed  *\n"
+        "*   by EchelonFX effects.                                                     *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Shared presentation: global quality, internal resolution, blend mode,    *\n"
+        "*    opacity, and depth-range controls.                                       *\n"
+        "*                                                                             *\n"
+        "* 2. Global image processing: film grain, chromatic aberration, debanding,    *\n"
+        "*    and dithering.                                                           *\n"
+        "*                                                                             *\n"
+        "* 3. Shared services: depth validation, motion-vector estimation, adaptive    *\n"
+        "*    sampling, ray tracing, and radiance-reservoir history.                   *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   Effects inherit the global quality tier when their local Quality selector *\n"
+        "*   is set to Global. Per-effect overrides take precedence where available.   *\n"
+        "*******************************************************************************\n"
+    ; ui_category_closed = 1;> = 1;
 uniform int EFX_Framework_Resolution <
     ui_category = "Quality";
     ui_label = "Resolution";

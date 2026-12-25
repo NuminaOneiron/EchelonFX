@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Volumetric Dust
 
-Renders depth-aware dust haze and animated motes with optional volumetric
-lighting.
+Renders depth-aware dust haze and animated motes with optional ray-traced
+volumetric lighting.
 
 ===============================================================================*/
 
@@ -98,9 +98,27 @@ sampler2D EFX_Dust_QuarterHazeLayerPoint
 //    scene-aware responses both elements read)
 // ===========================================================================
 uniform int EFX_Dust_Implementation < ui_category = "Volumetric Dust"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Dust Haze\0Dust Motes\0Haze + Motes (Composite)\0"; ui_tooltip =
-        "Choose haze, animated motes, or both in one shared\n"
-        "volume march. Ray-traced lighting is configured separately\n"
-        "in the Ray Tracing group. Requires usable game depth.";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n"
+        "*                         EchelonFX | Volumetric Dust                         *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Renders depth-aware dust haze and animated motes, with optional           *\n"
+        "*   scene-lighting contributions.                                             *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Dust Haze: renders a continuous, depth-aware dust density field.         *\n"
+        "*                                                                             *\n"
+        "* 2. Dust Motes: renders animated particle-like motes with separate motion    *\n"
+        "*    and lifecycle controls.                                                  *\n"
+        "*                                                                             *\n"
+        "* 3. Haze + Motes (Composite): combines both components in one shared volume  *\n"
+        "*    march.                                                                   *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   Requires usable game depth. Ray-traced lighting is configured separately  *\n"
+        "*   in the Ray Tracing group.                                                 *\n"
+        "*******************************************************************************\n"
+    ;  ui_category_closed = 1;> = 0;
 
 uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Base volume-march quality is 8/12/16/20 steps. When motes are\n"

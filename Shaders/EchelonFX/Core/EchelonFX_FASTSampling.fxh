@@ -1,21 +1,50 @@
-/*==============================================================================
- EchelonFX | FAST spatiotemporal sampling
+/*===============================================================================
 
- This header consumes EA's published UniformCircle FAST sequence as a 3D
- 128x128x32 sample volume. The 32 frames are stored as two DX10 3D DDS files
- because each source file is a 16-slice volume. The sample index is extended
- through the full 128x128x32 period using EA's invertible 1D shuffle and
- Hilbert mapping for cycle offsets.
+ _____     _          _             _______  __
+| ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
+|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
 
- ReShade 5.9 introduced 3D texture/DDS support. Older runtimes do not compile
- this resource or its consumers; each effect retains its pre-existing R2/
- procedural fallback. FAST is opt-in in the consuming effect's UI.
+MIT License
 
- Source data: Electronic Arts, "Importance-Sampled Filter-Adapted
- Spatio-Temporal Sampling With General Distributions" (2025), UniformCircle
- sample sequence, 32 PNG frames at 128x128. Redistribution terms and source
- provenance are included beside the converted textures.
-==============================================================================*/
+Copyright (c) 2026 Numina Oneiron
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+
+EchelonFX | FAST Spatiotemporal Sampling
+
+Provides optional 3D UniformCircle FAST samples and frame-indexed accessors
+for effects on supported ReShade runtimes, with existing fallback paths
+retained on older versions.
+
+=============================================================================*/
+
+/*
+ * FAST sample data and runtime compatibility:
+ * This header consumes Electronic Arts' published UniformCircle FAST sequence
+ * as a 3D 128x128x32 sample volume. The 32 frames are stored as two DX10 3D DDS
+ * files because each source file is a 16-slice volume. The sample index is
+ * extended through the full 128x128x32 period using EA's invertible 1D shuffle
+ * and Hilbert mapping for cycle offsets.
+ *
+ * ReShade 5.9 introduced 3D texture/DDS support. Older runtimes do not compile
+ * this resource or its consumers; each effect retains its pre-existing R2/
+ * procedural fallback. FAST is opt-in in the consuming effect's UI.
+ *
+ * Source data: Electronic Arts, "Importance-Sampled Filter-Adapted
+ * Spatio-Temporal Sampling With General Distributions" (2025), UniformCircle
+ * sample sequence, 32 PNG frames at 128x128. Redistribution terms and source
+ * provenance are included beside the converted textures.
+ */
 #pragma once
 
 #if defined(__RESHADE__) && (__RESHADE__ >= 50900)

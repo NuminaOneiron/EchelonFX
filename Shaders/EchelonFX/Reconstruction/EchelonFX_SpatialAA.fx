@@ -22,17 +22,38 @@ SOFTWARE.
 
 EchelonFX | Spatial Anti-Aliasing
 
-Reduces spatial aliasing with single-pass edge detection and neighborhood
-resolves.
+Reduces jagged edges with luminance-, color-, directional-, and
+pattern-based spatial resolve methods.
 
 ===============================================================================*/
 
 #include "../Core/EchelonFX_Kernel.fxh"
 uniform int EFX_AA_Implementation < ui_category = "Spatial Anti-Aliasing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Luma Edge AA\0Color Edge AA\0Soft Spatial AA\0Directional 8-Tap Resolve\0SMAA-Style Edge Detect\0"; ui_tooltip =
-        "Luma Edge: luminance-based detection. Color Edge: per-\n"
-        "channel detection. Soft Spatial: center-weighted averaging.\n"
-        "Directional 8-Tap: resolves across the dominant edge.\n"
-        "SMAA-Style: subpixel offset and local pattern analysis.";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n"
+        "*                      EchelonFX | Spatial Anti-Aliasing                      *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Reduces spatial edge aliasing using selectable neighborhood detection and *\n"
+        "*   resolve methods.                                                          *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Luma Edge AA: detects edges from luminance differences.                  *\n"
+        "*                                                                             *\n"
+        "* 2. Color Edge AA: detects edges independently in the color channels.        *\n"
+        "*                                                                             *\n"
+        "* 3. Soft Spatial AA: applies center-weighted neighborhood averaging.         *\n"
+        "*                                                                             *\n"
+        "* 4. Directional 8-Tap Resolve: blends samples across the dominant edge       *\n"
+        "*    direction.                                                               *\n"
+        "*                                                                             *\n"
+        "* 5. SMAA-Style Edge Detect: uses subpixel offsets and local pattern          *\n"
+        "*    analysis.                                                                *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   This is a spatial anti-aliasing pass; it does not require temporal        *\n"
+        "*   history or motion vectors.                                                *\n"
+        "*******************************************************************************\n"
+    ;  ui_category_closed = 1;> = 0;
 uniform int EFX_AA_Quality < ui_category = "Spatial Anti-Aliasing"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Luma/Color and Soft use 4/4/8/12 neighbor taps.\n"
         "Directional uses 4 taps in Performance and 8 from Balanced;\n"

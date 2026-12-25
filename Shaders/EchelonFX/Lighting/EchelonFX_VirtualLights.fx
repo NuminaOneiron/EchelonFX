@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Virtual Lights
 
-Adds three configurable screen-space lights with visibility and volumetric
-controls.
+Adds up to three configurable screen-space lights with animated motion,
+visibility, highlights, and shafts.
 
 ===============================================================================*/
 
@@ -156,10 +156,29 @@ uniform bool EFX_VL_Enable <
     ui_category = "Virtual Lights";
     ui_label = "Enable Virtual Lights";
     ui_tooltip =
-        "Enables up to three independently configured screen-space\n"
-        "lights with per-light position, intensity, color and animation.\n"
-        "Depth-based visibility requires usable game depth; volumetric\n"
-        "raymarching also gathers in-scattered scene light.";
+        "*******************************************************************************\n"
+        "*                         EchelonFX | Virtual Lights                          *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Adds up to three independently configured screen-space lights with        *\n"
+        "*   optional depth-based visibility and volumetric light scattering.          *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Screen-space light sources: configure each light's position, color,      *\n"
+        "*    intensity, size, and animation independently.                            *\n"
+        "*                                                                             *\n"
+        "* 2. Binary Occlusion Rays: use a low-cost hard visibility test for each      *\n"
+        "*    light.                                                                   *\n"
+        "*                                                                             *\n"
+        "* 3. Standard Ray Tracing and Volumetric Raymarching: add partial blocker     *\n"
+        "*    attenuation or gather in-scattered scene light.                          *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   Ray-based visibility requires usable game depth and the Framework Ray     *\n"
+        "*   Tracing control. Each light's shafts are driven by Shaft Intensity; a     *\n"
+        "*   value above zero enables that light's shaft contribution.                 *\n"
+        "*******************************************************************************\n"
+    ;
  ui_category_closed = 1;> = false;
 
 

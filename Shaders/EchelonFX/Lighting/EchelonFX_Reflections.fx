@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Reflections
 
-Renders screen-space reflections with selectable ray-march and hit-resolution
-methods.
+Reconstructs reflections with screen-space ray traversal, roughness-aware
+sampling, and optional temporal reuse.
 
 ===============================================================================*/
 
@@ -256,14 +256,28 @@ uniform int EFX_SSR_Implementation <
     ui_category = "Reflections"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Linear Trace SSR\0Exponential Trace SSR\0Stochastic SSR\0Adaptive Thickness SSR\0Glossy Blend SSR\0Hi-Z Conservative SSR\0";
     ui_tooltip =
-        "Selects the screen-space reflection traversal method.\n"
-        "Linear and Exponential use deterministic depth marches;\n"
-        "Stochastic uses GGX visible-normal sampling; Adaptive Thickness\n"
-        "varies the hit search; Glossy Blend supports rough lobes;\n"
-        "Hierarchical Conservative uses a per-effect min-depth\n"
-        "pyramid. Off-screen geometry is\n"
-        "unavailable, and temporal reuse requires valid motion data.\n"
-        ""; ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n"
+        "*                           EchelonFX | Reflections                           *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Reconstructs reflections by tracing the visible scene depth and color,    *\n"
+        "*   with methods for different step patterns and surface roughness.           *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Linear Trace SSR and Exponential Trace SSR: deterministic depth marches  *\n"
+        "*    with different step spacing.                                             *\n"
+        "*                                                                             *\n"
+        "* 2. Stochastic SSR and Adaptive Thickness SSR: use GGX visible-normal        *\n"
+        "*    sampling or a variable hit-thickness search.                             *\n"
+        "*                                                                             *\n"
+        "* 3. Glossy Blend SSR and Hi-Z Conservative SSR: support rough reflection     *\n"
+        "*    lobes or traverse a hierarchical depth pyramid.                          *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   Screen-space reflections cannot see off-screen geometry. Temporal reuse   *\n"
+        "*   requires valid motion data.                                               *\n"
+        "*******************************************************************************\n"
+    ; ui_category_closed = 1;> = 0;
 
 
 

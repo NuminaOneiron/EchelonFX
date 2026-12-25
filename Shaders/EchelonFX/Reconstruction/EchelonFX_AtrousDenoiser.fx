@@ -20,10 +20,10 @@ SOFTWARE.
 
 ===============================================================================
 
-EchelonFX | Multi-Pass Atrous Denoiser
+EchelonFX | Atrous Denoiser
 
-Reduces image noise with two half-resolution à-trous iterations and
-an optional full-resolution final refinement pass.
+Reduces image noise with a multi-pass à-trous filter and selectable
+dilation schedules.
 
 ===============================================================================*/
 
@@ -37,9 +37,26 @@ sampler2D EFX_ATR_Step1Sampler { Texture = EFX_ATR_Step1Tex; AddressU = CLAMP; A
 sampler2D EFX_ATR_Step2Sampler { Texture = EFX_ATR_Step2Tex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = LINEAR; MagFilter = LINEAR; };
 
 uniform int EFX_ATR_Implementation < ui_category = "Multi-Pass Atrous"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Conservative 0.75/1.5/3\0Standard 1/2/4\0Wide 2/4/8\0"; ui_tooltip =
-        "Dilation schedule: Conservative uses 0.75/1.5/3, Standard\n"
-        "uses 1/2/4, and Wide uses 2/4/8. The final 4x iteration is\n"
-        "optional; enable it with Final Iteration Strength below.";  ui_category_closed = 1;> = 1;
+        "*******************************************************************************\n"
+        "*                         EchelonFX | Atrous Denoiser                         *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Reduces spatial noise with a multi-pass à-trous filter whose dilation     *\n"
+        "*   schedule controls the spacing between iterations.                         *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Conservative 0.75/1.5/3: uses the narrowest dilation schedule.           *\n"
+        "*                                                                             *\n"
+        "* 2. Standard 1/2/4: uses the default spacing between filter passes.          *\n"
+        "*                                                                             *\n"
+        "* 3. Wide 2/4/8: expands the filter footprint for broader spatial support.    *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   These choices change the dilation schedule, not the denoising algorithm.  *\n"
+        "*   The final 4x iteration is optional and controlled by Final Iteration      *\n"
+        "*   Strength.                                                                 *\n"
+        "*******************************************************************************\n"
+    ;  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the original dilation-schedule ID.
 int EFX_ATR_ResolveImplementation()

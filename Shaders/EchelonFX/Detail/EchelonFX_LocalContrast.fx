@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Local Contrast
 
-Enhances local contrast with edge-aware filters and adaptive tonal
-adjustment.
+Enhances local contrast with edge-aware, noise-aware, and multiscale
+processing methods.
 
 ===============================================================================*/
 
@@ -54,10 +54,29 @@ uniform int EFX_LC_Implementation <
     ui_category = "Local Contrast"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Local Contrast\0Contrast-Adaptive Detail Clamp\0Noise-Aware Detail Recovery\0Amplitude-Gated Contrast\0Edge-Protective Kuwahara\0Adaptive Block-Range Normalization\0Exposure-Fusion Contrast\0";
     ui_tooltip =
-        "Selects guided residual, adaptive edge/noise control,\n"
-        "sector-based Kuwahara, block-range normalization and\n"
-        "exposure fusion. Block-range mode uses local min/max\n"
-        "bounds, not histogram equalization.\n";
+        "*******************************************************************************\n"
+        "*                         EchelonFX | Local Contrast                          *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Enhances local contrast and detail with adaptive neighborhood, edge,      *\n"
+        "*   noise, and exposure-aware methods.                                        *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Local Contrast and Contrast-Adaptive Detail Clamp: enhance local         *\n"
+        "*    contrast while constraining detail amplitude.                            *\n"
+        "*                                                                             *\n"
+        "* 2. Noise-Aware Detail Recovery and Amplitude-Gated Contrast: adapt detail   *\n"
+        "*    gain to local noise and signal strength.                                 *\n"
+        "*                                                                             *\n"
+        "* 3. Edge-Protective Kuwahara, Adaptive Block-Range Normalization, and        *\n"
+        "*    Exposure-Fusion Contrast: preserve boundaries, remap local bounds, or    *\n"
+        "*    combine exposure responses.                                              *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   Adaptive Block-Range Normalization uses local minimum and maximum bounds, *\n"
+        "*   not histogram equalization.                                               *\n"
+        "*******************************************************************************\n"
+    ;
  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.

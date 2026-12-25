@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Depth of Field
 
-Simulates lens defocus from scene depth, with separate foreground and
-background behavior.
+Applies depth-driven defocus with foreground/background separation and
+aperture-shaped bokeh.
 
 ===============================================================================*/
 
@@ -75,10 +75,29 @@ uniform float2 EFX_DOF_MousePoint < source = "mousepoint"; hidden = true; >;
 // framework quality level), then the unified depth-of-field control contract.
 // ---------------------------------------------------------------------------
 uniform int EFX_DOF_Implementation < ui_category = "Depth of Field"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Defocus\0Foreground/Background Separated\0Soft Circle of Confusion\0Polygonal Bokeh\0Anamorphic Bokeh\0Physically-based Bokeh\0"; ui_tooltip =
-        "Six methods progress from fast defocus to aperture-shaped\n"
-        "physical bokeh. All require usable game depth. Use\n"
-        "Autofocus to track a scene point, or disable it to set\n"
-        "Focus Distance manually.";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n"
+        "*                         EchelonFX | Depth of Field                          *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Applies depth-driven defocus, separating foreground and background blur   *\n"
+        "*   and shaping out-of-focus highlights.                                      *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Fast Defocus, Foreground/Background Separated, and Soft Circle of        *\n"
+        "*    Confusion: progress from a compact blur to separate depth layers and a   *\n"
+        "*    smoothly varying blur radius.                                            *\n"
+        "*                                                                             *\n"
+        "* 2. Polygonal Bokeh and Anamorphic Bokeh: shape the blur footprint into      *\n"
+        "*    aperture-like polygons or stretched highlights.                          *\n"
+        "*                                                                             *\n"
+        "* 3. Physically-based Bokeh: uses an aperture-weighted gather for lens-style  *\n"
+        "*    out-of-focus highlights.                                                 *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   Requires usable game depth. Use Autofocus to track a scene point, or      *\n"
+        "*   disable it and set Focus Distance manually.                               *\n"
+        "*******************************************************************************\n"
+    ;  ui_category_closed = 1;> = 0;
 
 uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Quality changes tap density, not blur radius. Fast Defocus,\n"

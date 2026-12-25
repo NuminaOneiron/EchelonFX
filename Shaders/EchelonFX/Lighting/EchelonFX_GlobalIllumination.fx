@@ -22,7 +22,8 @@ SOFTWARE.
 
 EchelonFX | Global Illumination
 
-Adds screen-space indirect lighting with optional stochastic ray tracing.
+Adds indirect illumination using screen-space scene gathers or optional
+ray-traced estimators.
 
 ===============================================================================*/
 
@@ -205,13 +206,29 @@ static const float2 EFX_SSGI_Dirs[12] = {
 // ===========================================================================
 
 uniform int EFX_SSGI_Implementation < ui_category = "Global Illumination"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Neighborhood\0Depth-Weighted Gather\0Diffuse Color Bleed\0Edge-Aware Clamped Gather\0Multi-Scale Edge-Aware Indirect\0Light-Source Emitter Gather\0"; ui_tooltip =
-        "Selects the deterministic screen-space gather method.\n"
-        "Fast Neighborhood is the compact baseline; Depth-Weighted\n"
-        "Gather prioritizes depth-compatible neighbors; Diffuse Color\n"
-        "Bleed transfers neighbor chroma; Edge-Aware Clamped Gather\n"
-        "limits edge-crossing contributions; Multi-Scale combines\n"
-        "radial bands; Emitter Gather emphasizes bright neighbors.\n"
-        "Ray-traced estimators use the separate Ray Tracing selector.";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n"
+        "*                       EchelonFX | Global Illumination                       *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Adds indirect diffuse illumination using visible scene color and depth,   *\n"
+        "*   with separate screen-space and ray-traced estimator paths.                *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Fast Neighborhood and Depth-Weighted Gather: sample nearby scene color,  *\n"
+        "*    with the latter prioritizing depth-compatible neighbors.                 *\n"
+        "*                                                                             *\n"
+        "* 2. Diffuse Color Bleed and Edge-Aware Clamped Gather: transfer neighbor     *\n"
+        "*    chroma or reject contributions that cross depth edges.                   *\n"
+        "*                                                                             *\n"
+        "* 3. Multi-Scale Edge-Aware Indirect and Light-Source Emitter Gather: combine *\n"
+        "*    radial scales or emphasize bright neighboring sources.                   *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   This selector controls the screen-space gather. Ray-traced estimators are *\n"
+        "*   configured separately in the Ray Tracing group. Requires usable game      *\n"
+        "*   depth.                                                                    *\n"
+        "*******************************************************************************\n"
+    ;  ui_category_closed = 1;> = 0;
 
 uniform int EFX_SSGI_Quality < ui_category = "Global Illumination"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"

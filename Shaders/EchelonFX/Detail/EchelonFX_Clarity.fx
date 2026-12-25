@@ -22,7 +22,8 @@ SOFTWARE.
 
 EchelonFX | Clarity
 
-Enhances local midtone contrast with wide-radius analysis and halo control.
+Enhances local contrast and midtone detail through selectable spatial
+responses.
 
 ===============================================================================*/
 
@@ -45,9 +46,27 @@ uniform bool  EFX_Clarity_DepthAvailable < source = "bufready_depth"; hidden = t
 // framework quality level), then the unified clarity control contract.
 // ---------------------------------------------------------------------------
 uniform int EFX_Clarity_Implementation < ui_category = "Clarity"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Blend-Curve Clarity\0Midtone-Keyed Gather\0Octave Punch\0"; ui_tooltip =
-        "Selects the clarity response: blend-curve, midtone-keyed\n"
-        "gather, or multi-octave enhancement. Higher quality tiers\n"
-        "increase spatial support and halo suppression.\n";  ui_category_closed = 1;> = 1;
+        "*******************************************************************************\n"
+        "*                             EchelonFX | Clarity                             *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Enhances local contrast and midtone detail with selectable spatial        *\n"
+        "*   processing methods.                                                       *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Blend-Curve Clarity: shapes local contrast with a blend-curve response.  *\n"
+        "*                                                                             *\n"
+        "* 2. Midtone-Keyed Gather: concentrates the detail response around midtone    *\n"
+        "*    regions.                                                                 *\n"
+        "*                                                                             *\n"
+        "* 3. Octave Punch: combines multiple spatial scales to strengthen local       *\n"
+        "*    detail contrast.                                                         *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   Quality changes spatial support and halo suppression; it does not change  *\n"
+        "*   the selected implementation.                                              *\n"
+        "*******************************************************************************\n"
+    ;  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_Clarity_Implementation_Stable()

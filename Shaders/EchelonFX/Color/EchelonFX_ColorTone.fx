@@ -22,7 +22,8 @@ SOFTWARE.
 
 EchelonFX | Color Tone
 
-Transforms image tone and color through grading operators or a 3D LUT.
+Shapes tone and color with selectable tone-mapping, analytical grading,
+Film Look, and 3D LUT stages.
 
 ===============================================================================*/
 
@@ -58,13 +59,26 @@ uniform bool  EFX_ColorTone_DepthAvailable < source = "bufready_depth"; hidden =
 // shared framework quality level).
 // ---------------------------------------------------------------------------
 uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0LUT-Only\0Custom Pipeline\0"; ui_tooltip =
-        "Selects the color-processing path in increasing processing\n"
-        "scope: Off bypasses tone mapping, grading, and LUT sampling;\n"
-        "LUT-Only applies the dedicated Film Look and selected 3D LUT;\n"
-        "Custom Pipeline runs tone mapping, optional color grading,\n"
-        "Film Look, and the general LUT stage.\n"
-        "LUT paths add texture fetches. Quality changes catalog\n"
-        "resolution and interpolation, not the analytic stages.";  ui_category_closed = 1;> = 2;
+        "*******************************************************************************\n"
+        "*                           EchelonFX | Color Tone                            *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Shapes image tone and color through optional tone mapping, analytical     *\n"
+        "*   grading, Film Look, and 3D LUT processing.                                *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Off: bypasses tone mapping, grading, and LUT sampling.                   *\n"
+        "*                                                                             *\n"
+        "* 2. LUT-Only: applies the Film Look stage and the selected 3D LUT.           *\n"
+        "*                                                                             *\n"
+        "* 3. Custom Pipeline: runs tone mapping, optional color grading, Film Look,   *\n"
+        "*    and the general LUT stage.                                               *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   Film Look follows analytical grading and precedes optional gamut          *\n"
+        "*   compression and the general LUT stage.                                    *\n"
+        "*******************************************************************************\n"
+    ;  ui_category_closed = 1;> = 2;
 
 // Translate the ranked UI selection to the pre-existing shader implementation ID.
 int EFX_ColorTone_Implementation_Stable()

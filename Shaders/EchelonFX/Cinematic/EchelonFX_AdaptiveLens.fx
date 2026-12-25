@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Adaptive Lens
 
-Adds lens dirt, optical flares, anamorphic streaks, and vignette using
-existing scene light.
+Combines texture-based lens dirt, optical flares, anamorphic streaks, light
+shafts, and adaptive vignette around bright scene content.
 
 ===============================================================================*/
 
@@ -129,10 +129,29 @@ sampler EFX_AL_MotionMetricSampler   { Texture = EFX_AL_MotionMetricTex;   Addre
 // 1. Adaptive Lens (master enablement, quality)
 // ---------------------------------------------------------------------------
 uniform bool EFX_AL_Enable < ui_category = "Adaptive Lens"; ui_label = "Enable Adaptive Lens"; ui_tooltip =
-        "Master switch for lens dirt, optical flares, anamorphic\n"
-        "streaks, light shafts and vignette. When disabled, the lens\n"
-        "contribution and its local post-process overrides are\n"
-        "bypassed; Framework-wide processing remains unchanged.";  ui_category_closed = 1;> = false;
+        "*******************************************************************************\n"
+        "*                          EchelonFX | Adaptive Lens                          *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Combines lens-dirt overlays, optical flares, anamorphic streaks, light    *\n"
+        "*   shafts, and vignette around bright scene content.                         *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. Ambient and modulation dirt: texture-driven diffusion and localized      *\n"
+        "*    grime overlays, with separate texture and color controls.                *\n"
+        "*                                                                             *\n"
+        "* 2. Flare systems: Ghost, Chapman, and anamorphic flare paths with optional  *\n"
+        "*    sprite masking and streak shaping.                                       *\n"
+        "*                                                                             *\n"
+        "* 3. Tracked light and edge effects: source-tracked shafts, adaptive          *\n"
+        "*    vignette, and local image-processing overrides.                          *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   Enable Adaptive Lens is the master switch. Disabling it bypasses the lens *\n"
+        "*   contribution and its local post-process overrides without changing        *\n"
+        "*   Framework-wide processing.                                                *\n"
+        "*******************************************************************************\n"
+    ;  ui_category_closed = 1;> = false;
 
 uniform int EFX_AL_Quality < ui_category = "Adaptive Lens"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"

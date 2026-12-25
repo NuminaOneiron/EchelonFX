@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Ambient Occlusion
 
-Adds depth-aware ambient occlusion with screen-space and ray-traced
-estimators.
+Estimates ambient occlusion from screen-space depth and optional ray-traced
+visibility.
 
 ===============================================================================*/
 
@@ -207,10 +207,30 @@ sampler2D EFX_AO_SmoothedNormalsPoint
 static const float EFX_AO_RadiusScaleFactor = 0.15;
 
 uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Compact SSAO\0Horizon-Weighted SSAO\0Multi-Radius SSAO\0Depth-Bilateral AO\0Short-Range Contact AO\0Ground-Truth GTAO\0Thickness-Aware Bitmask GTAO\0Solid-Angle GTAO\0Multi-Layer GTAO\0HBAO+\0"; ui_tooltip =
-        "Selects the screen-space ambient-occlusion estimator.\n"
-        "Options progress from compact and horizon-based SSAO through\n"
-        "multi-radius and depth-bilateral estimators to GTAO variants\n"
-        "and HBAO+. Ray-traced AO options are in the Ray Tracing group.";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n"
+        "*                        EchelonFX | Ambient Occlusion                        *\n"
+        "*                                                                             *\n"
+        "* Description:                                                                *\n"
+        "*   Estimates local ambient occlusion from scene depth, with separate         *\n"
+        "*   screen-space and ray-traced estimator paths.                              *\n"
+        "*                                                                             *\n"
+        "* Implementations:                                                            *\n"
+        "* 1. SSAO estimators: Compact, Horizon-Weighted, Multi-Radius,                *\n"
+        "*    Depth-Bilateral, and Short-Range Contact AO use different sampling and   *\n"
+        "*    depth-weighting strategies.                                              *\n"
+        "*                                                                             *\n"
+        "* 2. GTAO estimators: Ground-Truth, Thickness-Aware Bitmask, Solid-Angle, and *\n"
+        "*    Multi-Layer GTAO refine horizon and occluder representation.             *\n"
+        "*                                                                             *\n"
+        "* 3. HBAO+: estimates occlusion from depth-derived horizons around the        *\n"
+        "*    receiver.                                                                *\n"
+        "*                                                                             *\n"
+        "* Usage:                                                                      *\n"
+        "*   This selector controls the screen-space estimator. Ray-traced estimators  *\n"
+        "*   are selected separately in the Ray Tracing group. Requires usable game    *\n"
+        "*   depth.                                                                    *\n"
+        "*******************************************************************************\n"
+    ;  ui_category_closed = 1;> = 0;
 
 uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
