@@ -1212,6 +1212,24 @@ function resolveSampler(mod: FxModule, name: string | null): { name: string; tex
   }
 }
 
+/**
+ * Some FX/SPIR-V compiler combinations name a combined sampled-image
+ * descriptor after its texture object instead of the source sampler. Resolve
+ * that form too, so technique chaining binds the published render target
+ * instead of silently substituting a synthetic BackBuffer texture.
+ */
+function resolveTextureName(mod: FxModule, name: string | null): string | undefined {
+  if (!name) return undefined;
+  let candidate = name;
+  for (;;) {
+    const hit = mod.textures.find((texture) => texture.name === candidate);
+    if (hit) return hit.name;
+    const separator = candidate.indexOf('__');
+    if (separator < 0) return undefined;
+    candidate = candidate.slice(separator + 2);
+  }
+}
+
 /** A concrete raw texture binding (round-48 global-chain family: real
  *  framework publish outputs bound into consumer passes and technique-chain
  *  mode). */
@@ -1301,7 +1319,7 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
       seenCs.add(dkey);
       const samplerName = d.name ?? '';
       const samp = resolveSampler(mod, samplerName);
-      const texName = samp?.texture ?? rtName;
+      const texName = samp?.texture ?? resolveTextureName(mod, samplerName) ?? rtName;
       const st = mod.textures.find((t) => t.name === texName);
       const sw = evalDims(st?.widthExpression ?? st?.width?.toString() ?? null, ctx.width, ctx.height, 256);
       const sh = evalDims(st?.heightExpression ?? st?.height?.toString() ?? null, ctx.width, ctx.height, 256);
@@ -1392,7 +1410,7 @@ if (process.env.RGPU_DEBUG) console.error('      [d] binding loop start');
     const samplerName = d.name ?? '';
     const samp = resolveSampler(mod, samplerName);
     if (process.env.RGPU_DEBUG) console.error(`      [d] binding ${d.binding} sampler=${samplerName}`);
-    const texName = samp?.texture ?? 'BackBufferTex';
+    const texName = samp?.texture ?? resolveTextureName(mod, samplerName) ?? 'BackBufferTex';
     const st = mod.textures.find((t) => t.name === texName);
     const sw = st && (st.semantic ?? '').toUpperCase() === 'COLOR' ? ctx.width : evalDims(st?.widthExpression ?? st?.width?.toString() ?? null, ctx.width, ctx.height, 256);
     const sh = st && (st.semantic ?? '').toUpperCase() === 'COLOR' ? ctx.height : evalDims(st?.heightExpression ?? st?.height?.toString() ?? null, ctx.width, ctx.height, 256);
@@ -2676,6 +2694,9 @@ OpMemberName %_struct_2 4 "Steps"
   const mrtSource = fixtureMrtFx();
   fs.writeFileSync(mrtFx, mrtSource);
   const mrtMod = parseModule(mrtSource, 'fixture.fx');
+  check('e2e: fixture sampler and direct texture descriptor names resolve',
+    resolveSampler(mrtMod, 'FixtureMRT__SamplerA')?.texture === 'A'
+      && resolveTextureName(mrtMod, 'FixtureMRT__A') === 'A');
   const mrtTechnique = mrtMod.techniques.find((t) => t.name === 'FixtureMRT')!;
   const mrtOutputs = new Map<string, TexBind>();
   const vM = runPass(ctx, mrtMod, mrtFx, 'fixture.fx', 'FixtureMRT', mrtTechnique.passes[0], 0,
