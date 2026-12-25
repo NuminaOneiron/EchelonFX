@@ -138,7 +138,23 @@ def audit(root):
   for inc in re.findall(r'^\s*#include\s+["<]([^">]+)[">]',src,re.M):ck((path.parent/inc).resolve().is_file(),f"{family}: unresolved include {inc}")
   tech=block(src,rf"\btechnique\s+EchelonFX_{stem}\b[^{{]*\{{")
   found=re.findall(r"\bpass\s+(\w+)\s*\{",tech) if tech is not None else None
-  ck(found==expected_passes,f"{family}: pass order mismatch: {found}")
+  if family=="HDR":
+   branches=re.search(r"#if\s+__RENDERER__\s*==\s*0x9000([\s\S]*?)#else([\s\S]*?)#endif",tech or "")
+   d3d9_passes=["NormMin","NormMax","NormAdaptMin","NormAdaptMax","NormStoreMin","NormStoreMax"]
+   modern_passes=expected_passes[3:-2]
+   common=["ExposureStatistics","AdaptExposure","StoreExposureHistory"]
+   ck(branches is not None,f"{family}: D3D9 single-target and MRT paths must be selected by renderer")
+   if branches is not None:
+    d3d9_found=re.findall(r"\bpass\s+(\w+)\s*\{",branches.group(1))
+    modern_found=re.findall(r"\bpass\s+(\w+)\s*\{",branches.group(2))
+    ck(d3d9_found==d3d9_passes,f"{family}: D3D9 fallback pass order mismatch: {d3d9_found}")
+    ck(modern_found==modern_passes,f"{family}: MRT pass order mismatch: {modern_found}")
+    ck("RenderTarget1" not in branches.group(1),
+       f"{family}: D3D9 fallback must never bind a second render target")
+   ck(found==common+d3d9_passes+modern_passes+["GuidedBase","Composite"],
+      f"{family}: both renderer-specific pass paths must remain represented in source: {found}")
+  else:
+   ck(found==expected_passes,f"{family}: pass order mismatch: {found}")
   ck(items(src,qname)==QUALITY,f"{family}: Quality tiers/order mismatch")
   ck(items(src,iname)==impl,f"{family}: Implementation order mismatch")
   ck(stable(src,mapname)==mapexpected,f"{family}: stable Implementation-ID map mismatch")
@@ -512,6 +528,16 @@ def audit(root):
     and "RenderTarget0 = EFX_HDR_NormHistoryMinTex;" in hdr_raw
     and "RenderTarget1 = EFX_HDR_NormHistoryMaxTex;" in hdr_raw,
     "HDR normalization: each paired MRT output must be bound to its matching min/max texture")
+ d3d9_legacy=re.search(r"#if\s+__RENDERER__\s*==\s*0x9000([\s\S]*?)#else",hdr_raw)
+ ck(d3d9_legacy is not None
+    and "float4 EFX_HDR_NormMinPS(" in hdr_source
+    and "float4 EFX_HDR_NormMaxPS(" in hdr_source
+    and "float4 EFX_HDR_NormAdaptMinPS(" in hdr_source
+    and "float4 EFX_HDR_NormAdaptMaxPS(" in hdr_source
+    and "float4 EFX_HDR_NormStoreMinPS(" in hdr_source
+    and "float4 EFX_HDR_NormStoreMaxPS(" in hdr_source
+    and "RenderTarget1" not in (d3d9_legacy.group(1) if d3d9_legacy else ""),
+    "HDR normalization: D3D9 must retain its complete single-target fallback")
  quality_scale=(root/"Shaders/EchelonFX/Core/EchelonFX_QualityScaling.fxh").read_text(encoding="utf-8")
  ck(all(token in quality_scale for token in (
   "(quality == 0) ? 0.75", "(quality == 2) ? 1.25",
