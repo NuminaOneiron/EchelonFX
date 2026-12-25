@@ -81,9 +81,15 @@ the remote options for real-hardware coverage.
 - The dedicated chain runner defaults to lavapipe with one measured sample for
   CI correctness. For local profiling on a Vulkan-capable machine, run
   `RGPU_CHAIN_GPU=native RGPU_CHAIN_REPEAT=12 bash ci/run-echelonfx-gpu-chains.sh`
-  from the Harness directory. The verifier prints per-pass host-process and
+  from the Harness directory. For broader selector coverage, add
+  `RGPU_CHAIN_IMPLEMENTATION_SWEEP=1` to run every primary SSAO/SSGI/Dust
+  implementation, and/or `RGPU_CHAIN_RAYTRACING_SWEEP=1` to run each local
+  AO/GI/Dust ray-tracing implementation at Ultra quality. Those sweeps are
+  opt-in because they execute many complete technique chains; use a physical
+  GPU for the ray-traced matrix. The verifier prints per-pass host-process and
   device-timestamp median/p95 values when supported; the host values include
   process launch and transfer overhead, while device timestamps exclude them.
+  Each JSON report records its exact uniform overrides, device, and resolution.
 - Chain-mode reports expose `chainedInputs`, `missingChainedInputs`, and
   `producedTargets` per pass. These distinguish a real prior-pass binding
   from a zero-filled fallback; isolated-pass reports do not include these
