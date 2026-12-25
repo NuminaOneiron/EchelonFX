@@ -106,8 +106,9 @@ frame_ms
 The parser uses the first field, accepts values in [0.01, 10000) ms and requires
 at least 10 valid warm-up samples followed by 60 measured samples. The first
 10 valid samples are discarded; the measured-sample count, mean frame time,
-P99 and mean-derived FPS are then reported. An undersized file is ignored
-with a warning. Preserve separate files for baseline and candidate runs
+P99 and mean-derived FPS are then reported. The mean drives the configured
+regression gate; P99 is retained for diagnosis but does not independently
+fail the gate. An undersized file is ignored with a warning. Preserve separate files for baseline and candidate runs
 outside the harness input directory, then copy the selected run's CSV into the
 input directory before each benchmark. Do not concatenate repeated runs into a
 single timing set unless that aggregation is intentional and documented.
