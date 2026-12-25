@@ -127,7 +127,7 @@ static const struct FmtInfo *fmt_of(const char *s) {
 struct TexSpec {
     int set, binding;
     const char *file; /* raw source dump; NULL = zero-fill */
-    int w, h;
+    int w, h, d; /* sampled image depth; 1 for ordinary 2D textures */
     const struct FmtInfo *fmt;
     int point; /* 0 = linear, 1 = nearest */
     VkImage image;
@@ -196,14 +196,16 @@ static uint32_t find_mem(VkPhysicalDevice pd, VkMemoryRequirements req,
     return 0;
 }
 
-static void make_image(VkDevice dev, VkPhysicalDevice pd, int w, int h,
+static void make_image(VkDevice dev, VkPhysicalDevice pd, int w, int h, int d,
                        VkFormat fmt, VkImageUsageFlags usage, VkImage *img,
                        VkDeviceMemory *mem) {
+    if (w <= 0 || h <= 0 || d <= 0)
+        die(2, "image dimensions must be positive (%dx%dx%d)", w, h, d);
     VkImageCreateInfo ici = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = VK_IMAGE_TYPE_2D,
+        .imageType = d > 1 ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D,
         .format = fmt,
-        .extent = { (uint32_t)w, (uint32_t)h, 1 },
+        .extent = { (uint32_t)w, (uint32_t)h, (uint32_t)d },
         .mipLevels = 1,
         .arrayLayers = 1,
         .samples = VK_SAMPLE_COUNT_1_BIT,
@@ -227,11 +229,13 @@ static void make_image(VkDevice dev, VkPhysicalDevice pd, int w, int h,
 static VkDeviceMemory g_stage_mem;
 
 static void upload_image(VkDevice dev, VkPhysicalDevice pd, VkQueue queue,
-                         VkCommandPool pool, VkImage img, int w, int h,
+                         VkCommandPool pool, VkImage img, int w, int h, int d,
                          const struct FmtInfo *fmt, const char *file) {
     VkDeviceSize row = (VkDeviceSize)w * fmt->cpp;
     VkDeviceSize rowPitch = (row + 15) & ~(VkDeviceSize)15;
-    VkDeviceSize bytes = rowPitch * h;
+    VkDeviceSize slicePitch = rowPitch * (VkDeviceSize)h;
+    VkDeviceSize tightSliceBytes = row * (VkDeviceSize)h;
+    VkDeviceSize bytes = slicePitch * (VkDeviceSize)d;
     VkBufferCreateInfo bci = {
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .size = bytes,
@@ -256,12 +260,17 @@ static void upload_image(VkDevice dev, VkPhysicalDevice pd, VkQueue queue,
     if (file) {
         size_t flen;
         char *data = read_file(file, &flen);
-        if ((VkDeviceSize)flen < row * h)
-            die(2, "texture %s: expected %llu bytes, got %zu", file,
-                (unsigned long long)(row * h), flen);
-        for (int y = 0; y < h; y++)
-            memcpy((char *)ptr + (size_t)y * rowPitch,
-                   data + (size_t)y * row, (size_t)row);
+        VkDeviceSize expectedBytes = row * (VkDeviceSize)h * (VkDeviceSize)d;
+        if ((VkDeviceSize)flen != expectedBytes)
+            die(2, "texture %s: expected %llu bytes for %dx%dx%d, got %zu", file,
+                (unsigned long long)expectedBytes, w, h, d, flen);
+        for (int z = 0; z < d; z++) {
+            for (int y = 0; y < h; y++) {
+                memcpy((char *)ptr + (VkDeviceSize)z * slicePitch + (VkDeviceSize)y * rowPitch,
+                       data + (VkDeviceSize)z * tightSliceBytes + (VkDeviceSize)y * row,
+                       (size_t)row);
+            }
+        }
         free(data);
     }
     vkUnmapMemory(dev, g_stage_mem);
@@ -291,9 +300,13 @@ static void upload_image(VkDevice dev, VkPhysicalDevice pd, VkQueue queue,
                          VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &b1);
     VkBufferImageCopy copy = {
         .bufferOffset = 0,
+        /* The staging buffer pads rows to 16 bytes. Explicit pitches keep
+         * each row and each 3D slice aligned with the copied texel layout. */
+        .bufferRowLength = rowPitch == row ? 0u : (uint32_t)(rowPitch / fmt->cpp),
+        .bufferImageHeight = rowPitch == row ? 0u : (uint32_t)h,
         .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
         .imageOffset = { 0, 0, 0 },
-        .imageExtent = { (uint32_t)w, (uint32_t)h, 1 },
+        .imageExtent = { (uint32_t)w, (uint32_t)h, (uint32_t)d },
     };
     vkCmdCopyBufferToImage(cmd, stage, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
     VkImageMemoryBarrier b2 = {
@@ -634,11 +647,12 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
     /* sampled source textures */
     for (int i = 0; i < cfg->ntex; i++) {
         struct TexSpec *t = &cfg->tex[i];
-        make_image(dev, pd, t->w, t->h, t->fmt->vk, VK_IMAGE_USAGE_SAMPLED_BIT,
+        make_image(dev, pd, t->w, t->h, t->d, t->fmt->vk, VK_IMAGE_USAGE_SAMPLED_BIT,
                    &t->image, &t->mem);
         VkImageViewCreateInfo vci = {
             .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-            .image = t->image, .viewType = VK_IMAGE_VIEW_TYPE_2D,
+            .image = t->image,
+            .viewType = t->d > 1 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D,
             .format = t->fmt->vk,
             .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
         };
@@ -672,7 +686,8 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
         int need = 0;
         for (int b = 0; b < MAX_SET1; b++) need += !have[b];
         if (need > 0) {
-            make_image(dev, pd, 4, 4, fallback.fmt->vk, VK_IMAGE_USAGE_SAMPLED_BIT,
+            fallback.d = 1;
+            make_image(dev, pd, 4, 4, 1, fallback.fmt->vk, VK_IMAGE_USAGE_SAMPLED_BIT,
                        &fallback.image, &fallback.mem);
             VkImageViewCreateInfo vci = {
                 .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
@@ -691,14 +706,15 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
                 .maxLod = 0.0f,
             };
             VKCHECK(vkCreateSampler(dev, &sci, 0, &fallback.sampler));
-            upload_image(dev, pd, queue, pool, fallback.image, 4, 4, fallback.fmt, NULL);
+            upload_image(dev, pd, queue, pool, fallback.image, 4, 4, 1, fallback.fmt, NULL);
         }
     }
 
     /* storage images */
     for (int i = 0; i < cfg->nsto; i++) {
         struct TexSpec *t = &cfg->sto[i];
-        make_image(dev, pd, t->w, t->h, t->fmt->vk, VK_IMAGE_USAGE_STORAGE_BIT,
+        t->d = 1;
+        make_image(dev, pd, t->w, t->h, 1, t->fmt->vk, VK_IMAGE_USAGE_STORAGE_BIT,
                    &t->image, &t->mem);
         VkImageViewCreateInfo vci = {
             .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
@@ -792,7 +808,7 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
     /* upload source textures */
     for (int i = 0; i < cfg->ntex; i++) {
         struct TexSpec *t = &cfg->tex[i];
-        upload_image(dev, pd, queue, pool, t->image, t->w, t->h, t->fmt, t->file);
+        upload_image(dev, pd, queue, pool, t->image, t->w, t->h, t->d, t->fmt, t->file);
     }
 
     struct TexSpec single_rt;
@@ -813,7 +829,8 @@ static void do_run(VkPhysicalDevice pd, VkDevice dev, uint32_t qfam,
             struct TexSpec *target = &out_rts[i];
             const struct FmtInfo *fmt = cfg->nrt > 0 ? target->fmt : cfg->rtfmt;
             target->w = rtw; target->h = rth; target->fmt = fmt;
-            make_image(dev, pd, rtw, rth, fmt->vk, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+            target->d = 1;
+            make_image(dev, pd, rtw, rth, 1, fmt->vk, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
                        &target->image, &target->mem);
             VkImageViewCreateInfo vci = {
                 .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
@@ -1112,8 +1129,10 @@ static struct RunCfg g_cfg;
 static int g_device_index = 0;
 
 static void parse_tex(struct TexSpec *t, const char *spec, int storage) {
-    /* sampled: SET:BINDING=FILE:WxH:FMT[:linear|point]
+    /* sampled: SET:BINDING=FILE:WxH[:D]:FMT[:linear|point]
      * storage: SET:BINDING=WxH:FMT */
+    memset(t, 0, sizeof(*t));
+    t->d = 1;
     const char *eq = strchr(spec, '=');
     if (!eq) die(2, "--tex/--sto needs SET:BINDING=...");
     if (sscanf(spec, "%d:%d", &t->set, &t->binding) != 2)
@@ -1142,8 +1161,15 @@ static void parse_tex(struct TexSpec *t, const char *spec, int storage) {
             die(2, "texture format too long in %s", spec);
         *sep = '\0';
         sep = strrchr(work, ':');
-        if (!sep || !sep[1] || sscanf(sep + 1, "%dx%d", &t->w, &t->h) != 2)
-            die(2, "bad tex spec %s", spec);
+        int consumed = 0;
+        int dimsParsed = sscanf(sep + 1, "%dx%dx%d%n", &t->w, &t->h, &t->d, &consumed);
+        if (dimsParsed != 3 || sep[1 + consumed] != '\0') {
+            t->d = 1;
+            consumed = 0;
+            dimsParsed = sscanf(sep + 1, "%dx%d%n", &t->w, &t->h, &consumed);
+            if (dimsParsed != 2 || sep[1 + consumed] != '\0')
+                die(2, "bad texture dimensions in %s (expected WxH or WxHxD)", spec);
+        }
         *sep = '\0';
         t->file = strcmp(work, "-") == 0 ? NULL : xstrdup(work);
         free(work);
@@ -1151,7 +1177,8 @@ static void parse_tex(struct TexSpec *t, const char *spec, int storage) {
         if (!t->fmt) die(3, "unsupported texture format '%s'", fmtname);
         t->point = strcmp(filter, "point") == 0;
     }
-    if (t->w <= 0 || t->h <= 0) die(2, "texture dims must be positive in %s", spec);
+    if (t->w <= 0 || t->h <= 0 || t->d <= 0)
+        die(2, "texture dimensions must be positive in %s", spec);
 }
 
 static void parse_rt(struct TexSpec *t, const char *spec) {
