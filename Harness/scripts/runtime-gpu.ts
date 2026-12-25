@@ -2472,8 +2472,9 @@ sampler3D VolumeSamplerB
 };
 float4 PS_main(float4 vpos : SV_Position, float2 texcoord : TEXCOORD) : SV_Target
 {
-  const float4 a = tex3Dlod(VolumeSamplerA, float4(0.5, 0.5, 0.25, 0.0));
-  const float4 b = tex3Dlod(VolumeSamplerB, float4(0.5, 0.5, 0.75, 0.0));
+  // Exact centers of x/y texel 64 and depth slices 4 / 12.
+  const float4 a = tex3Dlod(VolumeSamplerA, float4(0.50390625, 0.50390625, 0.28125, 0.0));
+  const float4 b = tex3Dlod(VolumeSamplerB, float4(0.50390625, 0.50390625, 0.78125, 0.0));
   return float4(a.r, a.g, b.r, 1.0);
 }
 technique FixtureTexture3D
@@ -2740,21 +2741,38 @@ OpMemberName %_struct_2 4 "Steps"
     env: vk.env, repoRoot: path.resolve(harnessRoot, '..'), width: 64, height: 64, budgetMs: 60000,
   };
   const fastVolumeModule = {
-    textures: [{
-      name: 'EFX_FAST_UniformCircleA', dims: '3D', semantic: null,
-      source: 'EchelonFX/EFX_FAST_UniformCircle128x128x16_A.dds',
+    textures: ['A', 'B'].map((suffix) => ({
+      name: `EFX_FAST_UniformCircle${suffix}`, dims: '3D', semantic: null,
+      source: `EchelonFX/EFX_FAST_UniformCircle128x128x16_${suffix}.dds`,
       width: 128, height: 128, depth: 16,
       widthExpression: '128', heightExpression: '128', depthExpression: '16',
       format: 'RG8', mipLevels: 1, pooled: false, line: 1, file: 'fixture.fx',
-    }],
+    })),
   } as unknown as FxModule;
-  const fastVolume = textureRawFor('EFX_FAST_UniformCircleA', fastVolumeModule, ctx, 128, 128);
-  check('DDS volume: FAST RG8 source validates and expands all 16 slices',
-    !('decline' in fastVolume) && fastVolume.d === 16 && fastVolume.w === 128
-      && fastVolume.h === 128 && fastVolume.fmt === 'rg8'
-      && fs.existsSync(fastVolume.file!)
-      && fs.statSync(fastVolume.file!).size === 128 * 128 * 16 * 2,
-    'decline' in fastVolume ? fastVolume.decline : `${fastVolume.w}x${fastVolume.h}x${fastVolume.d} ${fastVolume.fmt}`);
+  const fastVolumeA = textureRawFor('EFX_FAST_UniformCircleA', fastVolumeModule, ctx, 128, 128);
+  const fastVolumeB = textureRawFor('EFX_FAST_UniformCircleB', fastVolumeModule, ctx, 128, 128);
+  const validFastVolume = (volume: ReturnType<typeof textureRawFor>): volume is Exclude<typeof volume, { decline: string }> =>
+    !('decline' in volume) && volume.d === 16 && volume.w === 128
+      && volume.h === 128 && volume.fmt === 'rg8' && !!volume.file
+      && fs.existsSync(volume.file) && fs.statSync(volume.file).size === 128 * 128 * 16 * 2;
+  check('DDS volume: both FAST RG8 sources validate and expand all 16 slices',
+    validFastVolume(fastVolumeA) && validFastVolume(fastVolumeB),
+    'A=' + ('decline' in fastVolumeA ? fastVolumeA.decline : `${fastVolumeA.w}x${fastVolumeA.h}x${fastVolumeA.d} ${fastVolumeA.fmt}`)
+      + '; B=' + ('decline' in fastVolumeB ? fastVolumeB.decline : `${fastVolumeB.w}x${fastVolumeB.h}x${fastVolumeB.d} ${fastVolumeB.fmt}`));
+
+  const sampleRg8Volume = (volume: TexBind, z: number, component: 0 | 1): number => {
+    const raw = fs.readFileSync(volume.file);
+    const texel = ((z * 128 + 64) * 128 + 64) * 2 + component;
+    return raw[texel] / 255.0;
+  };
+  const expectedVolumeSample = validFastVolume(fastVolumeA) && validFastVolume(fastVolumeB)
+    ? [
+        sampleRg8Volume(fastVolumeA, 4, 0),
+        sampleRg8Volume(fastVolumeA, 4, 1),
+        sampleRg8Volume(fastVolumeB, 12, 0),
+        1.0,
+      ]
+    : null;
 
   const runFixture = (fxText: string, technique: string, passIdx: number, group = '_fixture'): PassVerdict => {
     const fx = path.join(tmp, `fx_${technique}_${passIdx}.fx`);
@@ -2771,12 +2789,11 @@ OpMemberName %_struct_2 4 "Steps"
     JSON.stringify(vA.mean));
 
   const v3d = runFixture(fixture3dTextureFx(), 'FixtureTexture3D', 0);
-  check('e2e: source-backed 3D RG8 DDS textures bind and sample through Vulkan',
-    v3d.verdict === 'PASS' && v3d.mean !== undefined
+  check('e2e: source-backed 3D RG8 DDS samples match the selected source texels',
+    v3d.verdict === 'PASS' && v3d.mean !== undefined && expectedVolumeSample !== null
       && v3d.mean.length >= 4 && v3d.mean.every(Number.isFinite)
-      && v3d.mean.slice(0, 3).every((value) => value >= 0 && value <= 1)
-      && v3d.mean[3] > 0.98,
-    `${v3d.verdict} ${v3d.detail} mean=${JSON.stringify(v3d.mean)}`);
+      && v3d.mean.every((value, index) => Math.abs(value - expectedVolumeSample[index]) < 0.01),
+    `${v3d.verdict} ${v3d.detail} expected=${JSON.stringify(expectedVolumeSample)} actual=${JSON.stringify(v3d.mean)}`);
 
   const vA2 = runFixture(fixtureUniformFx(), 'FixtureTint', 0);
   check('e2e: deterministic hash across runs', vA.hash === vA2.hash);
