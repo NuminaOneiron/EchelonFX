@@ -868,9 +868,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_Dust_MarchBlueNoise" not in uniforms
                 and "Blue-Noise March Jitter" not in code
                 and "const float2 marchPixel = floor(uv / ReShade::PixelSize);" in code
-                and "const float marchJitter = EFX_Deband_Hash12(marchPixel);" in code
-                and "EFX_RT_JitterEx(marchPixel, false, 1)" not in code,
-                "Volumetric Dust must use its deterministic hash march offset without a Blue-Noise March Jitter control or branch",
+                and "const float marchJitter = EFX_RT_JitterEx(marchPixel, false, 1);" in code
+                and "EFX_RT_JitterEx(marchPixel, true" not in code,
+                "Volumetric Dust must use the static framework jitter path without a local Blue-Noise March Jitter control or temporal jitter",
             )
             haze_start = code.find("bool enableHaze = false;")
             strength_start = code.find("const float hazeStrength", haze_start)
@@ -1341,9 +1341,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             check(
                 "moteCoverageSteps" in code
-                and "int(ceil(marchDistance / targetMoteStep)), 32" in code
-                and "stepCount = max(requestedSteps, moteCoverageSteps)" in code,
-                "Volumetric Dust must adapt shared march coverage to particle size with a bounded 32-step cap",
+                and "int(ceil(marchDistance / targetMoteStep)), 48" in code
+                and "stepCount = max(requestedSteps, moteCoverageSteps)" in code
+                and '"at most 48 steps"' in source,
+                "Volumetric Dust must adapt shared march coverage to particle size with a documented bounded 48-step cap",
             )
             check(selector_items(uniforms["EFX_Dust_Resolution"][0]) == ["Full", "Half", "Quarter", "Global"]
                   and "EFX_Dust_EstimateHalfPS" in code
@@ -1377,14 +1378,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   and "moteSpriteSample.a" in code
                   and "EFX_Dust_RTImplementation" in code,
                   "Volumetric Dust must retain full-resolution mote density/sprite coverage and path-traced lighting")
+            mote_density_start = code.find("float EFX_Dust_MoteDensity(")
+            mote_density_body = (
+                braced_body(code, mote_density_start)
+                if mote_density_start >= 0 else ""
+            )
             check(
-                "effectiveThreshold = lerp" not in code
+                bool(mote_density_body)
+                and "const float sizeSample = shapeHash.z;" in mote_density_body
+                and "toneMappedLuma" not in mote_density_body
+                and "lumaC" not in mote_density_body
+                and "sceneLumaAdapt" not in mote_density_body
+                and "effectiveThreshold = lerp" not in code
                 and "moteD *= sceneLumaAdapt" not in code
                 and "moteBrightGate" not in code
-                and "sizeSample = shapeHash.z * shapeHash.z" in code
-                and "spriteSeed = frac(" in code
+                and "spriteSeed = frac(" in mote_density_body
                 and "Particle placement is independent of local screen brightness" in source,
-                "Volumetric Dust particle occupancy and geometry must not vary with local screen luminance",
+                "Volumetric Dust particle occupancy and geometry must remain volume-stable and independent of local screen luminance",
             )
             core_path = base / "Core" / "EchelonFX_VolumetricDustCore.fxh"
             try:
@@ -2140,12 +2150,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     except OSError as exc:
         check(False, f"Adaptive Lens shared shaft-color resolver unavailable: {exc}")
         shaft_core = ""
-    virtual_lights = strip_comments(sources.get("VirtualLights", ""))
+    try:
+        virtual_lights_source = (
+            base / "Lighting" / "EchelonFX_VirtualLights.fx"
+        ).read_text(encoding="utf-8")
+        virtual_lights = strip_comments(virtual_lights_source)
+    except OSError as exc:
+        check(False, f"Virtual Lights shaft-tint source unavailable: {exc}")
+        virtual_lights = ""
     check(
         '#include "EchelonFX_SceneColor.fxh"' in shaft_core
         and "EFX_ResolveColorPreset(" in shaft_core
         and "EFX_VCore_LocalChroma(" in shaft_core
-        and "EFX_ResolveColorPreset(" in shaft_core
+        and "const float3 selectedTint = EFX_ResolveColorPreset(" in shaft_core
         and "EFX_SampleColor(lightUV).rgb" in shaft_core
         and "tintMode == EFX_PRESET_CUSTOM" in shaft_core
         and "shaft *= lerp(1.0.xxx, selectedTint / tintLuma, tintStrength);" in shaft_core
