@@ -543,13 +543,15 @@ uniform int EFX_AL_ShaftTintMode < ui_category = "Lens Flare"; ui_label = "Shaft
         ""; > = 5;
 
 uniform float3 EFX_AL_ShaftTint < ui_category = "Lens Flare"; ui_label = "Shaft Atmospheric Tint"; ui_type = "color"; ui_tooltip =
-        "Optional atmospheric color cast for shaft light. Tint is\n"
-        "luminance-normalized, so it changes hue rather than intensity.\n"
-        "Near-black colors resolve to neutral white."; > = float3(0.88, 0.93, 1.0);
+        "Palette anchor for Chromaticity Luma, Luminance Hue and Custom.\n"
+        "Custom retains the original luminance-normalized hue tint; the\n"
+        "hybrid modes use this color's luma or chroma as their label states.\n"
+        "Near-black values resolve to neutral white."; > = float3(0.88, 0.93, 1.0);
 
 uniform float EFX_AL_ShaftTintStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tint Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Blend from the original shaft color to the normalized atmosphere\n"
-        "tint. 0 disables tinting."; > = 0.0;
+        "Blend from native shaft radiance toward the selected preset. Custom\n"
+        "retains the previous normalized hue-multiplier behavior; 0 disables\n"
+        "all tinting."; > = 0.0;
 
 uniform float EFX_AL_ShaftSourceThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Minimum scene luminance for source tracking and shaft bright-pass.\n"
