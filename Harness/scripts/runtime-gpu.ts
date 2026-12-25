@@ -932,6 +932,12 @@ interface PassVerdict {
   gpuTimingAvailable?: boolean | null;
   gpuTimestampValidBits?: number;
   gpuTimestampPeriodNs?: number;
+  /** Earlier-pass outputs actually bound to this pass's sampled inputs. */
+  chainedInputs?: string[];
+  /** Earlier-pass outputs expected by this pass but not available for binding. */
+  missingChainedInputs?: string[];
+  /** Named render targets captured and published for subsequent passes. */
+  producedTargets?: string[];
 }
 
 export interface GpuTimestampStats {
@@ -1127,7 +1133,11 @@ export function runPass(
   producedOutputs?: Map<string, TexBind>,
 ): PassVerdict {
   const label = `${rel}#${techniqueName}/pass${passIdx}`;
-  const base: PassVerdict = { group, effect: rel, technique: techniqueName, pass: `pass${passIdx}`, kind: 'graphics', verdict: 'PASS', detail: '' };
+  const base: PassVerdict = {
+    group, effect: rel, technique: techniqueName, pass: `pass${passIdx}`,
+    kind: 'graphics', verdict: 'PASS', detail: '',
+    ...(CLI_ARGS?.chain ? { chainedInputs: [], missingChainedInputs: [], producedTargets: [] } : {}),
+  };
   const computeState = pass.states['ComputeShader'];
   const isCompute = pass.entryPoints.some((e) => e.kind === 'compute');
 
@@ -1183,10 +1193,16 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
       const st = mod.textures.find((t) => t.name === texName);
       const sw = evalDims(st?.widthExpression ?? st?.width?.toString() ?? null, ctx.width, ctx.height, 256);
       const sh = evalDims(st?.heightExpression ?? st?.height?.toString() ?? null, ctx.width, ctx.height, 256);
+      const hasUpstreamOutput = upstreamRts.has(texName);
+      const hasChainedBinding = texOverrides.has(texName);
+      if (hasUpstreamOutput) {
+        if (hasChainedBinding) base.chainedInputs?.push(texName);
+        else base.missingChainedInputs?.push(texName);
+      }
       const t = texOverrides.get(texName) ?? textureRawFor(texName, mod, ctx, sw, sh);
       if ('decline' in t) return { ...base, verdict: 'DECLINE', detail: t.decline, kind: 'compute' };
       const texDecl = mod.textures.find((x) => x.name === texName);
-      if (((texDecl !== undefined && (texDecl.semantic ?? '').toUpperCase() === '') || upstreamRts.has(texName)) && !texOverrides.has(texName)) zeroFilledInputsCs++;
+      if (((texDecl !== undefined && (texDecl.semantic ?? '').toUpperCase() === '') || hasUpstreamOutput) && !hasChainedBinding) zeroFilledInputsCs++;
       args.push('--tex', `1:${d.binding}=${t.file}:${t.w}x${t.h}:${t.fmt}:linear`);
     }
     const ubo = cs.refl.descs.find((d) => d.kind === 'ubo');
@@ -1207,7 +1223,10 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
     if (r.status !== 0) return { ...base, verdict: 'EXEC_FAIL', detail: `vkexec exit ${r.status}: ${(r.stderr || r.stdout).split('\n')[0].slice(0, 160)}`, kind: 'compute', uniformPack };
     const s = JSON.parse(fs.readFileSync(stats, 'utf8')) as { nan_count: number; inf_count: number; all_zero: boolean; hash: string; mean: number[] };
     const verdict: PassVerdict['verdict'] = s.nan_count > 0 || s.inf_count > 0 ? 'FLAG_NAN' : s.all_zero ? 'FLAG_BLACK' : 'PASS';
-    if (producedOutputs && computeDump) producedOutputs.set(rtName, { file: computeDump, w: tr.w, h: tr.h, fmt: tr.fmt });
+    if (producedOutputs && computeDump) {
+      producedOutputs.set(rtName, { file: computeDump, w: tr.w, h: tr.h, fmt: tr.fmt });
+      base.producedTargets?.push(rtName);
+    }
     const detailC = `compute ${tr.w}x${tr.h} ${tr.fmt}${verdict === 'FLAG_NAN' && zeroFilledInputsCs > 0 ? ` [unchained-input NaN: ${zeroFilledInputsCs} zero-filled RT input(s)]` : ''}${uniformOverride ? ` [fuzz]` : ''}`;
     return {
       ...base, verdict, detail: detailC, hash: s.hash, nan: s.nan_count, inf: s.inf_count,
@@ -1265,11 +1284,17 @@ if (process.env.RGPU_DEBUG) console.error('      [d] binding loop start');
     const st = mod.textures.find((t) => t.name === texName);
     const sw = st && (st.semantic ?? '').toUpperCase() === 'COLOR' ? ctx.width : evalDims(st?.widthExpression ?? st?.width?.toString() ?? null, ctx.width, ctx.height, 256);
     const sh = st && (st.semantic ?? '').toUpperCase() === 'COLOR' ? ctx.height : evalDims(st?.heightExpression ?? st?.height?.toString() ?? null, ctx.width, ctx.height, 256);
+    const hasUpstreamOutput = upstreamRts.has(texName);
+    const hasChainedBinding = texOverrides.has(texName);
+    if (hasUpstreamOutput) {
+      if (hasChainedBinding) base.chainedInputs?.push(texName);
+      else base.missingChainedInputs?.push(texName);
+    }
     const t = texOverrides.get(texName) ?? textureRawFor(texName, mod, ctx, sw, sh);
     if ('decline' in t) return { ...base, verdict: 'DECLINE', detail: t.decline };
     const texDecl = mod.textures.find((x) => x.name === texName);
     const isSemantic = texDecl === undefined || (texDecl.semantic ?? '').toUpperCase() !== '';
-    if ((!isSemantic || upstreamRts.has(texName)) && !texOverrides.has(texName)) zeroFilledInputs++;
+    if ((!isSemantic || hasUpstreamOutput) && !hasChainedBinding) zeroFilledInputs++;
     if (process.env.RGPU_DEBUG) console.error(`      [d] tex=${texName} zeroCount=${zeroFilledInputs}`);
     args.push('--tex', `1:${d.binding}=${t.file}:${t.w}x${t.h}:${t.fmt}:linear`);
   }
@@ -1310,8 +1335,10 @@ if (process.env.RGPU_DEBUG) console.error(`      [d] vkexec start args=${args.ma
   if (producedOutputs) {
     for (let i = 0; i < outputTargets.length; i++) {
       const target = outputTargets[i];
-      if (target.name && outputDumpPaths[i])
+      if (target.name && outputDumpPaths[i]) {
         producedOutputs.set(target.name, { file: outputDumpPaths[i], w: target.w, h: target.h, fmt: target.fmt });
+        base.producedTargets?.push(target.name);
+      }
     }
   }
   const verdict: PassVerdict['verdict'] = s.nan_count > 0 || s.inf_count > 0 ? 'FLAG_NAN' : s.all_zero ? 'FLAG_BLACK' : 'PASS';
