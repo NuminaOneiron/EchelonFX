@@ -60,6 +60,13 @@ run_chain() {
   local report="$4"
   shift 4
   local -a uniform_args=("$@")
+  local estimator_pass
+  case "$effect" in
+    EchelonFX_AmbientOcclusion.fx) estimator_pass=8 ;;
+    EchelonFX_GlobalIllumination.fx) estimator_pass=4 ;;
+    EchelonFX_VolumetricDust.fx) estimator_pass=2 ;;
+    *) echo "error: no active-estimator pass is defined for $effect" >&2; return 2 ;;
+  esac
 
   echo "-- $effect: full technique chain ($expected_passes passes; GPU=$GPU_MODE repeat=$REPEAT)"
   if ! bun "$HARNESS_ROOT/scripts/runtime-gpu.ts" \
@@ -71,7 +78,8 @@ run_chain() {
 
   "$PYTHON_BIN" "$VERIFIER" "$report" \
     --effect "$effect" --technique "$technique" \
-    --expected-passes "$expected_passes"
+    --expected-passes "$expected_passes" \
+    --require-nonblack-pass "$estimator_pass"
 }
 
 # The executor supplies a deterministic synthetic depth texture when no game
