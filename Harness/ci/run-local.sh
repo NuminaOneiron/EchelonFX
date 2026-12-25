@@ -435,7 +435,7 @@ mkdir -p "$ROOT/reports"
 if "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/runtime-gpu.ts" \
   --smoke --ci --group EchelonFX --effect EchelonFX_AdaptiveLens.fx \
   --gpu software --timestamps --repeat 2 --json > "$TIMESTAMP_REPORT"; then
-  python3 - "$TIMESTAMP_REPORT" <<'PY'
+  if ! python3 - "$TIMESTAMP_REPORT" <<'PY'
 import json
 import sys
 
@@ -467,7 +467,9 @@ print(
     f"{available} with device timestamps; unsupported queues are reported explicitly."
 )
 PY
-  if [ "$?" -ne 0 ]; then GATE_RC=1; fi
+  then
+    GATE_RC=1
+  fi
 else
   GATE_RC=1
 fi
