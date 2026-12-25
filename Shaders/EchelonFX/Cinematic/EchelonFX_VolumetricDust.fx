@@ -2049,28 +2049,25 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         float stepHazeDebug = 0.0;
         float stepMoteDebug = 0.0;
 
-        // The strength/density test is draw-uniform and skips the entire
-        // haze density path when the element is disabled. The nested test
-        // suppresses density evaluation when a coarse haze payload already
-        // supplies this receiver.
+        // Reuse the per-receiver activity predicates resolved before the
+        // march. hazeEvalEnabled already includes the reduced-layer exclusion,
+        // so this single guard replaces the former nested strength/density and
+        // !useReducedHaze tests without changing which pixels evaluate haze.
         [branch]
-        if (hazeStrength > 0.0 && hazeDensity > 0.0)
+        if (hazeEvalEnabled)
         {
-            [branch]
-            if (!useReducedHaze)
-            {
-                hazeD = EFX_Dust_HazeDensity(hazePos, stepDepth, marchDistance,
-                    hazeBrightGate, hazeLightResponseVal, sceneLumaAdapt, atmosphericPerspective,
-                    hazeWindOffset,
-                    stepHazeDebug);
-                hazeDensityDebug = max(hazeDensityDebug, stepHazeDebug);
-            }
+            hazeD = EFX_Dust_HazeDensity(hazePos, stepDepth, marchDistance,
+                hazeBrightGate, hazeLightResponseVal, sceneLumaAdapt, atmosphericPerspective,
+                hazeWindOffset,
+                stepHazeDebug);
+            hazeDensityDebug = max(hazeDensityDebug, stepHazeDebug);
         }
 
-        // Uniform-coherent guard (the haze form above): a disabled mote
-        // element skips its density-field evaluation entirely.
+        // moteEvalEnabled is the same strength/density predicate used for
+        // position generation and light-response setup; reuse it here rather
+        // than repeating both comparisons on every march step.
         [branch]
-        if (moteStrength > 0.0 && moteDensity > 0.0)
+        if (moteEvalEnabled)
         {
             // Mote size scales with depth — larger near, smaller far
             // (the Near/Far Depth Size pair above).
