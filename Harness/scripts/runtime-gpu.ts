@@ -1057,6 +1057,8 @@ interface EffectCtx {
   tmp: string; includeArgs: string[];
   fxc: string; vkexec: string; spirvDis: string;
   env: Record<string, string>;
+  /** Checkout root used only to resolve declared source-backed texture assets. */
+  repoRoot: string;
   width: number; height: number;
   budgetMs: number;
   deviceArgs?: string[];
@@ -1089,20 +1091,95 @@ function compileModule(ctx: EffectCtx, effectAbs: string, entry: string, tag: st
   return { spv, refl: null, error: `SPIR-V reflection failed for ${tag}` };
 }
 
+/**
+ * Load the deliberately supported source-backed DDS volume subset. The
+ * FAST assets are DX10 R8G8_UNORM 3D images with one array layer and no mip
+ * chain. Validate the complete header and exact payload size before uploading
+ * the raw RG8 slices; silently synthesizing a fallback would invalidate the
+ * estimator test.
+ */
+function loadR8G8DdsVolume(
+  sourcePath: string,
+  expectedWidth: number,
+  expectedHeight: number,
+  expectedDepth: number,
+): Buffer | { decline: string } {
+  let dds: Buffer;
+  try {
+    dds = fs.readFileSync(sourcePath);
+  } catch (error) {
+    return { decline: `cannot read source DDS volume '${sourcePath}': ${(error as Error).message}` };
+  }
+  if (dds.length < 148 || dds.toString('ascii', 0, 4) !== 'DDS ') {
+    return { decline: `source '${sourcePath}' is not a complete DDS file` };
+  }
+  const headerSize = dds.readUInt32LE(4);
+  const height = dds.readUInt32LE(12);
+  const width = dds.readUInt32LE(16);
+  const depth = dds.readUInt32LE(24);
+  const mipCount = dds.readUInt32LE(28);
+  const pixelFormatSize = dds.readUInt32LE(76);
+  const pixelFormatFlags = dds.readUInt32LE(80);
+  const fourCC = dds.toString('ascii', 84, 88);
+  const dxgiFormat = dds.readUInt32LE(128);
+  const resourceDimension = dds.readUInt32LE(132);
+  const arraySize = dds.readUInt32LE(140);
+
+  if (headerSize !== 124 || pixelFormatSize !== 32
+      || !(pixelFormatFlags & 0x4) || fourCC !== 'DX10'
+      || dxgiFormat !== 49 || resourceDimension !== 4 || arraySize !== 1) {
+    return { decline: `source '${sourcePath}' must be a DX10 R8G8_UNORM single-layer 3D DDS` };
+  }
+  if (mipCount > 1) {
+    return { decline: `source '${sourcePath}' has an unsupported DDS mip chain (${mipCount} levels)` };
+  }
+  if (width !== expectedWidth || height !== expectedHeight || depth !== expectedDepth) {
+    return {
+      decline: `source '${sourcePath}' is ${width}x${height}x${depth}; shader declares ${expectedWidth}x${expectedHeight}x${expectedDepth}`,
+    };
+  }
+  const expectedBytes = width * height * depth * 2;
+  if (!Number.isSafeInteger(expectedBytes) || dds.length !== 148 + expectedBytes) {
+    return { decline: `source '${sourcePath}' has an invalid RG8 volume payload size` };
+  }
+  return dds.subarray(148);
+}
+
 function textureRawFor(texName: string, mod: FxModule, ctx: EffectCtx, w: number, h: number):
-  { file: string | null; w: number; h: number; fmt: string } | { decline: string } {
+  { file: string | null; w: number; h: number; d?: number; fmt: string } | { decline: string } {
   const tex = mod.textures.find((t) => t.name === texName);
   const semantic = tex?.semantic?.toUpperCase() ?? null;
   const fmt = mapFormat(tex?.format);
   if (!fmt) return { decline: `unsupported texture format '${tex?.format}' on ${texName}` };
-  if (tex && (tex.dims === '3D' || (tex.depth ?? 1) > 1)) return { decline: `3D texture ${texName}` };
+
+  const depth = evalDims(tex?.depthExpression ?? tex?.depth?.toString() ?? null, ctx.width, ctx.height, 1);
+  if (tex && (tex.dims === '3D' || depth > 1)) {
+    if (!tex.source) return { decline: `3D texture ${texName} has no source asset` };
+    if (fmt !== 'rg8') return { decline: `3D texture ${texName} uses unsupported format '${tex.format}' (only RG8 DDS volumes are supported)` };
+
+    const textureRoot = path.resolve(ctx.repoRoot, 'Textures');
+    const sourcePath = path.resolve(textureRoot, tex.source.replace(/[\\/]/g, path.sep));
+    const relativeSource = path.relative(textureRoot, sourcePath);
+    if (relativeSource === '' || relativeSource === '..'
+        || relativeSource.startsWith(`..${path.sep}`) || path.isAbsolute(relativeSource)) {
+      return { decline: `3D texture ${texName} source escapes the repository Textures directory` };
+    }
+
+    const raw = loadR8G8DdsVolume(sourcePath, w, h, depth);
+    if ('decline' in raw) return raw;
+    const safeName = texName.replace(/\W/g, '_');
+    const outputPath = path.join(ctx.tmp, `volume_${safeName}_${w}x${h}x${depth}.rg8`);
+    fs.writeFileSync(outputPath, raw);
+    return { file: outputPath, w, h, d: depth, fmt };
+  }
+
   if (semantic === 'COLOR' || !tex) {
     if (!tex && semantic === null && !mod.textures.some((t) => t.name === texName)) {
       // unknown texture (e.g., macro-generated) — execute with synthetic source
     }
     const f = path.join(ctx.tmp, `src_${texName.replace(/\W/g, '_')}.raw`);
-    // encoded IN THE BOUND FORMAT — a float32 file bound as rgba8 samples
-    // float-bit garbage (round-10 battle-test)
+    // Encode synthetic inputs in the bound format; float32 bytes sampled as
+    // RGBA8 would otherwise decode as unrelated, nearly arbitrary values.
     fs.writeFileSync(f, syntheticSourceEncoded(fmt, w, h));
     return { file: f, w, h, fmt };
   }
@@ -1111,7 +1188,7 @@ function textureRawFor(texName: string, mod: FxModule, ctx: EffectCtx, w: number
     fs.writeFileSync(f, syntheticDepthR8(w, h));
     return { file: f, w, h, fmt: 'r8' };
   }
-  // effect-declared texture: zero-filled (matches ClearRenderTargets default)
+  // Effect-declared 2D texture: zero-filled (matches ClearRenderTargets default).
   const f = path.join(ctx.tmp, `tx_${texName.replace(/\W/g, '_')}.zero`);
   const bytesPerPixel = ({ rgba8: 4, rgba16: 8, rgba16f: 8, rgba32f: 16, rg8: 2, rg16: 4, rg16f: 4, rg32f: 8, r8: 1, r16f: 2, r32f: 4, r32u: 4, r32i: 4 } as Record<string, number | undefined>)[fmt] ?? 4;
   fs.writeFileSync(f, Buffer.alloc(Math.max(1, w * h * bytesPerPixel)));
@@ -1138,7 +1215,15 @@ function resolveSampler(mod: FxModule, name: string | null): { name: string; tex
 /** A concrete raw texture binding (round-48 global-chain family: real
  *  framework publish outputs bound into consumer passes and technique-chain
  *  mode). */
-interface TexBind { file: string; w: number; h: number; fmt: string }
+interface TexBind { file: string; w: number; h: number; d?: number; fmt: string }
+
+/** Encode the raw sampled texture dimensions in vkexec's input argument. */
+function sampledTextureArg(binding: number, texture: TexBind): string {
+  const dimensions = texture.d !== undefined && texture.d > 1
+    ? `${texture.w}x${texture.h}x${texture.d}`
+    : `${texture.w}x${texture.h}`;
+  return `1:${binding}=${texture.file}:${dimensions}:${texture.fmt}:linear`;
+}
 
 export function runPass(
   ctx: EffectCtx, mod: FxModule, effectAbs: string, rel: string,
@@ -1220,7 +1305,7 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
       if ('decline' in t) return { ...base, verdict: 'DECLINE', detail: t.decline, kind: 'compute' };
       const texDecl = mod.textures.find((x) => x.name === texName);
       if (((texDecl !== undefined && (texDecl.semantic ?? '').toUpperCase() === '') || hasUpstreamOutput) && !hasChainedBinding) zeroFilledInputsCs++;
-      args.push('--tex', `1:${d.binding}=${t.file}:${t.w}x${t.h}:${t.fmt}:linear`);
+      args.push('--tex', sampledTextureArg(d.binding, t));
     }
     const ubo = cs.refl.descs.find((d) => d.kind === 'ubo');
     let uniformPack = 'exact';
@@ -1313,7 +1398,7 @@ if (process.env.RGPU_DEBUG) console.error('      [d] binding loop start');
     const isSemantic = texDecl === undefined || (texDecl.semantic ?? '').toUpperCase() !== '';
     if ((!isSemantic || hasUpstreamOutput) && !hasChainedBinding) zeroFilledInputs++;
     if (process.env.RGPU_DEBUG) console.error(`      [d] tex=${texName} zeroCount=${zeroFilledInputs}`);
-    args.push('--tex', `1:${d.binding}=${t.file}:${t.w}x${t.h}:${t.fmt}:linear`);
+    args.push('--tex', sampledTextureArg(d.binding, t));
   }
   const ubo = ps.refl.descs.find((d) => d.kind === 'ubo');
   let uniformPack = 'exact';
@@ -1608,7 +1693,7 @@ function smoke(args: Args): number {
       const ctx: EffectCtx = {
         tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'rgpu-')),
         includeArgs: sharedIncludeArgs,
-        fxc, spirvDis, vkexec, env: vk.env, width, height,
+        fxc, spirvDis, vkexec, env: vk.env, repoRoot: path.resolve(harnessRoot, '..'), width, height,
         budgetMs: args.budgetMs ?? (args.ci ? 20000 : 45000),
       };
       try {
@@ -1806,7 +1891,7 @@ function fuzz(args: Args): number {
                   const fwTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rgpu-fw-'));
                   fw = {
                     mod: fwMod0, rel: fwRel0, abs: fwAbs0,
-                    ctx: { tmp: fwTmp, includeArgs: sharedIncludeArgs, fxc, spirvDis, vkexec, env: vk.env, width, height, budgetMs: args.budgetMs ?? 45000 },
+                    ctx: { tmp: fwTmp, includeArgs: sharedIncludeArgs, fxc, spirvDis, vkexec, env: vk.env, repoRoot: path.resolve(harnessRoot, '..'), width, height, budgetMs: args.budgetMs ?? 45000 },
                     tmp: fwTmp, techIdx, techName: fwTech.name,
                     ctrlPass, vecPass: passOf('EchelonFX_MotionVectors'), metaPass: passOf('EchelonFX_MotionMeta'),
                     selectorSteps: Math.min(24, Math.max(0, ...fwMod0.uniforms.map((u) => {
@@ -1845,7 +1930,7 @@ function fuzz(args: Args): number {
       const ctx: EffectCtx = {
         tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'rgpu-fuzz-')),
         includeArgs: sharedIncludeArgs,
-        fxc, spirvDis, vkexec, env: vk.env, width, height,
+        fxc, spirvDis, vkexec, env: vk.env, repoRoot: path.resolve(harnessRoot, '..'), width, height,
         budgetMs: args.budgetMs ?? (args.ci ? 20000 : 45000),
       };
       try {
@@ -2455,6 +2540,24 @@ OpMemberName %_struct_2 4 "Steps"
 
   check('synthetic source: deterministic', syntheticSourceRgba(8, 8).equals(syntheticSourceRgba(8, 8)));
   check('synthetic depth: deterministic', syntheticDepthR8(8, 8).equals(syntheticDepthR8(8, 8)));
+
+  const fastVolumeModule = {
+    textures: [{
+      name: 'EFX_FAST_UniformCircleA', dims: '3D', semantic: null,
+      source: 'EchelonFX/EFX_FAST_UniformCircle128x128x16_A.dds',
+      width: 128, height: 128, depth: 16,
+      widthExpression: '128', heightExpression: '128', depthExpression: '16',
+      format: 'RG8', mipLevels: 1, pooled: false, line: 1, file: 'fixture.fx',
+    }],
+  } as unknown as FxModule;
+  const fastVolume = textureRawFor('EFX_FAST_UniformCircleA', fastVolumeModule, ctx, 128, 128);
+  check('DDS volume: FAST RG8 source validates and expands all 16 slices',
+    !('decline' in fastVolume) && fastVolume.d === 16 && fastVolume.w === 128
+      && fastVolume.h === 128 && fastVolume.fmt === 'rg8'
+      && fs.existsSync(fastVolume.file!)
+      && fs.statSync(fastVolume.file!).size === 128 * 128 * 16 * 2,
+    'decline' in fastVolume ? fastVolume.decline : `${fastVolume.w}x${fastVolume.h}x${fastVolume.d} ${fastVolume.fmt}`);
+
   // round-10: sources encoded in the BOUND format
   check('source-encoded: rgba8 byte size + deterministic + byte grid', (() => {
     const b = syntheticSourceEncoded('rgba8', 4, 2);
@@ -2483,7 +2586,7 @@ OpMemberName %_struct_2 4 "Steps"
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rgpu-selftest-'));
   const ctx: EffectCtx = {
     tmp, includeArgs: ['-I', cfg.shadersRoot], fxc, spirvDis, vkexec,
-    env: vk.env, width: 64, height: 64, budgetMs: 60000,
+    env: vk.env, repoRoot: path.resolve(harnessRoot, '..'), width: 64, height: 64, budgetMs: 60000,
   };
   const runFixture = (fxText: string, technique: string, passIdx: number, group = '_fixture'): PassVerdict => {
     const fx = path.join(tmp, `fx_${technique}_${passIdx}.fx`);
