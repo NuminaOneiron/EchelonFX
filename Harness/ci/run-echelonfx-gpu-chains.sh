@@ -11,7 +11,12 @@ VERIFIER="$HARNESS_ROOT/scripts/verify-gpu-chain.py"
 PYTHON_BIN="$(command -v python3 || command -v python || true)"
 GPU_MODE="${RGPU_CHAIN_GPU:-software}"
 REPEAT="${RGPU_CHAIN_REPEAT:-1}"
+IMPLEMENTATION_SWEEP="${RGPU_CHAIN_IMPLEMENTATION_SWEEP:-0}"
 
+if [[ "$IMPLEMENTATION_SWEEP" != "0" && "$IMPLEMENTATION_SWEEP" != "1" ]]; then
+  echo "error: RGPU_CHAIN_IMPLEMENTATION_SWEEP must be '0' or '1'." >&2
+  exit 2
+fi
 if [[ "$GPU_MODE" != "software" && "$GPU_MODE" != "native" ]]; then
   echo "error: RGPU_CHAIN_GPU must be 'software' or 'native'." >&2
   exit 2
@@ -40,11 +45,13 @@ run_chain() {
   local technique="$2"
   local expected_passes="$3"
   local report="$4"
+  shift 4
+  local -a uniform_args=("$@")
 
   echo "-- $effect: full technique chain ($expected_passes passes; GPU=$GPU_MODE repeat=$REPEAT)"
   if ! bun "$HARNESS_ROOT/scripts/runtime-gpu.ts" \
     --smoke --group EchelonFX --effect "$effect" \
-    --gpu "$GPU_MODE" --chain --timestamps --repeat "$REPEAT" --json > "$report"; then
+    --gpu "$GPU_MODE" --chain --timestamps --repeat "$REPEAT" "${uniform_args[@]}" --json > "$report"; then
     echo "error: Vulkan chained execution failed for $effect" >&2
     return 1
   fi
@@ -64,6 +71,27 @@ run_chain \
 run_chain \
   "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
   "$REPORT_DIR/runtime-gpu-chain-dust.json" || failures=$((failures + 1))
+
+# Optional full primary-estimator selector sweep for local hardware profiling.
+# The default CI path intentionally runs only the shipped presets above.
+if [[ "$IMPLEMENTATION_SWEEP" == "1" ]]; then
+  echo "== Primary estimator implementation sweep =="
+  for selector in $(seq 1 9); do
+    run_chain "EchelonFX_AmbientOcclusion.fx" "EchelonFX_AmbientOcclusion" 14 \
+      "$REPORT_DIR/runtime-gpu-chain-ao-impl-$selector.json" \
+      --uniform "EFX_AO_Implementation=$selector" || failures=$((failures + 1))
+  done
+  for selector in $(seq 1 5); do
+    run_chain "EchelonFX_GlobalIllumination.fx" "EchelonFX_GlobalIllumination" 12 \
+      "$REPORT_DIR/runtime-gpu-chain-gi-impl-$selector.json" \
+      --uniform "EFX_SSGI_Implementation=$selector" || failures=$((failures + 1))
+  done
+  for selector in 1 2; do
+    run_chain "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
+      "$REPORT_DIR/runtime-gpu-chain-dust-impl-$selector.json" \
+      --uniform "EFX_Dust_Implementation=$selector" || failures=$((failures + 1))
+  done
+fi
 
 if [[ "$failures" -ne 0 ]]; then
   echo "error: $failures targeted EchelonFX Vulkan chain test(s) failed." >&2
