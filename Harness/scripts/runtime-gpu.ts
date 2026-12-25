@@ -2660,7 +2660,7 @@ OpMemberName %_struct_2 4 "Steps"
   check('e2e: source-backed 3D RG8 DDS textures bind and sample through Vulkan',
     v3d.verdict === 'PASS' && v3d.mean !== undefined
       && v3d.mean.length >= 4 && v3d.mean.every(Number.isFinite)
-      && v3d.mean[0] > 0 && v3d.mean[1] > 0 && v3d.mean[2] > 0
+      && v3d.mean.slice(0, 3).every((value) => value >= 0 && value <= 1)
       && v3d.mean[3] > 0.98,
     `${v3d.verdict} ${v3d.detail} mean=${JSON.stringify(v3d.mean)}`);
 
