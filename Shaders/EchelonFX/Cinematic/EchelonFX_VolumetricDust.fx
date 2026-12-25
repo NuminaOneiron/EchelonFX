@@ -443,6 +443,29 @@ uniform int EFX_Dust_Mote_StructureHeader < ui_type = "radio"; ui_category = "Du
         "and medium extinction.\n"
         ""; > = 0;
 
+uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls cursor/flow movement and depth-aware multi-baseline\n"
+        "normal refinement for this element as one response. View uses\n"
+        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
+        "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
+        "Tangent combines flow with a local depth-derived normal. 0\n"
+        "bypasses movement, refinement and mouse/motion sampling.\n"
+        ""; > = 1.0;
+
+uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Amplitude of the per-mote 3D wander: each mote drifts\n"
+        "around its cell anchor in view space with a per-cell\n"
+        "decorrelated phase (the lateral wander shifts the mote\n"
+        "across its cell; the depth wander modulates its apparent\n"
+        "size, reading as motes drifting toward and away from the\n"
+        "camera). 0 pins every mote to its cell anchor.\n"
+        ""; > = 0.25;
+
+uniform float EFX_Dust_Mote_WanderSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Wander Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Rate of the per-mote 3D wander phases.\n"
+        ""; > = 0.4;
+
+
 
 uniform float EFX_Dust_Mote_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The mote element's master contribution gate. 0 bypasses\n"
@@ -511,7 +534,7 @@ uniform float EFX_Dust_Mote_ParticleSoftness < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "specks without enlarging the outer radius. When the optional\n"
         "sprite atlas is enabled, this also suppresses low-alpha atlas\n"
         "fragments. 0 preserves the original hard-profile response.\n"
-        ""; > = 0.35;
+        ""; > = 0.0;
 
 uniform float EFX_Dust_Mote_Extinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Extinction"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The motes' Beer-Lambert extinction coefficient: how\n"
@@ -526,27 +549,11 @@ uniform float EFX_Dust_Mote_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Du
         "the march; zero both to neutralize the motes.\n"
         ""; > = 0.0;
 
-uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls cursor/flow movement and depth-aware multi-baseline\n"
-        "normal refinement for this element as one response. View uses\n"
-        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
-        "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
-        "Tangent combines flow with a local depth-derived normal. 0\n"
-        "bypasses movement, refinement and mouse/motion sampling.\n"
-        ""; > = 1.0;
 
-uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Amplitude of the per-mote 3D wander: each mote drifts\n"
-        "around its cell anchor in view space with a per-cell\n"
-        "decorrelated phase (the lateral wander shifts the mote\n"
-        "across its cell; the depth wander modulates its apparent\n"
-        "size, reading as motes drifting toward and away from the\n"
-        "camera). 0 pins every mote to its cell anchor.\n"
-        ""; > = 0.25;
 
-uniform float EFX_Dust_Mote_WanderSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Wander Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Rate of the per-mote 3D wander phases.\n"
-        ""; > = 0.4;
+
+
+
 
 uniform int EFX_Dust_Mote_SpriteLifecycleHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Sprite & Lifecycle"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -560,7 +567,7 @@ uniform bool EFX_Dust_Mote_UseSpriteTexture < ui_category = "Dust Mote"; ui_labe
         "fine holes and texture fragments in the volume. Keep this\n"
         "off for smooth, solid 3D particles; UVs remain tile-inset\n"
         "when the atlas is enabled.\n"
-        ""; > = false;
+        ""; > = true;
 uniform bool EFX_Dust_Mote_LifecycleEnable < ui_category = "Dust Mote"; ui_label = "Enable Lifecycle"; ui_tooltip =
         "The production mote spawn/hold/fade envelope: each mote\n"
         "cell carries a deterministic spawn time derived from its\n"
