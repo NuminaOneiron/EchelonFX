@@ -2089,7 +2089,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "USRR core must retain bounded mass, versioned histories, depth/normal rejection and signed-estimate support",
     )
     check(
-        "const float temporalReuse = saturate(settings0.y);" in reservoir_normalized
+        "const float temporalReuse = EFX_TimeNormalizedHistoryWeight( settings0.y, EFX_USRR_FrameTimeMs);" in reservoir_normalized
         and "const float spatialReuse = saturate(settings0.z);" in reservoir_normalized
         and "const float relativeDepthThreshold = max(settings1.x, 0.001);" in reservoir_normalized
         and "const float motionConfidenceThreshold = saturate(settings1.y);" in reservoir_normalized,
