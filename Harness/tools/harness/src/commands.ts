@@ -1008,11 +1008,25 @@ export async function runPipeline(
     // external frametime ingest
     const frametimeCsv = path.join(cfg.sandboxDir, 'input', group.name, 'frametime.csv');
     if (isFile(frametimeCsv)) {
-      const ing = ingestFrametimes(readFileText(frametimeCsv));
+      const externalTiming = cfg.perfThresholds.externalTiming;
+      const ing = ingestFrametimes(readFileText(frametimeCsv), {
+        minimumSamples: externalTiming.minSamplesForDecision,
+        warmupSamples: externalTiming.warmupSamples,
+      });
       if (ing) {
         currentMetrics.externalMeanFrameMs = Number(ing.meanMs.toFixed(3));
         currentMetrics.externalFps = Number(ing.fps.toFixed(2));
-        logger.info(`Ingested external frametimes: ${ing.samples} samples, mean ${ing.meanMs.toFixed(2)} ms (~${ing.fps.toFixed(1)} FPS)`);
+        logger.info(
+          `Ingested external frametimes: ${ing.samples} measured samples, `
+          + `${ing.warmupSamplesDiscarded} warm-up samples discarded, `
+          + `mean ${ing.meanMs.toFixed(2)} ms (~${ing.fps.toFixed(1)} FPS)`,
+        );
+      } else {
+        const required = externalTiming.minSamplesForDecision + externalTiming.warmupSamples;
+        logger.warn(
+          `External frametime input ignored: at least ${required} valid samples are required `
+          + `(${externalTiming.warmupSamples} warm-up + ${externalTiming.minSamplesForDecision} measured).`,
+        );
       }
     }
     const currentCpu = cpuModel();
@@ -1038,7 +1052,6 @@ export async function runPipeline(
         const curMs = currentMetrics.externalMeanFrameMs;
         const deltaPct = ((curMs - baseMs) / baseMs) * 100;
         const limit = cfg.perfThresholds.externalTiming.framerateRegressionPercent;
-        const samples = currentMetrics.externalFps ? Math.round(1000 / curMs) : 0;
         baselineChecks.push({
           metric: 'externalMeanFrameMs',
           baseline: baseMs,
