@@ -1453,22 +1453,33 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
         ? falloff * lerp(falloff, 1.0, particleSoftness * 0.65)
         : falloff * falloff) * lifecycleOpacity;
 
-    const float2 localUV = float2(
-        rotatedDelta.x / max(moteRadius * shapeAxis.x, EFX_EPSILON),
-        rotatedDelta.y / max(moteRadius * shapeAxis.y, EFX_EPSILON)) * 0.5 + 0.5;
-    const float spriteSeed = frac(shapeHash.z * 0.754877666
-                                 + shapeHash.y * 0.569840296
-                                 + shapeHash.x * 0.438289);
-    const float spriteIndex = floor(spriteSeed * 16.0);
-    const float spriteRow = floor(spriteIndex * 0.25);
-    const float spriteCol = spriteIndex - spriteRow * 4.0;
+    // Atlas UV generation is draw-uniform optional work. The solid 3D
+    // particle profile does not consume these coordinates, so keep the
+    // hash/tiling and inset arithmetic out of the default mote march.
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    [branch]
+#endif
+    if (EFX_Dust_Mote_UseSpriteTexture)
+    {
+        const float2 localUV = float2(
+            rotatedDelta.x / max(moteRadius * shapeAxis.x, EFX_EPSILON),
+            rotatedDelta.y / max(moteRadius * shapeAxis.y, EFX_EPSILON)) * 0.5 + 0.5;
+        const float spriteSeed = frac(shapeHash.z * 0.754877666
+                                     + shapeHash.y * 0.569840296
+                                     + shapeHash.x * 0.438289);
+        const float spriteIndex = floor(spriteSeed * 16.0);
+        const float spriteRow = floor(spriteIndex * 0.25);
+        const float spriteCol = spriteIndex - spriteRow * 4.0;
 
-    // The 256x256 atlas has 64x64 tiles. Insetting by half a tile texel
-    // keeps bilinear taps inside the chosen cell, avoiding adjacent-tile bleed.
-    const float moteAtlasInset = 1.0 / 128.0;
-    const float2 insetUV = lerp(moteAtlasInset, 1.0 - moteAtlasInset,
-                                saturate(localUV));
-    moteTexUV = insetUV * 0.25 + float2(spriteCol, spriteRow) * 0.25;
+        // The 256x256 atlas has 64x64 tiles. Insetting by half a tile texel
+        // keeps bilinear taps inside the chosen cell, avoiding adjacent-tile bleed.
+        const float moteAtlasInset = 1.0 / 128.0;
+        const float2 insetUV = lerp(moteAtlasInset, 1.0 - moteAtlasInset,
+                                    saturate(localUV));
+        moteTexUV = insetUV * 0.25 + float2(spriteCol, spriteRow) * 0.25;
+    }
     return max(density, 0.0);
 }
 
