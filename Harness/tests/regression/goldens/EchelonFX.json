@@ -82,18 +82,26 @@
     "EFX_AL_AmbientDirtTintMode",
     "EFX_AL_AnamorphicBlend",
     "EFX_AL_AnamorphicCAVisibility",
+    "EFX_AL_AnamorphicCoreIntensity",
     "EFX_AL_AnamorphicDaytimeBypass",
     "EFX_AL_AnamorphicDaytimeThreshold",
+    "EFX_AL_AnamorphicHaloIntensity",
     "EFX_AL_AnamorphicHeight",
     "EFX_AL_AnamorphicIntensity",
+    "EFX_AL_AnamorphicKernelSoftness",
     "EFX_AL_AnamorphicLength",
     "EFX_AL_AnamorphicNighttimeThreshold",
     "EFX_AL_AnamorphicRatio",
+    "EFX_AL_AnamorphicRectangularity",
     "EFX_AL_AnamorphicRotation",
     "EFX_AL_AnamorphicSharpness",
+    "EFX_AL_AnamorphicSourceAspect",
     "EFX_AL_AnamorphicSourceSize",
     "EFX_AL_AnamorphicSourceThreshold",
+    "EFX_AL_AnamorphicSpriteMaskStrength",
+    "EFX_AL_AnamorphicStreakMode",
     "EFX_AL_AnamorphicStreaks",
+    "EFX_AL_AnamorphicTailFalloff",
     "EFX_AL_AnamorphicTint",
     "EFX_AL_AnamorphicTintMode",
     "EFX_AL_AnamorphicWidth",
@@ -157,6 +165,7 @@
     "EFX_AL_Grain",
     "EFX_AL_GrainAmount",
     "EFX_AL_GrainAnchor",
+    "EFX_AL_GrainAnimationSpeed",
     "EFX_AL_GrainDecorrelation",
     "EFX_AL_GrainHighlightReach",
     "EFX_AL_GrainShadowReach",
@@ -173,21 +182,46 @@
     "EFX_AL_OverrideDepth",
     "EFX_AL_OverrideGrain",
     "EFX_AL_Quality",
+    "EFX_AL_ShaftAdaptiveSampling",
+    "EFX_AL_ShaftAnisotropy",
+    "EFX_AL_ShaftBrightPass",
     "EFX_AL_ShaftClarity",
+    "EFX_AL_ShaftCustomFOV",
+    "EFX_AL_ShaftExtinction",
+    "EFX_AL_ShaftFOVAxis",
+    "EFX_AL_ShaftFOVSource",
     "EFX_AL_ShaftHighlightBloom",
     "EFX_AL_ShaftHighlightBlur",
     "EFX_AL_ShaftHighlightDepthBias",
     "EFX_AL_ShaftHighlightDepthFalloff",
+    "EFX_AL_ShaftHighlightDepthSensitivity",
     "EFX_AL_ShaftHighlightGloss",
     "EFX_AL_ShaftHighlightOcclusion",
     "EFX_AL_ShaftHighlightScattering",
     "EFX_AL_ShaftHighlightSpread",
+    "EFX_AL_ShaftHighlightSurfaceResponse",
     "EFX_AL_ShaftHighlightThickness",
     "EFX_AL_ShaftHighlightThreshold",
+    "EFX_AL_ShaftHighlightsHeader",
+    "EFX_AL_ShaftManualX",
+    "EFX_AL_ShaftManualY",
+    "EFX_AL_ShaftMotionConfidence",
     "EFX_AL_ShaftNearDepthFloor",
     "EFX_AL_ShaftOcclusionDensity",
     "EFX_AL_ShaftOcclusionThickness",
     "EFX_AL_ShaftResponse",
+    "EFX_AL_ShaftSourceAssociation",
+    "EFX_AL_ShaftSourceKnee",
+    "EFX_AL_ShaftSourceMode",
+    "EFX_AL_ShaftSourceThreshold",
+    "EFX_AL_ShaftTemporalDepthThreshold",
+    "EFX_AL_ShaftTemporalWeight",
+    "EFX_AL_ShaftTint",
+    "EFX_AL_ShaftTintMode",
+    "EFX_AL_ShaftTintStrength",
+    "EFX_AL_ShaftTrackingRadius",
+    "EFX_AL_ShaftTrackingSmoothing",
+    "EFX_AL_ShaftTrackingStability",
     "EFX_AL_SpriteBrightness",
     "EFX_AL_SpriteCAVisibility",
     "EFX_AL_SpriteTint",
@@ -239,6 +273,7 @@
     "EFX_AO_Debug",
     "EFX_AO_DepthAvailable",
     "EFX_AO_DepthCull",
+    "EFX_AO_DepthEdgeHeader",
     "EFX_AO_DepthFalloff",
     "EFX_AO_DepthFar",
     "EFX_AO_DepthLayer",
@@ -251,11 +286,13 @@
     "EFX_AO_FrameCount",
     "EFX_AO_FrameTimeMs",
     "EFX_AO_GTAOFarFieldMips",
+    "EFX_AO_GTAORadiusFalloff",
     "EFX_AO_GTAOThickness",
     "EFX_AO_GeometricHorizonFusion",
     "EFX_AO_Grain",
     "EFX_AO_GrainAmount",
     "EFX_AO_GrainAnchor",
+    "EFX_AO_GrainAnimationSpeed",
     "EFX_AO_GrainDecorrelation",
     "EFX_AO_GrainHighlightReach",
     "EFX_AO_GrainShadowReach",
@@ -290,7 +327,9 @@
     "EFX_AO_RTJitterPattern",
     "EFX_AO_RTRayLength",
     "EFX_AO_RTSpatialFilter",
+    "EFX_AO_RTUseFAST",
     "EFX_AO_Radius",
+    "EFX_AO_Resolution",
     "EFX_AO_ResponseHeader",
     "EFX_AO_SamplingPolicy",
     "EFX_AO_ShadowBlueNoise",
@@ -317,6 +356,7 @@
     "EFX_ATR_DepthSigma",
     "EFX_ATR_DitherMode",
     "EFX_ATR_DitherStrength",
+    "EFX_ATR_FinalIterationStrength",
     "EFX_ATR_FrameCount",
     "EFX_ATR_Implementation",
     "EFX_ATR_MomentClamp",
@@ -344,11 +384,13 @@
     "EFX_Bloom_DitherMode",
     "EFX_Bloom_DitherStrength",
     "EFX_Bloom_EdgeProtection",
+    "EFX_Bloom_ExactSRGB",
     "EFX_Bloom_FrameCount",
     "EFX_Bloom_GlowBodyHeader",
     "EFX_Bloom_Grain",
     "EFX_Bloom_GrainAmount",
     "EFX_Bloom_GrainAnchor",
+    "EFX_Bloom_GrainAnimationSpeed",
     "EFX_Bloom_GrainDecorrelation",
     "EFX_Bloom_GrainHighlightReach",
     "EFX_Bloom_GrainShadowReach",
@@ -373,8 +415,11 @@
     "EFX_Bloom_SceneIntensity",
     "EFX_Bloom_SceneSaturation",
     "EFX_Bloom_Strength",
+    "EFX_Bloom_SymmetricKernel",
     "EFX_Bloom_Threshold",
     "EFX_Bloom_Timer",
+    "EFX_CameraProjection_MouseDelta",
+    "EFX_CameraProjection_MousePoint",
     "EFX_Clarity_Blend",
     "EFX_Clarity_DebandMode",
     "EFX_Clarity_DebandSampling",
@@ -393,6 +438,7 @@
     "EFX_Clarity_Grain",
     "EFX_Clarity_GrainAmount",
     "EFX_Clarity_GrainAnchor",
+    "EFX_Clarity_GrainAnimationSpeed",
     "EFX_Clarity_GrainDecorrelation",
     "EFX_Clarity_GrainHighlightReach",
     "EFX_Clarity_GrainShadowReach",
@@ -429,7 +475,9 @@
     "EFX_ColorTone_DepthNear",
     "EFX_ColorTone_DitherMode",
     "EFX_ColorTone_DitherStrength",
+    "EFX_ColorTone_ExactSRGB",
     "EFX_ColorTone_FilmLook",
+    "EFX_ColorTone_FilmLookHeader",
     "EFX_ColorTone_FilmLookStrength",
     "EFX_ColorTone_FrameCount",
     "EFX_ColorTone_GainColor",
@@ -439,6 +487,7 @@
     "EFX_ColorTone_Grain",
     "EFX_ColorTone_GrainAmount",
     "EFX_ColorTone_GrainAnchor",
+    "EFX_ColorTone_GrainAnimationSpeed",
     "EFX_ColorTone_GrainDecorrelation",
     "EFX_ColorTone_GrainHighlightReach",
     "EFX_ColorTone_GrainShadowReach",
@@ -518,6 +567,7 @@
     "EFX_DN_DebandStrength",
     "EFX_DN_DebandThreshold",
     "EFX_DN_Debug",
+    "EFX_DN_DepthAgreementRobustness",
     "EFX_DN_DepthAvailable",
     "EFX_DN_DepthSigma",
     "EFX_DN_DitherMode",
@@ -575,11 +625,13 @@
     "EFX_DOF_FocusDepth",
     "EFX_DOF_FocusRange",
     "EFX_DOF_FocusSmoothing",
+    "EFX_DOF_ForegroundHoleFill",
     "EFX_DOF_FrameCount",
     "EFX_DOF_FrameTime",
     "EFX_DOF_Grain",
     "EFX_DOF_GrainAmount",
     "EFX_DOF_GrainAnchor",
+    "EFX_DOF_GrainAnimationSpeed",
     "EFX_DOF_GrainDecorrelation",
     "EFX_DOF_GrainHighlightReach",
     "EFX_DOF_GrainShadowReach",
@@ -607,6 +659,7 @@
     "EFX_DOF_SphericalAberration",
     "EFX_DOF_Strength",
     "EFX_DOF_Timer",
+    "EFX_DOF_UseFASTCircleSampling",
     "EFX_Diffusion_Amount",
     "EFX_Diffusion_Blend",
     "EFX_Diffusion_DebandMode",
@@ -628,6 +681,7 @@
     "EFX_Diffusion_Grain",
     "EFX_Diffusion_GrainAmount",
     "EFX_Diffusion_GrainAnchor",
+    "EFX_Diffusion_GrainAnimationSpeed",
     "EFX_Diffusion_GrainDecorrelation",
     "EFX_Diffusion_GrainHighlightReach",
     "EFX_Diffusion_GrainShadowReach",
@@ -659,6 +713,7 @@
     "EFX_Dither_FrameCount",
     "EFX_Dust_AtmosphericPerspective",
     "EFX_Dust_Blend",
+    "EFX_Dust_CameraProjectionHeader",
     "EFX_Dust_DebandMode",
     "EFX_Dust_DebandSampling",
     "EFX_Dust_DebandStrength",
@@ -679,6 +734,7 @@
     "EFX_Dust_Grain",
     "EFX_Dust_GrainAmount",
     "EFX_Dust_GrainAnchor",
+    "EFX_Dust_GrainAnimationSpeed",
     "EFX_Dust_GrainDecorrelation",
     "EFX_Dust_GrainHighlightReach",
     "EFX_Dust_GrainShadowReach",
@@ -694,6 +750,7 @@
     "EFX_Dust_Haze_ColorHeader",
     "EFX_Dust_Haze_ColorPreset",
     "EFX_Dust_Haze_ColorScattering",
+    "EFX_Dust_Haze_ContrastPivotOffset",
     "EFX_Dust_Haze_CustomColor",
     "EFX_Dust_Haze_DarkFloor",
     "EFX_Dust_Haze_Density",
@@ -701,13 +758,16 @@
     "EFX_Dust_Haze_Humidity",
     "EFX_Dust_Haze_LightResponse",
     "EFX_Dust_Haze_LightingContrast",
+    "EFX_Dust_Haze_LightingCurve",
     "EFX_Dust_Haze_LightingHeader",
     "EFX_Dust_Haze_MaxDistance",
     "EFX_Dust_Haze_NoiseHeader",
     "EFX_Dust_Haze_NoiseScale",
     "EFX_Dust_Haze_NoiseStrength",
+    "EFX_Dust_Haze_PlumeStrength",
     "EFX_Dust_Haze_Saturation",
     "EFX_Dust_Haze_Scattering",
+    "EFX_Dust_Haze_SmokeBillows",
     "EFX_Dust_Haze_Strength",
     "EFX_Dust_Haze_StructureHeader",
     "EFX_Dust_Haze_Visibility",
@@ -729,6 +789,7 @@
     "EFX_Dust_Mote_ColorHeader",
     "EFX_Dust_Mote_ColorPreset",
     "EFX_Dust_Mote_ColorScattering",
+    "EFX_Dust_Mote_ContrastPivotOffset",
     "EFX_Dust_Mote_CustomColor",
     "EFX_Dust_Mote_Density",
     "EFX_Dust_Mote_Extinction",
@@ -744,15 +805,17 @@
     "EFX_Dust_Mote_LightEmission",
     "EFX_Dust_Mote_LightResponse",
     "EFX_Dust_Mote_LightingContrast",
+    "EFX_Dust_Mote_LightingCurve",
     "EFX_Dust_Mote_LightingHeader",
     "EFX_Dust_Mote_MaxDistance",
     "EFX_Dust_Mote_NearSize",
+    "EFX_Dust_Mote_OrganicClumping",
+    "EFX_Dust_Mote_ParticleSoftness",
     "EFX_Dust_Mote_RadiusMin",
     "EFX_Dust_Mote_RadiusVar",
     "EFX_Dust_Mote_Saturation",
     "EFX_Dust_Mote_Scattering",
     "EFX_Dust_Mote_Size",
-    "EFX_Dust_Mote_SpatialHeader",
     "EFX_Dust_Mote_SpawnRate",
     "EFX_Dust_Mote_SpriteLifecycleHeader",
     "EFX_Dust_Mote_Strength",
@@ -784,10 +847,13 @@
     "EFX_Dust_RTImplementation",
     "EFX_Dust_RTJitterPattern",
     "EFX_Dust_RTLightingStrength",
+    "EFX_Dust_RTOccludedStepExtinction",
     "EFX_Dust_RTOcclusionBias",
     "EFX_Dust_RTRayLength",
     "EFX_Dust_RTScatteringAlbedo",
     "EFX_Dust_RTStepLength",
+    "EFX_Dust_RTUseFAST",
+    "EFX_Dust_Resolution",
     "EFX_Dust_SamplingPolicy",
     "EFX_Dust_SceneLuminanceAdaptation",
     "EFX_Dust_TargetFrameTimeMs",
@@ -803,11 +869,13 @@
     "EFX_Fog_BoundaryNoiseScale",
     "EFX_Fog_BoundaryNoiseStrength",
     "EFX_Fog_BrightnessThreshold",
+    "EFX_Fog_CameraProjectionHeader",
     "EFX_Fog_CameraResponse",
     "EFX_Fog_ColorAdaptation",
     "EFX_Fog_ColorHeader",
     "EFX_Fog_ColorPreset",
     "EFX_Fog_ColorScattering",
+    "EFX_Fog_ContrastPivotOffset",
     "EFX_Fog_CustomColor",
     "EFX_Fog_DebandMode",
     "EFX_Fog_DebandSampling",
@@ -828,6 +896,7 @@
     "EFX_Fog_FieldOfViewAxis",
     "EFX_Fog_FogCurve",
     "EFX_Fog_FogEnd",
+    "EFX_Fog_FogHeight",
     "EFX_Fog_FogStart",
     "EFX_Fog_FrameCount",
     "EFX_Fog_FrameTimeMs",
@@ -835,6 +904,7 @@
     "EFX_Fog_Grain",
     "EFX_Fog_GrainAmount",
     "EFX_Fog_GrainAnchor",
+    "EFX_Fog_GrainAnimationSpeed",
     "EFX_Fog_GrainDecorrelation",
     "EFX_Fog_GrainHighlightReach",
     "EFX_Fog_GrainShadowReach",
@@ -844,6 +914,7 @@
     "EFX_Fog_LightPulseHeader",
     "EFX_Fog_LightResponse",
     "EFX_Fog_LightingContrast",
+    "EFX_Fog_LightingCurve",
     "EFX_Fog_LightingHeader",
     "EFX_Fog_MinimumBudgetRatio",
     "EFX_Fog_Opacity",
@@ -866,11 +937,14 @@
     "EFX_Fog_RTImplementation",
     "EFX_Fog_RTJitterPattern",
     "EFX_Fog_RTLightingStrength",
+    "EFX_Fog_RTOccludedStepExtinction",
     "EFX_Fog_RTOcclusionBias",
     "EFX_Fog_RTRayLength",
     "EFX_Fog_RTScatteringAlbedo",
     "EFX_Fog_RTStepLength",
+    "EFX_Fog_RTUseFAST",
     "EFX_Fog_Radius",
+    "EFX_Fog_Resolution",
     "EFX_Fog_SamplingPolicy",
     "EFX_Fog_Saturation",
     "EFX_Fog_Scattering",
@@ -891,7 +965,6 @@
     "EFX_Framework_CA",
     "EFX_Framework_CASpread",
     "EFX_Framework_CAStrength",
-    "EFX_Framework_CameraFOV",
     "EFX_Framework_DebandMode",
     "EFX_Framework_DebandSampling",
     "EFX_Framework_DebandStrength",
@@ -909,6 +982,7 @@
     "EFX_Framework_DitherStrength",
     "EFX_Framework_GrainAmount",
     "EFX_Framework_GrainAnchor",
+    "EFX_Framework_GrainAnimationSpeed",
     "EFX_Framework_GrainDecorrelation",
     "EFX_Framework_GrainEnable",
     "EFX_Framework_GrainHighlightReach",
@@ -922,11 +996,18 @@
     "EFX_Framework_Quality",
     "EFX_Framework_RayLength",
     "EFX_Framework_RayTracingEnable",
+    "EFX_Framework_Resolution",
     "EFX_Framework_SamplingPolicy",
     "EFX_Framework_ScreenshotActive",
     "EFX_Framework_SkipLowDepthWeightColor",
     "EFX_Framework_TargetFrameTimeMs",
     "EFX_Framework_Timer",
+    "EFX_Framework_USRRDepthThreshold",
+    "EFX_Framework_USRREnable",
+    "EFX_Framework_USRRMotionConfidence",
+    "EFX_Framework_USRRRadius",
+    "EFX_Framework_USRRSpatialReuse",
+    "EFX_Framework_USRRTemporalReuse",
     "EFX_HDR_Blend",
     "EFX_HDR_DebandMode",
     "EFX_HDR_DebandSampling",
@@ -945,6 +1026,7 @@
     "EFX_HDR_DitherMode",
     "EFX_HDR_DitherStrength",
     "EFX_HDR_DynamicRange",
+    "EFX_HDR_ExactSRGB",
     "EFX_HDR_Exposure",
     "EFX_HDR_ExposureCompensation",
     "EFX_HDR_ExposureSpeedDown",
@@ -956,6 +1038,7 @@
     "EFX_HDR_Grain",
     "EFX_HDR_GrainAmount",
     "EFX_HDR_GrainAnchor",
+    "EFX_HDR_GrainAnimationSpeed",
     "EFX_HDR_GrainDecorrelation",
     "EFX_HDR_GrainHighlightReach",
     "EFX_HDR_GrainShadowReach",
@@ -1007,6 +1090,7 @@
     "EFX_LC_Grain",
     "EFX_LC_GrainAmount",
     "EFX_LC_GrainAnchor",
+    "EFX_LC_GrainAnimationSpeed",
     "EFX_LC_GrainDecorrelation",
     "EFX_LC_GrainHighlightReach",
     "EFX_LC_GrainShadowReach",
@@ -1037,7 +1121,7 @@
     "EFX_Motion_Quality",
     "EFX_Motion_SearchRadius",
     "EFX_Motion_Subpixel",
-    "EFX_RT_FrameIndex",
+    "EFX_RT_Timer",
     "EFX_Relief_Blend",
     "EFX_Relief_Contrast",
     "EFX_Relief_DebandMode",
@@ -1057,6 +1141,7 @@
     "EFX_Relief_Grain",
     "EFX_Relief_GrainAmount",
     "EFX_Relief_GrainAnchor",
+    "EFX_Relief_GrainAnimationSpeed",
     "EFX_Relief_GrainDecorrelation",
     "EFX_Relief_GrainHighlightReach",
     "EFX_Relief_GrainShadowReach",
@@ -1110,23 +1195,29 @@
     "EFX_SSGI_DitherMode",
     "EFX_SSGI_DitherStrength",
     "EFX_SSGI_EdgeProtection",
+    "EFX_SSGI_EmitterGain",
+    "EFX_SSGI_EmitterSoftKnee",
     "EFX_SSGI_EmitterThreshold",
     "EFX_SSGI_FOVSource",
     "EFX_SSGI_FieldOfView",
     "EFX_SSGI_FieldOfViewAxis",
     "EFX_SSGI_FrameCount",
     "EFX_SSGI_FrameTimeMs",
-    "EFX_SSGI_GatherOffsetResponseSpeed",
+    "EFX_SSGI_GatherResponseSpeed",
+    "EFX_SSGI_GatherTransitionSmoothness",
     "EFX_SSGI_Grain",
     "EFX_SSGI_GrainAmount",
     "EFX_SSGI_GrainAnchor",
+    "EFX_SSGI_GrainAnimationSpeed",
     "EFX_SSGI_GrainDecorrelation",
     "EFX_SSGI_GrainHighlightReach",
     "EFX_SSGI_GrainShadowReach",
     "EFX_SSGI_GrainSize",
+    "EFX_SSGI_HDRCurve",
     "EFX_SSGI_HDRLightmap",
     "EFX_SSGI_HistoryClamp",
     "EFX_SSGI_HistoryWeight",
+    "EFX_SSGI_HitBounceStrength",
     "EFX_SSGI_Implementation",
     "EFX_SSGI_IndirectColorBleed",
     "EFX_SSGI_IndirectIntensity",
@@ -1156,11 +1247,14 @@
     "EFX_SSGI_RTRayLength",
     "EFX_SSGI_RTRoughness",
     "EFX_SSGI_RTSpatialFilter",
+    "EFX_SSGI_RTUseFAST",
     "EFX_SSGI_Radius",
     "EFX_SSGI_RejectionHeader",
+    "EFX_SSGI_Resolution",
     "EFX_SSGI_ResponseHeader",
     "EFX_SSGI_SamplingPolicy",
     "EFX_SSGI_SkyColor",
+    "EFX_SSGI_SkyZenithColor",
     "EFX_SSGI_SpecularOcclusion",
     "EFX_SSGI_Spread",
     "EFX_SSGI_Strength",
@@ -1172,6 +1266,7 @@
     "EFX_SSR_BentNormalBias",
     "EFX_SSR_Blend",
     "EFX_SSR_CameraProjectionHeader",
+    "EFX_SSR_CameraResponse",
     "EFX_SSR_CatmullRomHistory",
     "EFX_SSR_CompositeResponseHeader",
     "EFX_SSR_ConeTracing",
@@ -1203,6 +1298,7 @@
     "EFX_SSR_Grain",
     "EFX_SSR_GrainAmount",
     "EFX_SSR_GrainAnchor",
+    "EFX_SSR_GrainAnimationSpeed",
     "EFX_SSR_GrainDecorrelation",
     "EFX_SSR_GrainHighlightReach",
     "EFX_SSR_GrainShadowReach",
@@ -1229,11 +1325,14 @@
     "EFX_SSR_OverrideDepth",
     "EFX_SSR_OverrideGrain",
     "EFX_SSR_OverrideMotion",
+    "EFX_SSR_PositioningSpace",
     "EFX_SSR_Quality",
+    "EFX_SSR_RTAdvancedHeader",
     "EFX_SSR_RayLength",
-    "EFX_SSR_RayMarchingHeader",
     "EFX_SSR_ReflectionSource",
     "EFX_SSR_ReflectionThreshold",
+    "EFX_SSR_Resolution",
+    "EFX_SSR_RoughResolution",
     "EFX_SSR_Roughness",
     "EFX_SSR_SamplingPolicy",
     "EFX_SSR_SkyFallback",
@@ -1276,6 +1375,7 @@
     "EFX_Sharp_Grain",
     "EFX_Sharp_GrainAmount",
     "EFX_Sharp_GrainAnchor",
+    "EFX_Sharp_GrainAnimationSpeed",
     "EFX_Sharp_GrainDecorrelation",
     "EFX_Sharp_GrainHighlightReach",
     "EFX_Sharp_GrainShadowReach",
@@ -1332,11 +1432,13 @@
     "EFX_TAA_ShimmerReduction",
     "EFX_TAA_UseDepth",
     "EFX_TAA_VarianceClamp",
+    "EFX_USRR_FrameTimeMs",
     "EFX_VL_AtmosphericPerspective",
     "EFX_VL_Blend",
     "EFX_VL_CA",
     "EFX_VL_CASpread",
     "EFX_VL_CAStrength",
+    "EFX_VL_CameraProjectionHeader",
     "EFX_VL_DebandMode",
     "EFX_VL_DebandSampling",
     "EFX_VL_DebandStrength",
@@ -1358,6 +1460,7 @@
     "EFX_VL_Grain",
     "EFX_VL_GrainAmount",
     "EFX_VL_GrainAnchor",
+    "EFX_VL_GrainAnimationSpeed",
     "EFX_VL_GrainDecorrelation",
     "EFX_VL_GrainHighlightReach",
     "EFX_VL_GrainShadowReach",
@@ -1380,6 +1483,7 @@
     "EFX_VL_Light1ColorHeader",
     "EFX_VL_Light1ColorPreset",
     "EFX_VL_Light1ColorScattering",
+    "EFX_VL_Light1ContrastPivotOffset",
     "EFX_VL_Light1DepthPerception",
     "EFX_VL_Light1Enable",
     "EFX_VL_Light1Glow",
@@ -1387,11 +1491,13 @@
     "EFX_VL_Light1HighlightBloom",
     "EFX_VL_Light1HighlightBlur",
     "EFX_VL_Light1HighlightDepthBias",
+    "EFX_VL_Light1HighlightDepthSensitivity",
     "EFX_VL_Light1HighlightFalloff",
     "EFX_VL_Light1HighlightGloss",
     "EFX_VL_Light1HighlightOcclusion",
     "EFX_VL_Light1HighlightScattering",
     "EFX_VL_Light1HighlightSpread",
+    "EFX_VL_Light1HighlightSurfaceResponse",
     "EFX_VL_Light1HighlightThickness",
     "EFX_VL_Light1HighlightThreshold",
     "EFX_VL_Light1Highlights",
@@ -1399,6 +1505,7 @@
     "EFX_VL_Light1Intensity",
     "EFX_VL_Light1LightHeader",
     "EFX_VL_Light1LightingContrast",
+    "EFX_VL_Light1LightingCurve",
     "EFX_VL_Light1LuminanceResponse",
     "EFX_VL_Light1Luminescence",
     "EFX_VL_Light1Position",
@@ -1406,6 +1513,16 @@
     "EFX_VL_Light1Saturation",
     "EFX_VL_Light1Scale",
     "EFX_VL_Light1Scattering",
+    "EFX_VL_Light1ShaftsAnisotropy",
+    "EFX_VL_Light1ShaftsBrightPass",
+    "EFX_VL_Light1ShaftsCurve",
+    "EFX_VL_Light1ShaftsExtinction",
+    "EFX_VL_Light1ShaftsHeader",
+    "EFX_VL_Light1ShaftsIntensity",
+    "EFX_VL_Light1ShaftsNearDepthFloor",
+    "EFX_VL_Light1ShaftsReach",
+    "EFX_VL_Light1ShaftsSoftKnee",
+    "EFX_VL_Light1ShaftsThreshold",
     "EFX_VL_Light1Size",
     "EFX_VL_Light1Softness",
     "EFX_VL_Light1Space",
@@ -1429,6 +1546,7 @@
     "EFX_VL_Light2ColorHeader",
     "EFX_VL_Light2ColorPreset",
     "EFX_VL_Light2ColorScattering",
+    "EFX_VL_Light2ContrastPivotOffset",
     "EFX_VL_Light2DepthPerception",
     "EFX_VL_Light2Enable",
     "EFX_VL_Light2Glow",
@@ -1436,11 +1554,13 @@
     "EFX_VL_Light2HighlightBloom",
     "EFX_VL_Light2HighlightBlur",
     "EFX_VL_Light2HighlightDepthBias",
+    "EFX_VL_Light2HighlightDepthSensitivity",
     "EFX_VL_Light2HighlightFalloff",
     "EFX_VL_Light2HighlightGloss",
     "EFX_VL_Light2HighlightOcclusion",
     "EFX_VL_Light2HighlightScattering",
     "EFX_VL_Light2HighlightSpread",
+    "EFX_VL_Light2HighlightSurfaceResponse",
     "EFX_VL_Light2HighlightThickness",
     "EFX_VL_Light2HighlightThreshold",
     "EFX_VL_Light2Highlights",
@@ -1448,6 +1568,7 @@
     "EFX_VL_Light2Intensity",
     "EFX_VL_Light2LightHeader",
     "EFX_VL_Light2LightingContrast",
+    "EFX_VL_Light2LightingCurve",
     "EFX_VL_Light2LuminanceResponse",
     "EFX_VL_Light2Luminescence",
     "EFX_VL_Light2Position",
@@ -1455,6 +1576,16 @@
     "EFX_VL_Light2Saturation",
     "EFX_VL_Light2Scale",
     "EFX_VL_Light2Scattering",
+    "EFX_VL_Light2ShaftsAnisotropy",
+    "EFX_VL_Light2ShaftsBrightPass",
+    "EFX_VL_Light2ShaftsCurve",
+    "EFX_VL_Light2ShaftsExtinction",
+    "EFX_VL_Light2ShaftsHeader",
+    "EFX_VL_Light2ShaftsIntensity",
+    "EFX_VL_Light2ShaftsNearDepthFloor",
+    "EFX_VL_Light2ShaftsReach",
+    "EFX_VL_Light2ShaftsSoftKnee",
+    "EFX_VL_Light2ShaftsThreshold",
     "EFX_VL_Light2Size",
     "EFX_VL_Light2Softness",
     "EFX_VL_Light2Space",
@@ -1478,6 +1609,7 @@
     "EFX_VL_Light3ColorHeader",
     "EFX_VL_Light3ColorPreset",
     "EFX_VL_Light3ColorScattering",
+    "EFX_VL_Light3ContrastPivotOffset",
     "EFX_VL_Light3DepthPerception",
     "EFX_VL_Light3Enable",
     "EFX_VL_Light3Glow",
@@ -1485,11 +1617,13 @@
     "EFX_VL_Light3HighlightBloom",
     "EFX_VL_Light3HighlightBlur",
     "EFX_VL_Light3HighlightDepthBias",
+    "EFX_VL_Light3HighlightDepthSensitivity",
     "EFX_VL_Light3HighlightFalloff",
     "EFX_VL_Light3HighlightGloss",
     "EFX_VL_Light3HighlightOcclusion",
     "EFX_VL_Light3HighlightScattering",
     "EFX_VL_Light3HighlightSpread",
+    "EFX_VL_Light3HighlightSurfaceResponse",
     "EFX_VL_Light3HighlightThickness",
     "EFX_VL_Light3HighlightThreshold",
     "EFX_VL_Light3Highlights",
@@ -1497,6 +1631,7 @@
     "EFX_VL_Light3Intensity",
     "EFX_VL_Light3LightHeader",
     "EFX_VL_Light3LightingContrast",
+    "EFX_VL_Light3LightingCurve",
     "EFX_VL_Light3LuminanceResponse",
     "EFX_VL_Light3Luminescence",
     "EFX_VL_Light3Position",
@@ -1504,12 +1639,23 @@
     "EFX_VL_Light3Saturation",
     "EFX_VL_Light3Scale",
     "EFX_VL_Light3Scattering",
+    "EFX_VL_Light3ShaftsAnisotropy",
+    "EFX_VL_Light3ShaftsBrightPass",
+    "EFX_VL_Light3ShaftsCurve",
+    "EFX_VL_Light3ShaftsExtinction",
+    "EFX_VL_Light3ShaftsHeader",
+    "EFX_VL_Light3ShaftsIntensity",
+    "EFX_VL_Light3ShaftsNearDepthFloor",
+    "EFX_VL_Light3ShaftsReach",
+    "EFX_VL_Light3ShaftsSoftKnee",
+    "EFX_VL_Light3ShaftsThreshold",
     "EFX_VL_Light3Size",
     "EFX_VL_Light3Softness",
     "EFX_VL_Light3Space",
     "EFX_VL_Light3SurfaceResponse",
     "EFX_VL_Light3Turbulence",
     "EFX_VL_MinimumBudgetRatio",
+    "EFX_VL_MotionConfidence",
     "EFX_VL_Opacity",
     "EFX_VL_OutputBitDepth",
     "EFX_VL_OverrideAS",
@@ -1518,6 +1664,7 @@
     "EFX_VL_OverrideDD",
     "EFX_VL_OverrideDepth",
     "EFX_VL_OverrideGrain",
+    "EFX_VL_OverrideMotion",
     "EFX_VL_OverrideRT",
     "EFX_VL_Quality",
     "EFX_VL_RTAdvancedHeader",
@@ -1527,6 +1674,7 @@
     "EFX_VL_RTOcclusionDensity",
     "EFX_VL_RTRayLength",
     "EFX_VL_RTStepLength",
+    "EFX_VL_Resolution",
     "EFX_VL_SamplingPolicy",
     "EFX_VL_SceneLuminanceAdaptation",
     "EFX_VL_TargetFrameTimeMs",
@@ -1737,11 +1885,15 @@
     },
     {
       "n": "EFX_AL_AnamorphicBlend",
-      "d": "0.0"
+      "d": "0.5"
     },
     {
       "n": "EFX_AL_AnamorphicCAVisibility",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_AnamorphicCoreIntensity",
+      "d": "0.35"
     },
     {
       "n": "EFX_AL_AnamorphicDaytimeBypass",
@@ -1752,12 +1904,20 @@
       "d": "0.6"
     },
     {
+      "n": "EFX_AL_AnamorphicHaloIntensity",
+      "d": "1.0"
+    },
+    {
       "n": "EFX_AL_AnamorphicHeight",
       "d": "0.0"
     },
     {
       "n": "EFX_AL_AnamorphicIntensity",
       "d": "1.0"
+    },
+    {
+      "n": "EFX_AL_AnamorphicKernelSoftness",
+      "d": "0.0"
     },
     {
       "n": "EFX_AL_AnamorphicLength",
@@ -1772,12 +1932,20 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_AL_AnamorphicRectangularity",
+      "d": "0.75"
+    },
+    {
       "n": "EFX_AL_AnamorphicRotation",
       "d": "0.0"
     },
     {
       "n": "EFX_AL_AnamorphicSharpness",
       "d": "0.75"
+    },
+    {
+      "n": "EFX_AL_AnamorphicSourceAspect",
+      "d": "4.0"
     },
     {
       "n": "EFX_AL_AnamorphicSourceSize",
@@ -1788,8 +1956,24 @@
       "d": "0.6"
     },
     {
+      "n": "EFX_AL_AnamorphicSpriteMaskStrength",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_AL_AnamorphicStreakMode",
+      "d": "1",
+      "i": [
+        "Clean Optical Streak",
+        "Textured Lens-Surface"
+      ]
+    },
+    {
       "n": "EFX_AL_AnamorphicStreaks",
       "d": "1"
+    },
+    {
+      "n": "EFX_AL_AnamorphicTailFalloff",
+      "d": "0.5"
     },
     {
       "n": "EFX_AL_AnamorphicTint",
@@ -1809,7 +1993,7 @@
     },
     {
       "n": "EFX_AL_AnamorphicWidth",
-      "d": "0.0"
+      "d": "0.75"
     },
     {
       "n": "EFX_AL_Blend",
@@ -2150,13 +2334,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -2167,6 +2351,10 @@
     {
       "n": "EFX_AL_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_AL_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_AL_GrainDecorrelation",
@@ -2247,8 +2435,44 @@
       ]
     },
     {
+      "n": "EFX_AL_ShaftAdaptiveSampling",
+      "d": "false"
+    },
+    {
+      "n": "EFX_AL_ShaftAnisotropy",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_ShaftBrightPass",
+      "d": "true"
+    },
+    {
       "n": "EFX_AL_ShaftClarity",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_ShaftCustomFOV",
+      "d": "90.0"
+    },
+    {
+      "n": "EFX_AL_ShaftExtinction",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_ShaftFOVAxis",
+      "d": "0",
+      "i": [
+        "Vertical",
+        "Horizontal"
+      ]
+    },
+    {
+      "n": "EFX_AL_ShaftFOVSource",
+      "d": "0",
+      "i": [
+        "Framework",
+        "Custom"
+      ]
     },
     {
       "n": "EFX_AL_ShaftHighlightBloom",
@@ -2267,6 +2491,10 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_AL_ShaftHighlightDepthSensitivity",
+      "d": "0.25"
+    },
+    {
       "n": "EFX_AL_ShaftHighlightGloss",
       "d": "0.5"
     },
@@ -2283,12 +2511,32 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_AL_ShaftHighlightSurfaceResponse",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_AL_ShaftHighlightThickness",
       "d": "0.0"
     },
     {
       "n": "EFX_AL_ShaftHighlightThreshold",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_ShaftHighlightsHeader",
+      "d": "0"
+    },
+    {
+      "n": "EFX_AL_ShaftManualX",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_AL_ShaftManualY",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_AL_ShaftMotionConfidence",
+      "d": "0.25"
     },
     {
       "n": "EFX_AL_ShaftNearDepthFloor",
@@ -2305,6 +2553,67 @@
     {
       "n": "EFX_AL_ShaftResponse",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_ShaftSourceAssociation",
+      "d": "0.7"
+    },
+    {
+      "n": "EFX_AL_ShaftSourceKnee",
+      "d": "0.35"
+    },
+    {
+      "n": "EFX_AL_ShaftSourceMode",
+      "d": "1",
+      "i": [
+        "Associated Bright Source",
+        "Brightest Scene Source",
+        "Manual Screen Position"
+      ]
+    },
+    {
+      "n": "EFX_AL_ShaftSourceThreshold",
+      "d": "0.75"
+    },
+    {
+      "n": "EFX_AL_ShaftTemporalDepthThreshold",
+      "d": "0.012"
+    },
+    {
+      "n": "EFX_AL_ShaftTemporalWeight",
+      "d": "0.8"
+    },
+    {
+      "n": "EFX_AL_ShaftTint",
+      "d": "float3(0.88, 0.93, 1.0)"
+    },
+    {
+      "n": "EFX_AL_ShaftTintMode",
+      "d": "5",
+      "i": [
+        "Natural",
+        "Chroma",
+        "Chromaticity Luma",
+        "Luminance Hue",
+        "Source",
+        "Custom"
+      ]
+    },
+    {
+      "n": "EFX_AL_ShaftTintStrength",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_ShaftTrackingRadius",
+      "d": "32.0"
+    },
+    {
+      "n": "EFX_AL_ShaftTrackingSmoothing",
+      "d": "0.15"
+    },
+    {
+      "n": "EFX_AL_ShaftTrackingStability",
+      "d": "0.65"
     },
     {
       "n": "EFX_AL_SpriteBrightness",
@@ -2574,6 +2883,10 @@
       "d": "0.02"
     },
     {
+      "n": "EFX_AO_DepthEdgeHeader",
+      "d": "0"
+    },
+    {
       "n": "EFX_AO_DepthFalloff",
       "d": "0.1"
     },
@@ -2648,6 +2961,10 @@
       ]
     },
     {
+      "n": "EFX_AO_GTAORadiusFalloff",
+      "d": "0.05"
+    },
+    {
       "n": "EFX_AO_GTAOThickness",
       "d": "0.01"
     },
@@ -2661,13 +2978,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -2678,6 +2995,10 @@
     {
       "n": "EFX_AO_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_AO_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_AO_GrainDecorrelation",
@@ -2815,8 +3136,9 @@
       "d": "0",
       "i": [
         "View Space (Camera-Relative)",
-        "World Space (Motion-Anchored)",
-        "Screen Space (Display-Fixed)"
+        "Receiver-Tangent (Depth + Normal)",
+        "Screen Space (Display-Fixed)",
+        "Motion-Weighted (Flow-Compensated)"
       ]
     },
     {
@@ -2840,10 +3162,10 @@
       "i": [
         "Stochastic Contact Rays",
         "Long-Range Visibility Rays",
-        "Temporal Contact Rays",
         "Exponential-March Contact Rays",
         "Hi-Z Visibility Rays",
         "Hemisphere Multi-Bounce Rays",
+        "Temporal Contact Rays",
         "Temporal Hi-Z Visibility Rays"
       ]
     },
@@ -2865,8 +3187,22 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_AO_RTUseFAST",
+      "d": "false"
+    },
+    {
       "n": "EFX_AO_Radius",
       "d": "0.06"
+    },
+    {
+      "n": "EFX_AO_Resolution",
+      "d": "3",
+      "i": [
+        "Full",
+        "Half",
+        "Quarter",
+        "Global"
+      ]
     },
     {
       "n": "EFX_AO_ResponseHeader",
@@ -3014,15 +3350,19 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_ATR_FinalIterationStrength",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_ATR_FrameCount",
       "d": null
     },
     {
       "n": "EFX_ATR_Implementation",
-      "d": "0",
+      "d": "1",
       "i": [
-        "Standard 1/2/4",
         "Conservative 0.75/1.5/3",
+        "Standard 1/2/4",
         "Wide 2/4/8"
       ]
     },
@@ -3205,6 +3545,10 @@
       "d": "0.3"
     },
     {
+      "n": "EFX_Bloom_ExactSRGB",
+      "d": "false"
+    },
+    {
       "n": "EFX_Bloom_FrameCount",
       "d": null
     },
@@ -3218,13 +3562,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -3235,6 +3579,10 @@
     {
       "n": "EFX_Bloom_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_Bloom_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_Bloom_GrainDecorrelation",
@@ -3270,10 +3618,10 @@
     },
     {
       "n": "EFX_Bloom_Implementation",
-      "d": "0",
+      "d": "1",
       "i": [
-        "Multi-Scale Bloom",
         "Dual-Filter Bloom",
+        "Multi-Scale Bloom",
         "Orton Glow",
         "HDR Highlight Bloom"
       ]
@@ -3353,11 +3701,23 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_Bloom_SymmetricKernel",
+      "d": "false"
+    },
+    {
       "n": "EFX_Bloom_Threshold",
       "d": "0.30"
     },
     {
       "n": "EFX_Bloom_Timer",
+      "d": null
+    },
+    {
+      "n": "EFX_CameraProjection_MouseDelta",
+      "d": null
+    },
+    {
+      "n": "EFX_CameraProjection_MousePoint",
       "d": null
     },
     {
@@ -3490,13 +3850,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -3507,6 +3867,10 @@
     {
       "n": "EFX_Clarity_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_Clarity_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_Clarity_GrainDecorrelation",
@@ -3530,11 +3894,11 @@
     },
     {
       "n": "EFX_Clarity_Implementation",
-      "d": "0",
+      "d": "1",
       "i": [
+        "Blend-Curve Clarity",
         "Midtone-Keyed Gather",
-        "Octave Punch",
-        "Blend-Curve Clarity"
+        "Octave Punch"
       ]
     },
     {
@@ -3739,6 +4103,10 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_ColorTone_ExactSRGB",
+      "d": "false"
+    },
+    {
       "n": "EFX_ColorTone_FilmLook",
       "d": "0",
       "i": [
@@ -3798,6 +4166,10 @@
       ]
     },
     {
+      "n": "EFX_ColorTone_FilmLookHeader",
+      "d": "0"
+    },
+    {
       "n": "EFX_ColorTone_FilmLookStrength",
       "d": "0.75"
     },
@@ -3827,13 +4199,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -3844,6 +4216,10 @@
     {
       "n": "EFX_ColorTone_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_ColorTone_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_ColorTone_GrainDecorrelation",
@@ -3951,11 +4327,11 @@
     },
     {
       "n": "EFX_ColorTone_Implementation",
-      "d": "1",
+      "d": "2",
       "i": [
         "Off",
-        "Custom Pipeline",
-        "LUT-Only"
+        "LUT-Only",
+        "Custom Pipeline"
       ]
     },
     {
@@ -4131,9 +4507,9 @@
       "d": "0",
       "i": [
         "Off",
-        "Filmic Shoulder",
         "Reinhard",
         "Extended Reinhard",
+        "Filmic Shoulder",
         "ACES-Fit Approximation",
         "Parametric Filmic",
         "AgX (Base)",
@@ -4231,6 +4607,10 @@
         "Debanding Contribution",
         "Dithering Signal"
       ]
+    },
+    {
+      "n": "EFX_DN_DepthAgreementRobustness",
+      "d": "0.0"
     },
     {
       "n": "EFX_DN_DepthAvailable",
@@ -4426,9 +4806,9 @@
         "None",
         "RGB Shift",
         "Radial Zoom",
+        "Lens Profile",
         "Spectral Dispersion",
-        "Spectral Fringe",
-        "Lens Profile"
+        "Spectral Fringe"
       ]
     },
     {
@@ -4577,6 +4957,10 @@
       "d": "0.5"
     },
     {
+      "n": "EFX_DOF_ForegroundHoleFill",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_DOF_FrameCount",
       "d": null
     },
@@ -4590,13 +4974,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -4607,6 +4991,10 @@
     {
       "n": "EFX_DOF_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_DOF_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_DOF_GrainDecorrelation",
@@ -4737,6 +5125,10 @@
     {
       "n": "EFX_DOF_Timer",
       "d": null
+    },
+    {
+      "n": "EFX_DOF_UseFASTCircleSampling",
+      "d": "false"
     },
     {
       "n": "EFX_Diffusion_Amount",
@@ -4880,13 +5272,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -4897,6 +5289,10 @@
     {
       "n": "EFX_Diffusion_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_Diffusion_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_Diffusion_GrainDecorrelation",
@@ -4936,10 +5332,10 @@
     },
     {
       "n": "EFX_Diffusion_Implementation",
-      "d": "0",
+      "d": "1",
       "i": [
-        "Pro-Mist / Soft FX",
         "Black Pro-Mist",
+        "Pro-Mist / Soft FX",
         "Vintage Film Halation",
         "Optical Printing Glow"
       ]
@@ -5068,6 +5464,10 @@
       ]
     },
     {
+      "n": "EFX_Dust_CameraProjectionHeader",
+      "d": "0"
+    },
+    {
       "n": "EFX_Dust_DebandMode",
       "d": "0",
       "i": [
@@ -5191,13 +5591,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -5208,6 +5608,10 @@
     {
       "n": "EFX_Dust_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_Dust_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_Dust_GrainDecorrelation",
@@ -5278,6 +5682,10 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_Dust_Haze_ContrastPivotOffset",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_Dust_Haze_CustomColor",
       "d": "float3(0.78, 0.72, 0.60)"
     },
@@ -5306,6 +5714,15 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_Dust_Haze_LightingCurve",
+      "d": "0",
+      "i": [
+        "Direct Contrast",
+        "Smooth S-Curve",
+        "Rational S-Curve"
+      ]
+    },
+    {
       "n": "EFX_Dust_Haze_LightingHeader",
       "d": "0"
     },
@@ -5326,11 +5743,19 @@
       "d": "0.75"
     },
     {
+      "n": "EFX_Dust_Haze_PlumeStrength",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_Dust_Haze_Saturation",
       "d": "1.0"
     },
     {
       "n": "EFX_Dust_Haze_Scattering",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Dust_Haze_SmokeBillows",
       "d": "0.0"
     },
     {
@@ -5437,6 +5862,10 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_Dust_Mote_ContrastPivotOffset",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_Dust_Mote_CustomColor",
       "d": "float3(0.78, 0.72, 0.60)"
     },
@@ -5486,7 +5915,7 @@
     },
     {
       "n": "EFX_Dust_Mote_LightEmission",
-      "d": "0.0"
+      "d": "0.15"
     },
     {
       "n": "EFX_Dust_Mote_LightResponse",
@@ -5495,6 +5924,15 @@
     {
       "n": "EFX_Dust_Mote_LightingContrast",
       "d": "1.0"
+    },
+    {
+      "n": "EFX_Dust_Mote_LightingCurve",
+      "d": "0",
+      "i": [
+        "Direct Contrast",
+        "Smooth S-Curve",
+        "Rational S-Curve"
+      ]
     },
     {
       "n": "EFX_Dust_Mote_LightingHeader",
@@ -5507,6 +5945,14 @@
     {
       "n": "EFX_Dust_Mote_NearSize",
       "d": "0.85"
+    },
+    {
+      "n": "EFX_Dust_Mote_OrganicClumping",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Dust_Mote_ParticleSoftness",
+      "d": "0.0"
     },
     {
       "n": "EFX_Dust_Mote_RadiusMin",
@@ -5522,15 +5968,11 @@
     },
     {
       "n": "EFX_Dust_Mote_Scattering",
-      "d": "0.0"
+      "d": "0.75"
     },
     {
       "n": "EFX_Dust_Mote_Size",
       "d": "2.0"
-    },
-    {
-      "n": "EFX_Dust_Mote_SpatialHeader",
-      "d": "0"
     },
     {
       "n": "EFX_Dust_Mote_SpawnRate",
@@ -5558,7 +6000,7 @@
     },
     {
       "n": "EFX_Dust_Mote_Visibility",
-      "d": "0.0"
+      "d": "1.0"
     },
     {
       "n": "EFX_Dust_Mote_Wander",
@@ -5642,8 +6084,9 @@
       "d": "0",
       "i": [
         "View Space (Camera-Relative)",
-        "World Space (Motion-Anchored)",
-        "Screen Space (Display-Fixed)"
+        "Motion-Weighted (Flow-Compensated)",
+        "Screen Space (Display-Fixed)",
+        "Receiver-Tangent (Depth + Normal)"
       ]
     },
     {
@@ -5676,8 +6119,8 @@
         "Screen-Space Path March",
         "Exponential-Stride Path March",
         "Long-Range Scatter Rays",
-        "Volumetric Path Tracing",
-        "Hybrid Screen-Space + Volumetric"
+        "Hybrid Screen-Space + Volumetric",
+        "Volumetric Path Tracing"
       ]
     },
     {
@@ -5691,6 +6134,10 @@
     },
     {
       "n": "EFX_Dust_RTLightingStrength",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Dust_RTOccludedStepExtinction",
       "d": "0.0"
     },
     {
@@ -5708,6 +6155,20 @@
     {
       "n": "EFX_Dust_RTStepLength",
       "d": "1.0"
+    },
+    {
+      "n": "EFX_Dust_RTUseFAST",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Dust_Resolution",
+      "d": "3",
+      "i": [
+        "Full",
+        "Half",
+        "Quarter",
+        "Global"
+      ]
     },
     {
       "n": "EFX_Dust_SamplingPolicy",
@@ -5801,6 +6262,10 @@
       "d": "0.65"
     },
     {
+      "n": "EFX_Fog_CameraProjectionHeader",
+      "d": "0"
+    },
+    {
       "n": "EFX_Fog_CameraResponse",
       "d": "1.0"
     },
@@ -5826,6 +6291,10 @@
     },
     {
       "n": "EFX_Fog_ColorScattering",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Fog_ContrastPivotOffset",
       "d": "0.0"
     },
     {
@@ -5958,6 +6427,10 @@
       "d": "0.95"
     },
     {
+      "n": "EFX_Fog_FogHeight",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_Fog_FogStart",
       "d": "0.1"
     },
@@ -5979,13 +6452,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -5996,6 +6469,10 @@
     {
       "n": "EFX_Fog_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_Fog_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_Fog_GrainDecorrelation",
@@ -6038,6 +6515,15 @@
     {
       "n": "EFX_Fog_LightingContrast",
       "d": "1.0"
+    },
+    {
+      "n": "EFX_Fog_LightingCurve",
+      "d": "0",
+      "i": [
+        "Direct Contrast",
+        "Smooth S-Curve",
+        "Rational S-Curve"
+      ]
     },
     {
       "n": "EFX_Fog_LightingHeader",
@@ -6095,8 +6581,9 @@
       "d": "0",
       "i": [
         "View Space (Camera-Relative)",
-        "World Space (Motion-Anchored)",
-        "Screen Space (Display-Fixed)"
+        "Motion-Weighted (Flow-Compensated)",
+        "Screen Space (Display-Fixed)",
+        "Receiver-Tangent (Depth + Normal)"
       ]
     },
     {
@@ -6141,8 +6628,8 @@
         "Screen-Space Path March",
         "Exponential-Stride Path March",
         "Long-Range Scatter Rays",
-        "Volumetric Path Tracing",
-        "Hybrid Screen-Space + Volumetric"
+        "Hybrid Screen-Space + Volumetric",
+        "Volumetric Path Tracing"
       ]
     },
     {
@@ -6156,6 +6643,10 @@
     },
     {
       "n": "EFX_Fog_RTLightingStrength",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Fog_RTOccludedStepExtinction",
       "d": "0.0"
     },
     {
@@ -6175,8 +6666,22 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_Fog_RTUseFAST",
+      "d": "false"
+    },
+    {
       "n": "EFX_Fog_Radius",
       "d": "24.0"
+    },
+    {
+      "n": "EFX_Fog_Resolution",
+      "d": "3",
+      "i": [
+        "Full",
+        "Half",
+        "Quarter",
+        "Global"
+      ]
     },
     {
       "n": "EFX_Fog_SamplingPolicy",
@@ -6304,10 +6809,6 @@
       "d": "0.1"
     },
     {
-      "n": "EFX_Framework_CameraFOV",
-      "d": "75.0"
-    },
-    {
       "n": "EFX_Framework_DebandMode",
       "d": "0",
       "i": [
@@ -6413,6 +6914,10 @@
       "d": "0.18"
     },
     {
+      "n": "EFX_Framework_GrainAnimationSpeed",
+      "d": "1.0"
+    },
+    {
       "n": "EFX_Framework_GrainDecorrelation",
       "d": "0.0"
     },
@@ -6430,13 +6935,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -6495,6 +7000,15 @@
       "d": "false"
     },
     {
+      "n": "EFX_Framework_Resolution",
+      "d": "0",
+      "i": [
+        "Full",
+        "Half",
+        "Quarter"
+      ]
+    },
+    {
       "n": "EFX_Framework_SamplingPolicy",
       "d": "0",
       "i": [
@@ -6519,6 +7033,30 @@
     {
       "n": "EFX_Framework_Timer",
       "d": null
+    },
+    {
+      "n": "EFX_Framework_USRRDepthThreshold",
+      "d": "0.02"
+    },
+    {
+      "n": "EFX_Framework_USRREnable",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Framework_USRRMotionConfidence",
+      "d": "0.25"
+    },
+    {
+      "n": "EFX_Framework_USRRRadius",
+      "d": "2.0"
+    },
+    {
+      "n": "EFX_Framework_USRRSpatialReuse",
+      "d": "0.35"
+    },
+    {
+      "n": "EFX_Framework_USRRTemporalReuse",
+      "d": "0.65"
     },
     {
       "n": "EFX_HDR_Blend",
@@ -6658,6 +7196,10 @@
       "d": "8.0"
     },
     {
+      "n": "EFX_HDR_ExactSRGB",
+      "d": "false"
+    },
+    {
       "n": "EFX_HDR_Exposure",
       "d": "0.0"
     },
@@ -6695,13 +7237,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -6712,6 +7254,10 @@
     {
       "n": "EFX_HDR_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_HDR_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_HDR_GrainDecorrelation",
@@ -6739,11 +7285,11 @@
     },
     {
       "n": "EFX_HDR_Implementation",
-      "d": "0",
+      "d": "2",
       "i": [
-        "Guided Range Recovery",
         "Highlight Expansion",
-        "Adaptive Normalization"
+        "Adaptive Normalization",
+        "Guided Range Recovery"
       ]
     },
     {
@@ -6992,13 +7538,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -7009,6 +7555,10 @@
     {
       "n": "EFX_LC_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_LC_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_LC_GrainDecorrelation",
@@ -7037,9 +7587,9 @@
         "Local Contrast",
         "Contrast-Adaptive Detail Clamp",
         "Noise-Aware Detail Recovery",
-        "Edge-Protective Kuwahara",
-        "CLAHE Luma Normalization",
         "Amplitude-Gated Contrast",
+        "Edge-Protective Kuwahara",
+        "Adaptive Block-Range Normalization",
         "Exposure-Fusion Contrast"
       ]
     },
@@ -7171,7 +7721,7 @@
       "d": "true"
     },
     {
-      "n": "EFX_RT_FrameIndex",
+      "n": "EFX_RT_Timer",
       "d": null
     },
     {
@@ -7306,13 +7856,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -7323,6 +7873,10 @@
     {
       "n": "EFX_Relief_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_Relief_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_Relief_GrainDecorrelation",
@@ -7350,12 +7904,12 @@
     },
     {
       "n": "EFX_Relief_Implementation",
-      "d": "0",
+      "d": "2",
       "i": [
-        "Color-Derived Relief",
-        "Depth-Gradient Relief",
         "Directional Emboss",
         "Smart Emboss (Contrast-Weighted)",
+        "Color-Derived Relief",
+        "Depth-Gradient Relief",
         "Parallax Height Relief"
       ]
     },
@@ -7621,6 +8175,14 @@
       "d": "2.5"
     },
     {
+      "n": "EFX_SSGI_EmitterGain",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_SSGI_EmitterSoftKnee",
+      "d": "0.08"
+    },
+    {
       "n": "EFX_SSGI_EmitterThreshold",
       "d": "0.3"
     },
@@ -7653,8 +8215,12 @@
       "d": null
     },
     {
-      "n": "EFX_SSGI_GatherOffsetResponseSpeed",
-      "d": "0.65"
+      "n": "EFX_SSGI_GatherResponseSpeed",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_SSGI_GatherTransitionSmoothness",
+      "d": "0.35"
     },
     {
       "n": "EFX_SSGI_Grain",
@@ -7662,13 +8228,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -7679,6 +8245,10 @@
     {
       "n": "EFX_SSGI_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_SSGI_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_SSGI_GrainDecorrelation",
@@ -7695,6 +8265,14 @@
     {
       "n": "EFX_SSGI_GrainSize",
       "d": "1.0"
+    },
+    {
+      "n": "EFX_SSGI_HDRCurve",
+      "d": "0",
+      "i": [
+        "Bounded Inverse Reinhard",
+        "Soft Highlight Lift"
+      ]
     },
     {
       "n": "EFX_SSGI_HDRLightmap",
@@ -7714,8 +8292,12 @@
       "d": "0.85"
     },
     {
+      "n": "EFX_SSGI_HitBounceStrength",
+      "d": "0.5"
+    },
+    {
       "n": "EFX_SSGI_Implementation",
-      "d": "1",
+      "d": "0",
       "i": [
         "Fast Neighborhood",
         "Depth-Weighted Gather",
@@ -7817,8 +8399,9 @@
       "d": "0",
       "i": [
         "View Space (Camera-Relative)",
-        "World Space (Motion-Anchored)",
-        "Screen Space (Display-Fixed)"
+        "Receiver-Tangent (Depth + Normal)",
+        "Screen Space (Display-Fixed)",
+        "Motion-Weighted (Flow-Compensated)"
       ]
     },
     {
@@ -7868,12 +8451,26 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_SSGI_RTUseFAST",
+      "d": "false"
+    },
+    {
       "n": "EFX_SSGI_Radius",
       "d": "0.02"
     },
     {
       "n": "EFX_SSGI_RejectionHeader",
       "d": "0"
+    },
+    {
+      "n": "EFX_SSGI_Resolution",
+      "d": "3",
+      "i": [
+        "Full",
+        "Half",
+        "Quarter",
+        "Global"
+      ]
     },
     {
       "n": "EFX_SSGI_ResponseHeader",
@@ -7891,6 +8488,10 @@
     },
     {
       "n": "EFX_SSGI_SkyColor",
+      "d": "float3(0.0, 0.0, 0.0)"
+    },
+    {
+      "n": "EFX_SSGI_SkyZenithColor",
       "d": "float3(0.0, 0.0, 0.0)"
     },
     {
@@ -7961,6 +8562,10 @@
     {
       "n": "EFX_SSR_CameraProjectionHeader",
       "d": "0"
+    },
+    {
+      "n": "EFX_SSR_CameraResponse",
+      "d": "1.0"
     },
     {
       "n": "EFX_SSR_CatmullRomHistory",
@@ -8117,7 +8722,7 @@
     },
     {
       "n": "EFX_SSR_FresnelExponent",
-      "d": "5.0"
+      "d": "1.0"
     },
     {
       "n": "EFX_SSR_GeometryEdgeMask",
@@ -8129,13 +8734,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -8146,6 +8751,10 @@
     {
       "n": "EFX_SSR_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_SSR_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_SSR_GrainDecorrelation",
@@ -8184,10 +8793,10 @@
       "n": "EFX_SSR_Implementation",
       "d": "0",
       "i": [
-        "Stochastic SSR",
-        "Adaptive Thickness SSR",
         "Linear Trace SSR",
         "Exponential Trace SSR",
+        "Stochastic SSR",
+        "Adaptive Thickness SSR",
         "Glossy Blend SSR",
         "Hi-Z Conservative SSR"
       ]
@@ -8198,8 +8807,9 @@
     },
     {
       "n": "EFX_SSR_JitterPattern",
-      "d": "0",
+      "d": "1",
       "i": [
+        "Off",
         "Interleaved Gradient",
         "Blue Noise"
       ]
@@ -8276,6 +8886,16 @@
       "d": "false"
     },
     {
+      "n": "EFX_SSR_PositioningSpace",
+      "d": "0",
+      "i": [
+        "View Space (Camera-Relative)",
+        "Receiver-Tangent (Depth + Normal)",
+        "Screen Space (Display-Fixed)",
+        "Motion-Weighted (Flow-Compensated)"
+      ]
+    },
+    {
       "n": "EFX_SSR_Quality",
       "d": "1",
       "i": [
@@ -8287,12 +8907,12 @@
       ]
     },
     {
-      "n": "EFX_SSR_RayLength",
-      "d": "0.02"
+      "n": "EFX_SSR_RTAdvancedHeader",
+      "d": "0"
     },
     {
-      "n": "EFX_SSR_RayMarchingHeader",
-      "d": "0"
+      "n": "EFX_SSR_RayLength",
+      "d": "0.02"
     },
     {
       "n": "EFX_SSR_ReflectionSource",
@@ -8305,6 +8925,26 @@
     {
       "n": "EFX_SSR_ReflectionThreshold",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_SSR_Resolution",
+      "d": "0",
+      "i": [
+        "Full",
+        "Half",
+        "Quarter",
+        "Global"
+      ]
+    },
+    {
+      "n": "EFX_SSR_RoughResolution",
+      "d": "3",
+      "i": [
+        "Full",
+        "Half",
+        "Quarter",
+        "Global"
+      ]
     },
     {
       "n": "EFX_SSR_Roughness",
@@ -8554,13 +9194,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -8571,6 +9211,10 @@
     {
       "n": "EFX_Sharp_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_Sharp_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_Sharp_GrainDecorrelation",
@@ -8594,17 +9238,17 @@
     },
     {
       "n": "EFX_Sharp_Implementation",
-      "d": "0",
+      "d": "1",
       "i": [
-        "Adaptive Contrast",
         "High-Pass Residual",
+        "Adaptive Contrast",
         "Edge-Adaptive Amplification",
         "Weighted Neural-Style Residual",
         "Directional Edge Sharpening",
         "Multi-Scale Residual",
-        "Robust Contrast Adaptive (RCAS)",
         "Variable-Sigma (NVGFE)",
-        "Local-Laplacian Sharpen"
+        "Robust Contrast Adaptive (RCAS)",
+        "Laplacian-Inspired Detail Remap"
       ]
     },
     {
@@ -8785,7 +9429,7 @@
     },
     {
       "n": "EFX_TAA_FilteredVelocityClip",
-      "d": "0.75"
+      "d": "0.0"
     },
     {
       "n": "EFX_TAA_FrameCount",
@@ -8884,6 +9528,10 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_USRR_FrameTimeMs",
+      "d": null
+    },
+    {
       "n": "EFX_VL_AtmosphericPerspective",
       "d": "0.0"
     },
@@ -8935,6 +9583,10 @@
     {
       "n": "EFX_VL_CAStrength",
       "d": "0.1"
+    },
+    {
+      "n": "EFX_VL_CameraProjectionHeader",
+      "d": "0"
     },
     {
       "n": "EFX_VL_DebandMode",
@@ -9062,13 +9714,13 @@
       "i": [
         "None",
         "Emulsion",
-        "Digital Sensor",
         "Energy Conservative",
-        "Rotated Perlin",
+        "Digital Sensor",
         "Gaussian Multiplicative",
+        "Rotated Perlin",
         "Density Perlin",
-        "Quantized Halide",
         "Simplex Gradient",
+        "Quantized Halide",
         "Correlated Grain"
       ]
     },
@@ -9079,6 +9731,10 @@
     {
       "n": "EFX_VL_GrainAnchor",
       "d": "0.18"
+    },
+    {
+      "n": "EFX_VL_GrainAnimationSpeed",
+      "d": "1.0"
     },
     {
       "n": "EFX_VL_GrainDecorrelation",
@@ -9186,6 +9842,10 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light1ContrastPivotOffset",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_VL_Light1DepthPerception",
       "d": "0.0"
     },
@@ -9214,6 +9874,10 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light1HighlightDepthSensitivity",
+      "d": "0.25"
+    },
+    {
       "n": "EFX_VL_Light1HighlightFalloff",
       "d": "1.0"
     },
@@ -9231,6 +9895,10 @@
     },
     {
       "n": "EFX_VL_Light1HighlightSpread",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light1HighlightSurfaceResponse",
       "d": "0.0"
     },
     {
@@ -9262,6 +9930,15 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_VL_Light1LightingCurve",
+      "d": "0",
+      "i": [
+        "Direct Contrast",
+        "Smooth S-Curve",
+        "Rational S-Curve"
+      ]
+    },
+    {
       "n": "EFX_VL_Light1LuminanceResponse",
       "d": "1.2"
     },
@@ -9290,6 +9967,46 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light1ShaftsAnisotropy",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsBrightPass",
+      "d": "true"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsCurve",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsExtinction",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsHeader",
+      "d": "0"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsIntensity",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsNearDepthFloor",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsReach",
+      "d": "0.65"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsSoftKnee",
+      "d": "0.35"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsThreshold",
+      "d": "0.75"
+    },
+    {
       "n": "EFX_VL_Light1Size",
       "d": "0.0"
     },
@@ -9302,8 +10019,9 @@
       "d": "0",
       "i": [
         "View Space (Camera-Relative)",
-        "World Space (Motion-Anchored)",
-        "Screen Space (Display-Fixed)"
+        "Motion-Weighted (Flow-Compensated)",
+        "Screen Space (Display-Fixed)",
+        "Receiver-Tangent (Depth + Normal)"
       ]
     },
     {
@@ -9404,6 +10122,10 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light2ContrastPivotOffset",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_VL_Light2DepthPerception",
       "d": "0.0"
     },
@@ -9432,6 +10154,10 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light2HighlightDepthSensitivity",
+      "d": "0.25"
+    },
+    {
       "n": "EFX_VL_Light2HighlightFalloff",
       "d": "1.0"
     },
@@ -9449,6 +10175,10 @@
     },
     {
       "n": "EFX_VL_Light2HighlightSpread",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light2HighlightSurfaceResponse",
       "d": "0.0"
     },
     {
@@ -9480,6 +10210,15 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_VL_Light2LightingCurve",
+      "d": "0",
+      "i": [
+        "Direct Contrast",
+        "Smooth S-Curve",
+        "Rational S-Curve"
+      ]
+    },
+    {
       "n": "EFX_VL_Light2LuminanceResponse",
       "d": "1.2"
     },
@@ -9508,6 +10247,46 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light2ShaftsAnisotropy",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsBrightPass",
+      "d": "true"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsCurve",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsExtinction",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsHeader",
+      "d": "0"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsIntensity",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsNearDepthFloor",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsReach",
+      "d": "0.65"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsSoftKnee",
+      "d": "0.35"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsThreshold",
+      "d": "0.75"
+    },
+    {
       "n": "EFX_VL_Light2Size",
       "d": "0.0"
     },
@@ -9520,8 +10299,9 @@
       "d": "0",
       "i": [
         "View Space (Camera-Relative)",
-        "World Space (Motion-Anchored)",
-        "Screen Space (Display-Fixed)"
+        "Motion-Weighted (Flow-Compensated)",
+        "Screen Space (Display-Fixed)",
+        "Receiver-Tangent (Depth + Normal)"
       ]
     },
     {
@@ -9622,6 +10402,10 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light3ContrastPivotOffset",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_VL_Light3DepthPerception",
       "d": "0.0"
     },
@@ -9650,6 +10434,10 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light3HighlightDepthSensitivity",
+      "d": "0.25"
+    },
+    {
       "n": "EFX_VL_Light3HighlightFalloff",
       "d": "1.0"
     },
@@ -9667,6 +10455,10 @@
     },
     {
       "n": "EFX_VL_Light3HighlightSpread",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light3HighlightSurfaceResponse",
       "d": "0.0"
     },
     {
@@ -9698,6 +10490,15 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_VL_Light3LightingCurve",
+      "d": "0",
+      "i": [
+        "Direct Contrast",
+        "Smooth S-Curve",
+        "Rational S-Curve"
+      ]
+    },
+    {
       "n": "EFX_VL_Light3LuminanceResponse",
       "d": "1.2"
     },
@@ -9726,6 +10527,46 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light3ShaftsAnisotropy",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsBrightPass",
+      "d": "true"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsCurve",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsExtinction",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsHeader",
+      "d": "0"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsIntensity",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsNearDepthFloor",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsReach",
+      "d": "0.65"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsSoftKnee",
+      "d": "0.35"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsThreshold",
+      "d": "0.75"
+    },
+    {
       "n": "EFX_VL_Light3Size",
       "d": "0.0"
     },
@@ -9738,8 +10579,9 @@
       "d": "0",
       "i": [
         "View Space (Camera-Relative)",
-        "World Space (Motion-Anchored)",
-        "Screen Space (Display-Fixed)"
+        "Motion-Weighted (Flow-Compensated)",
+        "Screen Space (Display-Fixed)",
+        "Receiver-Tangent (Depth + Normal)"
       ]
     },
     {
@@ -9752,6 +10594,10 @@
     },
     {
       "n": "EFX_VL_MinimumBudgetRatio",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_VL_MotionConfidence",
       "d": "0.5"
     },
     {
@@ -9791,6 +10637,10 @@
     },
     {
       "n": "EFX_VL_OverrideGrain",
+      "d": "false"
+    },
+    {
+      "n": "EFX_VL_OverrideMotion",
       "d": "false"
     },
     {
@@ -9847,6 +10697,16 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_VL_Resolution",
+      "d": "3",
+      "i": [
+        "Full",
+        "Half",
+        "Quarter",
+        "Global"
+      ]
+    },
+    {
       "n": "EFX_VL_SamplingPolicy",
       "d": "0",
       "i": [
@@ -9881,11 +10741,21 @@
     "EFX_AL_MotionMetricTex",
     "EFX_AL_MotionPreviousTex",
     "EFX_AL_ShaftCoarseTex",
+    "EFX_AL_ShaftCurrentTex",
+    "EFX_AL_ShaftHistoryMetaTex",
+    "EFX_AL_ShaftHistoryNextTex",
+    "EFX_AL_ShaftHistoryTex",
     "EFX_AL_ShaftPivotHistTex",
     "EFX_AL_ShaftPivotTex",
     "EFX_AL_SpriteTex",
+    "EFX_AO_BentNormalsHalf",
+    "EFX_AO_BentNormalsQuarter",
+    "EFX_AO_HalfDepthGuide",
+    "EFX_AO_QuarterDepthGuide",
     "EFX_AO_SmoothedNormals",
     "EFX_AO_Temporal",
+    "EFX_AO_TemporalHalf",
+    "EFX_AO_TemporalQuarter",
     "EFX_ATR_Step1Tex",
     "EFX_ATR_Step2Tex",
     "EFX_Bloom_BlurTex",
@@ -9927,7 +10797,17 @@
     "EFX_DOF_FocusTex",
     "EFX_DOF_NearLayerTex",
     "EFX_Diffusion_SourceTex",
+    "EFX_Dust_HalfDepthGuide",
+    "EFX_Dust_HalfHazeLayer",
     "EFX_Dust_MoteTex",
+    "EFX_Dust_QuarterDepthGuide",
+    "EFX_Dust_QuarterHazeLayer",
+    "EFX_FAST_UniformCircleA",
+    "EFX_FAST_UniformCircleB",
+    "EFX_Fog_HalfDepthGuide",
+    "EFX_Fog_HalfLayer",
+    "EFX_Fog_QuarterDepthGuide",
+    "EFX_Fog_QuarterLayer",
     "EFX_HDR_ExposureAdaptedTex",
     "EFX_HDR_ExposureHistoryTex",
     "EFX_HDR_ExposureStatsTex",
@@ -9939,11 +10819,32 @@
     "EFX_HDR_NormMaxTex",
     "EFX_HDR_NormMinTex",
     "EFX_LC_BlockStats",
-    "EFX_SSGI_GatherOffsetHistory",
-    "EFX_SSGI_GatherOffsetMetaHistory",
+    "EFX_SSGI_EnvironmentState",
+    "EFX_SSGI_GatherFrameMeta",
+    "EFX_SSGI_HalfDepthGuide",
     "EFX_SSGI_History",
+    "EFX_SSGI_QuarterDepthGuide",
     "EFX_SSGI_Temporal",
+    "EFX_SSGI_TemporalHalf",
+    "EFX_SSGI_TemporalQuarter",
+    "EFX_SSR_HalfDepthGuide",
+    "EFX_SSR_HalfHitNormals",
+    "EFX_SSR_HalfRoughGuide",
+    "EFX_SSR_HalfRoughRadiance",
+    "EFX_SSR_HalfTemporal",
+    "EFX_SSR_HiZMip0",
+    "EFX_SSR_HiZMip1",
+    "EFX_SSR_HiZMip2",
+    "EFX_SSR_HiZMip3",
+    "EFX_SSR_HiZMip4",
+    "EFX_SSR_HiZMip5",
+    "EFX_SSR_HitHistory",
     "EFX_SSR_HitNormals",
+    "EFX_SSR_QuarterDepthGuide",
+    "EFX_SSR_QuarterHitNormals",
+    "EFX_SSR_QuarterRoughGuide",
+    "EFX_SSR_QuarterRoughRadiance",
+    "EFX_SSR_QuarterTemporal",
     "EFX_SSR_RTF",
     "EFX_SSR_Temporal",
     "EFX_TAA_HistoryColor",
@@ -9951,8 +10852,23 @@
     "EFX_TAA_Resolved",
     "EFX_VL_AnchorHistTex",
     "EFX_VL_AnchorTex",
+    "EFX_VL_HalfDepthGuide",
+    "EFX_VL_HalfLight1Source",
+    "EFX_VL_HalfLight2Source",
+    "EFX_VL_HalfLight3Source",
+    "EFX_VL_QuarterDepthGuide",
+    "EFX_VL_QuarterLight1Source",
+    "EFX_VL_QuarterLight2Source",
+    "EFX_VL_QuarterLight3Source",
     "EchelonFX_AOHistory",
+    "EchelonFX_AO_USRR_History",
+    "EchelonFX_AO_USRR_HistoryMeta",
+    "EchelonFX_AO_USRR_HistoryNormal",
     "EchelonFX_BentNormals",
+    "EchelonFX_Dust_USRR_History",
+    "EchelonFX_Dust_USRR_HistoryMeta",
+    "EchelonFX_Fog_USRR_History",
+    "EchelonFX_Fog_USRR_HistoryMeta",
     "EchelonFX_FrameworkControls",
     "EchelonFX_FrameworkOriginal",
     "EchelonFX_HiZMip0",
@@ -9971,12 +10887,25 @@
     "EchelonFX_Motion_PrevDepth",
     "EchelonFX_Motion_SeedS",
     "EchelonFX_ReflectionHistory",
-    "EchelonFX_SceneMips"
+    "EchelonFX_SSGI_USRR_History",
+    "EchelonFX_SSGI_USRR_HistoryMeta",
+    "EchelonFX_SSGI_USRR_HistoryNormal",
+    "EchelonFX_SSR_USRR_History",
+    "EchelonFX_SSR_USRR_HistoryMeta",
+    "EchelonFX_SSR_USRR_HistoryNormal",
+    "EchelonFX_SceneMips",
+    "EchelonFX_USRR_Current",
+    "EchelonFX_USRR_NormalCurrent",
+    "EchelonFX_USRR_Resolved",
+    "EchelonFX_USRR_Weights",
+    "EchelonFX_VL_USRR_History",
+    "EchelonFX_VL_USRR_HistoryMeta",
+    "EchelonFX_VL_USRR_HistoryNormal"
   ],
   "metrics": {
-    "totalPasses": 117,
-    "totalSamplesPerPixel": 785,
-    "estimatedAluWeight": 11996,
-    "maxTechniqueSamplesPerPixel": 336
+    "totalPasses": 159,
+    "totalSamplesPerPixel": 1287,
+    "estimatedAluWeight": 21124,
+    "maxTechniqueSamplesPerPixel": 362
   }
 }
