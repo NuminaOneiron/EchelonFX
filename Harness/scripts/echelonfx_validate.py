@@ -2478,9 +2478,12 @@ def validate(root: Path) -> dict[str, Any]:
 
     dust_path = group / "Cinematic" / "EchelonFX_VolumetricDust.fx"
     dust_source = dust_path.read_text(encoding="utf-8") if dust_path.is_file() else ""
-    check("[branch]\n        if (hazeStrength > 0.0 && hazeDensity > 0.0)" in dust_source
-          and "[branch]\n        if (moteStrength > 0.0 && moteDensity > 0.0)" in dust_source,
-          "Volumetric Dust's independent haze/mote procedural kernels must retain draw-uniform branch hints")
+    check("const bool hazeConfiguredEnabled = hazeStrength > 0.0 && hazeDensity > 0.0;" in dust_source
+          and "const bool moteEvalEnabled = moteStrength > 0.0 && moteDensity > 0.0;" in dust_source
+          and "[branch]\n        if (hazeConfiguredEnabled)" in dust_source
+          and "[branch]\n            if (!useReducedHaze)" in dust_source
+          and "[branch] if (moteEvalEnabled)" in dust_source,
+          "Volumetric Dust's independent haze/mote procedural kernels must retain draw-uniform branch hints and the reduced-layer per-pixel guard")
     dust_haze_output_selection = (
         "hazeColor = elementColor" in dust_source
         or "hazeColor = isHaze ? elementColor : hazeColor;" in dust_source
