@@ -167,12 +167,16 @@ jobs:
       # This preserves the AO/GI/Dust reports even when an unrelated family
       # audit later fails in run-local.sh.
       - name: EchelonFX AO/GI/Dust Vulkan chained execution (Linux)
+        id: efx-gpu-chain
         if: matrix.os == 'ubuntu-24.04'
+        continue-on-error: true
         shell: bash
         run: bash Harness/ci/run-echelonfx-gpu-chains.sh
 
       - name: GPU chain report verifier self-test (Windows)
+        id: efx-gpu-chain-verifier
         if: matrix.os == 'windows-2025'
+        continue-on-error: true
         shell: pwsh
         run: |
           python Harness/scripts/verify-gpu-chain.py --self-test
@@ -187,6 +191,24 @@ jobs:
         if: matrix.os == 'windows-2025'
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
+
+      - name: Enforce EchelonFX Vulkan chain result (Linux)
+        if: always() && matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          if [[ "${{ steps.efx-gpu-chain.outcome }}" != "success" ]]; then
+            echo "error: AO/GI/Dust Vulkan chain validation failed." >&2
+            exit 1
+          fi
+
+      - name: Enforce GPU chain verifier self-test (Windows)
+        if: always() && matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          if ("${{ steps.efx-gpu-chain-verifier.outcome }}" -ne "success") {
+            Write-Error "GPU chain report verifier self-test failed."
+            exit 1
+          }
 
       - name: Upload reports, compile timings and diagnostics
         if: always()
