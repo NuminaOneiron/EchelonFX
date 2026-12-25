@@ -8,7 +8,14 @@
  */
 
 export type DescKind = 'ubo' | 'sampled' | 'storage';
-export interface DescEntry { set: number; binding: number; kind: DescKind; name: string | null }
+export interface DescEntry {
+  set: number;
+  binding: number;
+  kind: DescKind;
+  name: string | null;
+  /** SPIR-V OpVariable id, used to remap aliased Vulkan Binding decorations. */
+  id?: number;
+}
 export type UboScalarKind = 'float' | 'int' | 'uint' | 'bool';
 export interface UboMember { offset: number; count: number; name: string | null; kind: UboScalarKind }
 export interface Reflection {
@@ -245,15 +252,15 @@ export function reflectSpirv(bytes: Buffer | Uint8Array): Reflection {
     const target = pointee(v.pointerType);
     const targetType = target === null ? undefined : types.get(target);
     if (v.storage === STORAGE_UNIFORM) {
-      descs.push({ set, binding, kind: 'ubo', name });
+      descs.push({ set, binding, kind: 'ubo', name, id: v.id });
     } else if (targetType?.kind === 'sampledImage') {
-      descs.push({ set, binding, kind: 'sampled', name });
+      descs.push({ set, binding, kind: 'sampled', name, id: v.id });
     } else if (targetType?.kind === 'image' && targetType.sampled === 2) {
-      descs.push({ set, binding, kind: 'storage', name });
+      descs.push({ set, binding, kind: 'storage', name, id: v.id });
     } else if (targetType?.kind === 'image') {
       // A plain OpTypeImage with sampled=1 is a storage image in some
       // compilers; the runtime only binds it when the module declares it.
-      descs.push({ set, binding, kind: 'storage', name });
+      descs.push({ set, binding, kind: 'storage', name, id: v.id });
     }
   }
 
