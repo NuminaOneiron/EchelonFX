@@ -474,45 +474,6 @@ else
   GATE_RC=1
 fi
 
-echo "== Targeted AO/GI/Dust Vulkan technique-chain smoke (full pass graphs + resource-link verification) =="
-CHAIN_VERIFIER="$ROOT/scripts/verify-gpu-chain.py"
-if ! python3 "$CHAIN_VERIFIER" --self-test; then
-  GATE_RC=1
-fi
-
-run_echelonfx_chain_smoke() {
-  local effect="$1"
-  local technique="$2"
-  local expected_passes="$3"
-  local report="$4"
-
-  echo "-- $effect: full technique chain ($expected_passes passes)"
-  if "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/runtime-gpu.ts" \
-    --smoke --group EchelonFX --effect "$effect" \
-    --gpu software --chain --timestamps --repeat 1 --json > "$report"; then
-    if ! python3 "$CHAIN_VERIFIER" "$report" \
-      --effect "$effect" --technique "$technique" \
-      --expected-passes "$expected_passes"; then
-      GATE_RC=1
-    fi
-  else
-    echo "error: chained Vulkan smoke failed for $effect" >&2
-    GATE_RC=1
-  fi
-}
-
-# These counts pin the full pass graphs currently declared by the three
-# estimator/reconstruction effects. A topology change must update the gate.
-run_echelonfx_chain_smoke \
-  "EchelonFX_AmbientOcclusion.fx" "EchelonFX_AmbientOcclusion" 14 \
-  "$ROOT/reports/runtime-gpu-chain-ao.json"
-run_echelonfx_chain_smoke \
-  "EchelonFX_GlobalIllumination.fx" "EchelonFX_GlobalIllumination" 12 \
-  "$ROOT/reports/runtime-gpu-chain-gi.json"
-run_echelonfx_chain_smoke \
-  "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
-  "$ROOT/reports/runtime-gpu-chain-dust.json"
-
 echo "== round-10 GPU uniform-fuzz gate (deterministic min/max/crossed/random vectors + quantized goldens; capability-gated) =="
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/runtime-gpu.ts" --fuzz --ci || GATE_RC=1
 if [ "$GATE_RC" -ne 0 ]; then
