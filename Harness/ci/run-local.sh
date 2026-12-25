@@ -429,6 +429,48 @@ echo "== round-8 annotation widget audit (informational - the tool documents its
 echo "== round-9 GPU smoke gate (real lavapipe execution; capability-gated) =="
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/runtime-gpu.ts" --self-test || GATE_RC=1
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/runtime-gpu.ts" --smoke --ci || GATE_RC=1
+echo "== Vulkan timestamp-query contract smoke (EchelonFX AO representative pass) =="
+TIMESTAMP_REPORT="$ROOT/reports/runtime-gpu-timestamp-smoke.json"
+mkdir -p "$ROOT/reports"
+if "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/runtime-gpu.ts" \
+  --smoke --ci --group EchelonFX --effect EchelonFX_AmbientOcclusion.fx \
+  --gpu software --timestamps --repeat 2 --json > "$TIMESTAMP_REPORT"; then
+  python3 - "$TIMESTAMP_REPORT" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], "r", encoding="utf-8") as stream:
+    report = json.load(stream)
+
+profiling = report.get("profiling", {})
+if profiling.get("deviceTimestampsRequested") is not True:
+    raise SystemExit("timestamp smoke did not record that device timestamps were requested")
+
+timed_passes = [
+    item for item in report.get("verdicts", [])
+    if isinstance(item.get("gpuTimingAvailable"), bool)
+]
+if not timed_passes:
+    raise SystemExit("timestamp smoke produced no per-pass timing availability result")
+
+for item in timed_passes:
+    if item["gpuTimingAvailable"]:
+        samples = item.get("gpuTimingsMs")
+        if not isinstance(samples, list) or not samples or any(
+            not isinstance(value, (int, float)) or value < 0 for value in samples
+        ):
+            raise SystemExit("timestamp smoke reported availability without valid device samples")
+
+available = sum(item["gpuTimingAvailable"] for item in timed_passes)
+print(
+    f"Vulkan timestamp-query smoke: {len(timed_passes)} pass result(s), "
+    f"{available} with device timestamps; unsupported queues are reported explicitly."
+)
+PY
+  if [ "$?" -ne 0 ]; then GATE_RC=1; fi
+else
+  GATE_RC=1
+fi
 echo "== round-10 GPU uniform-fuzz gate (deterministic min/max/crossed/random vectors + quantized goldens; capability-gated) =="
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/runtime-gpu.ts" --fuzz --ci || GATE_RC=1
 if [ "$GATE_RC" -ne 0 ]; then
