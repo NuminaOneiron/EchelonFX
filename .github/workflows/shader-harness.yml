@@ -163,6 +163,21 @@ jobs:
         working-directory: Harness
         run: bun tools/harness/bin/harness.ts doctor --no-color
 
+      # Run the target effect chains before the broad source-family audit gate.
+      # This preserves the AO/GI/Dust reports even when an unrelated family
+      # audit later fails in run-local.sh.
+      - name: EchelonFX AO/GI/Dust Vulkan chained execution (Linux)
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: bash Harness/ci/run-echelonfx-gpu-chains.sh
+
+      - name: GPU chain report verifier self-test (Windows)
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          python Harness/scripts/verify-gpu-chain.py --self-test
+          if ($LASTEXITCODE -ne 0) { throw "GPU chain report verifier self-test failed: $LASTEXITCODE" }
+
       - name: Validate all shader groups vs baseline (Linux)
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
