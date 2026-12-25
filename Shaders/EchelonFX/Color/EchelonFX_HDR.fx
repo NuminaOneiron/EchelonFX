@@ -939,6 +939,155 @@ float4 EFX_HDR_StoreExposureHistory(float4 pos : SV_Position, float2 uv : TEXCOO
     return tex2Dlod(EFX_HDR_ExposureAdaptedSampler, float4(0.5, 0.5, 0.0, 0.0));
 }
 
+// Direct3D 9 feature level 9_1 guarantees only one simultaneous render
+// target. Keep the established single-target passes on that backend.
+#if __RENDERER__ == 0x9000
+// ---------------------------------------------------------------------------
+// Adaptive Normalization statistics: separate single-target min/max grids,
+// temporal adaptation passes and history stores for the D3D9 path.
+// ---------------------------------------------------------------------------
+float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    float4 EFX_FW0 = EFX_Kernel_Texel(0);
+    float4 EFX_FW1 = EFX_Kernel_Texel(1);
+    float4 EFX_FW2 = EFX_Kernel_Texel(2);
+    const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
+    const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
+    if (EFX_HDR_Implementation != 2) return float4(0.0, 0.0, 0.0, 1.0);
+    const float3 defogSub = EFX_HDR_DefogOffset();
+    const int taps = clamp(1 + max(quality, 0), 1, 4);
+    const float2 cell = floor(uv * 32.0);
+    float3 acc = float3(1000.0, 1000.0, 1000.0);
+    [loop]
+    for (int ty = 0; ty < taps; ++ty)
+    {
+        [loop]
+        for (int tx = 0; tx < taps; ++tx)
+        {
+            const float2 cellUV =
+                (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
+            acc = min(acc, max(EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb - defogSub), 0.0));
+        }
+    }
+    return float4(acc, 1.0);
+}
+
+float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    float4 EFX_FW0 = EFX_Kernel_Texel(0);
+    float4 EFX_FW1 = EFX_Kernel_Texel(1);
+    float4 EFX_FW2 = EFX_Kernel_Texel(2);
+    const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
+    const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
+    if (EFX_HDR_Implementation != 2) return float4(1.0, 1.0, 1.0, 1.0);
+    const float3 defogSub = EFX_HDR_DefogOffset();
+    const int taps = clamp(1 + max(quality, 0), 1, 4);
+    const float2 cell = floor(uv * 32.0);
+    float3 acc = float3(0.0, 0.0, 0.0);
+    [loop]
+    for (int ty = 0; ty < taps; ++ty)
+    {
+        [loop]
+        for (int tx = 0; tx < taps; ++tx)
+        {
+            const float2 cellUV =
+                (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
+            acc = max(acc, max(EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb - defogSub), 0.0));
+        }
+    }
+    return float4(acc, 1.0);
+}
+
+float4 EFX_HDR_NormAdaptMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    float4 prev = tex2Dlod(EFX_HDR_NormHistoryMinSampler, float4(0.5, 0.5, 0.0, 0.0));
+    float4 prevEpoch = tex2Dlod(EFX_HDR_NormHistoryMaxSampler, float4(0.5, 0.5, 0.0, 0.0));
+    const bool valid = EFX_HDR_FrameCount > 0 && !EFX_HDR_ResetExposure &&
+        abs(prev.a - EFX_HDR_PreviousExposureTag()) < 0.25 &&
+        abs(prevEpoch.a - EFX_HDR_PreviousExposureEpoch()) < 0.25;
+    float3 current;
+    if (EFX_HDR_Implementation == 2)
+    {
+        current = float3(1000.0, 1000.0, 1000.0);
+        [loop]
+        for (int y = 0; y < 32; ++y)
+        {
+            [loop]
+            for (int x = 0; x < 32; ++x)
+            {
+                const float2 sampleUV = (float2((float)x, (float)y) + 0.5) / 32.0;
+                current = min(current, tex2Dlod(EFX_HDR_NormMinSampler, float4(sampleUV, 0.0, 0.0)).rgb);
+            }
+        }
+    }
+    else if (valid)
+        current = prev.rgb;
+    else
+        current = float3(0.0, 0.0, 0.0);
+    current = clamp(current, 0.0, 1.0);
+    const float rate =
+        (dot(current, float3(1.0, 1.0, 1.0)) > dot(prev.rgb, float3(1.0, 1.0, 1.0)))
+            ? EFX_HDR_ExposureSpeedUp : EFX_HDR_ExposureSpeedDown;
+    float3 adaptedC;
+    if (!valid)
+        adaptedC = current;
+    else if (EFX_HDR_FreezeAdaptation)
+        adaptedC = prev.rgb;
+    else
+        adaptedC = lerp(prev.rgb, current, EFX_HDR_AdaptationBlend(rate));
+    return float4(adaptedC, EFX_HDR_CurrentExposureTag());
+}
+
+float4 EFX_HDR_NormAdaptMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    float4 prev = tex2Dlod(EFX_HDR_NormHistoryMaxSampler, float4(0.5, 0.5, 0.0, 0.0));
+    float4 prevTag = tex2Dlod(EFX_HDR_NormHistoryMinSampler, float4(0.5, 0.5, 0.0, 0.0));
+    const bool valid = EFX_HDR_FrameCount > 0 && !EFX_HDR_ResetExposure &&
+        abs(prevTag.a - EFX_HDR_PreviousExposureTag()) < 0.25 &&
+        abs(prev.a - EFX_HDR_PreviousExposureEpoch()) < 0.25;
+    float3 current;
+    if (EFX_HDR_Implementation == 2)
+    {
+        current = float3(0.0, 0.0, 0.0);
+        [loop]
+        for (int y = 0; y < 32; ++y)
+        {
+            [loop]
+            for (int x = 0; x < 32; ++x)
+            {
+                const float2 sampleUV = (float2((float)x, (float)y) + 0.5) / 32.0;
+                current = max(current, tex2Dlod(EFX_HDR_NormMaxSampler, float4(sampleUV, 0.0, 0.0)).rgb);
+            }
+        }
+    }
+    else if (valid)
+        current = prev.rgb;
+    else
+        current = float3(1.0, 1.0, 1.0);
+    current = clamp(current, 0.0, 64.0);
+    const float rate =
+        (dot(current, float3(1.0, 1.0, 1.0)) > dot(prev.rgb, float3(1.0, 1.0, 1.0)))
+            ? EFX_HDR_ExposureSpeedUp : EFX_HDR_ExposureSpeedDown;
+    float3 adaptedC;
+    if (!valid)
+        adaptedC = current;
+    else if (EFX_HDR_FreezeAdaptation)
+        adaptedC = prev.rgb;
+    else
+        adaptedC = lerp(prev.rgb, current, EFX_HDR_AdaptationBlend(rate));
+    return float4(adaptedC, EFX_HDR_CurrentExposureEpoch());
+}
+
+float4 EFX_HDR_NormStoreMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    return tex2Dlod(EFX_HDR_NormAdaptedMinSampler, float4(0.5, 0.5, 0.0, 0.0));
+}
+
+float4 EFX_HDR_NormStoreMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    return tex2Dlod(EFX_HDR_NormAdaptedMaxSampler, float4(0.5, 0.5, 0.0, 0.0));
+}
+#else
 // Adaptive Normalization uses paired MRT passes: each statistics sample
 // updates both channel bounds, the 1x1 reducer adapts both histories, and one
 // store pass writes both persistent records. This keeps the original bounds,
@@ -1084,6 +1233,8 @@ void EFX_HDR_NormStorePS(
         tex2Dlod(EFX_HDR_NormAdaptedMaxSampler, float4(0.5, 0.5, 0.0, 0.0));
 }
 
+
+#endif
 // ---------------------------------------------------------------------------
 // Composite. The documented processing order: exposure -> HDR
 // implementation -> one shared blending pass -> the shared Debanding &
@@ -1338,8 +1489,16 @@ technique EchelonFX_HDR <
     pass ExposureStatistics { VertexShader = PostProcessVS; PixelShader = EFX_HDR_ExposureStatistics; RenderTarget = EFX_HDR_ExposureStatsTex; }
     pass AdaptExposure { VertexShader = PostProcessVS; PixelShader = EFX_HDR_AdaptExposure; RenderTarget = EFX_HDR_ExposureAdaptedTex; }
     pass StoreExposureHistory { VertexShader = PostProcessVS; PixelShader = EFX_HDR_StoreExposureHistory; RenderTarget = EFX_HDR_ExposureHistoryTex; }
-    // Three MRT passes keep each min/max pair in lockstep: one source
-    // traversal, one paired temporal reduction and one paired history store.
+#if __RENDERER__ == 0x9000
+    // D3D9 level 9_1 guarantees one simultaneous render target.
+    pass NormMin { VertexShader = PostProcessVS; PixelShader = EFX_HDR_NormMinPS; RenderTarget = EFX_HDR_NormMinTex; }
+    pass NormMax { VertexShader = PostProcessVS; PixelShader = EFX_HDR_NormMaxPS; RenderTarget = EFX_HDR_NormMaxTex; }
+    pass NormAdaptMin { VertexShader = PostProcessVS; PixelShader = EFX_HDR_NormAdaptMinPS; RenderTarget = EFX_HDR_NormAdaptedMinTex; }
+    pass NormAdaptMax { VertexShader = PostProcessVS; PixelShader = EFX_HDR_NormAdaptMaxPS; RenderTarget = EFX_HDR_NormAdaptedMaxTex; }
+    pass NormStoreMin { VertexShader = PostProcessVS; PixelShader = EFX_HDR_NormStoreMinPS; RenderTarget = EFX_HDR_NormHistoryMinTex; }
+    pass NormStoreMax { VertexShader = PostProcessVS; PixelShader = EFX_HDR_NormStoreMaxPS; RenderTarget = EFX_HDR_NormHistoryMaxTex; }
+#else
+    // One source traversal, one paired temporal reduction and one paired store.
     pass NormStats
     {
         VertexShader = PostProcessVS;
@@ -1361,6 +1520,7 @@ technique EchelonFX_HDR <
         RenderTarget0 = EFX_HDR_NormHistoryMinTex;
         RenderTarget1 = EFX_HDR_NormHistoryMaxTex;
     }
+#endif
     pass GuidedBase { VertexShader = PostProcessVS; PixelShader = EFX_HDR_GuidedBasePixel; RenderTarget = EFX_HDR_GuidedBase; }
     pass Composite { VertexShader = PostProcessVS; PixelShader = EFX_HDR_Pixel; }
 }
