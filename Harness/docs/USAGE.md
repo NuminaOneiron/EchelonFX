@@ -251,7 +251,7 @@ Comparison happens in scene-linear light for the selected color space (`--color-
 
 ## External frametime ingest
 
-`sandbox/input/<group>/frametime.csv` — one frame time in milliseconds per line. Lines starting with `#` or with a letter (headers) are skipped; values outside [0.01, 10000) ms are ignored. At least 10 samples are required. The harness computes sample count, mean frame time, p99 and FPS, records them in the perf baseline/report, and prints them in the log. (When both the perf baseline and the current run carry ingested frametime means, a regression beyond `externalTiming.framerateRegressionPercent` — default 5% — fails the `performance.thresholds` gate.)
+`sandbox/input/<group>/frametime.csv` — one frame time in milliseconds per line. Lines starting with `#` or with a letter (headers) are skipped; values outside [0.01, 10000) ms are ignored. The first 10 valid samples are discarded as warm-up, then at least 60 measured samples are required (both values come from `externalTiming` in `config/perf-thresholds.json`). The harness computes measured-sample count, mean frame time, P99 and FPS, records them in the perf baseline/report, and prints them in the log. A shorter capture is warned about and ignored. When both the perf baseline and current run carry valid ingested frame-time means, a regression beyond `externalTiming.framerateRegressionPercent` (default 5%) fails the `performance.thresholds` gate.
 
 ## Machine-readable output (`--json`)
 
