@@ -4039,7 +4039,6 @@ def validate(root: Path) -> dict[str, Any]:
                 check("cameraHistoryWeight = EFX_TimeNormalizedHistoryWeight(" in src
                       and "EFX_AO_HistoryWeight, EFX_AO_FrameTimeMs)" in src
                       and "saturate(EFX_AO_CameraResponse)" in src
-                      and "saturate(EFX_AO_CameraResponse)" in src
                       and "if (positionSpace == 3)" in src
                       and "EFX_CameraProjection_MotionWeightedFactor(" in src
                       and "positionSpace != 2 &&" not in src
