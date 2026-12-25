@@ -189,7 +189,7 @@ Total: 31 permutations. Define keys that collide with runtime built-ins are pass
 | `minSamplesForDecision` | `60` | Minimum measured samples required after warm-up is discarded |
 | `warmupSamples` | `10` | Initial valid samples discarded before calculating mean, P99 and FPS |
 
-The benchmark discards the first `warmupSamples` valid readings, then requires at least `minSamplesForDecision` measured samples. It records measured-sample count, mean, P99 and FPS; when both the stored baseline and current run contain an ingested mean, a regression beyond `framerateRegressionPercent` fails the performance gate. A short capture is reported as ignored rather than used for a decision.
+The benchmark discards the first `warmupSamples` valid readings, then requires at least `minSamplesForDecision` measured samples. It records measured-sample count, mean, P99 and FPS, together with a frame-time capture-policy version and the configured sample counts. A short capture is reported as ignored rather than used for a decision. Legacy baselines or captures recorded with different sample policies are marked non-comparable; their means are not used for a regression decision, and the next accepted capture establishes the matching baseline.
 
 ### `compileTime`
 
