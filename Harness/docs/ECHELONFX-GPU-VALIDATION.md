@@ -89,6 +89,16 @@ considering a reviewed tolerance change.
 
 For supported passes, use the native Vulkan runtime's optional device timing
 rather than interpreting the `timingsMs` process measurements as GPU time.
+Rebuild `vkexec` first so the binary includes the timestamp-query support:
+
+```sh
+# Linux
+bash tools/native/vkexec/build.sh
+
+# Windows PowerShell (Visual Studio developer environment required)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/native/vkexec/build.ps1
+```
+
 For example, from the Harness directory:
 
 ```sh
