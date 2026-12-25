@@ -19,7 +19,7 @@
  *               --w W --h H [--frames N] [--rtw W2 --rth H2]
  *               --rtformat FMT [--rt WxH:FMT ...]
  *               [--ubosize BYTES --ubo FILE]
- *               [--tex SET:BINDING=FILE:WxH:FMT[:linear|point] ...]
+ *               [--tex SET:BINDING=FILE:WxH[:D]:FMT[:linear|point] ...]
  *               [--sto SET:BINDING=WxH:FMT ...]
  *               [--stats OUT.json] [--dump FILE ...] [--timestamps]
  *
