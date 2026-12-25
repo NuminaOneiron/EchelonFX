@@ -2325,6 +2325,50 @@ technique FixtureMRT
 
 /** Uniform-dependent NaN fixture: 1/Amount at ui_min=0 is Inf — the exact
  *  class only uniform fuzzing can catch (defaults execute clean). */
+/**
+ * Minimal real Vulkan 3D-sampling fixture. Both source-backed RG8 DDS
+ * volumes are sampled through point-filtered sampler3D descriptors; a passing
+ * non-black result proves the loader, VK_IMAGE_TYPE_3D views and upload path.
+ */
+function fixture3dTextureFx(): string {
+  return `${FIX_COMMON}
+texture3D VolumeA <
+  source = "EchelonFX/EFX_FAST_UniformCircle128x128x16_A.dds";
+>
+{
+  Width = 128; Height = 128; Depth = 16; MipLevels = 1; Format = RG8;
+};
+sampler3D VolumeSamplerA
+{
+  Texture = VolumeA;
+  AddressU = WRAP; AddressV = WRAP; AddressW = WRAP;
+  MinFilter = POINT; MagFilter = POINT;
+};
+texture3D VolumeB <
+  source = "EchelonFX/EFX_FAST_UniformCircle128x128x16_B.dds";
+>
+{
+  Width = 128; Height = 128; Depth = 16; MipLevels = 1; Format = RG8;
+};
+sampler3D VolumeSamplerB
+{
+  Texture = VolumeB;
+  AddressU = WRAP; AddressV = WRAP; AddressW = WRAP;
+  MinFilter = POINT; MagFilter = POINT;
+};
+float4 PS_main(float4 vpos : SV_Position, float2 texcoord : TEXCOORD) : SV_Target
+{
+  const float4 a = tex3Dlod(VolumeSamplerA, float4(0.5, 0.5, 0.25, 0.0));
+  const float4 b = tex3Dlod(VolumeSamplerB, float4(0.5, 0.5, 0.75, 0.0));
+  return float4(a.r, a.g, b.r, 1.0);
+}
+technique FixtureTexture3D
+{
+  pass { VertexShader = PostProcessVS; PixelShader = PS_main; }
+}
+`;
+}
+
 function fixtureDivFx(): string {
   return `${FIX_COMMON}
 uniform float Amount <
@@ -2611,6 +2655,14 @@ OpMemberName %_struct_2 4 "Steps"
   check('e2e: uniform default reached the shader (mean ~ [0.5, 0.5, 0.25, 1])',
     vA.mean !== undefined && Math.abs(vA.mean[0] - 0.5) < 0.02 && Math.abs(vA.mean[1] - 0.5) < 0.02 && Math.abs(vA.mean[2] - 0.25) < 0.02 && Math.abs(vA.mean[3] - 1) < 0.02,
     JSON.stringify(vA.mean));
+
+  const v3d = runFixture(fixture3dTextureFx(), 'FixtureTexture3D', 0);
+  check('e2e: source-backed 3D RG8 DDS textures bind and sample through Vulkan',
+    v3d.verdict === 'PASS' && v3d.mean !== undefined
+      && v3d.mean.length >= 4 && v3d.mean.every(Number.isFinite)
+      && v3d.mean[0] > 0 && v3d.mean[1] > 0 && v3d.mean[2] > 0
+      && v3d.mean[3] > 0.98,
+    `${v3d.verdict} ${v3d.detail} mean=${JSON.stringify(v3d.mean)}`);
 
   const vA2 = runFixture(fixtureUniformFx(), 'FixtureTint', 0);
   check('e2e: deterministic hash across runs', vA.hash === vA2.hash);
