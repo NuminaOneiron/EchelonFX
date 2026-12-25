@@ -134,6 +134,14 @@ it excludes the upload/readback/relaunch overhead. The `timingsMs` process
 measurement includes that host-side cost for that pass invocation, but not a
 single consolidated chain cost.
 
+The Linux CI gate additionally runs full technique-chain smoke tests for
+Ambient Occlusion, Global Illumination, and Volumetric Dust. The verifier checks
+that every declared pass executes, every sampled dependency produced by an
+earlier pass is actually bound (rather than zero-filled), named outputs are
+published for downstream use, and timestamp availability is reported honestly.
+The current pass-graph counts are pinned at 14, 12, and 6 respectively; a
+technique-topology change must update those expectations.
+
 This remains diagnostic pass-level profiling, not an end-to-end game
 frame-time result. Use physical-device paired scene captures and external
 whole-frame `frametime.csv` measurements described below for visual and
