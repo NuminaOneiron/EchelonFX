@@ -492,14 +492,14 @@ uniform float EFX_Dust_Mote_Size < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust M
         "pack more, smaller motes; larger cells produce fewer,\n"
         "larger particles. The per-step depth fade (atmospheric\n"
         "perspective) shrinks far motes on top of this.\n"
-        ""; > = 3.0;
+        ""; > = 2.0;
 uniform float EFX_Dust_Mote_NearSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Near Depth Size"; ui_min = 0.25; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
         "The mote size multiplier at the march's near end (the\n"
         "closest sampled depth): the near/far pair fixes how\n"
         "strongly motes shrink with depth - the per-step depth fade\n"
         "interpolates from this value down to the Far Depth Size by\n"
         "the atmospheric perspective.\n"
-        ""; > = 1.5;
+        ""; > = 0.85;
 uniform float EFX_Dust_Mote_FarSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Far Depth Size"; ui_min = 0.25; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
         "The mote size multiplier at the march's far end (the\n"
         "deepest sampled depth): the per-step depth fade\n"
@@ -516,12 +516,12 @@ uniform float EFX_Dust_Mote_RadiusMin < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
         "The minimum per-mote radius (as a fraction of the cell):\n"
         "the base radius every mote's per-cell variation builds\n"
         "from.\n"
-        ""; > = 0.3;
+        ""; > = 0.22;
 uniform float EFX_Dust_Mote_RadiusVar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Radius Variation"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The per-mote radius variation range (added on top of the\n"
         "Radius Min through the per-cell hash): how much motes\n"
         "differ in size from their neighbors.\n"
-        ""; > = 0.2;
+        ""; > = 0.12;
 uniform float EFX_Dust_Mote_OrganicClumping < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Organic Clumping"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Groups nearby occupied cells into broader, more coherent\n"
         "three-dimensional patches. A low-frequency field modulates\n"
@@ -567,7 +567,7 @@ uniform bool EFX_Dust_Mote_UseSpriteTexture < ui_category = "Dust Mote"; ui_labe
         "fine holes and texture fragments in the volume. Keep this\n"
         "off for smooth, solid 3D particles; UVs remain tile-inset\n"
         "when the atlas is enabled.\n"
-        ""; > = true;
+        ""; > = false;
 uniform bool EFX_Dust_Mote_LifecycleEnable < ui_category = "Dust Mote"; ui_label = "Enable Lifecycle"; ui_tooltip =
         "The production mote spawn/hold/fade envelope: each mote\n"
         "cell carries a deterministic spawn time derived from its\n"
