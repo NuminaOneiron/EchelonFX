@@ -88,17 +88,17 @@ run_chain \
 # The default CI path intentionally runs only the shipped presets above.
 if [[ "$IMPLEMENTATION_SWEEP" == "1" ]]; then
   echo "== Primary estimator implementation sweep =="
-  for selector in $(seq 1 9); do
+  for selector in $(seq 0 9); do
     run_chain "EchelonFX_AmbientOcclusion.fx" "EchelonFX_AmbientOcclusion" 14 \
       "$REPORT_DIR/runtime-gpu-chain-ao-impl-$selector.json" \
       --uniform "EFX_AO_Implementation=$selector" || failures=$((failures + 1))
   done
-  for selector in $(seq 1 5); do
+  for selector in $(seq 0 5); do
     run_chain "EchelonFX_GlobalIllumination.fx" "EchelonFX_GlobalIllumination" 12 \
       "$REPORT_DIR/runtime-gpu-chain-gi-impl-$selector.json" \
       --uniform "EFX_SSGI_Implementation=$selector" || failures=$((failures + 1))
   done
-  for selector in 1 2; do
+  for selector in 0 1 2; do
     run_chain "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
       "$REPORT_DIR/runtime-gpu-chain-dust-impl-$selector.json" \
       --uniform "EFX_Dust_Implementation=$selector" || failures=$((failures + 1))
