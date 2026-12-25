@@ -1332,18 +1332,15 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                 float3 samplePos1 = EFX_RT_ViewPos(sampleScreenPos1, sampleDepth1, tanVG, tanHG);
                 float3 sampleDelta0 = samplePos0 - posCG;
                 float3 sampleDelta1 = samplePos1 - posCG;
-                float sampleDist0 = max(length(sampleDelta0), 1.0e-5);
-                float sampleDist1 = max(length(sampleDelta1), 1.0e-5);
-                float3 sampleHorizonVec0 = sampleDelta0 / sampleDist0;
-                float3 sampleHorizonVec1 = sampleDelta1 / sampleDist1;
-                // The reference's thin-occluder falloff form (its
-                // shipped compensation constant is 0.0, so the base
-                // equals the plain distance; the compensation term is
-                // kept visible for fidelity to the ported source).
-                float falloffBase0 = length(float3(sampleDelta0.xy, sampleDelta0.z * 1.0));
-                float falloffBase1 = length(float3(sampleDelta1.xy, sampleDelta1.z * 1.0));
-                float weight0 = saturate(falloffBase0 * falloffMul + falloffAdd) * mipConf;
-                float weight1 = saturate(falloffBase1 * falloffMul + falloffAdd) * mipConf;
+                // Reuse each tap's raw distance for both falloff and
+                // horizon normalization. Only the direction denominator needs
+                // the epsilon floor; the falloff retains the unfloored length.
+                float sampleDist0 = length(sampleDelta0);
+                float sampleDist1 = length(sampleDelta1);
+                float3 sampleHorizonVec0 = sampleDelta0 / max(sampleDist0, 1.0e-5);
+                float3 sampleHorizonVec1 = sampleDelta1 / max(sampleDist1, 1.0e-5);
+                float weight0 = saturate(sampleDist0 * falloffMul + falloffAdd) * mipConf;
+                float weight1 = saturate(sampleDist1 * falloffMul + falloffAdd) * mipConf;
                 float shc0 = dot(sampleHorizonVec0, viewVecG);
                 float shc1 = dot(sampleHorizonVec1, viewVecG);
                 shc0 = lerp(lowHorizonCos0, shc0, weight0);
