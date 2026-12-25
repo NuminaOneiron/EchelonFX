@@ -63,7 +63,7 @@ import { parseModule } from '../tools/harness/src/fxlang.ts';
 import type { FxModule, FxPass } from '../tools/harness/src/types.ts';
 import { matchEntryPoints } from './backend-cross-validate.ts';
 import { resolveTool } from '../tools/harness/src/platform.ts';
-import { reflectSpirv } from '../tools/harness/src/spirv.ts';
+import { reflectSpirv, type DescEntry } from '../tools/harness/src/spirv.ts';
 
 /* ------------------------------------------------------------------ */
 /* args                                                                */
@@ -1253,6 +1253,75 @@ function sampledTextureArg(
   return `1:${binding}=${texture.file}:${dimensions}:${texture.fmt}:${filter}`;
 }
 
+/**
+ * Select one real resource per Vulkan sampled-image binding.
+ *
+ * ReShade's shared include can leave unused BackBuffer/DepthBuffer globals
+ * in a compiled entry point. Some compiler permutations assign those dead
+ * globals the same set/binding as the effect's live sampler. A first-seen
+ * dedupe then binds the unused synthetic source and silently drops the real
+ * source sampler. Prefer source-declared samplers/textures for each binding;
+ * reject collisions between distinct source resources instead of
+ * pretending one descriptor can represent both.
+ */
+interface SampledBindingPlan {
+  descriptor: DescEntry;
+  sampler: ReturnType<typeof resolveSampler>;
+  textureName: string | undefined;
+}
+
+function planSampledBindings(
+  mod: FxModule,
+  descriptors: readonly DescEntry[],
+): { bindings: SampledBindingPlan[]; error?: string } {
+  const groups = new Map<string, DescEntry[]>();
+  for (const descriptor of descriptors) {
+    if (descriptor.kind !== 'sampled' || descriptor.set !== 1) continue;
+    const key = `${descriptor.set}:${descriptor.binding}`;
+    const group = groups.get(key);
+    if (group) group.push(descriptor);
+    else groups.set(key, [descriptor]);
+  }
+
+  const bindings: SampledBindingPlan[] = [];
+  for (const [key, group] of groups) {
+    const candidates: SampledBindingPlan[] = [];
+    for (const descriptor of group) {
+      const sampler = resolveSampler(mod, descriptor.name);
+      const directTexture = sampler ? undefined : resolveTextureName(mod, descriptor.name);
+      const textureName = sampler?.texture ?? directTexture;
+      if (textureName) candidates.push({ descriptor, sampler, textureName });
+    }
+
+    const distinctSources = new Map<string, SampledBindingPlan>();
+    for (const candidate of candidates) {
+      const signature = JSON.stringify({
+        textureName: candidate.textureName,
+        samplerStates: candidate.sampler?.states ?? {},
+      });
+      if (!distinctSources.has(signature)) distinctSources.set(signature, candidate);
+    }
+    if (distinctSources.size > 1) {
+      const names = [...new Set(candidates.map((candidate) =>
+        candidate.sampler?.name ?? candidate.textureName ?? 'unknown'
+      ))];
+      return {
+        bindings: [],
+        error: `sampled descriptor ${key} aliases multiple source resources (${names.join(', ')})`,
+      };
+    }
+
+    // Prefer the source-backed descriptor over unused framework globals.
+    // If there is no source match, preserve the first framework/global binding.
+    bindings.push(candidates[0] ?? {
+      descriptor: group[0],
+      sampler: undefined,
+      textureName: undefined,
+    });
+  }
+  return { bindings };
+}
+
 export function runPass(
   ctx: EffectCtx, mod: FxModule, effectAbs: string, rel: string,
   techniqueName: string, pass: FxPass, passIdx: number, group: string,
@@ -1310,16 +1379,15 @@ if (process.env.RGPU_DEBUG) console.error('      [d] probe start');
       '--sto', `2:0=${tr.w}x${tr.h}:${tr.fmt}`, '--stats', stats, ...deviceArgsFor()];
     const computeDump = dumpFile ?? (producedOutputs ? path.join(ctx.tmp, `chain_${techniqueName.replace(/[^A-Za-z0-9_]/g, '_')}_${passIdx}_0.raw`) : undefined);
     if (computeDump) args.push('--dump', computeDump);
-    // sampled inputs: bind every declared set1 sampled binding with a texture
-    const seenCs = new Set<string>();
+    // Bind one chosen resource per sampled descriptor binding. Prefer
+    // source-declared samplers over dead ReShade globals that may alias them.
+    const computePlan = planSampledBindings(mod, cs.refl.descs);
+    if (computePlan.error) return { ...base, verdict: 'DECLINE', detail: computePlan.error, kind: 'compute' };
     let zeroFilledInputsCs = 0;
-    for (const d of cs.refl.descs.filter((x) => x.kind === 'sampled' && x.set === 1)) {
-      const dkey = `${d.set}:${d.binding}`;
-      if (seenCs.has(dkey)) continue;
-      seenCs.add(dkey);
-      const samplerName = d.name ?? '';
-      const samp = resolveSampler(mod, samplerName);
-      const texName = samp?.texture ?? resolveTextureName(mod, samplerName) ?? rtName;
+    for (const binding of computePlan.bindings) {
+      const d = binding.descriptor;
+      const samp = binding.sampler;
+      const texName = binding.textureName ?? rtName;
       const st = mod.textures.find((t) => t.name === texName);
       const sw = evalDims(st?.widthExpression ?? st?.width?.toString() ?? null, ctx.width, ctx.height, 256);
       const sh = evalDims(st?.heightExpression ?? st?.height?.toString() ?? null, ctx.width, ctx.height, 256);
@@ -1409,16 +1477,21 @@ if (process.env.RGPU_DEBUG) console.error('      [d] ps compile');
   for (const target of pass.renderTargets.length > 0 ? outputTargets : [])
     args.push('--rt', `${target.w}x${target.h}:${target.fmt}`);
 if (process.env.RGPU_DEBUG) console.error('      [d] binding loop start');
-  const seen = new Set<string>();
+  const graphicsPlan = planSampledBindings(mod, ps.refl.descs);
+  if (graphicsPlan.error) return { ...base, verdict: 'DECLINE', detail: graphicsPlan.error };
+  if (process.env.RGPU_DEBUG) {
+    console.error(`      [d] selected sampled bindings: ${JSON.stringify(graphicsPlan.bindings.map((item) => ({
+      set: item.descriptor.set, binding: item.descriptor.binding,
+      descriptorName: item.descriptor.name, sampler: item.sampler?.name ?? null,
+      texture: item.textureName ?? 'BackBufferTex',
+    }))) }`);
+  }
   let zeroFilledInputs = 0;
-  for (const d of ps.refl.descs.filter((x) => x.kind === 'sampled' && x.set === 1)) {
-    const dkey = `${d.set}:${d.binding}`;
-    if (seen.has(dkey)) continue;
-    seen.add(dkey);
-    const samplerName = d.name ?? '';
-    const samp = resolveSampler(mod, samplerName);
-    if (process.env.RGPU_DEBUG) console.error(`      [d] binding ${d.binding} sampler=${samplerName}`);
-    const texName = samp?.texture ?? resolveTextureName(mod, samplerName) ?? 'BackBufferTex';
+  for (const binding of graphicsPlan.bindings) {
+    const d = binding.descriptor;
+    const samp = binding.sampler;
+    if (process.env.RGPU_DEBUG) console.error(`      [d] binding ${d.binding} descriptor=${d.name ?? ''} sampler=${samp?.name ?? '(implicit)'}`);
+    const texName = binding.textureName ?? 'BackBufferTex';
     const st = mod.textures.find((t) => t.name === texName);
     const sw = st && (st.semantic ?? '').toUpperCase() === 'COLOR' ? ctx.width : evalDims(st?.widthExpression ?? st?.width?.toString() ?? null, ctx.width, ctx.height, 256);
     const sh = st && (st.semantic ?? '').toUpperCase() === 'COLOR' ? ctx.height : evalDims(st?.heightExpression ?? st?.height?.toString() ?? null, ctx.width, ctx.height, 256);
@@ -2705,6 +2778,28 @@ OpMemberName %_struct_2 4 "Steps"
   check('e2e: fixture sampler and direct texture descriptor names resolve',
     resolveSampler(mrtMod, 'FixtureMRT__SamplerA')?.texture === 'A'
       && resolveTextureName(mrtMod, 'FixtureMRT__A') === 'A');
+  const duplicateBindingPlan = planSampledBindings(mrtMod, [
+    { set: 1, binding: 0, kind: 'sampled', name: 'ReShade__BackBuffer' },
+    { set: 1, binding: 1, kind: 'sampled', name: 'ReShade__DepthBuffer' },
+    { set: 1, binding: 0, kind: 'sampled', name: 'FixtureMRT__SamplerA' },
+  ]);
+  check('e2e: live source sampler takes precedence over an aliased unused ReShade global',
+    duplicateBindingPlan.error === undefined
+      && duplicateBindingPlan.bindings.length === 2
+      && duplicateBindingPlan.bindings.find((item) => item.descriptor.binding === 0)?.sampler?.name === 'SamplerA'
+      && duplicateBindingPlan.bindings.find((item) => item.descriptor.binding === 0)?.textureName === 'A');
+  const ambiguousFixture = {
+    ...mrtMod,
+    samplers: [...mrtMod.samplers, {
+      name: 'SamplerB', texture: 'B', states: { Texture: 'B' }, line: 7, file: 'fixture.fx',
+    }],
+  } as FxModule;
+  const ambiguousBindingPlan = planSampledBindings(ambiguousFixture, [
+    { set: 1, binding: 0, kind: 'sampled', name: 'SamplerA' },
+    { set: 1, binding: 0, kind: 'sampled', name: 'SamplerB' },
+  ]);
+  check('e2e: conflicting live source samplers on one binding are rejected',
+    ambiguousBindingPlan.error?.includes('multiple source resources') === true);
   const mrtTechnique = mrtMod.techniques.find((t) => t.name === 'FixtureMRT')!;
   const mrtOutputs = new Map<string, TexBind>();
   const vM = runPass(ctx, mrtMod, mrtFx, 'fixture.fx', 'FixtureMRT', mrtTechnique.passes[0], 0,
