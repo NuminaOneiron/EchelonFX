@@ -957,7 +957,6 @@ void EFX_HDR_NormStatsPS(
         return;
 
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
-    float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
@@ -1045,10 +1044,10 @@ void EFX_HDR_NormAdaptPS(
     currentMin = clamp(currentMin, 0.0, 1.0);
     currentMax = clamp(currentMax, 0.0, 64.0);
     const float minRate =
-        (dot(currentMin, 1.0.xxx) > dot(prevMin.rgb, 1.0.xxx))
+        (dot(currentMin, float3(1.0, 1.0, 1.0)) > dot(prevMin.rgb, float3(1.0, 1.0, 1.0)))
             ? EFX_HDR_ExposureSpeedUp : EFX_HDR_ExposureSpeedDown;
     const float maxRate =
-        (dot(currentMax, 1.0.xxx) > dot(prevMax.rgb, 1.0.xxx))
+        (dot(currentMax, float3(1.0, 1.0, 1.0)) > dot(prevMax.rgb, float3(1.0, 1.0, 1.0)))
             ? EFX_HDR_ExposureSpeedUp : EFX_HDR_ExposureSpeedDown;
 
     float3 adaptedMin;
