@@ -5506,15 +5506,15 @@
     },
     {
       "n": "EFX_Dust_Mote_NearSize",
-      "d": "1.5"
+      "d": "0.85"
     },
     {
       "n": "EFX_Dust_Mote_RadiusMin",
-      "d": "0.3"
+      "d": "0.22"
     },
     {
       "n": "EFX_Dust_Mote_RadiusVar",
-      "d": "0.2"
+      "d": "0.12"
     },
     {
       "n": "EFX_Dust_Mote_Saturation",
@@ -5526,7 +5526,7 @@
     },
     {
       "n": "EFX_Dust_Mote_Size",
-      "d": "3.0"
+      "d": "2.0"
     },
     {
       "n": "EFX_Dust_Mote_SpatialHeader",
