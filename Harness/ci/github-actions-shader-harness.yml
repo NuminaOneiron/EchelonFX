@@ -170,6 +170,8 @@ jobs:
         id: efx-gpu-chain
         if: matrix.os == 'ubuntu-24.04'
         continue-on-error: true
+        env:
+          RGPU_CHAIN_REPEAT: "3"
         shell: bash
         run: bash Harness/ci/run-echelonfx-gpu-chains.sh
 
