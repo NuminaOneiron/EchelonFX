@@ -139,6 +139,17 @@ bun scripts/runtime-gpu.ts --smoke --group EchelonFX \
   --gpu native --timestamps --repeat 12 --json
 ```
 
+Before using the new `--timestamps` option, rebuild the native executor from
+the Harness directory so the executable accepts the timestamp switch:
+
+```sh
+# Linux
+bash tools/native/vkexec/build.sh
+
+# Windows PowerShell (Visual Studio developer environment required)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/native/vkexec/build.ps1
+```
+
 Each pass result keeps two timing sources distinct:
 
 - `timingsMs` is host wall-clock time around each `vkexec` process. It
