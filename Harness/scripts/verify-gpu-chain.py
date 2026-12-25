@@ -239,6 +239,13 @@ def main() -> int:
         f"GPU execution: {gpu_info.get('mode', 'unknown')} / {device_label}; "
         f"resolution={resolution.get('width', '?')}x{resolution.get('height', '?')}"
     )
+    overrides = report.get("uniformOverrides", [])
+    override_text = ", ".join(
+        f"{entry.get('name')}={entry.get('value')}"
+        for entry in overrides
+        if isinstance(entry, dict)
+    ) if isinstance(overrides, list) else "invalid override metadata"
+    print(f"Uniform overrides: {override_text or 'none (source defaults)'}")
     print(
         f"GPU chain report: PASS ({len(verdicts)} passes, "
         f"{chain_links} upstream bindings, {targets} published targets, "
