@@ -5186,8 +5186,13 @@ def validate(root: Path) -> dict[str, Any]:
             check("#pragma once" in rt_src, "EchelonFX_RayTracing.fxh: the shared header must be include-guarded like every suite header")
             check('#include "EchelonFX_Common.fxh"' in rt_src and '#include "EchelonFX_Motion.fxh"' in rt_src,
                   "EchelonFX_RayTracing.fxh: the shared header must be self-contained (Common for the frame-tag helpers, Motion for the canonical temporal contract)")
-            check('uniform float EFX_RT_FrameIndex < source = "framecount"; hidden = true; >;' in rt_src,
-                  "EchelonFX_RayTracing.fxh: the temporal jitter phase must use the documented framecount source")
+            check('uniform float EFX_RT_Timer < source = "timer"; hidden = true; >;' in rt_src
+                  and "float EFX_RT_TemporalFramePhase(float period)" in rt_src
+                  and "float EFX_RT_FASTSampleIndex(float samplesPerFrame, float sampleOffset)" in rt_src
+                  and "const float framePeriod = 524288.0 / samples;" in rt_src
+                  and "EFX_RT_TemporalFramePhase(256.0)" in rt_src
+                  and "EFX_RT_FrameIndex" not in rt_src,
+                  "EchelonFX_RayTracing.fxh: stochastic jitter and FAST sample phases must advance from elapsed time with a bounded sequence period, not submitted frame count")
             check("bool bandHit = i > guardSteps && behindZ > 0.0 && behindZ < bandWidth;" in rt_estimators_source and "int strideMode, int guardSteps)" in rt_estimators_source,
                   "EchelonFX_RayTracing.fxh: band hits must be behind-side crossings validated against the stride-consistent band width, with the self-intersection guard exposed as the caller-owned guardSteps parameter (the SSR effect passes 1 - the SimpleSSR full-stride advance on top of the reference origin lift - while the AO and SSGI estimators pass 1 for the historical first-stride exemption)")
             check("t = (growthI - 1.0) / max(growthSteps - 1.0, 1.0e-4);" in rt_estimators_source and "growthI *= EFX_RT_EXP_STRIDE_GROWTH;" in rt_estimators_source,
