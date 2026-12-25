@@ -75,6 +75,7 @@ interface Args {
   recordGoldens: boolean; budgetMs: number | null;
   families: { classic: boolean; selector: boolean; selectorLocal: boolean; globalChain: boolean; pair: boolean };
   gpu: GpuPolicy; device: number | null; deviceName: string | null; timestamps: boolean; repeat: number | null; chain: boolean;
+  uniformOverrides: { name: string; value: string }[];
 }
 
 const FAMILY_NAMES = ['classic', 'selector', 'selector-local', 'global-chain', 'selector-pair'] as const;
@@ -97,7 +98,7 @@ function parseFamilies(spec: string): Args['families'] {
 
 function parseArgs(): Args {
   const argv = process.argv.slice(2);
-  const a: Args = { smoke: false, ci: false, group: [], json: false, selfTest: false, maxEffects: null, effect: null, fuzz: false, seed: null, fuzzVectors: null, recordGoldens: false, budgetMs: null, families: parseFamilies(''), gpu: 'auto', device: null, deviceName: null, timestamps: false, repeat: null, chain: false };
+  const a: Args = { smoke: false, ci: false, group: [], json: false, selfTest: false, maxEffects: null, effect: null, fuzz: false, seed: null, fuzzVectors: null, recordGoldens: false, budgetMs: null, families: parseFamilies(''), gpu: 'auto', device: null, deviceName: null, timestamps: false, repeat: null, chain: false, uniformOverrides: [] };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--smoke') a.smoke = true;
     else if (argv[i] === '--ci') a.ci = true;
@@ -125,9 +126,24 @@ function parseArgs(): Args {
     else if (argv[i] === '--timestamps') a.timestamps = true;
     else if (argv[i] === '--chain') a.chain = true;
     else if (argv[i] === '--repeat') a.repeat = Number(argv[++i]);
+    else if (argv[i] === '--uniform') {
+      const assignment = String(argv[++i] ?? '');
+      const separator = assignment.indexOf('=');
+      if (separator <= 0 || separator === assignment.length - 1) {
+        console.error("error: --uniform expects NAME=VALUE (for example EFX_AO_Implementation=5)");
+        process.exit(2);
+      }
+      const name = assignment.slice(0, separator).trim();
+      const value = assignment.slice(separator + 1).trim();
+      if (!name || !value || a.uniformOverrides.some((item) => item.name === name)) {
+        console.error(`error: invalid or duplicate --uniform override '${assignment}'`);
+        process.exit(2);
+      }
+      a.uniformOverrides.push({ name, value });
+    }
     else {
       console.error(`error: unknown argument '${argv[i]}'`);
-      console.error('usage: runtime-gpu.ts [--smoke|--fuzz] [--ci] [--group NAME]... [--effect SUBSTR] [--json] [--self-test] [--max-effects N] [--seed N] [--fuzz-vectors N] [--families LIST] [--record-goldens] [--budget-ms N] [--gpu auto|native|software] [--device N] [--device-name SUBSTR] [--timestamps] [--repeat N] [--chain]');
+      console.error('usage: runtime-gpu.ts [--smoke|--fuzz] [--ci] [--group NAME]... [--effect SUBSTR] [--json] [--self-test] [--max-effects N] [--seed N] [--fuzz-vectors N] [--families LIST] [--record-goldens] [--budget-ms N] [--gpu auto|native|software] [--device N] [--device-name SUBSTR] [--timestamps] [--repeat N] [--chain] [--uniform NAME=VALUE]...');
       console.error('  --fuzz runs the classic vector families (min/max/crossed/rand/mid at uniform extremes) PLUS four deterministic sweep families (release scope; CI keeps the classic five): the selector sweep (one vector per selector index, capped at 24 — every Implementation/Quality/Depth Range/Debug/Debanding & Dithering dispatch executes with the remaining uniforms at their defaults), the selector-local sweep (the same indices with every per-system Override toggle forced on, so the LOCAL blend/depth/CA/DD/MV mode drives the shared-contract dispatch instead of the framework-global fallback), the global-chain sweep for framework groups (the real framework publish passes run with swept framework selectors and their dumped controls/motion-vector/meta outputs are bound into consumer passes with the consumer at its defaults, so the GLOBAL branches — quality/blend/CA/depth/DD globals, the motion-vector-published temporal path and the usable-depth path — execute against real published values), and the selector-pair sweep (one deterministic vector per (primary Implementation, real quality tier) pair — the cross-selector configurations the diagonal sweeps produce only by random draw).');
       console.error('  --families LIST comma-selects the fuzz families (default all: classic,selector,selector-local,global-chain,selector-pair) — used to chunk long runs (sandbox command windows cap at 10 minutes) and to re-run a single family; vector indices are family-stable so golden keys are identical whichever families ran.');
       process.exit(2);
