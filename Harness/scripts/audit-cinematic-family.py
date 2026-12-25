@@ -1571,7 +1571,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             dust_march_body = braced_body(code, dust_march_start) if dust_march_start >= 0 else ""
             check(
                 bool(dust_march_body)
-                and "if (hazeEvalEnabled)" in dust_march_body
+                and "[branch]\n        if (hazeConfiguredEnabled)" in dust_march_body
+                and "[branch]\n            if (!useReducedHaze)" in dust_march_body
                 and "[branch] if (moteEvalEnabled)" in dust_march_body
                 and "hazeCameraResponse" in dust_march_body
                 and "moteCameraResponse" in dust_march_body
