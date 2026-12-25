@@ -3685,7 +3685,8 @@ void EFX_AL_ShaftTemporalPS(float4 vpos : SV_Position, float2 texcoord : TEXCOOR
     const float velocityFade = exp2(-EFX_Motion_VelocityPixels(motion) * 0.035);
     temporalOut = EFX_LightShaft_TemporalResolve(
         current, history, neighborhoodMin, neighborhoodMax,
-        EFX_AL_ShaftTemporalWeight * velocityFade * temporalEdgeConfidence,
+        EFX_TimeNormalizedHistoryWeight(EFX_AL_ShaftTemporalWeight, EFX_AL_FrameTime)
+            * velocityFade * temporalEdgeConfidence,
         EFX_AL_ShaftTemporalDepthThreshold,
         EFX_Motion_Confidence(motion));
 }

@@ -2243,7 +2243,8 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                         // the final feedback factor (History Weight scaled by
                         // the resample support and, when enabled, the
                         // adaptive-feedback and motion-decay modulations).
-                        float cameraHistoryWeight = EFX_AO_HistoryWeight
+                        float cameraHistoryWeight = EFX_TimeNormalizedHistoryWeight(
+                            EFX_AO_HistoryWeight, EFX_AO_FrameTimeMs)
                             * saturate(EFX_AO_CameraResponse);
                         if (positionSpace == 3)
                         {

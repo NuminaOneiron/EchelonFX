@@ -167,24 +167,24 @@ static const float EFX_RT_EXP_STRIDE_GROWTH = 1.35;
 // ---------------------------------------------------------------------------
 static const float EFX_RT_GOLDEN_RATIO = 0.6180339887;
 
-// Per-frame counter for the selected non-Off Jitter Pattern phase (documented ReShade
-// framecount source). Declared once here so every consumer shares the same
-// contract; the value is meaningless when Jitter Pattern is Off.
-uniform float EFX_RT_FrameIndex < source = "framecount"; hidden = true; >;
+// Millisecond clock for the selected non-Off Jitter Pattern phase. Using
+// elapsed time rather than framecount prevents the stochastic phase from
+// advancing faster merely because VSync is disabled or the frame rate rises.
+uniform float EFX_RT_Timer < source = "timer"; hidden = true; >;
 
 // ---------------------------------------------------------------------------
 // Stochastic sample sources.
 // ---------------------------------------------------------------------------
 
 // The stochastic jitter source: the interleaved gradient noise above, with
-// a non-Off Jitter Pattern decorrelating consecutive frames through the
-// golden-ratio increment (successive multiples of the golden ratio visit
-// [0, 1) with maximal decorrelation - a plain additive hash would correlate
-// neighboring frames). With Jitter Pattern Off the pattern is frame-stable
-// - the noise is a fixed dither, not shimmer. The frame phase wraps at 256
-// through a floor-and-subtract form (ReShade FX has no fmod intrinsic; with
-// a power-of-two wrap the arithmetic stays exact for any frame count the
-// float format can represent). pattern 1 sources the per-pixel phase from
+// a non-Off Jitter Pattern decorrelating the phase through the golden-ratio
+// increment (successive phase steps visit [0, 1) with maximal decorrelation).
+// The phase advances at one step per 16.667 ms, not one step per submitted
+// frame, so VSync and uncapped frame rates produce the same sequence per
+// second. With Jitter Pattern Off the pattern is frame-stable - the noise is
+// a fixed dither, not shimmer. The phase wraps at 256 through a
+// floor-and-subtract form (ReShade FX has no fmod intrinsic). Pattern 1
+// sources the per-pixel phase from
 // the framework's shared blue-noise dither tile instead (the same 64x64
 // high-pass-ranked tile the Debanding & Dithering system's Blue Noise mode
 // point-samples): a blue-noise per-pixel phase concentrates the residual
@@ -202,7 +202,8 @@ float EFX_RT_JitterEx(float2 pixelPos, bool temporal, int pattern)
     float result = phaseBase;
     if (temporal)
     {
-        float phase = EFX_RT_FrameIndex - 256.0 * floor(EFX_RT_FrameIndex / 256.0);
+        float phase = EFX_RT_Timer * (1.0 / 16.6667);
+        phase -= 256.0 * floor(phase / 256.0);
         result = frac(phaseBase + EFX_RT_GOLDEN_RATIO * phase);
     }
     return result;

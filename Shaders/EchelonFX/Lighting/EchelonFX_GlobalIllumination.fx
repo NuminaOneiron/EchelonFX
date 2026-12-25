@@ -1782,7 +1782,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     float confidenceThreshold = EFX_SSGI_OverrideMotion ? EFX_SSGI_MotionConfidence : -1.0;
                     float4 history = EFX_RT_TemporalHistory(uv, centerDepth, EFX_SSGI_HistoryPoint,
                         motion, (float)EFX_SSGI_FrameCount, confidenceThreshold,
-                        false, false, indirect, EFX_SSGI_HistoryWeight,
+                        false, false, indirect,
+                        EFX_TimeNormalizedHistoryWeight(EFX_SSGI_HistoryWeight, EFX_SSGI_FrameTimeMs),
                         EFX_SSGI_AdaptiveFeedback, EFX_SSGI_MotionDecay, EFX_SSGI_CatmullRomHistory);
                     temporalSupport = history.a;
                     // Oklab affects only a validated, nonzero history blend.

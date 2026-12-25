@@ -122,6 +122,23 @@ float EFX_FrameEpoch(int frameCount)
     return (float)(((uint)frameCount / (uint)EFX_FRAME_TAG_PERIOD) % (uint)EFX_FRAME_TAG_PERIOD) + 1.0;
 }
 
+// Convert a feedback coefficient authored for the 60 Hz reference interval
+// into the equivalent coefficient for the just-completed frame duration.
+// Exponential scaling preserves the same response over wall-clock time:
+// w(dt) = w(16.667 ms) ^ (dt / 16.667 ms). A zero coefficient remains a
+// bypass; one remains fully persistent. ReShade's frametime source is ms.
+float EFX_TimeNormalizedHistoryWeight(float historyWeight, float frameTimeMs)
+{
+    const float weight = saturate(historyWeight);
+    if (weight <= 0.0 || weight >= 1.0)
+        return weight;
+
+    const float validFrameTimeMs = (frameTimeMs > 0.0)
+        ? frameTimeMs : 16.6667;
+    const float frameScale = clamp(validFrameTimeMs / 16.6667, 0.1, 16.0);
+    return pow(weight, frameScale);
+}
+
 // Artistic blend functions operate per channel. Mode 0 ("Normal") keeps each
 // effect's own regional composition and is handled by the compositor, because
 // some effects produce a complete modified image rather than a layer.

@@ -37,6 +37,9 @@ a complete material buffer, or off-screen scene geometry.
 #include "EchelonFX_Common.fxh"
 #include "EchelonFX_Motion.fxh"
 
+// Shared frame duration for frame-rate-independent temporal reservoir reuse.
+uniform float EFX_USRR_FrameTimeMs < source = "frametime"; hidden = true; >;
+
 // ---------------------------------------------------------------------------
 // Shared reservoir resources.
 // Shared full-resolution per-frame scratch targets (all pooled):
@@ -127,12 +130,13 @@ float EFX_USRR_Target(float3 radiance)
     return max(saturate(luminance), 1.0e-4);
 }
 
-// Deterministic per-pixel/per-frame random stream for weighted selection.
-float EFX_USRR_RandomSeed(float2 uv, int frameCount)
+// Deterministic spatial random stream for weighted selection. Keeping the
+// seed fixed for a pixel prevents a static reservoir from selecting a
+// different candidate every frame and appearing to flicker when VSync is off.
+float EFX_USRR_RandomSeed(float2 uv)
 {
     const float2 pixel = uv / ReShade::PixelSize;
-    return frac(sin(dot(pixel, float2(12.9898, 78.233))
-                    + float(frameCount) * 37.719) * 43758.5453);
+    return frac(sin(dot(pixel, float2(12.9898, 78.233))) * 43758.5453);
 }
 float EFX_USRR_NextRandom(inout float state)
 {
@@ -285,13 +289,16 @@ float4 EFX_USRR_ResolveCandidates(
     {
     float representedMass = 0.0;
     float3 selectedRadiance = current.rgb;
-    float randomState = EFX_USRR_RandomSeed(uv, frameCount);
+    float randomState = EFX_USRR_RandomSeed(uv);
     const float currentTarget = signedContribution ? 1.0 : EFX_USRR_Target(current.rgb);
 
     EFX_USRR_Update(selectedRadiance, weightSum, representedMass,
                     current.rgb, currentTarget, 1.0, 0.0);
 
-    const float temporalReuse = saturate(settings0.y);
+    // settings0.y is authored as a 60 Hz retention coefficient; normalize
+    // it to the real duration of this frame before applying motion/depth gates.
+    const float temporalReuse = EFX_TimeNormalizedHistoryWeight(
+        settings0.y, EFX_USRR_FrameTimeMs);
     const float spatialReuse = saturate(settings0.z);
     const float relativeDepthThreshold = max(settings1.x, 0.001);
     const float motionConfidenceThreshold = saturate(settings1.y);

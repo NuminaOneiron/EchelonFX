@@ -3739,8 +3739,9 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
             // Reduce the history ceiling with receiver depth because distant
             // surfaces accumulate more reprojection error under camera motion.
             float depthAtt = lerp(1.0, 0.5, saturate(centerDepth / EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation)));
-            float historyWeight = min(EFX_SSR_HistoryWeight, hwCeil) * motionFade * depthAtt
-                * saturate(EFX_SSR_CameraResponse);
+            float historyWeight = EFX_TimeNormalizedHistoryWeight(
+                min(EFX_SSR_HistoryWeight, hwCeil), EFX_SSR_FrameTimeMs)
+                * motionFade * depthAtt * saturate(EFX_SSR_CameraResponse);
             if (positionSpace == 3)
                 historyWeight *= EFX_CameraProjection_MotionWeightedFactor(
                     EFX_Motion_Confidence(motion), motionPixels);
