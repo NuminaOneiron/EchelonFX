@@ -163,6 +163,27 @@ jobs:
         working-directory: Harness
         run: bun tools/harness/bin/harness.ts doctor --no-color
 
+      # Run the target effect chains before the broad source-family audit gate.
+      # This preserves the AO/GI/Dust reports even when an unrelated family
+      # audit later fails in run-local.sh.
+      - name: EchelonFX AO/GI/Dust Vulkan chained execution (Linux)
+        id: efx-gpu-chain
+        if: matrix.os == 'ubuntu-24.04'
+        continue-on-error: true
+        shell: bash
+        run: bash Harness/ci/run-echelonfx-gpu-chains.sh
+
+      - name: GPU runtime and chain verifier self-tests (Windows)
+        id: efx-gpu-chain-verifier
+        if: matrix.os == 'windows-2025'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          bun Harness/scripts/runtime-gpu.ts --self-test
+          if ($LASTEXITCODE -ne 0) { throw "GPU runtime self-test failed: $LASTEXITCODE" }
+          python Harness/scripts/verify-gpu-chain.py --self-test
+          if ($LASTEXITCODE -ne 0) { throw "GPU chain report verifier self-test failed: $LASTEXITCODE" }
+
       - name: Validate all shader groups vs baseline (Linux)
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
@@ -173,6 +194,24 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
 
+      - name: Enforce EchelonFX Vulkan chain result (Linux)
+        if: always() && matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          if [[ "${{ steps.efx-gpu-chain.outcome }}" != "success" ]]; then
+            echo "error: AO/GI/Dust Vulkan chain validation failed." >&2
+            exit 1
+          fi
+
+      - name: Enforce GPU chain verifier self-test (Windows)
+        if: always() && matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          if ("${{ steps.efx-gpu-chain-verifier.outcome }}" -ne "success") {
+            Write-Error "GPU chain report verifier self-test failed."
+            exit 1
+          }
+
       - name: Upload reports, compile timings and diagnostics
         if: always()
         uses: actions/upload-artifact@v7
@@ -182,6 +221,8 @@ jobs:
             Harness/reports/latest/
             Harness/reports/history/
             Harness/reports/baselines/
+            Harness/reports/runtime-gpu-chain-*.json
+            Harness/reports/runtime-gpu-timestamp-smoke.json
             Harness/artifacts/logs/
             Harness/artifacts/ci/
             Harness/artifacts/metrics/
