@@ -85,6 +85,40 @@ It records image metrics and writes heat-map difference images beneath
 candidate pass; investigate the heat map and the affected effect before
 considering a reviewed tolerance change.
 
+## Isolated pass profiling with Vulkan timestamps
+
+For supported passes, use the native Vulkan runtime's optional device timing
+rather than interpreting the `timingsMs` process measurements as GPU time.
+For example, from the Harness directory:
+
+```sh
+bun scripts/runtime-gpu.ts --smoke --group EchelonFX \
+  --effect EchelonFX_AmbientOcclusion.fx \
+  --gpu native --timestamps --repeat 12 --json
+```
+
+Replace the effect substring with
+`EchelonFX_GlobalIllumination.fx` or
+`EchelonFX_VolumetricDust.fx` to profile those effects. The JSON report
+contains per-pass `gpuTimingsMs` when timestamp queries are supported, plus
+`gpuTimingAvailable`, `gpuTimestampValidBits` and
+`gpuTimestampPeriodNs`. `timingsMs` is retained for compatibility and means
+host wall-clock duration of each `vkexec` process, not GPU execution time.
+
+The device query brackets the command-buffer draw/dispatch workload. It
+excludes shader compilation, Vulkan device/pipeline creation and attachment
+readback. Repeats use fresh executor processes; warm-up runs are not included
+in the timing arrays. Rank passes only within the same GPU, driver, resolution
+and toolchain configuration. Timestamp support is queue-family-specific; an
+unsupported or unavailable query is reported explicitly, never replaced with
+host wall-clock time.
+
+This is diagnostic pass-level profiling, not an end-to-end frame-time result.
+The executor still runs a pass independently with synthetic inputs, not the
+full chained ReShade frame. Real effect and temporal behavior still require
+the paired scene captures and whole-frame `frametime.csv` measurements
+described below.
+
 ## External frame-time inputs
 
 Place a per-frame CSV at:
