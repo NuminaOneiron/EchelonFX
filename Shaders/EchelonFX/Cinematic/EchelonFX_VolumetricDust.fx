@@ -1189,8 +1189,7 @@ static const float  EFX_DUST_MOTE_FIELD_ADVECTION_SCALE = 0.35;
 float EFX_Dust_HazeDensity(float3 pos, float stepDepth, float marchDistance,
                            float brightGate, float lightResponse,
                            float sceneLumaAdapt, float atmosphericPerspective,
-                           float3 windOffset,
-                           out float densityDebug)
+                           float3 windOffset)
 {
     float3 p = pos * EFX_Dust_Haze_NoiseScale + windOffset;
     float n = EFX_VCore_FBM(p);
@@ -1255,7 +1254,6 @@ float EFX_Dust_HazeDensity(float3 pos, float stepDepth, float marchDistance,
 
     // Dark floor: minimum contribution so the haze never fully disappears.
     density = max(density, EFX_Dust_Haze_DarkFloor);
-    densityDebug = saturate(density);
     return max(density, 0.0);
 }
 
@@ -1298,11 +1296,9 @@ float EFX_Dust_MotePhaseResponse(float luminance, float response, float asymmetr
 // ===========================================================================
 float EFX_Dust_MoteDensity(float3 pos, float moteSize,
                            float timeSeconds,
-                           out float2 moteTexUV,
-                           out float moteDebug)
+                           out float2 moteTexUV)
 {
     moteTexUV = 0.0;
-    moteDebug = 0.0;
 
     const float safeMoteSize = max(moteSize, 0.1);
     const float3 cell = floor(pos / safeMoteSize);
@@ -1473,7 +1469,6 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     const float2 insetUV = lerp(moteAtlasInset, 1.0 - moteAtlasInset,
                                 saturate(localUV));
     moteTexUV = insetUV * 0.25 + float2(spriteCol, spriteRow) * 0.25;
-    moteDebug = saturate(density);
     return max(density, 0.0);
 }
 
@@ -1916,8 +1911,6 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     float3 hazeRadiance = 0.0.xxx;
     float3 moteRadiance = 0.0.xxx;
     float densityFieldDebug = 0.0;
-    float hazeDensityDebug = 0.0;
-    float moteDensityDebug = 0.0;
 
     // Per-element light responses are independent from particle placement.
     // Haze still uses its scene-brightness gate to shape the haze density;
@@ -2050,8 +2043,6 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         float moteD = 0.0;
         float2 moteTexUV = 0.0;
         float4 moteSpriteSample = float4(1.0, 1.0, 1.0, 1.0);
-        float stepHazeDebug = 0.0;
-        float stepMoteDebug = 0.0;
 
         // Reuse the draw-uniform enable test while retaining a separate
         // per-pixel guard for receivers already supplied by the coarse layer.
@@ -2063,9 +2054,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
             {
                 hazeD = EFX_Dust_HazeDensity(hazePos, stepDepth, marchDistance,
                     hazeBrightGate, hazeLightResponseVal, sceneLumaAdapt, atmosphericPerspective,
-                    hazeWindOffset,
-                    stepHazeDebug);
-                hazeDensityDebug = max(hazeDensityDebug, stepHazeDebug);
+                    hazeWindOffset);
             }
         }
 
@@ -2083,7 +2072,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                 saturate(depthRatio * atmosphericPerspective));
             const float effectiveMoteSize = moteBaseSize * moteSizeFade;
             moteD = EFX_Dust_MoteDensity(motePos, effectiveMoteSize,
-                timeSeconds, moteTexUV, stepMoteDebug);
+                timeSeconds, moteTexUV);
             // Atlas alpha is actual particle coverage, so it masks the
             // density before Beer-Lambert extinction and radiance integrate it.
             [branch] if (EFX_Dust_Mote_UseSpriteTexture && moteD > 0.0)
@@ -2101,9 +2090,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                         saturate(EFX_Dust_Mote_ParticleSoftness));
                 }
                 moteD *= spriteCoverage;
-                stepMoteDebug = saturate(moteD);
             }
-            moteDensityDebug = max(moteDensityDebug, stepMoteDebug);
         }
 
         // Track the density field for the Debug view (the volumetric
