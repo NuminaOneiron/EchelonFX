@@ -2541,23 +2541,6 @@ OpMemberName %_struct_2 4 "Steps"
   check('synthetic source: deterministic', syntheticSourceRgba(8, 8).equals(syntheticSourceRgba(8, 8)));
   check('synthetic depth: deterministic', syntheticDepthR8(8, 8).equals(syntheticDepthR8(8, 8)));
 
-  const fastVolumeModule = {
-    textures: [{
-      name: 'EFX_FAST_UniformCircleA', dims: '3D', semantic: null,
-      source: 'EchelonFX/EFX_FAST_UniformCircle128x128x16_A.dds',
-      width: 128, height: 128, depth: 16,
-      widthExpression: '128', heightExpression: '128', depthExpression: '16',
-      format: 'RG8', mipLevels: 1, pooled: false, line: 1, file: 'fixture.fx',
-    }],
-  } as unknown as FxModule;
-  const fastVolume = textureRawFor('EFX_FAST_UniformCircleA', fastVolumeModule, ctx, 128, 128);
-  check('DDS volume: FAST RG8 source validates and expands all 16 slices',
-    !('decline' in fastVolume) && fastVolume.d === 16 && fastVolume.w === 128
-      && fastVolume.h === 128 && fastVolume.fmt === 'rg8'
-      && fs.existsSync(fastVolume.file!)
-      && fs.statSync(fastVolume.file!).size === 128 * 128 * 16 * 2,
-    'decline' in fastVolume ? fastVolume.decline : `${fastVolume.w}x${fastVolume.h}x${fastVolume.d} ${fastVolume.fmt}`);
-
   // round-10: sources encoded in the BOUND format
   check('source-encoded: rgba8 byte size + deterministic + byte grid', (() => {
     const b = syntheticSourceEncoded('rgba8', 4, 2);
@@ -2588,6 +2571,23 @@ OpMemberName %_struct_2 4 "Steps"
     tmp, includeArgs: ['-I', cfg.shadersRoot], fxc, spirvDis, vkexec,
     env: vk.env, repoRoot: path.resolve(harnessRoot, '..'), width: 64, height: 64, budgetMs: 60000,
   };
+  const fastVolumeModule = {
+    textures: [{
+      name: 'EFX_FAST_UniformCircleA', dims: '3D', semantic: null,
+      source: 'EchelonFX/EFX_FAST_UniformCircle128x128x16_A.dds',
+      width: 128, height: 128, depth: 16,
+      widthExpression: '128', heightExpression: '128', depthExpression: '16',
+      format: 'RG8', mipLevels: 1, pooled: false, line: 1, file: 'fixture.fx',
+    }],
+  } as unknown as FxModule;
+  const fastVolume = textureRawFor('EFX_FAST_UniformCircleA', fastVolumeModule, ctx, 128, 128);
+  check('DDS volume: FAST RG8 source validates and expands all 16 slices',
+    !('decline' in fastVolume) && fastVolume.d === 16 && fastVolume.w === 128
+      && fastVolume.h === 128 && fastVolume.fmt === 'rg8'
+      && fs.existsSync(fastVolume.file!)
+      && fs.statSync(fastVolume.file!).size === 128 * 128 * 16 * 2,
+    'decline' in fastVolume ? fastVolume.decline : `${fastVolume.w}x${fastVolume.h}x${fastVolume.d} ${fastVolume.fmt}`);
+
   const runFixture = (fxText: string, technique: string, passIdx: number, group = '_fixture'): PassVerdict => {
     const fx = path.join(tmp, `fx_${technique}_${passIdx}.fx`);
     fs.writeFileSync(fx, fxText);
