@@ -37,7 +37,7 @@ import { PhaseProfiler } from './profiling.ts';
 import { probeImageDims } from './image.ts';
 import { extractPngColorMetadata, optimizePngLosslessly, restorePngColorMetadata } from './png-optimizer.ts';
 import { compareImages } from './diff.ts';
-import { compareMetrics, ingestFrametimes, metricSetOf, type BaselineCheck } from './metrics.ts';
+import { compareMetrics, externalFrametimePolicyMatches, EXTERNAL_FRAMETIME_POLICY_VERSION, ingestFrametimes, metricSetOf, type BaselineCheck } from './metrics.ts';
 import { evaluateGates } from './gates.ts';
 import { renderMarkdownReport, writeReport } from './report.ts';
 import { buildPromotionPackage } from './promote.ts';
@@ -1017,6 +1017,11 @@ export async function runPipeline(
         currentMetrics.externalMeanFrameMs = Number(ing.meanMs.toFixed(3));
         currentMetrics.externalP99FrameMs = Number(ing.p99Ms.toFixed(3));
         currentMetrics.externalFps = Number(ing.fps.toFixed(2));
+        currentMetrics.externalTimingPolicyVersion = EXTERNAL_FRAMETIME_POLICY_VERSION;
+        currentMetrics.externalTimingMinimumSamples = externalTiming.minSamplesForDecision;
+        currentMetrics.externalTimingWarmupSamples = externalTiming.warmupSamples;
+        currentMetrics.externalTimingMeasuredSamples = ing.samples;
+        currentMetrics.externalTimingWarmupDiscarded = ing.warmupSamplesDiscarded;
         logger.info(
           `Ingested external frametimes: ${ing.samples} measured samples, `
           + `${ing.warmupSamplesDiscarded} warm-up samples discarded, `
@@ -1045,24 +1050,54 @@ export async function runPipeline(
         compileTime: cfg.perfThresholds.compileTime,
         ...(cfg.perfThresholds.compileTimeMedian ? { compileTimeMedian: cfg.perfThresholds.compileTimeMedian } : {}),
       };
-      baselineChecks = compareMetrics(currentMetrics, baseline, thresholds);
-      // External timing gate: when both baseline and current carry ingested
-      // frametime measurements, a regression beyond the configured percentage
-      // fails the performance gate.
-      if (Number.isFinite(baseline.externalMeanFrameMs) && Number.isFinite(currentMetrics.externalMeanFrameMs)) {
+      // External timing is compared separately from the static cost model.
+      // Remove its diagnostic/policy fields from the generic comparison so
+      // the mean has exactly one authoritative thresholded result and P99,
+      // FPS and sample metadata remain non-gating diagnostics.
+      const externalMetricKeys = new Set([
+        'externalMeanFrameMs',
+        'externalP99FrameMs',
+        'externalFps',
+        'externalTimingPolicyVersion',
+        'externalTimingMinimumSamples',
+        'externalTimingWarmupSamples',
+        'externalTimingMeasuredSamples',
+        'externalTimingWarmupDiscarded',
+      ]);
+      baselineChecks = compareMetrics(currentMetrics, baseline, thresholds)
+        .filter((check) => !externalMetricKeys.has(check.metric));
+
+      // A legacy mean produced without warm-up discard is not comparable to
+      // the current configured policy. Report that explicitly and require a
+      // new accepted baseline rather than treating policy drift as a shader
+      // regression.
+      if (Number.isFinite(baseline.externalMeanFrameMs)
+        && Number.isFinite(currentMetrics.externalMeanFrameMs)) {
         const baseMs = baseline.externalMeanFrameMs;
         const curMs = currentMetrics.externalMeanFrameMs;
-        const deltaPct = ((curMs - baseMs) / baseMs) * 100;
-        const limit = cfg.perfThresholds.externalTiming.framerateRegressionPercent;
-        baselineChecks.push({
-          metric: 'externalMeanFrameMs',
-          baseline: baseMs,
-          current: curMs,
-          delta: curMs - baseMs,
-          deltaPercent: deltaPct,
-          verdict: deltaPct > limit ? 'fail' : deltaPct < 0 ? 'improved' : 'pass',
-          threshold: `maxRegressionPercent=${limit}% (external frametime ingest)`,
-        });
+        if (!externalFrametimePolicyMatches(currentMetrics, baseline)) {
+          baselineChecks.push({
+            metric: 'externalMeanFrameMs',
+            baseline: baseMs,
+            current: curMs,
+            delta: curMs - baseMs,
+            deltaPercent: baseMs !== 0 ? ((curMs - baseMs) / Math.abs(baseMs)) * 100 : null,
+            verdict: 'info',
+            threshold: 'not compared: baseline and candidate use different or legacy frame-time capture policies',
+          });
+        } else {
+          const deltaPct = ((curMs - baseMs) / baseMs) * 100;
+          const limit = cfg.perfThresholds.externalTiming.framerateRegressionPercent;
+          baselineChecks.push({
+            metric: 'externalMeanFrameMs',
+            baseline: baseMs,
+            current: curMs,
+            delta: curMs - baseMs,
+            deltaPercent: deltaPct,
+            verdict: deltaPct > limit ? 'fail' : deltaPct < 0 ? 'improved' : 'pass',
+            threshold: `maxRegressionPercent=${limit}% (matched external frametime policy)`,
+          });
+        }
       }
       // Compile-time wall-clock metrics are machine- and load-sensitive.
       // When the baseline was recorded on a different CPU, a timing
