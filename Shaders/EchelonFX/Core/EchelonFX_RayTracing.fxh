@@ -172,6 +172,15 @@ static const float EFX_RT_GOLDEN_RATIO = 0.6180339887;
 // advancing faster merely because VSync is disabled or the frame rate rises.
 uniform float EFX_RT_Timer < source = "timer"; hidden = true; >;
 
+// Return elapsed time in 60 Hz reference-frame units, wrapped to the requested
+// period. All temporal noise dimensions share this clock so multi-dimensional
+// rank/offset patterns stay phase-locked with the primary jitter sequence.
+float EFX_RT_TemporalFramePhase(float period)
+{
+    const float elapsedReferenceFrames = EFX_RT_Timer * (1.0 / 16.6667);
+    return elapsedReferenceFrames - period * floor(elapsedReferenceFrames / period);
+}
+
 // ---------------------------------------------------------------------------
 // Stochastic sample sources.
 // ---------------------------------------------------------------------------
@@ -202,8 +211,7 @@ float EFX_RT_JitterEx(float2 pixelPos, bool temporal, int pattern)
     float result = phaseBase;
     if (temporal)
     {
-        float phase = EFX_RT_Timer * (1.0 / 16.6667);
-        phase -= 256.0 * floor(phase / 256.0);
+        const float phase = EFX_RT_TemporalFramePhase(256.0);
         result = frac(phaseBase + EFX_RT_GOLDEN_RATIO * phase);
     }
     return result;

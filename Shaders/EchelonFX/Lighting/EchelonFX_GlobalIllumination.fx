@@ -1510,7 +1510,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             if (EFX_SSGI_BNStratification)
             {
                 float bnFramePhase = rtState.temporalJitter
-                    ? (EFX_RT_FrameIndex - 64.0 * floor(EFX_RT_FrameIndex / 64.0)) : 0.0;
+                    ? EFX_RT_TemporalFramePhase(64.0) : 0.0;
                 EFX_RT_BNRankOffset(pos.xy, bnFramePhase, bnRankX, bnOffsetX);
                 EFX_RT_BNRankOffset(pos.xy + float2(31.0, 31.0), bnFramePhase, bnRankY, bnOffsetY);
             }

@@ -941,7 +941,7 @@ float EFX_AO_ShadowTermViewSpace(float2 uv, float centerDepth, int samples,
         {
             float bnRank = 0.0;
             float bnOffset = 0.0;
-            float bnFramePhase = EFX_RT_FrameIndex - 64.0 * floor(EFX_RT_FrameIndex / 64.0);
+            float bnFramePhase = EFX_RT_TemporalFramePhase(64.0);
             EFX_RT_BNRankOffset(pixelPos, bnFramePhase, bnRank, bnOffset);
             jitterPhase = frac(bnRank + bnOffset);
         }
