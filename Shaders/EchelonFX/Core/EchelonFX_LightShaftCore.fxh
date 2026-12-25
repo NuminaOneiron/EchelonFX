@@ -380,9 +380,12 @@ float3 EFX_LightShaft_ResolveField(
             // Custom depends only on the existing tint picker; skip the
             // tracked-emitter lookup and chroma normalization for that mode.
             float3 sourceTint = 0.0.xxx;
+            float3 sourceChroma = 1.0.xxx;
             if (tintMode != EFX_PRESET_CUSTOM)
+            {
                 sourceTint = max(EFX_SampleColor(lightUV).rgb, 0.0.xxx);
-            const float3 sourceChroma = EFX_VCore_LocalChroma(sourceTint);
+                sourceChroma = EFX_VCore_LocalChroma(sourceTint);
+            }
             const float3 selectedTint = EFX_ResolveColorPreset(
                 tintMode, shaft, settings.tintColor, sourceTint, sourceChroma);
             if (tintMode == EFX_PRESET_CUSTOM)
