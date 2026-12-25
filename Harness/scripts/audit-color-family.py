@@ -362,6 +362,13 @@ def audit(root):
  film_strength_end=ct_raw.find("> = 0.75;",film_strength)
  film_look_tip=ct_raw[film_look:film_look_end]
  film_strength_tip=ct_raw[film_strength:film_strength_end]
+ film_header_tip=ct_raw[film_header:film_look]
+ ck("after optional analytical grading" in film_header_tip
+    and "before gamut compression (when active)" in film_header_tip
+    and "general LUT stage" in film_header_tip,
+    "ColorTone: Film Look tooltip must place the stage after grading and before optional gamut compression and the general LUT")
+ ck("-> optional analytical grading -> Film Look -> optional\\n// gamut mapping -> general LUT" in ct_raw,
+    "ColorTone: processing-order comments must match the Film Look-before-gamut shader sequence")
  ck(lut_source >= 0 and film_header > lut_source and film_header < film_look < film_strength < tone_mapping
     and 'ui_category = "LUTs"' in film_controls
     and "dedicated LUT atlas" in ct_raw[max(0,film_header-400):film_look],
