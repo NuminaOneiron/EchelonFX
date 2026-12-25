@@ -903,6 +903,23 @@ def audit_hot_loop_reuse(root: Path, errors: list[str]) -> None:
         if "falloffBase0" in gtao or "falloffBase1" in gtao:
             errors.append(f"{ao_rel}: GTAO arc taps still compute redundant falloff lengths")
 
+    gi_rel = EFFECTS["SSGI"]["path"]
+    gi_path = root / gi_rel
+    if not gi_path.is_file():
+        errors.append(f"{gi_rel}: missing GI source for hot-loop reuse audit")
+    else:
+        gi = strip_comments(gi_path.read_text(encoding="utf-8", errors="replace"))
+        gi_core = shader_function_body(gi, "EFX_SSGI_EstimateCore")
+        if (
+            "const float rtRayInv = rcp((float)rtRays);" not in gi_core
+            or "indirect = accum * rtRayInv;" not in gi_core
+            or "rtHitFraction = hitCount * rtRayInv;" not in gi_core
+            or re.search(r"(?:indirect|rtHitFraction)\s*=\s*\w+\s*/\s*max\s*\(\s*\(float\)\s*rtRays", gi_core)
+        ):
+            errors.append(
+                f"{gi_rel}: GI ray-normalized outputs must reuse the positive, receiver-invariant ray-count reciprocal"
+            )
+
     dust_rel = EFFECTS["Dust"]["path"]
     dust_path = root / dust_rel
     if not dust_path.is_file():
@@ -1139,7 +1156,7 @@ def main() -> int:
     print(
         f"PASS: {len(EFFECTS)} effects, {tooltip_count} tooltips, "
         f"{len(closure_paths)} unique include/dependency files; "
-        "Implementation/Quality order and legacy-ID maps, local overrides, regional scoping, Virtual Lights shafts, Adaptive Lens filter topology, AO/Dust hot-loop reuse and volumetric occluded-step extinction verified."
+        "Implementation/Quality order and legacy-ID maps, local overrides, regional scoping, Virtual Lights shafts, Adaptive Lens filter topology, AO/GI/Dust hot-loop reuse and volumetric occluded-step extinction verified."
     )
     return 0
 
