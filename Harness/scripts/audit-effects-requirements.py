@@ -964,7 +964,7 @@ def audit_hot_loop_reuse(root: Path, errors: list[str]) -> None:
         "stepHazeDebug",
         "stepMoteDebug",
     )
-    if any(re.search(r"\\b" + re.escape(name) + r"\\b", dust) for name in dead_density_outputs):
+    if any(re.search(r"\b" + re.escape(name) + r"\b", dust) for name in dead_density_outputs):
         errors.append(f"{dust_rel}: unused per-element density debug outputs/accumulators must remain removed")
     if "out float densityDebug" in dust or "out float moteDebug" in dust:
         errors.append(f"{dust_rel}: density helpers must not expose unread debug out parameters")
