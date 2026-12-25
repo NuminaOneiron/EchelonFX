@@ -1064,6 +1064,127 @@ interface EffectCtx {
   deviceArgs?: string[];
 }
 
+/**
+ * Remap compiler-aliased sampled-image Binding decorations to unique Vulkan
+ * set-1 slots. ReShade FXC may emit multiple distinct OpVariable resources
+ * with the same set/binding when globals are shared across entry points or
+ * conditionally used paths. Vulkan has one descriptor value per set/binding,
+ * so leaving those aliases untouched silently binds only one resource. The
+ * native vkexec layout reserves 64 sampled-image slots; this remap preserves
+ * descriptor set and variable identity while assigning spare binding slots.
+ */
+interface DescriptorBindingRemap {
+  id: number;
+  name: string | null;
+  set: number;
+  oldBinding: number;
+  newBinding: number;
+}
+
+function remapDuplicateSampledBindings(
+  module: Buffer,
+  descriptors: DescEntry[],
+  maxSet1Bindings = 64,
+): { remaps: DescriptorBindingRemap[]; error?: string } {
+  if (module.length < 20 || module.readUInt32LE(0) !== 0x07230203) {
+    return { remaps: [], error: 'cannot remap descriptor bindings in an invalid SPIR-V module' };
+  }
+
+  const sampled = descriptors.filter((descriptor) =>
+    descriptor.set === 1 && descriptor.kind === 'sampled'
+  );
+  const byBinding = new Map<number, DescEntry[]>();
+  const used = new Set<number>();
+  let nextBinding = 0;
+  for (const descriptor of sampled) {
+    used.add(descriptor.binding);
+    nextBinding = Math.max(nextBinding, descriptor.binding + 1);
+    const group = byBinding.get(descriptor.binding);
+    if (group) group.push(descriptor);
+    else byBinding.set(descriptor.binding, [descriptor]);
+  }
+
+  const remapById = new Map<number, DescriptorBindingRemap>();
+  for (const [binding, group] of byBinding) {
+    // Repeated reflection records for the same variable do not represent
+    // separate descriptors and therefore do not need remapping.
+    const variables = [...new Map(group.map((descriptor) => [
+      descriptor.id ?? -1, descriptor,
+    ])).values()];
+    if (variables.length <= 1) continue;
+    for (const descriptor of variables.slice(1)) {
+      if (descriptor.id === undefined) {
+        return {
+          remaps: [],
+          error: `sampled set-1 binding ${binding} aliases multiple variables but reflection has no SPIR-V ids`,
+        };
+      }
+      while (used.has(nextBinding) && nextBinding < maxSet1Bindings) nextBinding++;
+      if (nextBinding >= maxSet1Bindings) {
+        return {
+          remaps: [],
+          error: `sampled descriptor aliases require more than ${maxSet1Bindings} set-1 bindings`,
+        };
+      }
+      const remap: DescriptorBindingRemap = {
+        id: descriptor.id,
+        name: descriptor.name,
+        set: descriptor.set,
+        oldBinding: descriptor.binding,
+        newBinding: nextBinding,
+      };
+      remapById.set(descriptor.id, remap);
+      used.add(nextBinding);
+      nextBinding++;
+    }
+  }
+
+  if (remapById.size === 0) return { remaps: [] };
+
+  // SPIR-V word 0..4 is the module header. OpDecorate (opcode 71) has
+  // operands: target id, decoration enum, literal. Binding is decoration 33.
+  const decorationOffsets = new Map<number, number[]>();
+  for (let word = 5; word < module.length / 4;) {
+    const instruction = module.readUInt32LE(word * 4);
+    const wordCount = instruction >>> 16;
+    const opcode = instruction & 0xffff;
+    if (wordCount === 0 || word + wordCount > module.length / 4) {
+      return { remaps: [], error: 'malformed SPIR-V instruction while remapping sampled bindings' };
+    }
+    if (opcode === 71 && wordCount >= 4) {
+      const targetId = module.readUInt32LE((word + 1) * 4);
+      const decoration = module.readUInt32LE((word + 2) * 4);
+      if (decoration === 33 && remapById.has(targetId)) {
+        const offsets = decorationOffsets.get(targetId) ?? [];
+        offsets.push(word + 3);
+        decorationOffsets.set(targetId, offsets);
+      }
+    }
+    word += wordCount;
+  }
+
+  for (const remap of remapById.values()) {
+    const offsets = decorationOffsets.get(remap.id) ?? [];
+    if (offsets.length !== 1) {
+      return {
+        remaps: [],
+        error: `SPIR-V variable ${remap.id} (${remap.name ?? 'unnamed'}) has ${offsets.length} Binding decorations; expected exactly one`,
+      };
+    }
+  }
+
+  for (const remap of remapById.values()) {
+    const offset = decorationOffsets.get(remap.id)![0];
+    module.writeUInt32LE(remap.newBinding, offset * 4);
+  }
+  for (const descriptor of sampled) {
+    const remap = descriptor.id === undefined ? undefined : remapById.get(descriptor.id);
+    if (remap) descriptor.binding = remap.newBinding;
+  }
+
+  return { remaps: [...remapById.values()] };
+}
+
 function compileModule(ctx: EffectCtx, effectAbs: string, entry: string, tag: string):
   { spv: string | null; refl: Reflection | null; error?: string } {
   if (process.env.RGPU_DEBUG) console.error(`      [d] compileModule ${tag} ${entry}`);
@@ -1077,7 +1198,17 @@ function compileModule(ctx: EffectCtx, effectAbs: string, entry: string, tag: st
   }
   // Reflect the SPIR-V binary directly (no Vulkan SDK / spirv-dis needed).
   try {
-    return { spv, refl: reflectSpirv(fs.readFileSync(spv)) };
+    const moduleBytes = fs.readFileSync(spv);
+    const refl = reflectSpirv(moduleBytes);
+    const remap = remapDuplicateSampledBindings(moduleBytes, refl.descs);
+    if (remap.error) return { spv: null, refl: null, error: remap.error };
+    if (remap.remaps.length > 0) {
+      fs.writeFileSync(spv, moduleBytes);
+      if (process.env.RGPU_DEBUG) {
+        console.error(`      [d] remapped aliased sampled-image descriptors: ${JSON.stringify(remap.remaps)}`);
+      }
+    }
+    return { spv, refl };
   } catch (err) {
     if (process.env.RGPU_DEBUG) console.error(`      [d] binary reflection failed: ${(err as Error).message}`);
   }
@@ -2541,6 +2672,37 @@ export function selfTestSuite(): number {
   check('smoke uniform override: unknown uniform is rejected', unknownSmokeOverrideRejected);
 
   // Device timestamps are distinct from the host-side Date.now() measurements.
+  // Descriptor binding remap: both variables originally point at binding 0.
+  // The second variable receives binding 1, and only its OpDecorate literal
+  // changes; the first resource and unrelated decorations remain untouched.
+  const syntheticSpirv = Buffer.alloc(13 * 4);
+  [0x07230203, 0x00010000, 0, 20, 0,
+    (4 << 16) | 71, 11, 33, 0,
+    (4 << 16) | 71, 12, 33, 0,
+  ].forEach((word, index) => syntheticSpirv.writeUInt32LE(word, index * 4));
+  const syntheticDescriptors: DescEntry[] = [
+    { id: 11, set: 1, binding: 0, kind: 'sampled', name: 'BackBufferSampler' },
+    { id: 12, set: 1, binding: 0, kind: 'sampled', name: 'EffectSampler' },
+  ];
+  const remapResult = remapDuplicateSampledBindings(syntheticSpirv, syntheticDescriptors);
+  check(
+    'SPIR-V descriptor remap: aliased sampled variables receive unique bindings',
+    remapResult.error === undefined && remapResult.remaps.length === 1
+      && syntheticDescriptors[0].binding === 0 && syntheticDescriptors[1].binding === 1
+      && syntheticSpirv.readUInt32LE(12 * 4) === 1,
+    remapResult.error ?? JSON.stringify(remapResult.remaps),
+  );
+  const exhaustedDescriptors: DescEntry[] = [
+    { id: 21, set: 1, binding: 63, kind: 'sampled', name: 'SamplerA' },
+    { id: 22, set: 1, binding: 63, kind: 'sampled', name: 'SamplerB' },
+  ];
+  const exhaustedModule = Buffer.from(syntheticSpirv);
+  const exhausted = remapDuplicateSampledBindings(exhaustedModule, exhaustedDescriptors, 64);
+  check(
+    'SPIR-V descriptor remap: descriptor-slot exhaustion is an explicit error',
+    exhausted.error?.includes('more than 64') === true,
+  );
+
   const validGpuTiming = parseGpuTimestampStats(JSON.stringify({
     gpu_timing_available: true,
     gpu_time_ms: 2.75,
