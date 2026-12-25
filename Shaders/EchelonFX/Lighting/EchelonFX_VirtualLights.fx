@@ -2019,6 +2019,7 @@ float3 EFX_VL_LightShaftField(
     settings.occlusionSteps = 0;
     settings.frameIndex = frameIndex;
     settings.tintColor = max(lightColor, 0.0);
+    settings.tintMode = -1; // Retain Virtual Lights' original normalized light-color tint.
     settings.tintStrength = 1.0;
     settings.anisotropy = anisotropy;
     settings.extinction = max(extinction, 0.0);
