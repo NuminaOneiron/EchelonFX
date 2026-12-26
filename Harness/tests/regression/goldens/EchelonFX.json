@@ -10903,9 +10903,9 @@
     "EchelonFX_VL_USRR_HistoryNormal"
   ],
   "metrics": {
-    "totalPasses": 159,
-    "totalSamplesPerPixel": 1287,
-    "estimatedAluWeight": 21124,
+    "totalPasses": 156,
+    "totalSamplesPerPixel": 1285,
+    "estimatedAluWeight": 21083,
     "maxTechniqueSamplesPerPixel": 362
   }
 }
