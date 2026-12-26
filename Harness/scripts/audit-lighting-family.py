@@ -1276,12 +1276,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   f"{effect_id}: scene-level openness probes must be lazy unless adaptation or its diagnostic needs them: {openness_issues[:8]!r}")
             # Spread affects every GI estimator, not only optional SSIL. Keep
             # the setting in the primary category and protect all consumers.
-            gi_code = re.sub(r"\\s+", " ", strip_comments(source))
+            gi_code = re.sub(r"\s+", " ", strip_comments(source))
             spread_meta = uniform_meta(source, "EFX_SSGI_Spread", "float")
             spread_consumers = (
                 "float depthRadius = EFX_SSGI_Radius * depthScale * (1.0 + EFX_SSGI_Spread * 0.5);",
                 "float rayLen = EFX_SSGI_Radius * 2.0 * giTanV * max(centerDepth, 0.05) * rtState.rayLength * (1.0 + EFX_SSGI_Spread * 0.5)",
-                "float ssilRayLen = max(EFX_SSGI_IndirectRadius, 0.001) * 2.0 * giTanV * max(centerDepth, 0.05) * rtState.rayLength",
+                "float ssilRayLen = max(EFX_SSGI_IndirectRadius, 0.001) * 2.0 * giTanV * max(centerDepth, 0.05) * rtState.rayLength * (1.0 + EFX_SSGI_Spread * 0.5)",
                 "float spreadBoost = 1.0 + EFX_SSGI_Spread * 0.8",
             )
             check(
