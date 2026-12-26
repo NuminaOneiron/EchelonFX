@@ -606,7 +606,8 @@ uniform int EFX_SSGI_RTImplementation < ui_category = "Ray Tracing"; ui_label = 
         "Selects the stochastic indirect-light estimator. Hit Bounce\n"
         "adds a filtered neighborhood around each primary hit. Two-Bounce\n"
         "Path Tracing launches a second diffuse screen-space ray from\n"
-        "the primary hit. Temporal modes use validated motion history."; > = 0;
+        "the primary hit. Temporal Diffuse, Glossy VNDF and Two-Bounce\n"
+        "modes use validated motion history when available."; > = 0;
 uniform float EFX_SSGI_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Local override for the shared Ray Tracing reach multiplier.\n"
         "It scales both the primary and secondary segments of Two-Bounce\n"
@@ -1670,16 +1671,36 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // frame-stable, the same policy EFX_RT_JitterEx applies). The
             // uniform-coherent gate keeps both fetches off the default path.
             float bnRankX, bnOffsetX, bnRankY, bnOffsetY;
+            float bnSecondaryRankX, bnSecondaryOffsetX;
+            float bnSecondaryRankY, bnSecondaryOffsetY;
             if (EFX_SSGI_BNStratification)
             {
-                float bnFramePhase = rtState.temporalJitter
+                // The public Jitter Pattern selects the shared temporal phase
+                // for both rank/offset pairs. The secondary pair is fetched
+                // only for active two-bounce paths, keeping the other modes'
+                // opt-in stratification cost unchanged.
+                const float bnFramePhase = rtState.temporalJitter
                     ? EFX_RT_TemporalFramePhase(64.0) : 0.0;
                 EFX_RT_BNRankOffset(pos.xy, bnFramePhase, bnRankX, bnOffsetX);
                 EFX_RT_BNRankOffset(pos.xy + float2(31.0, 31.0), bnFramePhase, bnRankY, bnOffsetY);
+                if (rtPathMode && EFX_SSGI_PathBounceStrength > 0.0)
+                {
+                    EFX_RT_BNRankOffset(pos.xy + float2(17.0, 47.0),
+                        bnFramePhase, bnSecondaryRankX, bnSecondaryOffsetX);
+                    EFX_RT_BNRankOffset(pos.xy + float2(47.0, 17.0),
+                        bnFramePhase, bnSecondaryRankY, bnSecondaryOffsetY);
+                }
+                else
+                {
+                    bnSecondaryRankX = 0.0; bnSecondaryOffsetX = 0.0;
+                    bnSecondaryRankY = 0.0; bnSecondaryOffsetY = 0.0;
+                }
             }
             else
             {
                 bnRankX = 0.0; bnOffsetX = 0.0; bnRankY = 0.0; bnOffsetY = 0.0;
+                bnSecondaryRankX = 0.0; bnSecondaryOffsetX = 0.0;
+                bnSecondaryRankY = 0.0; bnSecondaryOffsetY = 0.0;
             }
             float3 accum = 0.0;
             float hitCount = 0.0;
@@ -1894,10 +1915,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                         // Blue Noise decorrelate both path segments together.
                         const float2 secondaryXi = EFX_SSGI_BNStratification
                             ? float2(
-                                EFX_RT_BNSample(bnRankX, bnOffsetX,
-                                    ray + rtRays, rtRays * 2),
-                                EFX_RT_BNSample(bnRankY, bnOffsetY,
-                                    ray + rtRays, rtRays * 2))
+                                EFX_RT_BNSample(bnSecondaryRankX, bnSecondaryOffsetX,
+                                    ray, rtRays),
+                                EFX_RT_BNSample(bnSecondaryRankY, bnSecondaryOffsetY,
+                                    ray, rtRays))
                             : EFX_RT_SampleXi(jitter, ray + rtRays);
 
                         // The same optional AO bent-normal bus that guides
