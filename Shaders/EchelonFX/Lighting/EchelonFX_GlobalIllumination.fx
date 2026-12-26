@@ -660,9 +660,10 @@ uniform bool EFX_SSGI_BNStratification < ui_category = "Ray Tracing"; ui_label =
         "temporal convergence."; > = false;
 #if EFX_FAST_SAMPLING_AVAILABLE
 uniform bool EFX_SSGI_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
-        "Use EA's FAST sample volume for diffuse cosine rays.\n"
-        "Glossy VNDF, hit tests and temporal history are unchanged.\n"
-        "Requires ReShade 5.9+. Disabled by default."; > = false;
+        "Use EA's FAST sample volume for standard diffuse cosine rays.\n"
+        "Two-Bounce Path Tracing keeps both segments on the shared\n"
+        "jitter/rank sequence. Glossy VNDF, hit tests and history are\n"
+        "unchanged. Requires ReShade 5.9+. Disabled by default."; > = false;
 #endif
 uniform float EFX_SSGI_CrossEffectBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Cross-Effect Bounce"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Adds validated reflection radiance at GI ray-hit pixels.\n"
@@ -1622,7 +1623,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // tracer. The max-tier cost is 8 * (24 + 8) = 256 depth steps,
             // matching the existing Ultra combined-march budget.
             const int secondarySteps = max(rtSteps / 3, 2);
-            primaryRTWork = rtRays * (rtSteps + (rtPathMode ? secondarySteps : 0));
+            primaryRTWork = rtRays * (rtSteps
+                + ((rtPathMode && EFX_SSGI_PathBounceStrength > 0.0) ? secondarySteps : 0));
             // Screen-radius footprint converted to a view-space reach at the
             // receiver depth, scaled by the Ray Length multiplier (the
             // documented mapping; the Radius control's gather meaning is
@@ -1886,18 +1888,48 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                         const float3 hitPos = EFX_RT_ViewPos(
                             march.uv, hitDepth, giTanV, giTanH);
                         float3 secondaryTangent, secondaryBitangent;
-                        EFX_RT_TangentFrame(
-                            hitNormal, secondaryTangent, secondaryBitangent);
 
                         // Continue the R2 sequence from the shared jitter phase.
                         // This means Off remains frame-stable, while IGN and
                         // Blue Noise decorrelate both path segments together.
-                        const float2 secondaryXi = EFX_RT_SampleXi(
-                            jitter, ray + rtRays);
+                        const float2 secondaryXi = EFX_SSGI_BNStratification
+                            ? float2(
+                                EFX_RT_BNSample(bnRankX, bnOffsetX,
+                                    ray + rtRays, rtRays * 2),
+                                EFX_RT_BNSample(bnRankY, bnOffsetY,
+                                    ray + rtRays, rtRays * 2))
+                            : EFX_RT_SampleXi(jitter, ray + rtRays);
+
+                        // The same optional AO bent-normal bus that guides
+                        // primary rays can guide the secondary diffuse lobe.
+                        // The geometric normal remains the ray-origin offset
+                        // and the fallback whenever the bus is stale or invalid.
+                        float3 secondaryHemisphereNormal = hitNormal;
+                        if (EFX_SSGI_BentNormalGuidance > 0.0
+                            && EFX_RT_AOBusFresh((float)EFX_SSGI_FrameCount))
+                        {
+                            bool secondaryBentValid;
+                            const float3 secondaryBentDirection =
+                                EFX_RT_BentNormalSample(march.uv, secondaryBentValid);
+                            if (secondaryBentValid)
+                            {
+                                const float secondaryGuideScale =
+                                    EFX_SSGI_BentNormalGuidance
+                                    * saturate(dot(secondaryBentDirection, hitNormal) * 4.0);
+                                secondaryHemisphereNormal = EFX_SafeNormalize(lerp(
+                                    hitNormal, secondaryBentDirection,
+                                    saturate(secondaryGuideScale)));
+                            }
+                        }
+
+                        EFX_RT_TangentFrame(
+                            secondaryHemisphereNormal,
+                            secondaryTangent, secondaryBitangent);
                         const float3 secondaryDirection =
                             EFX_SSGI_ScatteredCosineDirection(
-                                secondaryXi, hitNormal, secondaryTangent,
-                                secondaryBitangent, EFX_SSGI_GatherScatter);
+                                secondaryXi, secondaryHemisphereNormal,
+                                secondaryTangent, secondaryBitangent,
+                                EFX_SSGI_GatherScatter);
 
                         // Reuse the exact primary reach after the shared Ray
                         // Length and Gather Spread multipliers have resolved.
