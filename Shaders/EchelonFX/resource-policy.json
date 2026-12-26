@@ -2033,10 +2033,8 @@
           "heightScale": 0.5,
           "format": "R16F",
           "pooled": false,
-          "firstPass": 3,
-          "lastPass": 3,
           "purpose": "Shared half-resolution per-frame salience map derived from scene color contrast and relative linear-depth discontinuities. Written by the Framework PerceptualSampleBudget pass and sampled by AO, GI, Reflections, Virtual Lights, Volumetric Fog and Volumetric Dust.",
-          "notes": "Declared once in Core/EchelonFX_AdaptiveSampling.fxh and shared by name across the Framework and six adaptive consumers. Strength 0 writes a neutral 0.5 field and avoids classifier color/depth sampling; the resource remains allocated and is not pooled."
+          "notes": "Declared once in Core/EchelonFX_AdaptiveSampling.fxh and shared by name across the Framework and six adaptive consumers. Its unpooled lifetime spans the Framework producer pass and subsequent effect passes that sample the published field. Strength 0 writes a neutral 0.5 field and avoids classifier color/depth sampling."
         },
         {
           "name": "EchelonFX_FrameworkOriginal",
