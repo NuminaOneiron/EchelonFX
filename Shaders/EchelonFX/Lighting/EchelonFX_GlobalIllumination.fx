@@ -1628,7 +1628,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // Reserve a second, lower-cost march only for the explicit path
             // tracer. The max-tier cost is 8 * (24 + 8) = 256 depth steps,
             // matching the existing Ultra combined-march budget.
-            const int secondarySteps = max(rtSteps / 3, 2);
+            const int secondarySteps = max((int)((float)rtSteps / 3.0), 2);
             primaryRTWork = rtRays * (rtSteps
                 + ((rtPathMode && EFX_SSGI_PathBounceStrength > 0.0) ? secondarySteps : 0));
             // Screen-radius footprint converted to a view-space reach at the
