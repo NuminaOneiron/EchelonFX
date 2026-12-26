@@ -1274,8 +1274,29 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             openness_issues = gi_openness_probe_contract_issues(source)
             check(not openness_issues,
                   f"{effect_id}: scene-level openness probes must be lazy unless adaptation or its diagnostic needs them: {openness_issues[:8]!r}")
+            # Spread affects every GI estimator, not only optional SSIL. Keep
+            # the setting in the primary category and protect all consumers.
+            gi_code = re.sub(r"\\s+", " ", strip_comments(source))
+            spread_meta = uniform_meta(source, "EFX_SSGI_Spread", "float")
+            spread_consumers = (
+                "float depthRadius = EFX_SSGI_Radius * depthScale * (1.0 + EFX_SSGI_Spread * 0.5);",
+                "float rayLen = EFX_SSGI_Radius * 2.0 * giTanV * max(centerDepth, 0.05) * rtState.rayLength * (1.0 + EFX_SSGI_Spread * 0.5)",
+                "float ssilRayLen = max(EFX_SSGI_IndirectRadius, 0.001) * 2.0 * giTanV * max(centerDepth, 0.05) * rtState.rayLength",
+                "float spreadBoost = 1.0 + EFX_SSGI_Spread * 0.8",
+            )
+            check(
+                spread_meta is not None
+                and uniform_ui_category(source, "EFX_SSGI_Spread") == "Global Illumination"
+                and all(fragment in gi_code for fragment in spread_consumers),
+                "Global Illumination Spread must be categorized with GI and drive deterministic, RT, SSIL and dark-region response",
+            )
+            ssil_intensity = uniform_meta(source, "EFX_SSGI_IndirectIntensity", "float")
+            check(
+                ssil_intensity is not None and ssil_intensity[1] == "1.0",
+                "SSIL intensity must default to its documented neutral value of 1.0",
+            )
         if effect_id == "EchelonFX_GlobalIllumination":
-            for tooltip_name in ("EFX_SSGI_OklabTemporal", "EFX_SSGI_MotionDecay", "EFX_SSGI_HistoryWeight"):
+            for tooltip_name in ("EFX_SSGI_OklabTemporal", "EFX_SSGI_MotionDecay", "EFX_SSGI_HistoryWeight", "EFX_SSGI_Spread"):
                 tooltip_lines = uniform_tooltip_text(source, tooltip_name).splitlines()
                 check(bool(tooltip_lines) and all(len(line) <= 68 for line in tooltip_lines),
                       f"{effect_id}/{tooltip_name}: tooltip lines must stay within 68 characters")
