@@ -334,43 +334,49 @@ uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global I
         "below shape the illumination response - the composite\n"
         "blend strength (the master Strength with its full bypass\n"
         "at zero), indirect radiance intensity, gather reach, color\n"
-        "saturation, temporal response speed and transition\n"
-        "smoothness. Response Speed retimes temporal history by\n"
-        "frame time; Transition Smoothness eases its blend curve.\n"
+        "saturation, gather spread, scattering, smoothness, softness\n"
+        "and lighting adaptation. Motion history is depth-validated\n"
+        "and blended independently from the current-frame footprint.\n"
         "This header is inert and has no effect on the image."; > = 0;
 
 uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
         "Gather radius in normalized screen units, calibrated at\n"
-        "depth 1 (the gather scales the footprint with the\n"
-        "receiver's depth, so nearer receivers gather over a\n"
-        "proportionally smaller screen span). The ray-traced\n"
-        "estimator converts this footprint into a view-space ray\n"
-        "reach at the receiver's depth, scaled by its Ray Length\n"
-        "setting."; > = 0.02;
+        "depth 1 (the deterministic gather scales the footprint\n"
+        "with receiver depth; the ray-traced estimator converts it\n"
+        "to view-space reach at the receiver depth and applies its\n"
+        "Ray Length multiplier)."; > = 0.02;
+
+// Deterministic gather shaping controls. Each is neutral at 0; Gather Radius
+// remains the base-size control and these settings refine the gathered light.
+uniform float EFX_SSGI_GatherSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Expands the deterministic gather footprint beyond Gather Radius.\n"
+        "0 keeps the exact radius; 1 doubles the sampling reach without\n"
+        "changing the requested sample count."; > = 0.0;
+uniform float EFX_SSGI_GatherScatter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Scatter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Broadens sampled source radiance through the shared scene mip\n"
+        "pyramid. Higher values use progressively coarser source levels,\n"
+        "spreading light more softly while reducing fine-detail shimmer.\n"
+        "0 samples the original source level."; > = 0.0;
+uniform float EFX_SSGI_GatherSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Smoothness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Smooths the fade of motion-validated gather history as its\n"
+        "depth- and bilinear-reprojection support changes. Higher values\n"
+        "ease history acceptance near motion/disocclusion boundaries;\n"
+        "rejected history is never forced into the result. 0 is linear."; > = 0.0;
+uniform float EFX_SSGI_GatherSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Softens the depth-bilateral rejection curve for gather samples.\n"
+        "Higher values allow a gentler transition across nearby depth\n"
+        "differences; use sparingly near silhouettes to avoid light leak.\n"
+        "0 preserves the existing depth rejection."; > = 0.0;
+uniform float EFX_SSGI_GatherLightingAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Lighting Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Adapts gathered-light energy to its own tone-mapped luminance.\n"
+        "Higher values quiet weak, low-level glow and preserve stronger\n"
+        "sources, helping the gather remain natural across dark and bright\n"
+        "lighting. 0 leaves gathered radiance unchanged."; > = 0.0;
 
 uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Color Bleed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls chroma only: 0 converts indirect radiance to\n"
         "its luminance, while 1 preserves the source hue and\n"
         "saturation. It no longer changes source energy."; > = 0.35;
-
-// Temporal response controls for the deterministic gather. Response Speed
-// retimes the existing History Weight against frame time (1.0 preserves its
-// current 60 FPS response; lower values retain history longer). Transition
-// Smoothness applies an S-curve to validated history feedback so history
-// support fades in/out more gently. Feedback remains capped at 0.95.
-uniform float EFX_SSGI_GatherResponseSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Response Speed"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Controls temporal convergence of both the deterministic\n"
-        "gather footprint and its indirect-light response. Lower\n"
-        "values retain more validated previous-frame receiver depth\n"
-        "and radiance to reduce shimmer during camera movement;\n"
-        "higher values follow current-frame changes faster. The\n"
-        "response is normalized by frame time."; > = 1.0;
-uniform float EFX_SSGI_GatherTransitionSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Transition Smoothness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Eases both the reprojected gather-radius transition and the\n"
-        "indirect-radiance history blend. 0 keeps a linear response;\n"
-        "higher values soften history entry and exit as receivers move\n"
-        "on screen, while per-pixel depth and motion validation reject\n"
-        "disocclusions. Feedback remains capped at 0.95."; > = 0.35;
 
 uniform int EFX_SSGI_AdaptationHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Scene Adaptation & Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -703,9 +709,9 @@ uniform float EFX_SSGI_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "there)."; > = 0.5;
 uniform float EFX_SSGI_HistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.05; ui_tooltip =
         "Reference blend for the previous-frame estimate at 60 FPS.\n"
-        "View Space gathers, including Receiver-Tangent, retime this\n"
-        "value with Gather Response Speed and current frame time;\n"
-        "temporal ray-tracing implementations use it directly.\n"
+        "Deterministic gathers use the shared frame-time-normalized\n"
+        "response and motion/depth-validated receiver history; temporal\n"
+        "ray-tracing implementations use the same shared response.\n"
         "Higher values reduce noise faster but can trail lighting\n"
         "changes. 0 keeps only the current frame."; > = 0.85;
 uniform int EFX_SSGI_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0YCoCg Variance\0"; ui_tooltip =
@@ -953,24 +959,19 @@ float3 EFX_SSGI_HistoryBounceSample(float2 hitUV, float hitDepth,
     return result;
 }
 
-// Resolve the previous receiver's depth along its current-to-previous motion
-// vector, then convert that depth back into the prior gather footprint. The
-// previous depth is stored by this effect at the end of the preceding frame;
-// it is never approximated by sampling the CURRENT depth buffer at previousUV.
-// Four independently validated point taps provide a bilinear, edge-aware
-// history support mask. The temporal response is the same frame-time-normalized
-// response used by gathered radiance, with the Gather Transition control easing
-// the final feedback. Log-radius interpolation keeps proportional changes
-// smooth across the perspective depth range.
-float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
-                                    float currentRadius, int positionSpace,
-                                    float depthGradient,
-                                    out float2 previousUVOut,
-                                    out float4 historyWeightsOut,
-                                    out float feedbackCeilingOut,
-                                    out float historyValidOut)
+// Prepare a motion-validated previous-frame receiver footprint for the
+// deterministic gather's radiance resolve. The current gather radius is always
+// evaluated from current-frame receiver depth; carrying a separately filtered
+// radius from an old camera-relative depth introduced a lagging footprint that
+// visibly shimmered as the camera moved. Four independently validated point
+// taps retain the edge-aware history support without temporally moving samples.
+void EFX_SSGI_PrepareGatherHistory(float2 uv, float receiverDepth,
+                                   int positionSpace, float depthGradient,
+                                   out float2 previousUVOut,
+                                   out float4 historyWeightsOut,
+                                   out float feedbackCeilingOut,
+                                   out float historyValidOut)
 {
-    float result = currentRadius;
     previousUVOut = uv;
     historyWeightsOut = 0.0.xxxx;
     feedbackCeilingOut = 0.0;
@@ -996,8 +997,6 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
                 float2 previousUV = 0.0.xx;
                 if (EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
                 {
-                    // The global record rejects stale history, frame-tag wrap,
-                    // another Positioning Space, or the ray-traced gather path.
                     const int previousFrame = EFX_PreviousFrameIndex(EFX_SSGI_FrameCount);
                     const float4 frameMeta = tex2Dlod(
                         EFX_SSGI_GatherFrameMetaPoint, float4(0.5, 0.5, 0.0, 0.0));
@@ -1008,7 +1007,9 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
                         || abs(frameMeta.b - (float)positionSpace) >= 0.25);
                     if (frameMetaValid)
                     {
-                        // Reconstruct the previous-frame bilinear footprint in texel-center space.
+                        // Reconstruct the previous-frame bilinear footprint in
+                        // texel-center space; each depth sample carries its own
+                        // frame tag and epoch in the persistent metadata plane.
                         const float2 frameSize = float2(BUFFER_WIDTH, BUFFER_HEIGHT);
                         const float2 texelPosition = previousUV * frameSize - 0.5;
                         const float2 lowerTexel = (floor(texelPosition) + 0.5) / frameSize;
@@ -1043,8 +1044,6 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
 
                         const float motionPixels = EFX_Motion_VelocityPixels(motion);
                         const float motionTolerance = lerp(0.025, 0.15, saturate(motionPixels / 64.0));
-                        // Tighten tolerance near a current-frame depth edge to
-                        // avoid pulling radius history across silhouettes.
                         const float relativeDepthGradient = depthGradient / max(receiverDepth, 0.02);
                         const float edgeFactor = saturate(relativeDepthGradient * 16.0);
                         const float depthTolerance = max(
@@ -1062,54 +1061,32 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
 
                         if (support >= EFX_RT_TEMPORAL_MIN_SUPPORT)
                         {
-                            const float previousDepth = dot(previousDepths, historyWeights)
-                                / max(support, EFX_EPSILON);
-                            float previousRadius = (positionSpace == 2)
-                                ? currentRadius
-                                : (EFX_SSGI_Radius
-                                    * (1.0 + EFX_SSGI_Spread * 0.5)
-                                    / max(previousDepth, 0.02));
-                            if (EFX_SSGI_Implementation == 2 && positionSpace != 2)
-                                previousRadius *= 1.15;
-
-                            // Match radiance history's frame-time-normalized History Weight response.
-                            const float frameTimeMs = (EFX_SSGI_FrameTimeMs > 0.0)
-                                ? EFX_SSGI_FrameTimeMs : 16.6667;
-                            const float frameScale = clamp(frameTimeMs / 16.6667, 0.25, 4.0);
-                            const float responseExponent = frameScale
-                                * clamp(EFX_SSGI_GatherResponseSpeed, 0.25, 4.0);
-                            const float historyWeight = min(
-                                pow(saturate(EFX_SSGI_HistoryWeight), responseExponent), 0.95);
-                            float feedbackCeiling = historyWeight * saturate(EFX_SSGI_CameraResponse);
+                            // Use the shared frame-time-normalized history
+                            // response; there is no independent radius lag or
+                            // second response-speed control.
+                            float feedbackCeiling = EFX_TimeNormalizedHistoryWeight(
+                                EFX_SSGI_HistoryWeight, EFX_SSGI_FrameTimeMs)
+                                * saturate(EFX_SSGI_CameraResponse);
                             if (positionSpace == 3)
                                 feedbackCeiling *= EFX_CameraProjection_MotionWeightedFactor(
                                     confidence, motionPixels);
                             else if (EFX_SSGI_OverrideMotion)
                                 feedbackCeiling *= confidence;
                             if (EFX_SSGI_MotionDecay > 0.0)
-                                feedbackCeiling *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
+                                feedbackCeiling *= 1.0 - saturate(
+                                    motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
                                     * EFX_SSGI_MotionDecay;
 
                             previousUVOut = previousUV;
                             historyWeightsOut = historyWeights;
                             feedbackCeilingOut = saturate(feedbackCeiling);
                             historyValidOut = 1.0;
-
-                            const float linearRadiusFeedback = feedbackCeiling * saturate(support);
-                            const float easedRadiusFeedback = lerp(
-                                linearRadiusFeedback,
-                                smoothstep(0.0, 1.0, linearRadiusFeedback),
-                                saturate(EFX_SSGI_GatherTransitionSmoothness));
-                            result = exp2(lerp(log2(max(currentRadius, EFX_EPSILON)),
-                                               log2(max(previousRadius, EFX_EPSILON)),
-                                               min(easedRadiusFeedback, 0.95)));
                         }
                     }
                 }
             }
         }
     }
-    return result;
 }
 
 // Resolve gathered radiance using the exact same reprojected previous-depth
@@ -1180,11 +1157,18 @@ float4 EFX_SSGI_ResolveGatherRadiance(float2 previousUV,
                              * EFX_SSGI_AdaptiveFeedback));
             }
 
-            const float linearFeedback = saturate(feedback);
-            const float easedFeedback = lerp(
-                linearFeedback, smoothstep(0.0, 1.0, linearFeedback),
-                saturate(EFX_SSGI_GatherTransitionSmoothness));
-            result = float4(history, min(easedFeedback, 0.95));
+            // Ease the validated support rather than the raw feedback amount.
+            // This fades history continuously as valid previous-frame coverage
+            // appears/disappears, without lagging the current spatial radius.
+            float gatherSupport = saturate(support);
+            if (EFX_SSGI_GatherSmoothness > 0.0)
+            {
+                const float smoothSupport = smoothstep(
+                    EFX_RT_TEMPORAL_MIN_SUPPORT, 1.0, gatherSupport);
+                gatherSupport = lerp(
+                    gatherSupport, smoothSupport, saturate(EFX_SSGI_GatherSmoothness));
+            }
+            result = float4(history, min(saturate(feedbackCeiling * gatherSupport), 0.95));
         }
     }
     return result;
@@ -1853,23 +1837,25 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // reconstructed view-space reach consistent. Screen Space omits that
         // correction so the sampling footprint remains fixed on the display.
         float depthScale = (positionSpace == 2) ? 1.0 : rcp(max(centerDepth, 0.02));
-        float depthRadius = EFX_SSGI_Radius * depthScale * (1.0 + EFX_SSGI_Spread * 0.5);
+        float depthRadius = EFX_SSGI_Radius * depthScale
+            * (1.0 + EFX_SSGI_Spread * 0.5)
+            * (1.0 + saturate(EFX_SSGI_GatherSpread));
         // Implementation 2 (Diffuse Color Bleed) widens the gather radius
         // slightly for a broader color-bleed reach — its distinct character
 
         if (EFX_SSGI_Implementation == 2) depthRadius *= 1.15;
-        // Stabilize the deterministic footprint along the same receiver using
-        // the previous-frame depth field. This runs before axis-depth taps,
-        // emitter positions or gather sample UVs are computed, so every
-        // implementation consumes one coherent, temporally eased radius.
+        // Keep the current-frame footprint anchored to the current receiver.
+        // Only gathered radiance is temporally reprojected; blending a radius
+        // reconstructed from an old camera-relative depth made the entire
+        // sample ring lag and shimmer during camera movement.
         if (!rtEnableResolved)
         {
             const float gatherDepthGradient = max(max(abs(centerDepth - giDl),
                                                         abs(centerDepth - giDr)),
                                                     max(abs(centerDepth - giDu),
                                                         abs(centerDepth - giDd)));
-            depthRadius = EFX_SSGI_TemporalGatherRadius(
-                uv, centerDepth, depthRadius, positionSpace, gatherDepthGradient,
+            EFX_SSGI_PrepareGatherHistory(
+                uv, centerDepth, positionSpace, gatherDepthGradient,
                 gatherHistoryPreviousUV, gatherHistoryDepthWeights,
                 gatherHistoryFeedbackCeiling, gatherHistoryValid);
         }
@@ -1958,6 +1944,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 // vast depth ranges. At IndoorOutdoor = 0 the extra is 0.
                 depthDifference = max(depthDifference - (1.0 - giIndoor) * 0.008 * EFX_SSGI_IndoorOutdoor, 0.0);
                 float depthWeight = exp2(-depthDifference * depthFalloff);
+                if (EFX_SSGI_GatherSoftness > 0.0)
+                    depthWeight = lerp(depthWeight, sqrt(saturate(depthWeight)),
+                                       saturate(EFX_SSGI_GatherSoftness));
                 // Reject negligible bilateral weights before sampling color (the
                 // shared early-rejection policy), expressed as a positive if-guard
                 // instead of a dynamic continue: the suite's loop-shape discipline
@@ -1968,7 +1957,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 if (depthWeight >= depthRejectResolved)
                 {
                     float emitterScreenDist = length(emitterUV - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
-                    float emitterLod = clamp(log2(max(emitterScreenDist / 2.0, 1.0)), 0.0, 5.0);
+                    float emitterLod = clamp(
+                        log2(max(emitterScreenDist / 2.0, 1.0))
+                        + saturate(EFX_SSGI_GatherScatter) * 1.5, 0.0, 5.0);
                     float3 neighbor = tex2Dlod(EFX_RT_SceneMipsLinear, float4(emitterUV, 0.0, emitterLod)).rgb;
                     float neighborLuma = EFX_Luma(neighbor);
                     // Gather-confidence diagnostics (view 6): the depth weights
@@ -2045,6 +2036,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // = 0 the extra is 0 (bit-identical).
             depthDifference = max(depthDifference - (1.0 - giIndoor) * 0.008 * EFX_SSGI_IndoorOutdoor, 0.0);
             float depthWeight = exp2(-depthDifference * depthFalloff);
+            if (EFX_SSGI_GatherSoftness > 0.0)
+                depthWeight = lerp(depthWeight, sqrt(saturate(depthWeight)),
+                                   saturate(EFX_SSGI_GatherSoftness));
             // Reject negligible bilateral weights before sampling color. This saves a
             // color read at disocclusions/depth edges with negligible lost contribution,
             // expressed as a positive if-guard instead of a dynamic continue: the
@@ -2056,7 +2050,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             if (depthWeight >= depthRejectResolved)
             {
                 float sampleScreenDist = length(sampleUV - giSpatialUV) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
-                float sampleLod = clamp(log2(max(sampleScreenDist / 2.0, 1.0)), 0.0, 5.0);
+                float sampleLod = clamp(
+                    log2(max(sampleScreenDist / 2.0, 1.0))
+                    + saturate(EFX_SSGI_GatherScatter) * 1.5, 0.0, 5.0);
                 float3 neighbor = tex2Dlod(EFX_RT_SceneMipsLinear, float4(sampleUV, 0.0, sampleLod)).rgb;
                 float neighborLuma = EFX_Luma(neighbor);
                 float lumaDifference = abs(neighborLuma - centerLuma);
@@ -2093,9 +2089,21 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         }
         indirect = accum / max(weightSum, EFX_EPSILON);
         }
-        // Reuse the previous-frame depth footprint resolved before sampling.
+        // Adapt gathered source energy before history storage so the temporal
+        // path accumulates the same luminance-conditioned signal displayed
+        // this frame. The default 0 is an exact no-op.
+        if (!rtEnableResolved && EFX_SSGI_GatherLightingAdaptation > 0.0)
+        {
+            const float gatherLightLuma = saturate(EFX_Luma(max(indirect, 0.0)));
+            const float sceneLightResponse = lerp(
+                0.35, 1.0, smoothstep(0.015, 0.65, gatherLightLuma));
+            indirect *= lerp(
+                1.0, sceneLightResponse,
+                saturate(EFX_SSGI_GatherLightingAdaptation));
+        }
         // Per-radiance-tap frame tags further reduce support at disocclusions;
-        // response speed and transition smoothness are shared with the radius.
+        // Gather Smoothness eases support transitions without changing the
+        // current-frame footprint or forcing invalid history into the result.
         if (!rtEnableResolved && gatherHistoryValid > 0.5)
         {
             const float4 gatherHistory = EFX_SSGI_ResolveGatherRadiance(
@@ -2675,7 +2683,7 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // a zero History Weight additionally deadens the only blend consumer).
     const bool deterministicGatherHistory = !rtEnableResolved
         && EFX_SSGI_CameraResponse > 0.0
-        && EFX_SSGI_GatherResponseSpeed > 0.0 && EFX_SSGI_HistoryWeight > 0.0;
+        && EFX_SSGI_HistoryWeight > 0.0;
     const bool temporalHistoryActive = deterministicGatherHistory
         || (rtEnableResolved && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3));
     float3 storedPayload = (temporalHistoryActive
