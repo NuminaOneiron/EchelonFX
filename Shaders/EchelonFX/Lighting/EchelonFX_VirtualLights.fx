@@ -1881,8 +1881,9 @@ float EFX_VL_OcclusionMarch(
     glow = 0.0.xxx;
     const float3 toLight = lightPos - pixelPos;
     const float dist = length(toLight);
-    if (dist < 0.001 || rayLength <= 0.0 || steps <= 0)
-        return 1.0;
+    float visibility = 1.0;
+    if (dist >= 0.001 && rayLength > 0.0 && steps > 0)
+    {
     const float3 dir = toLight * rcp(max(dist, EFX_EPSILON));
     // The march reach: Ray Length is a multiplier of the pixel-to-light
     // distance (1.0 = the full path; > 1 probes past the light).
@@ -1902,7 +1903,7 @@ float EFX_VL_OcclusionMarch(
         // even spread bit-identically; below 1 pulls them toward the receiver,
         // above 1 stretches them toward the light).
         const float tmLinear = min(max((float)s * stepSpan - jitterPhase * stepSpan * 0.9, (float)(s - 1) * stepSpan), (float)s * stepSpan);
-        const float tm = (stepScale != 1.0) ? pow(max(tmLinear, EFX_EPSILON), rcp(max(stepScale, 0.05))) : tmLinear;
+        const float tm = (stepScale != 1.0) ? pow(abs(max(tmLinear, EFX_EPSILON)), rcp(max(stepScale, 0.05))) : tmLinear;
         const float3 samplePos = pixelPos + dir * marchLen * tm;
         const float2 sampleUV = EFX_RT_ViewToUV(samplePos, tanV, tanH);
         if (sampleUV.x >= 0.0 && sampleUV.x <= 1.0 && sampleUV.y >= 0.0 && sampleUV.y <= 1.0)
@@ -1942,7 +1943,9 @@ float EFX_VL_OcclusionMarch(
             }
         }
     }
-    return saturate(1.0 - blockedSum * rcp(stepCountF));
+    visibility = saturate(1.0 - blockedSum * rcp(stepCountF));
+    }
+    return visibility;
 }
 
 // ===========================================================================
@@ -2096,9 +2099,9 @@ float3 EFX_VL_SampleShaftSourceForLight(
 {
     const bool enable = lightIndex == 0 ? EFX_VL_Light1Enable : lightIndex == 1 ? EFX_VL_Light2Enable : EFX_VL_Light3Enable;
     const float shaftsIntensity = lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity;
-    if (!enable || shaftsIntensity <= 0.0)
-        return 0.0.xxx;
-
+    float3 result = 0.0.xxx;
+    if (enable && shaftsIntensity > 0.0)
+    {
     const int space = clamp(
         lightIndex == 0 ? EFX_VL_Light1Space
         : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space),
@@ -2126,17 +2129,19 @@ float3 EFX_VL_SampleShaftSourceForLight(
     float animatedIntensity;
     EFX_VL_AnimateLight(animMode, animSpeed, animStrength, basePosition, 1.0,
         timeSeconds, turbulence, gusts, (float)(lightIndex + 1), animatedPosition, animatedIntensity);
-    if (animatedIntensity <= 0.0)
-        return 0.0.xxx;
-
+    if (animatedIntensity > 0.0)
+    {
     const float2 anchorOffset =
         (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3);
     const float receiverDepth = (space == 3) ? EFX_SampleDepth(uv) : 0.0;
     const float2 lightUV = EFX_VL_LightAnchor(
         space, animatedPosition, anchorOffset, tanV, tanH, receiverDepth);
     const float haloRadiusPixels = max(bloom * scale, 0.001) * max(BUFFER_WIDTH, BUFFER_HEIGHT) * 0.5;
-    return EFX_VL_LightShaftSource(uv, lightUV, color, haloRadiusPixels, reach,
+    result = EFX_VL_LightShaftSource(uv, lightUV, color, haloRadiusPixels, reach,
         brightPass, threshold, softKnee, qualityLadder);
+    }
+    }
+    return result;
 }
 
 bool EFX_VL_CoarseShaftsAllowed()
