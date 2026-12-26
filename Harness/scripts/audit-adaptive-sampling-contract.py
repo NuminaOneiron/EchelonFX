@@ -118,8 +118,11 @@ def audit(root: Path) -> int:
         and "EFX_Framework_PerceptualBudgetStrength, 0.0, 0.0, 0.0" in framework
         and "float EFX_Framework_PerceptualBudgetPixel(float2 uv : TEXCOORD)" in framework
         and "pass PerceptualSampleBudget" in framework
-        and "RenderTarget = EFX_PerceptualBudgetMap;" in framework,
-        "Framework must publish zero-default strength and build the shared salience target",
+        and "RenderTarget = EFX_PerceptualBudgetMap;" in framework
+        and "const float depthAvailable = EFX_Kernel_Texel(1).y;" in framework
+        and "if (depthAvailable > 0.5)" in framework
+        and "depthSalience = saturate(depthRange / max(centerDepth, 0.05) * 4.0);" in framework,
+        "Framework must publish zero-default strength, build salience, and guard depth taps with the published depth-presence texel",
     )
     require(
         "state.perceptualBudgetStrength" in adaptive_sampling

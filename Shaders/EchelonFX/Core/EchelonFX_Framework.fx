@@ -1012,15 +1012,23 @@ float EFX_Framework_PerceptualBudgetPixel(float2 uv : TEXCOORD) : SV_Target
     const float highPass = abs(centerLuma - 0.25 * (northLuma + southLuma + eastLuma + westLuma));
     const float colorSalience = saturate(max(range * 2.5, highPass * 8.0));
 
-    const float centerDepth = EFX_SampleDepth(uv);
-    const float northDepth = EFX_SampleDepth(uv - float2(0.0, px.y));
-    const float southDepth = EFX_SampleDepth(uv + float2(0.0, px.y));
-    const float eastDepth = EFX_SampleDepth(uv + float2(px.x, 0.0));
-    const float westDepth = EFX_SampleDepth(uv - float2(px.x, 0.0));
-    const float depthRange = max(
-        max(abs(northDepth - centerDepth), abs(southDepth - centerDepth)),
-        max(abs(eastDepth - centerDepth), abs(westDepth - centerDepth)));
-    const float depthSalience = saturate(depthRange / max(centerDepth, 0.05) * 4.0);
+    // Slot 1.y is the Framework's once-per-frame depth-presence result. Do
+    // not touch the depth buffer at all when the bound depth source is absent
+    // or degenerate; color salience remains available without depth.
+    float depthSalience = 0.0;
+    const float depthAvailable = EFX_Kernel_Texel(1).y;
+    if (depthAvailable > 0.5)
+    {
+        const float centerDepth = EFX_SampleDepth(uv);
+        const float northDepth = EFX_SampleDepth(uv - float2(0.0, px.y));
+        const float southDepth = EFX_SampleDepth(uv + float2(0.0, px.y));
+        const float eastDepth = EFX_SampleDepth(uv + float2(px.x, 0.0));
+        const float westDepth = EFX_SampleDepth(uv - float2(px.x, 0.0));
+        const float depthRange = max(
+            max(abs(northDepth - centerDepth), abs(southDepth - centerDepth)),
+            max(abs(eastDepth - centerDepth), abs(westDepth - centerDepth)));
+        depthSalience = saturate(depthRange / max(centerDepth, 0.05) * 4.0);
+    }
     return max(colorSalience, depthSalience);
 }
 // Pristine-frame capture: copies the game's back buffer exactly as it was
