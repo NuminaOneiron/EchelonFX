@@ -104,10 +104,15 @@ int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy,
 // structure retains or receives samples. Strength zero is an exact passthrough.
 float EFX_PerceptualBudgetComplexity(float complexity, float salience, float strength)
 {
-    if (strength <= 0.0)
-        return complexity;
-    const float offset = (saturate(salience) - 0.5) * 0.75 * saturate(strength);
-    return saturate(saturate(complexity) + offset);
+    // Preserve the exact passthrough value at zero strength. Keeping one
+    // return path also makes the initialized result explicit to FXC wrappers.
+    float result = complexity;
+    if (strength > 0.0)
+    {
+        const float offset = (saturate(salience) - 0.5) * 0.75 * saturate(strength);
+        result = saturate(saturate(complexity) + offset);
+    }
+    return result;
 }
 
 // Framework/local adaptive-sampling state shared by all six consumers:
