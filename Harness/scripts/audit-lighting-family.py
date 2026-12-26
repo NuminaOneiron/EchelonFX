@@ -38,7 +38,7 @@ EFFECTS = {
             ],
             "EFX_SSGI_RTImplementation": [
                 "Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays",
-                "Glossy VNDF Rays",
+                "Glossy VNDF Rays", "Two-Bounce Diffuse Path Tracing",
             ],
             "EFX_SSGI_Quality": QUALITY_ITEMS,
             "EFX_SSGI_Resolution": ["Full", "Half", "Quarter", "Global"],
