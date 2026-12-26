@@ -358,9 +358,9 @@ uniform float EFX_SSGI_GatherScatter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Gl
         "active, while Emitter Gather also softens its source gate."; > = 0.0;
 uniform float EFX_SSGI_GatherSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Smoothness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Eases validated temporal history and gather-radius transitions.\n"
-        "Primary gather radiance is sampled from the full-resolution\n"
-        "backbuffer so reduced-resolution mip filtering cannot mix sky\n"
-        "and geometry into dark edge artifacts."; > = 0.0;
+        "Emitter Gather also uses it to broaden secondary-bounce filtering.\n"
+        "Primary deterministic gather radiance stays full-resolution so\n"
+        "reduced-resolution mip filtering cannot mix sky and geometry."; > = 0.0;
 uniform float EFX_SSGI_GatherSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Reduces bilateral depth falloff across nearby geometry\n"
         "differences for more continuous light transfer. Large depth\n"
@@ -422,10 +422,10 @@ uniform float EFX_SSGI_HDRWhitePoint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Gl
         "Inverse and Filmic Expansion. The 1.10 default preserves\n"
         "the original inverse-Reinhard mapping; higher values\n"
         "soften expansion around display white."; > = 1.1;
-uniform float EFX_SSGI_HDRCurveStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR Curve Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Scales the departure from the exposure-adjusted source.\n"
-        "0 disables curve shaping, 1 applies the selected curve,\n"
-        "and values above 1 intensify its highlight lift."; > = 1.0;
+uniform float EFX_SSGI_HDRCurveStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR Curve Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Blends from the exposure-adjusted source to the selected\n"
+        "curve. 0 bypasses curve shaping; 1 applies it fully. Use\n"
+        "Exposure, White Point and Gamma to change its response."; > = 1.0;
 uniform float EFX_SSGI_HDRGamma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR Curve Gamma"; ui_min = 0.25; ui_max = 1.5; ui_step = 0.01; ui_tooltip =
         "Exponent for Power-Law Lift. Below 1 lifts midtones;\n"
         "above 1 compresses them. Other curve modes ignore it."; > = 0.75;
@@ -911,7 +911,7 @@ float EFX_SSGI_HDRMapScalar(float source)
         mapped = x * (1.0 + normalized) / (1.0 + 0.5 * normalized);
     }
 
-    const float curveStrength = clamp(EFX_SSGI_HDRCurveStrength, 0.0, 2.0);
+    const float curveStrength = saturate(EFX_SSGI_HDRCurveStrength);
     mapped = x + (mapped - x) * curveStrength;
     return min(max(mapped, 0.0), 16.0);
 }
