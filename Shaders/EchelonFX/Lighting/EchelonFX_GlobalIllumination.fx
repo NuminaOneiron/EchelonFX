@@ -357,9 +357,10 @@ uniform float EFX_SSGI_GatherScatter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Gl
         "weighting. Hard sky rejection and geometric depth tests remain\n"
         "active, while Emitter Gather also softens its source gate."; > = 0.0;
 uniform float EFX_SSGI_GatherSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Smoothness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Smooths the gather with depth-safe scene-mip blending and\n"
-        "eases validated temporal history transitions. Far-plane\n"
-        "receivers suppress coarse mips to avoid sky contamination."; > = 0.0;
+        "Eases validated temporal history and gather-radius transitions.\n"
+        "Primary gather radiance is sampled from the full-resolution\n"
+        "backbuffer so reduced-resolution mip filtering cannot mix sky\n"
+        "and geometry into dark edge artifacts."; > = 0.0;
 uniform float EFX_SSGI_GatherSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Reduces bilateral depth falloff across nearby geometry\n"
         "differences for more continuous light transfer. Large depth\n"
@@ -402,12 +403,36 @@ uniform float EFX_SSGI_BrightnessProtection < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "intensity is high."; > = 0.0;
 
 uniform float EFX_SSGI_HDRLightmap < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR Lightmap"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Blends the selected bounded pseudo-HDR source-conditioning\n"
-        "curve into screen colour before gathering. 0 preserves\n"
-        "the original source; this cannot recover scene-linear data."; > = 0.0;
-uniform int EFX_SSGI_HDRCurve < ui_category = "Global Illumination"; ui_label = "HDR Source Curve"; ui_type = "combo"; ui_items = "Bounded Inverse Reinhard\0Soft Highlight Lift\0"; ui_tooltip =
-        "Selects the bounded source-conditioning curve. Neither\n"
-        "mode recovers true scene-linear radiance."; > = 0;
+        "Blend amount for the selected pseudo-HDR source curve.\n"
+        "0 preserves the original backbuffer exactly; 1 applies\n"
+        "the full conditioned result. This cannot recover true\n"
+        "scene-linear radiance from a display-encoded image."; > = 0.0;
+uniform int EFX_SSGI_HDRCurve < ui_category = "Global Illumination"; ui_label = "HDR Source Curve"; ui_type = "combo"; ui_items = "Bounded Inverse Reinhard\0Soft Highlight Lift\0Exponential Inverse\0Power-Law Lift\0Filmic Highlight Expansion\0"; ui_tooltip =
+        "Selects the source-to-pseudo-HDR transfer function. Inverse\n"
+        "Reinhard retains the existing highlight recovery; Soft Lift\n"
+        "is restrained; Exponential expands near-white values; Power\n"
+        "Law lifts midtones; Filmic Expansion gives a gentler shoulder.\n"
+        "None reconstructs the game's original scene-linear radiance."; > = 0;
+uniform float EFX_SSGI_HDRExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR Exposure"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
+        "Exposure compensation in EV, applied before the selected\n"
+        "source curve. Negative values protect highlights; positive\n"
+        "values lift the source before conditioning. 0 is neutral."; > = 0.0;
+uniform float EFX_SSGI_HDRWhitePoint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR White Point"; ui_min = 1.01; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "Highlight reference for Inverse Reinhard, Exponential\n"
+        "Inverse and Filmic Expansion. The 1.10 default preserves\n"
+        "the original inverse-Reinhard mapping; higher values\n"
+        "soften expansion around display white."; > = 1.1;
+uniform float EFX_SSGI_HDRCurveStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR Curve Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Scales the departure from the exposure-adjusted source.\n"
+        "0 disables curve shaping, 1 applies the selected curve,\n"
+        "and values above 1 intensify its highlight lift."; > = 1.0;
+uniform float EFX_SSGI_HDRGamma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR Curve Gamma"; ui_min = 0.25; ui_max = 1.5; ui_step = 0.01; ui_tooltip =
+        "Exponent for Power-Law Lift. Below 1 lifts midtones;\n"
+        "above 1 compresses them. Other curve modes ignore it."; > = 0.75;
+uniform float EFX_SSGI_HDRChromaPreservation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR Chroma Preservation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Blends independent RGB-channel mapping toward a single\n"
+        "luminance-derived scale. 1 preserves source chromaticity\n"
+        "and avoids per-channel hue shifts; 0 keeps legacy RGB mapping."; > = 0.0;
 
 uniform float EFX_SSGI_BrightnessAdaptive < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Brightness Adaptive"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Brightness-adaptive sample count: darker receiver pixels\n"
@@ -839,6 +864,81 @@ float3 EFX_SSGI_ApplyColorBleed(float3 radiance, float amount)
     const float3 nonnegative = max(radiance, 0.0);
     const float luminance = max(EFX_Luma(nonnegative), 0.0);
     return lerp(luminance.xxx, nonnegative, saturate(amount));
+}
+
+// Map one display-referred channel into bounded pseudo-HDR source radiance.
+// The legacy modes retain their original transfer functions at the default
+// exposure, white point and curve strength. The new modes are intentionally
+// named as approximations: a post-tonemap backbuffer cannot reveal the game's
+// true scene-linear radiance.
+float EFX_SSGI_HDRMapScalar(float source)
+{
+    const float exposure = exp2(clamp(EFX_SSGI_HDRExposure, -4.0, 4.0));
+    const float x = max(source, 0.0) * exposure;
+    const float whitePoint = max(EFX_SSGI_HDRWhitePoint, 1.01);
+    float mapped = x;
+
+    if (EFX_SSGI_HDRCurve == 0)
+    {
+        // Existing bounded inverse-Reinhard approximation.
+        mapped = x / max(whitePoint - x, 0.001);
+    }
+    else if (EFX_SSGI_HDRCurve == 1)
+    {
+        // Existing soft highlight lift, unchanged at the default settings.
+        const float sdr = min(x, 1.0);
+        const float softLift = sdr + 0.5 * sdr * sdr * (1.0 - sdr);
+        mapped = max(x, softLift);
+    }
+    else if (EFX_SSGI_HDRCurve == 2)
+    {
+        // Approximate the inverse of an exponential display shoulder.
+        // Add the above-white tail separately so HDR-like inputs remain
+        // monotonic instead of collapsing to a single maximum value.
+        const float normalized = min(x / whitePoint, 0.9999);
+        mapped = -log(max(1.0 - normalized, 1.0e-4)) * whitePoint
+            + max(x - whitePoint, 0.0);
+    }
+    else if (EFX_SSGI_HDRCurve == 3)
+    {
+        // A simple midtone lift/compression curve with an adjustable exponent.
+        mapped = pow(max(x, 0.0), clamp(EFX_SSGI_HDRGamma, 0.25, 1.5));
+    }
+    else
+    {
+        // A monotonic rational expansion with a gradually increasing shoulder.
+        const float normalized = x / whitePoint;
+        mapped = x * (1.0 + normalized) / (1.0 + 0.5 * normalized);
+    }
+
+    const float curveStrength = clamp(EFX_SSGI_HDRCurveStrength, 0.0, 2.0);
+    mapped = x + (mapped - x) * curveStrength;
+    return min(max(mapped, 0.0), 16.0);
+}
+
+// Apply the same source transform to the full-resolution gather reads and to
+// the shared mip-pyramid writer. Chroma Preservation optionally applies the
+// scalar curve to luminance and scales RGB uniformly, avoiding channel-wise
+// hue shifts while retaining the source's chromaticity.
+float3 EFX_SSGI_ApplyHDRSourceCurve(float3 source)
+{
+    const float blend = saturate(EFX_SSGI_HDRLightmap);
+    if (blend <= 0.0)
+        return source;
+
+    const float3 nonnegative = max(source, 0.0);
+    const float3 channelMapped = float3(
+        EFX_SSGI_HDRMapScalar(nonnegative.r),
+        EFX_SSGI_HDRMapScalar(nonnegative.g),
+        EFX_SSGI_HDRMapScalar(nonnegative.b));
+
+    const float sourceLuma = max(EFX_Luma(nonnegative), 0.0);
+    const float mappedLuma = EFX_SSGI_HDRMapScalar(sourceLuma);
+    const float3 luminanceMapped = nonnegative
+        * (mappedLuma / max(sourceLuma, 1.0e-5));
+    const float3 conditioned = lerp(
+        channelMapped, luminanceMapped, saturate(EFX_SSGI_HDRChromaPreservation));
+    return lerp(source, conditioned, blend);
 }
 
 float EFX_SSGI_SoftEmitterWeight(float luminance, float threshold, float softKnee)
@@ -1995,7 +2095,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // from the full-resolution backbuffer. The half-resolution
                     // color pyramid can average small bright sources below the
                     // threshold before the emitter gather ever sees them.
-                    float3 neighbor = EFX_SampleColor(emitterUV).rgb;
+                    float3 neighbor = EFX_SSGI_ApplyHDRSourceCurve(EFX_SampleColor(emitterUV).rgb);
                     float neighborLuma = EFX_Luma(neighbor);
                     // Gather-confidence diagnostics (view 6): the depth weights
                     // that actually applied, over accepted taps (the shared
@@ -2065,7 +2165,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         }
         else
         {
-        float centerLuma = EFX_Luma(src.rgb);
+        float centerLuma = EFX_Luma(EFX_SSGI_ApplyHDRSourceCurve(src.rgb));
         [loop] for (int i = 0; i < count; ++i)
         {
             float extendedSample = useExtendedRadius * step(4.0, (float)i);
@@ -2124,17 +2224,15 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // guarded body is the same code.
             if (neighborDepth < EFX_RT_SKY_Z && depthWeight >= depthRejectResolved)
             {
-                float sampleScreenDist = length(sampleUV - giSpatialUV) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
-                float sampleBaseLod = clamp(log2(max(sampleScreenDist / 2.0, 1.0)), 0.0, 5.0);
-                // The color pyramid has no matching depth mips. Near the far
-                // plane, restrict it to fine levels to prevent sky/geometry
-                // mixtures from becoming black rings in the gathered radiance.
-                float sampleMipConfidence = saturate(
-                    (EFX_RT_SKY_Z - max(centerDepth, neighborDepth)) * 12.5);
-                float sampleLod = clamp(
-                    (sampleBaseLod + saturate(EFX_SSGI_GatherSmoothness))
-                    * sampleMipConfidence, 0.0, 5.0);
-                float3 neighbor = tex2Dlod(EFX_RT_SceneMipsLinear, float4(sampleUV, 0.0, sampleLod)).rgb;
+                // The shared scene pyramid starts at half resolution: even
+                // its LOD 0 texels already average neighboring full-resolution
+                // pixels. A depth test on this tap cannot undo a sky/geometry
+                // mixture baked into that base texel, which caused the dark
+                // ring artifacts in every regular gather implementation.
+                // Match Emitter Gather's full-resolution primary source read;
+                // retain the mip pyramid only for the independent bounce/RT
+                // paths where a broad radiance footprint is intentional.
+                float3 neighbor = EFX_SSGI_ApplyHDRSourceCurve(EFX_SampleColor(sampleUV).rgb);
                 float neighborLuma = EFX_Luma(neighbor);
                 float lumaDifference = abs(neighborLuma - centerLuma);
                 float lumaEdgeWeight = rcp(1.0 + lumaDifference * EFX_SSGI_EdgeProtection);
@@ -3064,36 +3162,10 @@ float4 EFX_SSGI_SceneCopyPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // This pass publishes the shared scene-color pyramid consumed by GI,
     // Reflections and other ray-tracing effects. It must refresh the shared
     // frame-tagged bus even when this effect's own estimator is neutral.
-    float3 color = EFX_SampleColor(uv).rgb;
-    // Tonemap-inverse lightmap (the depth-damped RT lineage): recover HDR-ish
-    // radiance from the display-encoded backbuffer. The inverse Reinhard
-    // (color / (1.1 - color)) lifts bright areas so they contribute more
-    // to the GI gather. Opt-in via the HDR Lightmap slider; 0 (the default)
-    // is bit-identical (raw backbuffer).
-    if (EFX_SSGI_HDRLightmap > 0.0)
-    {
-
-        // Keep negative inputs out of the conditioning curve and bound
-        // the result for display-range and HDR-like backbuffer values.
-        float3 c = max(color, 0.0);
-        float3 conditioned;
-        if (EFX_SSGI_HDRCurve == 0)
-        {
-            // Bounded inverse-Reinhard approximation; its 16x cap contains
-            // values outside the assumed SDR display-encoded input range.
-            conditioned = min(c / max(1.1 - c, 0.001), 16.0);
-        }
-        else
-        {
-            // A monotonic soft highlight lift for SDR-like input. Values at
-            // or above display white remain unchanged; no tone curve is
-            // claimed to reconstruct the game's original scene radiance.
-            float3 sdr = min(c, 1.0);
-            float3 softLift = sdr + 0.5 * sdr * sdr * (1.0 - sdr);
-            conditioned = min(max(c, softLift), 16.0);
-        }
-        color = lerp(color, conditioned, EFX_SSGI_HDRLightmap);
-    }
+    // The same bounded transform is used by direct gather taps and the
+    // shared scene-color pyramid, so emitter bounce, SSIL and RT consumers
+    // remain in one radiance domain without reapplying the curve.
+    float3 color = EFX_SSGI_ApplyHDRSourceCurve(EFX_SampleColor(uv).rgb);
     // The alpha carries the writing frame's tag: the shared pyramid's
     // freshness signal (every consumer reads mip 0's alpha through
     // EFX_RT_SceneMipsFresh; the auto-generated coarser mips average it,
