@@ -2020,12 +2020,23 @@
         {
           "name": "EchelonFX_FrameworkControls",
           "dimensionType": "fixed2d",
-          "width": 15,
+          "width": 16,
           "height": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "notes": "Shared-by-name 15x1 RGBA16F control texture, declared once in Core/EchelonFX_Kernel.fxh. Texel 8.x remains Jitter Pattern and texel 8.y publishes the Framework internal-resolution default (Full/Half/Quarter); texels 13-14 publish USRR settings.",
-          "purpose": "Shared-by-name 15x1 RGBA16F Framework controls."
+          "notes": "Shared-by-name 16x1 RGBA16F control texture, declared once in Core/EchelonFX_Kernel.fxh. Existing texels 0-14 retain their indices; texel 15 publishes the opt-in Perceptual Sample Budgeting strength.",
+          "purpose": "Shared-by-name 16x1 RGBA16F Framework controls."
+        },
+        {
+          "name": "EFX_PerceptualBudgetMap",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "R16F",
+          "pooled": false,
+          "firstPass": 3,
+          "lastPass": 3,
+          "purpose": "Shared half-resolution per-frame salience map derived from scene color contrast and relative linear-depth discontinuities. Written by the Framework PerceptualSampleBudget pass and sampled by AO, GI, Reflections, Virtual Lights, Volumetric Fog and Volumetric Dust.",
+          "notes": "Declared once in Core/EchelonFX_AdaptiveSampling.fxh and shared by name across the Framework and six adaptive consumers. Strength 0 writes a neutral 0.5 field and avoids classifier color/depth sampling; the resource remains allocated and is not pooled."
         },
         {
           "name": "EchelonFX_FrameworkOriginal",
@@ -2151,7 +2162,7 @@
           "notes": "Framework-shared original high-pass-ranked dither tile (blue-noise-inspired, not a copied or spectrally certified STBP set); declared once in Core/EchelonFX_Common.fxh and consumed by the shared dithering stage of the Debanding & Dithering."
         }
       ],
-      "notes": "Publishes the shared 15x1 RGBA16F control texture (global activity, quality, blending, depth presence and baseline, split-screen and debug state, debanding and dithering, adaptive sampling, ray tracing, chromatic aberration, film grain, screenshot status and freshness metadata, and USRR controls in texels 13-14), captures the shared full-resolution pristine-frame RGBA8 copy for the Split Screen A/B debug view, and owns the group's motion-vector provider: the published RGBA16F vector field and 1x1 meta record (persistent, shared by name through Core/EchelonFX_Motion.fxh), the persistent previous-frame color/depth history (unpooled by correctness), and five pooled scratch intermediates (full/quarter/sixteenth estimate and luma fields). All framework textures are declared once in Core/EchelonFX_Kernel.fxh or Core/EchelonFX_Motion.fxh and shared by name across the group, so they are accounted here. The Framework Resolution selector EFX_Framework_Resolution is published through texel 8.y (texel 8.x remains the existing Jitter Pattern); it selects only fixed-size internal estimator paths in effects that explicitly support Full/Half/Quarter rendering and does not resize the backbuffer or enable hardware VRS/MRS.",
+      "notes": "Publishes the shared 16x1 RGBA16F control texture (global activity, quality, blending, depth presence and baseline, split-screen and debug state, debanding and dithering, adaptive sampling, ray tracing, chromatic aberration, film grain, screenshot status and freshness metadata, and USRR controls in texels 13-14 and Perceptual Sample Budgeting strength in texel 15), captures the shared full-resolution pristine-frame RGBA8 copy for the Split Screen A/B debug view, and owns the group's motion-vector provider: the published RGBA16F vector field and 1x1 meta record (persistent, shared by name through Core/EchelonFX_Motion.fxh), the persistent previous-frame color/depth history (unpooled by correctness), and five pooled scratch intermediates (full/quarter/sixteenth estimate and luma fields). All framework textures are declared once in Core/EchelonFX_Kernel.fxh or Core/EchelonFX_Motion.fxh and shared by name across the group, so they are accounted here. The Framework Resolution selector EFX_Framework_Resolution is published through texel 8.y (texel 8.x remains the existing Jitter Pattern); it selects only fixed-size internal estimator paths in effects that explicitly support Full/Half/Quarter rendering and does not resize the backbuffer or enable hardware VRS/MRS. Also owns the shared half-resolution R16F Perceptual Sample Budgeting salience map, written before Film Grain and Deband/Dither and consumed by six effects with inherited spatial/hybrid adaptive sampling.",
       "defaultBudgetMiB": 60,
       "budgetMiBByResolution": {
         "640x480": 9,
