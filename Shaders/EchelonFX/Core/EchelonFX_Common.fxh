@@ -130,13 +130,15 @@ float EFX_FrameEpoch(int frameCount)
 float EFX_TimeNormalizedHistoryWeight(float historyWeight, float frameTimeMs)
 {
     const float weight = saturate(historyWeight);
-    if (weight <= 0.0 || weight >= 1.0)
-        return weight;
-
-    const float validFrameTimeMs = (frameTimeMs > 0.0)
-        ? frameTimeMs : 16.6667;
-    const float frameScale = clamp(validFrameTimeMs / 16.6667, 0.1, 16.0);
-    return pow(abs(weight), frameScale);
+    float result = weight;
+    if (weight > 0.0 && weight < 1.0)
+    {
+        const float validFrameTimeMs = (frameTimeMs > 0.0)
+            ? frameTimeMs : 16.6667;
+        const float frameScale = clamp(validFrameTimeMs / 16.6667, 0.1, 16.0);
+        result = pow(abs(weight), frameScale);
+    }
+    return result;
 }
 
 // Artistic blend functions operate per channel. Mode 0 ("Normal") keeps each
