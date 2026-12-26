@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "a9d41d7b326767ff2bced2dafd9441f6e9246247",
+  "sourceRevision": "2b28ba3d92c964712d4cf5df4444bf3b9edc138f",
   "description": "Reviewed top-level UI category and subgroup contract for every shipped EchelonFX effect. Update only alongside an intentional UI/source change.",
   "effects": {
     "Core/EchelonFX_Framework.fx": {
@@ -419,9 +419,12 @@
               "title": "Global Illumination : Gather & Response",
               "controls": [
                 "Gather Radius",
-                "Color Bleed",
-                "Gather Response Speed",
-                "Gather Transition Smoothness"
+                "Gather Spread",
+                "Gather Scatter",
+                "Gather Smoothness",
+                "Gather Softness",
+                "Gather Lighting Adaptation",
+                "Color Bleed"
               ]
             },
             {
@@ -432,10 +435,16 @@
                 "Brightness Protection",
                 "HDR Lightmap",
                 "HDR Source Curve",
+                "HDR Exposure",
+                "HDR White Point",
+                "HDR Curve Strength",
+                "HDR Curve Gamma",
+                "HDR Chroma Preservation",
                 "Brightness Adaptive",
                 "Bright Source Threshold",
                 "Emitter Soft Knee",
-                "Emitter Gain"
+                "Emitter Gain",
+                "Emitter Bounce"
               ]
             }
           ]
@@ -494,6 +503,7 @@
               "title": "Ray Tracing : Advanced",
               "controls": [
                 "Hit Bounce Strength",
+                "Path Bounce Strength",
                 "Spatial Filter",
                 "Glossy Roughness",
                 "Bent Normal Guidance",
