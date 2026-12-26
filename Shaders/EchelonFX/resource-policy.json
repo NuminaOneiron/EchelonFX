@@ -2024,7 +2024,7 @@
           "height": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "notes": "Shared-by-name 16x1 RGBA16F control texture, declared once in Core/EchelonFX_Kernel.fxh. Existing texels 0-14 retain their indices; texel 15 publishes the opt-in Perceptual Sample Budgeting strength.",
+          "notes": "Shared-by-name 16x1 RGBA16F control texture, declared once in Core/EchelonFX_Kernel.fxh. EFX_Framework_Resolution is published through texel 8.y (texel 8.x remains Jitter Pattern). Existing texels 0-14 retain their indices; texel 15 publishes the opt-in Perceptual Sample Budgeting strength.",
           "purpose": "Shared-by-name 16x1 RGBA16F Framework controls."
         },
         {
