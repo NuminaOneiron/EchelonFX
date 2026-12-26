@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Audit EchelonFX's shared adaptive-sampling control contract.
+"""Audit shared adaptive-sampling and perceptual sample-budget contracts.
 
-Checks the published low-depth-weight threshold and verifies that consumers
-fetch the shared budget texel only on paths that can actually consume it.
-This is a source-contract audit, not a GPU timing benchmark.
+Checks lazy Framework control reads, the opt-in salience resource and bounded
+sample-budget bias. This is a source-contract audit, not a GPU benchmark.
 """
 from __future__ import annotations
 
@@ -36,6 +35,23 @@ def needs_budget_texel(override: bool, framework_active: bool, adaptive_enabled:
     return not override and framework_active and adaptive_enabled and policy >= 2
 
 
+def resolve_perceptual_strength(
+    override: bool, framework_active: bool, adaptive_enabled: bool, policy: int, strength: float
+) -> float:
+    """Mirror the shader: only inherited spatial/hybrid policies consume it."""
+    if override or not framework_active or not adaptive_enabled or policy not in (1, 3):
+        return 0.0
+    return clamp(strength, 0.0, 1.0)
+
+
+def perceptual_complexity(base: float, salience: float, strength: float) -> float:
+    """Mirror the shader's bounded signed salience offset."""
+    if strength <= 0.0:
+        return base
+    offset = (clamp(salience, 0.0, 1.0) - 0.5) * 0.75 * clamp(strength, 0.0, 1.0)
+    return clamp(clamp(base, 0.0, 1.0) + offset, 0.0, 1.0)
+
+
 def self_test() -> int:
     tests = [
         (resolve_threshold(False, 0.02, True, 0.00) == 0.00, "global zero threshold disables rejection"),
@@ -52,6 +68,17 @@ def self_test() -> int:
         (needs_budget_texel(False, True, True, 3), "Hybrid Adaptive reads budget floor"),
         (not needs_budget_texel(True, True, True, 3), "local override skips global budget texel"),
         (not needs_budget_texel(False, False, True, 3), "framework-off path skips global budget texel"),
+        (resolve_perceptual_strength(False, True, True, 1, 0.8) == 0.8, "spatial adaptive inherits perceptual strength"),
+        (resolve_perceptual_strength(False, True, True, 3, 1.5) == 1.0, "hybrid strength is clamped"),
+        (resolve_perceptual_strength(False, True, True, 0, 0.8) == 0.0, "Fixed Quality ignores perceptual strength"),
+        (resolve_perceptual_strength(False, True, True, 2, 0.8) == 0.0, "Frame-Time Guard ignores perceptual salience"),
+        (resolve_perceptual_strength(True, True, True, 1, 0.8) == 0.0, "local override ignores Framework strength"),
+        (resolve_perceptual_strength(False, False, True, 1, 0.8) == 0.0, "Framework-off fallback disables the feature"),
+        (perceptual_complexity(0.42, 0.5, 0.8) == 0.42, "midpoint salience is neutral"),
+        (perceptual_complexity(0.42, 0.0, 0.0) == 0.42, "zero strength is an exact passthrough"),
+        (perceptual_complexity(0.42, 1.0, 1.0) > 0.42, "high salience increases spatial budget"),
+        (perceptual_complexity(0.42, 0.0, 1.0) < 0.42, "low salience decreases spatial budget"),
+        (perceptual_complexity(0.42, 1.0, 2.0) <= 1.0, "complexity remains bounded"),
     ]
     failures = [label for passed, label in tests if not passed]
     for passed, label in tests:
@@ -69,6 +96,40 @@ def audit(root: Path) -> int:
 
     framework = (root / "Shaders/EchelonFX/Core/EchelonFX_Framework.fx").read_text(encoding="utf-8")
     adaptive_sampling = (root / "Shaders/EchelonFX/Core/EchelonFX_AdaptiveSampling.fxh").read_text(encoding="utf-8")
+
+    kernel = (root / "Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh").read_text(encoding="utf-8")
+    require(
+        "Width = BUFFER_WIDTH / 2;" in adaptive_sampling
+        and "Height = BUFFER_HEIGHT / 2;" in adaptive_sampling
+        and "Format = R16F;" in adaptive_sampling
+        and "EFX_PerceptualBudgetSample(float2 uv)" in adaptive_sampling
+        and "if (strength <= 0.0)" in adaptive_sampling
+        and "return complexity;" in adaptive_sampling,
+        "shared salience target must be half-resolution R16F and strength zero must bypass its complexity bias",
+    )
+    require(
+        "Width = 16; Height = 1; Format = RGBA16F;" in kernel
+        and "float x = (float(index) + 0.5) / 16.0;" in kernel,
+        "Framework controls must append texel 15 without altering existing texel addressing",
+    )
+    require(
+        'ui_label = "Perceptual Budget Strength"' in framework
+        and "> = 0.0;" in framework
+        and "EFX_Framework_PerceptualBudgetStrength, 0.0, 0.0, 0.0" in framework
+        and "float EFX_Framework_PerceptualBudgetPixel(float2 uv : TEXCOORD)" in framework
+        and "pass PerceptualSampleBudget" in framework
+        and "RenderTarget = EFX_PerceptualBudgetMap;" in framework
+        and "const float depthAvailable = EFX_Kernel_Texel(1).y;" in framework
+        and "if (depthAvailable > 0.5)" in framework
+        and "depthSalience = saturate(depthRange / max(centerDepth, 0.05) * 4.0);" in framework,
+        "Framework must publish zero-default strength, build salience, and guard depth taps with the published depth-presence texel",
+    )
+    require(
+        "state.perceptualBudgetStrength" in adaptive_sampling
+        and "!overrideAdaptive && frameworkActive" in adaptive_sampling
+        and "(state.policy == 1 || state.policy == 3)" in adaptive_sampling,
+        "resolver must restrict perceptual budgeting to inherited spatial/hybrid policies",
+    )
 
     require(
         "clamp(localSkipLowDepthWeightThreshold, 0.0, 0.25)" in adaptive_sampling
@@ -127,6 +188,48 @@ def audit(root: Path) -> int:
             f"{effect}: shared adaptive state and Framework policy texel must remain wired (directly or through the local-override guard)",
         )
 
+        require(
+            "EFX_FW9AS, EFX_FW15AS)" in source_flat
+            and "EFX_PerceptualBudgetComplexity(" in source
+            and "EFX_PerceptualBudgetSample(uv)" in source
+            and "EFX_Kernel_Texel(15)" in source
+            and f"!{override_name} && EFX_FWActive && EFX_FW6AS.y > 0.5" in source_flat
+            and "(EFX_FW6AS.z == 1.0 || EFX_FW6AS.z == 3.0)" in source_flat
+            and source.count("EFX_PerceptualBudgetSample(uv)") == 1
+            and source.count("EFX_Kernel_Texel(15)") == 1,
+            f"{effect}: exactly one guarded salience read must feed its inherited spatial/hybrid budget paths",
+        )
+
+        # The salience texture is a single extra read, so keep it behind
+        # each consumer's actual work gate. This preserves the exact default
+        # budget while avoiding a fetch on neutral, rejected or RT-idle pixels.
+        sample_call = "perceptualSalience = EFX_PerceptualBudgetSample(uv);"
+        sample_index = source.find(sample_call)
+        if effect == "AmbientOcclusion":
+            active_index = source.find("if (aoActive && region > 0.0)")
+            require(active_index >= 0 and sample_index > active_index,
+                    f"{effect}: salience must be sampled only inside the contribution/depth-region gate")
+        elif effect == "GlobalIllumination":
+            active_index = source.find("if (giActive)")
+            require(active_index >= 0 and sample_index > active_index,
+                    f"{effect}: salience must be sampled only inside the active receiver gate")
+        elif effect == "Reflections":
+            active_index = source.find("if (ssrActive)")
+            surface_gate_index = source.find("if (targetGate <= 0.0)")
+            require(active_index >= 0 and surface_gate_index >= 0
+                    and sample_index > surface_gate_index,
+                    f"{effect}: salience must be sampled only after the active receiver and surface-target gates")
+        elif effect == "VolumetricFog":
+            active_index = source.find("const bool fogPerceptualBudgetPath =")
+            require(active_index >= 0 and sample_index > active_index
+                    and "fogDepth > fogStart" in source[active_index:sample_index]
+                    and "fogHeightMask > EFX_EPSILON" in source[active_index:sample_index],
+                    f"{effect}: salience must be fetched only for an active scattered or RT path inside the fog depth/height span")
+        elif effect == "VolumetricDust":
+            active_index = source.find("if (rtState.enabled && rtState.rayLength > 0.0 && dustAmount > 0.0")
+            require(active_index >= 0 and sample_index > active_index,
+                    f"{effect}: salience must be sampled only inside the non-empty path-traced lighting gate")
+
         if effect == "VirtualLights" and kind == "budget":
             require(
                 "const float4 EFX_FW9AS = needsFrameworkAdaptiveBudget ? fw9 : 0.0.xxxx;" in source,
@@ -173,8 +276,8 @@ def audit(root: Path) -> int:
 
     print(
         "adaptive sampling contract audit: PASS "
-        f"({len(CONSUMERS)} consumers; continuous shared threshold; "
-        "four policy-gated budget reads; GI global threshold preserved)"
+        f"({len(CONSUMERS)} consumers; shared threshold/floor; "
+        "zero-default half-resolution salience map; guarded policy inheritance)"
     )
     return 0
 

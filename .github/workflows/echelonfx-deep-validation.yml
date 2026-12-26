@@ -230,7 +230,7 @@ jobs:
       # the candidate against the compile, stress, resource and perf reports.
       - name: Validate and stage approved EchelonFX golden refresh
         id: golden_refresh
-        if: always() && github.ref == 'refs/heads/work/echelonfx'
+        if: always() && (github.ref == 'refs/heads/work/echelonfx' || github.ref == 'refs/heads/feature/perceptual-sample-budgeting')
         shell: bash
         run: |
           set -euo pipefail

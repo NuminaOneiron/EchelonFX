@@ -1430,21 +1430,21 @@ def validate(root: Path) -> dict[str, Any]:
         if 0 < motion_index < len(live_framework_order) - 1 else ""
     )
     framework_texture_decl = re.search(
-        r"texture\s+EchelonFX_FrameworkControls\b[\s\S]*?Width\s*=\s*15\s*;\s*"
+        r"texture\s+EchelonFX_FrameworkControls\b[\s\S]*?Width\s*=\s*16\s*;\s*"
         r"Height\s*=\s*1\s*;\s*Format\s*=\s*RGBA16F\s*;",
         strip_source_comments(kernel_source), re.S)
-    check("shared 15x1 RGBA16F control texture" in framework_policy_notes
+    check("shared 16x1 RGBA16F control texture" in framework_policy_notes
           and "EFX_Framework_Resolution" in framework_policy_notes
           and "texel 8.y" in framework_policy_notes
-          and framework_control_resource.get("width") == 15
+          and framework_control_resource.get("width") == 16
           and framework_control_resource.get("height") == 1
           and framework_control_resource.get("format") == "RGBA16F",
-          "Framework resource policy must describe the live 15x1 RGBA16F control texture and texel 8.y Resolution publication")
-    check("15x1 RGBA16F control texture" in framework_effect_notes
+          "Framework resource policy must describe the live 16x1 RGBA16F control texture and texel 8.y Resolution publication")
+    check("16x1 RGBA16F control texture" in framework_effect_notes
           and "EFX_Framework_Resolution" in framework_effect_notes
           and "texel 8.y" in framework_effect_notes
           and framework_texture_decl is not None
-          and "15x1 texture dimensions are unchanged" in motion_group_contract.get("controlTexel", "")
+          and "16x1 texture dimensions are unchanged" in motion_group_contract.get("controlTexel", "")
           and "texel 8.y" in motion_group_contract.get("controlTexel", "")
           and motion_group_contract.get("position") == position_note
           and "texel 8.y" in framework_control_resource.get("notes", ""),
@@ -2330,7 +2330,7 @@ def validate(root: Path) -> dict[str, Any]:
           "AO HBAO+ must treat nearer geometry as an occluder and derive horizon elevation from view-space lateral distance")
     check("requestedHbaoSlices" in ao_source
           and "requestedHbaoSlices, 1, samplingPolicyResolved" in ao_source
-          and "edgeComplexity, EFX_AO_FrameTimeMs" in ao_source,
+          and "EFX_PerceptualBudgetComplexity(edgeComplexity" in ao_source,
           "AO HBAO+ slices must respond to the shared adaptive-sampling policy")
     check("gtaoSlices = max(EFX_AdaptiveSampleCount(gtaoSlices, 1, samplingPolicy," in ao_source
           and "gtaoSteps = max(EFX_AdaptiveSampleCount(gtaoSteps, 1, samplingPolicy," in ao_source,
@@ -3210,18 +3210,19 @@ def validate(root: Path) -> dict[str, Any]:
     kernel_path = group / "Core" / "EchelonFX_Kernel.fxh"
     kernel_source = kernel_path.read_text(encoding="utf-8") if kernel_path.is_file() else ""
     check(kernel_path.is_file(), "shared EchelonFX framework control contract header must exist")
-    # Texel 12 remains the frame-freshness record; USRR appends its controls
-    # in texels 13-14 without changing the established slots 0-12.
-    check("texture EchelonFX_FrameworkControls < pooled = false; > { Width = 15; Height = 1; Format = RGBA16F; }" in kernel_source, "shared 15x1 RGBA16F framework control texture declaration missing from the kernel header (texel 12 is freshness; texels 13-14 publish Framework-managed USRR settings)")
-    check("shared 15x1 control texture" in kernel_source
-          and "Texel layout (15x1 RGBA16F" in kernel_source
+    # Texel 12 remains the frame-freshness record; USRR retains texels 13-14.
+    # Perceptual Sample Budgeting appends its global strength at texel 15.
+    check("texture EchelonFX_FrameworkControls < pooled = false; > { Width = 16; Height = 1; Format = RGBA16F; }" in kernel_source, "shared 16x1 RGBA16F framework control texture declaration missing from the kernel header (texel 12 is freshness; texels 13-14 remain USRR; texel 15 is Perceptual Sample Budgeting)")
+    check("shared 16x1 control texture" in kernel_source
+          and "Texel layout (16x1 RGBA16F" in kernel_source
+          and "texel 15 = (PerceptualBudgetStrength" in kernel_source
           and "EFX_DepthRegion" not in kernel_source
           and "13x1" not in kernel_source,
-          "Kernel documentation must match the live 15-texel control contract and must not reference the retired EFX_DepthRegion helper")
+          "Kernel documentation must match the live 16-texel control contract and must not reference the retired EFX_DepthRegion helper")
     framework_path = group / "Core" / "EchelonFX_Framework.fx"
     framework_source = framework_path.read_text(encoding="utf-8") if framework_path.is_file() else ""
-    check("one pass, fifteen output texels" in framework_source
-          and "other fourteen" in framework_source
+    check("one pass, sixteen output texels" in framework_source
+          and "other fifteen" in framework_source
           and "11/12" not in framework_source
           and "twelve slots" not in framework_source,
           "Framework depth-probe comments must account for all fifteen publisher slots")
@@ -3429,7 +3430,7 @@ def validate(root: Path) -> dict[str, Any]:
     check(debug_contract.get("splitScreen", {}).get("chainSafe") is True, "catalog debug contract must record the split-screen view as chain-safe")
     split_side = debug_contract.get("splitScreen", {}).get("sideSelector", {})
     check(split_side.get("setting") == "EFX_Framework_DebugSplit" and split_side.get("default") == "Right" and split_side.get("position") == "first setting of the global Debug group" and split_side.get("scope") == "framework-only, no per-effect counterpart", "catalog must record the framework-only Split Screen A/B side selector (default Right, first setting of the global Debug group)")
-    check(framework_contract.get("controlTexture", {}).get("width") == 15 and all(t in framework_contract.get("texelLayout", {}) for t in ("texel3", "texel4", "texel5", "texel6", "texel7", "texel8", "texel9", "texel10", "texel11", "texel12", "texel13", "texel14")), "catalog must record the full 15-texel control layout (texel 12 remains freshness; texels 13-14 publish Framework-managed USRR settings)")
+    check(framework_contract.get("controlTexture", {}).get("width") == 16 and all(t in framework_contract.get("texelLayout", {}) for t in ("texel3", "texel4", "texel5", "texel6", "texel7", "texel8", "texel9", "texel10", "texel11", "texel12", "texel13", "texel14", "texel15")), "catalog must record the full 16-texel control layout (texel 12 remains freshness; texels 13-14 publish USRR; texel 15 publishes Perceptual Sample Budgeting)")
     check(debug_contract.get("screenshotGuard", {}).get("mechanism", "").startswith("the framework's hidden EFX_Framework_ScreenshotActive uniform"), "catalog debug contract must record the screenshot guard mechanism (texel 9.w, the 'screenshot' special uniform)")
     capture_contract = framework_contract.get("originalCaptureTexture", {})
     check(capture_contract.get("name") == "EchelonFX_FrameworkOriginal" and capture_contract.get("format") == "RGBA8", "catalog must record the shared pristine-frame capture texture")

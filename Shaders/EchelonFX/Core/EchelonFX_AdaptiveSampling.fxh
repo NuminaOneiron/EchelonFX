@@ -29,6 +29,31 @@ resolver. This header is imported by the six adaptive-sampling consumers.
 #pragma once
 #include "ReShade.fxh"
 
+ 
+// Framework-owned half-resolution importance field shared by every adaptive
+// consumer, avoiding repeated per-effect scene classification.
+texture2D EFX_PerceptualBudgetMap < pooled = false; >
+{
+    Width = BUFFER_WIDTH / 2;
+    Height = BUFFER_HEIGHT / 2;
+    Format = R16F;
+};
+sampler2D EFX_PerceptualBudgetMapSampler
+{
+    Texture = EFX_PerceptualBudgetMap;
+    AddressU = CLAMP;
+    AddressV = CLAMP;
+    MagFilter = LINEAR;
+    MinFilter = LINEAR;
+};
+
+// Explicit LOD avoids implicit-derivative requirements in divergent estimator paths.
+float EFX_PerceptualBudgetSample(float2 uv)
+{
+    return saturate(tex2Dlod(EFX_PerceptualBudgetMapSampler,
+        float4(saturate(uv), 0.0, 0.0)).r);
+}
+
 // Shared adaptive-work policy used by depth-based effects. The policy uses
 // ReShade's documented `frametime` source (milliseconds for the last completed
 // frame), not a GPU-only timer. Frame-time adaptation is opt-in and intentionally
@@ -74,6 +99,17 @@ int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy,
     return resolvedCount;
 }
 
+// Bias the existing per-effect spatial-complexity signal with shared
+// salience. The midpoint is neutral; calm regions can shed samples while salient
+// structure retains or receives samples. Strength zero is an exact passthrough.
+float EFX_PerceptualBudgetComplexity(float complexity, float salience, float strength)
+{
+    if (strength <= 0.0)
+        return complexity;
+    const float offset = (saturate(salience) - 0.5) * 0.75 * saturate(strength);
+    return saturate(saturate(complexity) + offset);
+}
+
 // Framework/local adaptive-sampling state shared by all six consumers:
 // Global Illumination, Ambient Occlusion, Reflections, Virtual Lights,
 // Volumetric Fog and Volumetric Dust. The bounded policy helper above is
@@ -84,6 +120,7 @@ struct EFX_AdaptiveSamplingState
     int policy;
     float targetFrameTimeMs;
     float minimumBudgetRatio;
+    float perceptualBudgetStrength;
     bool skipLowDepthWeightColor;
     float skipLowDepthWeightThreshold;
 };
@@ -91,13 +128,19 @@ struct EFX_AdaptiveSamplingState
 EFX_AdaptiveSamplingState EFX_Kernel_AdaptiveSamplingState(bool overrideAdaptive,
     int localPolicy, float localTargetFrameTimeMs, float localMinimumBudgetRatio,
     float localSkipLowDepthWeightThreshold, bool frameworkActive,
-    float4 texel6, float4 texel9)
+    float4 texel6, float4 texel9, float4 texel15)
 {
     EFX_AdaptiveSamplingState state;
     state.policy = overrideAdaptive
                  ? clamp(localPolicy, 0, 3)
                  : (frameworkActive && texel6.y > 0.5 ? clamp((int)texel6.z, 0, 3) : 0);
     state.enabled = state.policy != 0;
+    // The feature is inherited only by spatial/hybrid policies. Local
+    // overrides, Fixed Quality and Frame-Time Guard preserve legacy behavior.
+    state.perceptualBudgetStrength =
+        (!overrideAdaptive && frameworkActive
+         && (state.policy == 1 || state.policy == 3))
+        ? clamp(texel15.x, 0.0, 1.0) : 0.0;
     state.targetFrameTimeMs = overrideAdaptive || !frameworkActive
                             ? max(localTargetFrameTimeMs, 1.0)
                             : max(texel6.w, 1.0);

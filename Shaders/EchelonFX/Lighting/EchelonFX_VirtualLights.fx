@@ -2774,8 +2774,16 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     if (needsFrameworkAdaptiveBudget && !screenshotStateNeeded)
         fw9 = EFX_Kernel_Texel(9);
     const float4 EFX_FW9AS = needsFrameworkAdaptiveBudget ? fw9 : 0.0.xxxx;
-    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_VL_OverrideAS, EFX_VL_SamplingPolicy, EFX_VL_TargetFrameTimeMs, EFX_VL_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
+    const bool needsFrameworkPerceptualBudget = !EFX_VL_OverrideAS
+        && EFX_FWActive && EFX_FW6AS.y > 0.5
+        && (EFX_FW6AS.z == 1.0 || EFX_FW6AS.z == 3.0);
+    const float4 EFX_FW15AS = needsFrameworkPerceptualBudget
+        ? EFX_Kernel_Texel(15) : 0.0.xxxx;
+    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_VL_OverrideAS, EFX_VL_SamplingPolicy, EFX_VL_TargetFrameTimeMs, EFX_VL_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS, EFX_FW15AS);
     const int samplingPolicyResolved = adaptiveState.policy;
+    float perceptualSalience = 0.5;
+    if (adaptiveState.perceptualBudgetStrength > 0.0)
+        perceptualSalience = EFX_PerceptualBudgetSample(uv);
 
     float tanV, tanH;
     EFX_VL_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
@@ -2850,8 +2858,8 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     const float asTargetMs   = adaptiveState.targetFrameTimeMs;
     const float asMinRatio   = adaptiveState.minimumBudgetRatio;
     const int marchSteps = EFX_AdaptiveSampleCount(baseSteps, 3, samplingPolicyResolved,
-                                                   edgeComplexity, EFX_VL_FrameTime,
-                                                   asTargetMs, asMinRatio);
+                                                   EFX_PerceptualBudgetComplexity(edgeComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength),
+                                                   EFX_VL_FrameTime, asTargetMs, asMinRatio);
     // The jitter phase: 0 keeps the frame-stable deterministic probes
     // (bit-identical to the default march); the temporal phase comes from
     // the shared jitter source.
