@@ -34,9 +34,11 @@ resolver. This header is imported by the six adaptive-sampling consumers.
 // consumer, avoiding repeated per-effect scene classification.
 texture2D EFX_PerceptualBudgetMap < pooled = false; >
 {
-    Width = BUFFER_WIDTH / 2;
-    Height = BUFFER_HEIGHT / 2;
-    Format = R16F;
+    Width = (BUFFER_WIDTH + 1) / 2;
+    Height = (BUFFER_HEIGHT + 1) / 2;
+    // Use a widely supported render-target format for the Framework pass;
+    // adaptive consumers read only R, so the remaining channels are unused.
+    Format = RGBA16F;
 };
 sampler2D EFX_PerceptualBudgetMapSampler
 {
