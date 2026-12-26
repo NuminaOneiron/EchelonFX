@@ -382,7 +382,8 @@
           "Quality",
           "Resolution",
           "Strength",
-          "Intensity"
+          "Intensity",
+          "Spread & Scattering"
         ]
       },
       "groups": {
@@ -392,7 +393,8 @@
             "Quality",
             "Resolution",
             "Strength",
-            "Intensity"
+            "Intensity",
+            "Spread & Scattering"
           ],
           "sections": [
             {
@@ -454,8 +456,7 @@
             "Enable Screen-Space Indirect Lighting",
             "Indirect Intensity",
             "Indirect Radius",
-            "Color Bleeding",
-            "Spread & Scattering"
+            "Color Bleeding"
           ],
           "sections": []
         },
