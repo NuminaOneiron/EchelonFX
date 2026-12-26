@@ -359,7 +359,7 @@ float EFX_Highlight_BoostFactor(
 
     const float glossExponent = exp2(lerp(-2.0, 2.0, saturate(gloss)));
     if (glossExponent != 1.0)
-        occluderEdge = pow(max(occluderEdge, 0.0), glossExponent);
+        occluderEdge = pow(abs(max(occluderEdge, 0.0)), glossExponent);
 
     if (!(occluderEdge <= 0.0 && !(bl > 0.0 && bloomSignal > 0.0)))
     {
