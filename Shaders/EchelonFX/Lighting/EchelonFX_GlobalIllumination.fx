@@ -704,11 +704,12 @@ uniform float EFX_SSGI_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "there)."; > = 0.5;
 uniform float EFX_SSGI_HistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.05; ui_tooltip =
         "Reference blend for the previous-frame estimate at 60 FPS.\n"
-        "View Space gathers, including Receiver-Tangent, retime this\n"
-        "value with Gather Response Speed and current frame time;\n"
-        "temporal ray-tracing implementations use it directly.\n"
-        "Higher values reduce noise faster but can trail lighting\n"
-        "changes. 0 keeps only the current frame."; > = 0.85;
+        "Deterministic gathers normalize this response by current\n"
+        "frame time and validate receiver motion and depth before\n"
+        "reusing history; temporal ray-tracing implementations use\n"
+        "the same frame-time-normalized response. Higher values\n"
+        "reduce noise faster but can trail lighting changes. 0 keeps\n"
+        "only the current frame."; > = 0.85;
 uniform int EFX_SSGI_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0YCoCg Variance\0"; ui_tooltip =
         "Box shape of the store-time ghost clamp that confines the\n"
         "payload entering the history (the shared store clamp; the\n"
