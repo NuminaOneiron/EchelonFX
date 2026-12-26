@@ -2071,9 +2071,9 @@ float4 EFX_VL_BuildDepthGuideQuarter(float4 pos, float2 uv)
     const int2 basePixel = (int2)pos.xy * 4;
     float minimumDepth = 1.0, maximumDepth = 0.0;
     float2 representativeOffset = 0.0.xx;
-    [unroll] for (int y = 0; y < 4; ++y)
+    [loop] for (int y = 0; y < 4; ++y)
     {
-        [unroll] for (int x = 0; x < 4; ++x)
+        [loop] for (int x = 0; x < 4; ++x)
         {
             const int2 sourcePixel = min(basePixel + int2(x, y), int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
             const float2 sampleUV = EFX_ClampUV((float2(sourcePixel) + 0.5) * px);
@@ -3280,6 +3280,11 @@ void EFX_VL_ShaftEstimatePS(
     bool quarterResolution)
 {
     const float4 neutralSource = float4(0.0, 0.0, 0.0, 1.0);
+    // Establish deterministic MRT values before any early return or branch.
+    guideOut = float4(1.0, 0.0, 0.0, 1.0);
+    light1Out = neutralSource;
+    light2Out = neutralSource;
+    light3Out = neutralSource;
     const int selectedResolution = quarterResolution ? EFX_KERNEL_RESOLUTION_QUARTER : EFX_KERNEL_RESOLUTION_HALF;
     if (EFX_VL_ResolvedResolution() != selectedResolution || !EFX_VL_CoarseShaftsAllowed())
     {
