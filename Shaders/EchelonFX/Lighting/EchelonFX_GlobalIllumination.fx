@@ -207,11 +207,11 @@ static const float2 EFX_SSGI_Dirs[12] = {
 
 uniform int EFX_SSGI_Implementation < ui_category = "Global Illumination"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Neighborhood\0Depth-Weighted Gather\0Diffuse Color Bleed\0Edge-Aware Clamped Gather\0Multi-Scale Edge-Aware Indirect\0Light-Source Emitter Gather\0"; ui_tooltip =
         "Selects the deterministic screen-space gather method.\n"
-        "Fast Neighborhood is the lowest-cost baseline; Depth-Weighted\\n"
-        "Gather tightens depth rejection; Diffuse Color Bleed widens the\\n"
-        "soft gather; Edge-Aware Clamped Gather adds radiance-edge\\n"
-        "weighting and clamping; Multi-Scale adds radial bands; Emitter\\n"
-        "Gather adds bright-source gating and a broader bounce estimate.\\n"
+        "Fast Neighborhood is the lowest-cost baseline; Depth-Weighted\n"
+        "Gather tightens depth rejection; Diffuse Color Bleed widens the\n"
+        "soft gather; Edge-Aware Clamped Gather adds radiance-edge\n"
+        "weighting and clamping; Multi-Scale adds radial bands; Emitter\n"
+        "Gather adds bright-source gating and a broader bounce estimate.\n"
         "Ray-traced estimators use the separate Ray Tracing selector.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_SSGI_Quality < ui_category = "Global Illumination"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
@@ -484,7 +484,7 @@ uniform float EFX_SSGI_IndirectIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "Strength of the indirect lighting contribution: how much\n"
         "of the gathered one-bounce indirect light is added to the\n"
         "image. 1.0 = the neutral intensity; values above 1.0\n"
-        "over-brighten the bounce; 0 = no indirect lighting."; > = 1.1.0
+        "over-brighten the bounce; 0 = no indirect lighting."; > = 1.0;
 
 uniform float EFX_SSGI_IndirectRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Indirect Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
         "Gather radius for the indirect lighting in normalized\n"
@@ -498,9 +498,9 @@ uniform float EFX_SSGI_IndirectColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "through)."; > = 0.5;
 
 uniform float EFX_SSGI_Spread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Spread & Scattering"; ui_min = 0.0; ui_max = 1.5; ui_step = 0.05; ui_tooltip =
-        "Widens gather and ray reach across deterministic, ray-traced\\n"
-        "and SSIL estimators. It also adds a bounded boost in dark\\n"
-        "receiver regions; midtones and highlights taper to neutral.\\n"
+        "Widens gather and ray reach across deterministic, ray-traced\n"
+        "and SSIL estimators. It also adds a bounded boost in dark\n"
+        "receiver regions; midtones and highlights taper to neutral.\n"
         "0 disables both spread adjustments."; > = 0.0;
 
 
