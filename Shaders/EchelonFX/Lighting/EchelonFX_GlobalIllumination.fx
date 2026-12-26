@@ -350,25 +350,24 @@ uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Il
 // never the current sample directions. Zero disables each modifier.
 uniform float EFX_SSGI_GatherSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Controls how strongly light survives distance inside Radius.\n"
-        "Higher values flatten radial and view-distance attenuation,\n"
-        "creating a broader, more visible indirect-light spread."; > = 0.0;
+        "Higher values broaden deterministic gathers and extend both\n"
+        "primary and secondary ray lengths in the RT/SSIL paths."; > = 0.0;
 uniform float EFX_SSGI_GatherScatter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Scatter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls cross-surface light transfer by relaxing luminance-edge\n"
-        "weighting. Hard sky rejection and geometric depth tests remain\n"
-        "active, while Emitter Gather also softens its source gate."; > = 0.0;
+        "Broadens diffuse RT/SSIL ray directions toward a uniform\n"
+        "hemisphere and widens the glossy VNDF lobe. It also softens\n"
+        "secondary-hit transfer. 0 preserves each path's base sampling."; > = 0.0;
 uniform float EFX_SSGI_GatherSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Smoothness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Eases validated temporal history and gather-radius transitions.\n"
-        "Emitter Gather also uses it to broaden secondary-bounce filtering.\n"
-        "Primary deterministic gather radiance stays full-resolution so\n"
-        "reduced-resolution mip filtering cannot mix sky and geometry."; > = 0.0;
+        "Broadens RT/SSIL hit-radiance reconstruction and increases\n"
+        "validated temporal feedback. It also eases deterministic\n"
+        "gather-radius/history transitions and emitter bounce filtering."; > = 0.0;
 uniform float EFX_SSGI_GatherSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Reduces bilateral depth falloff across nearby geometry\n"
-        "differences for more continuous light transfer. Large depth\n"
-        "discontinuities and all sky samples remain rejected."; > = 0.0;
+        "Softens bilateral depth rejection and widens RT/SSIL march\n"
+        "hit thickness for more tolerant intersections. Sky escapes\n"
+        "remain explicitly rejected as geometry hits."; > = 0.0;
 uniform float EFX_SSGI_GatherLightingAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Lighting Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Adapts gathered-light energy to the receiver's scene luminance.\n"
-        "Dark regions receive a gentler indirect contribution; brighter\n"
-        "regions retain more. 0 leaves gathered radiance unchanged."; > = 0.0;
+        "Adapts deterministic, ray-traced and SSIL indirect energy to\n"
+        "the receiver's scene luminance. Dark regions receive a gentler\n"
+        "contribution; brighter regions retain more. 0 is neutral."; > = 0.0;
 
 uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Color Bleed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls chroma only: 0 converts indirect radiance to\n"
@@ -603,23 +602,23 @@ uniform bool EFX_SSGI_OverrideRT < ui_category = "Ray Tracing"; ui_category_togg
         "its local Ray Length and Jitter Pattern are used. When\n"
         "disabled, the Framework controls ray tracing and supplies\n"
         "those shared parameters.";  ui_category_closed = 1;> = false;
-uniform int EFX_SSGI_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Diffuse Rays\0Diffuse Rays + Hit Bounce\0Temporal Diffuse Rays\0Glossy VNDF Rays\0"; ui_tooltip =
+uniform int EFX_SSGI_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Diffuse Rays\0Diffuse Rays + Hit Bounce\0Temporal Diffuse Rays\0Glossy VNDF Rays\0Two-Bounce Diffuse Path Tracing\0"; ui_tooltip =
         "Selects the stochastic indirect-light estimator. Hit Bounce\n"
-        "adds a depth- and normal-aware secondary neighborhood gather.\n"
-        "Temporal and Glossy VNDF modes use validated motion history\n"
-        "when available, otherwise they use the current estimate."; > = 0;
+        "adds a filtered neighborhood around each primary hit. Two-Bounce\n"
+        "Path Tracing launches a second diffuse screen-space ray from\n"
+        "the primary hit. Temporal modes use validated motion history."; > = 0;
 uniform float EFX_SSGI_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Local override for the shared Ray Tracing ray march reach\n"
-        "multiplier. Applies only while 'Override Ray Tracing' is\n"
-        "enabled; otherwise the framework global from 'EchelonFX |\n"
-        "Framework' is inherited."; > = 1.0;
+        "Local override for the shared Ray Tracing reach multiplier.\n"
+        "It scales both the primary and secondary segments of Two-Bounce\n"
+        "Path Tracing. Applies only while Override Ray Tracing is enabled;\n"
+        "otherwise the Framework's shared value is inherited."; > = 1.0;
 
 uniform int EFX_SSGI_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
-        "Off disables temporal decorrelation and keeps the phase\n"
-        "frame-stable. Interleaved Gradient selects the procedural\n"
-        "IGN phase and enables frame-to-frame golden-ratio\n"
-        "rotation. Blue Noise selects the shared blue-noise phase\n"
-        "and enables the same rotation."; > = 0;
+        "Off keeps primary and secondary path samples frame-stable.\n"
+        "Interleaved Gradient uses the procedural IGN phase with\n"
+        "golden-ratio frame rotation; Blue Noise uses the shared\n"
+        "blue-noise phase with the same rotation. Both path segments\n"
+        "derive their samples from this shared pattern."; > = 0;
 uniform int EFX_SSGI_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The controls\n"
         "below are implementation-specific ray-tracing parameters\n"
@@ -628,7 +627,13 @@ uniform int EFX_SSGI_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tr
         ""; > = 0;
 uniform float EFX_SSGI_HitBounceStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Hit Bounce Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales the geometry-filtered four-neighbor contribution\n"
-        "around each primary ray hit. 0 disables the secondary gather."; > = 0.5;
+        "around each primary ray hit in Diffuse Rays + Hit Bounce.\n"
+        "0 disables that neighborhood gather."; > = 0.5;
+uniform float EFX_SSGI_PathBounceStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Path Bounce Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Scales the second screen-space ray segment in Two-Bounce\n"
+        "Diffuse Path Tracing. The primary hit colour is used as a\n"
+        "bounded reflectance proxy because no material/albedo buffer\n"
+        "is exposed. 0 disables the secondary path segment."; > = 0.5;
 uniform float EFX_SSGI_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Spatial Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Strength of the depth-aware bilateral spatial filter\n"
         "applied to the temporally-resolved payload in the\n"
@@ -679,10 +684,10 @@ uniform float3 EFX_SSGI_SkyZenithColor < ui_category = "Ray Tracing"; ui_label =
         "directional environment gradient."; > = float3(0.0, 0.0, 0.0);
 
 uniform float EFX_SSGI_MultiBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Multi-Bounce"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Adds bounded previous-frame GI at validated ray hits.\n"
-        "Motion, depth, frame and normal checks reject uncertain\n"
-        "history. This is a screen-space feedback approximation,\n"
-        "not complete multi-bounce path tracing."; > = 0.0;
+        "Adds bounded previous-frame GI at validated primary ray hits.\n"
+        "Motion, depth, frame and normal checks reject uncertain history.\n"
+        "This temporal screen-space reuse is distinct from the explicit\n"
+        "second ray segment in Two-Bounce Diffuse Path Tracing."; > = 0.0;
 
 uniform bool EFX_SSGI_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
         "When enabled, this effect uses its own Sampling Policy\n"
@@ -944,6 +949,31 @@ float3 EFX_SSGI_ApplyHDRSourceCurve(float3 source)
     const float3 conditioned = lerp(
         channelMapped, luminanceMapped, saturate(EFX_SSGI_HDRChromaPreservation));
     return lerp(source, conditioned, blend);
+}
+
+// Artistic diffuse-lobe broadening shared by primary RT rays, secondary
+// path segments and SSIL. At scatter=0 this returns the original cosine-ray
+// generator exactly. Increasing scatter blends toward a uniform-hemisphere
+// direction while remaining above the geometric surface.
+float3 EFX_SSGI_ScatteredCosineDirection(float2 xi, float3 normal,
+                                        float3 tangent, float3 bitangent,
+                                        float scatter)
+{
+    const float amount = saturate(scatter);
+    if (amount <= 0.0)
+        return EFX_RT_CosineDirection(xi, normal, tangent, bitangent);
+
+    const float cosineTheta = saturate(xi.x);
+    const float sineTheta = sqrt(max(1.0 - cosineTheta * cosineTheta, 0.0));
+    const float phi = 6.28318530718 * xi.y;
+    const float3 uniformDirection = normalize(
+        normal * cosineTheta
+        + tangent * (sineTheta * cos(phi))
+        + bitangent * (sineTheta * sin(phi)));
+    const float3 cosineDirection = EFX_RT_CosineDirection(
+        xi, normal, tangent, bitangent);
+    return EFX_SafeNormalize(lerp(
+        cosineDirection, uniformDirection, 0.65 * amount));
 }
 
 float EFX_SSGI_SoftEmitterWeight(float luminance, float threshold, float softKnee)
@@ -1424,7 +1454,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     // deterministic gather may move without reading GI history.
     const bool giSpatialFlowNeeded = positionSpace != 0;
     const bool giTemporalFlowNeeded = rtEnableResolved
-        && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3)
+        && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4)
         && EFX_SSGI_HistoryWeight > 0.0;
     if (giActive && EFX_SSGI_CameraResponse > 0.0
         && (giSpatialFlowNeeded || giTemporalFlowNeeded)
@@ -1581,13 +1611,18 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // one more direction. Step counts 8/12/16/24 keep the front-load
             // near-origin density while extending the far reach at Ultra for
 
+            const bool rtPathMode = (EFX_SSGI_RTImplementation == 4);
             int rtRays = (quality == 0) ? 1 : ((quality == 1) ? 2 : ((quality == 2) ? 4 : 8));
             // Reuse the original clamped ray-count denominator for both
             // post-loop normalizations; keep division semantics unchanged.
             const float rtRayDenominator = max((float)rtRays, 1.0);
             int rtSteps = (quality == 0) ? 8 : ((quality == 1) ? 12 : ((quality == 2) ? 16 : 24));
             rtSteps = EFX_AdaptiveSampleCount(rtSteps, min(4, rtSteps), samplingPolicyResolved, EFX_PerceptualBudgetComplexity(giEdgeComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength), EFX_SSGI_FrameTimeMs, asTargetMs, asMinRatio);
-            primaryRTWork = rtRays * rtSteps;
+            // Reserve a second, lower-cost march only for the explicit path
+            // tracer. The max-tier cost is 8 * (24 + 8) = 256 depth steps,
+            // matching the existing Ultra combined-march budget.
+            const int secondarySteps = max(rtSteps / 3, 2);
+            primaryRTWork = rtRays * (rtSteps + (rtPathMode ? secondarySteps : 0));
             // Screen-radius footprint converted to a view-space reach at the
             // receiver depth, scaled by the Ray Length multiplier (the
             // documented mapping; the Radius control's gather meaning is
@@ -1599,7 +1634,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // 0 the factor is 1.0 (bit-identical). The magnitude lift rides the
             // composite payload (spreadBoost below), not the estimator input, so
             // the temporal history is not poisoned by the reach scaling.
-            float rayLen = EFX_SSGI_Radius * 2.0 * giTanV * max(centerDepth, 0.05) * rtState.rayLength * (1.0 + EFX_SSGI_Spread * 0.5);
+            float rayLen = EFX_SSGI_Radius * 2.0 * giTanV * max(centerDepth, 0.05)
+                * rtState.rayLength * (1.0 + EFX_SSGI_Spread * 0.5)
+                * (1.0 + 0.5 * saturate(EFX_SSGI_GatherSpread));
             // Bent-normal hemisphere centering (the shared Lighting-family
             // bent-normal bus): recenter the diffuse/glossy hemisphere on
             // the least-occluded direction behind the guidance slider. The
@@ -1679,7 +1716,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // instead and fall back to the cosine direction only when
                     // the sample drops below the surface.
                     float3 viewDir = EFX_SafeNormalize(giPosC);
-                    float roughProxy = saturate(EFX_SSGI_RTRoughness);
+                    float roughProxy = saturate(EFX_SSGI_RTRoughness
+                        + 0.75 * saturate(EFX_SSGI_GatherScatter)
+                        * (1.0 - EFX_SSGI_RTRoughness));
                     float3 sampledNormal = EFX_RT_VNDFNormal(xi, -viewDir, hemisphereNormal, roughProxy * roughProxy);
                     float3 vndfDir = reflect(viewDir, sampledNormal);
                     rayDir = (dot(vndfDir, hemisphereNormal) > 1.0e-3) ? vndfDir
@@ -1688,7 +1727,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 else
                 {
 #if EFX_FAST_SAMPLING_AVAILABLE
-                    if (EFX_SSGI_RTUseFAST)
+                    if (EFX_SSGI_RTUseFAST && EFX_SSGI_GatherScatter <= 0.0 && !rtPathMode)
                     {
                         const float2 disk = EFX_FAST_UniformCircleSample(
                             pos.xy, giFastTemporalActive
@@ -1700,14 +1739,16 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     else
 #endif
                     {
-                        rayDir = EFX_RT_CosineDirection(xi, hemisphereNormal, tangent, bitangent);
+                        rayDir = EFX_SSGI_ScatteredCosineDirection(
+                            xi, hemisphereNormal, tangent, bitangent, EFX_SSGI_GatherScatter);
                     }
                 }
                 // Stride-consistent hit band from the ray's own depth travel,
                 // floored so the first strides cannot miss a grazing surface
                 // through a sub-texel band.
                 float strideZ = abs(rayDir.z) * rayLen / (float)rtSteps;
-                float thicknessZ = max(strideZ * 1.25, 1.0e-3);
+                float thicknessZ = max(strideZ * 1.25
+                    * (1.0 + 2.0 * saturate(EFX_SSGI_GatherSoftness)), 1.0e-3);
                 EFX_RT_MarchResult march = EFX_RT_MarchView(giPosC, rayDir, rayLen, rtSteps, thicknessZ,
                     giTanV, giTanH, 2, (quality == 0) ? 1 : 0, 1); // Two bisection steps refine the hit interval before color sampling.
                 if (march.hit && !march.sky)
@@ -1729,13 +1770,16 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // (coneSpread 0, bit-identical to the shipped behavior).
                     float coneSpread = (EFX_SSGI_RTImplementation == 3) ? EFX_SSGI_RTRoughness : 0.0;
                     float coneLodTerm = coneSpread * hitScreenDist * 0.5;
-                    float hitLod = clamp(log2(max((hitScreenDist + coneLodTerm) / 2.0, 1.0)), 0.0, 5.0);
+                    float hitLod = clamp(
+                        log2(max((hitScreenDist + coneLodTerm) / 2.0, 1.0))
+                        + 1.5 * saturate(EFX_SSGI_GatherSmoothness), 0.0, 5.0);
                     float3 hitColor = tex2Dlod(EFX_RT_SceneMipsLinear, float4(march.uv, 0.0, hitLod)).rgb;
                     float hitDepth = 1.0;
                     float hitNormalValid = 0.0;
                     float3 hitNormal = 0.0.xxx;
                     if (EFX_SSGI_MultiBounce > 0.0
-                        || (EFX_SSGI_RTImplementation == 1 && EFX_SSGI_HitBounceStrength > 0.0))
+                        || (EFX_SSGI_RTImplementation == 1 && EFX_SSGI_HitBounceStrength > 0.0)
+                        || (rtPathMode && EFX_SSGI_PathBounceStrength > 0.0))
                     {
                         EFX_SSGI_ReconstructNormal(march.uv, giTanV, giTanH,
                                                    hitDepth, hitNormal, hitNormalValid);
@@ -1807,12 +1851,15 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                             {
                                 const float relativeDepthDelta = abs(bounceDepth - hitDepth)
                                     / max(max(bounceDepth, hitDepth), 0.02);
-                                const float depthTolerance = max(0.005, 0.01 + EFX_SSGI_DepthBias);
+                                const float depthTolerance = max(0.005, 0.01 + EFX_SSGI_DepthBias)
+                                    * (1.0 + 2.0 * saturate(EFX_SSGI_GatherSoftness));
                                 const float depthWeight = exp2(-relativeDepthDelta / depthTolerance);
                                 const float3 bouncePos = EFX_RT_ViewPos(
                                     bounceUV, bounceDepth, giTanV, giTanH);
                                 const float3 bounceDirection = EFX_SafeNormalize(bouncePos - hitPos);
-                                const float outgoingWeight = max(dot(hitNormal, bounceDirection), 0.0);
+                                const float baseOutgoingWeight = max(dot(hitNormal, bounceDirection), 0.0);
+                                const float outgoingWeight = lerp(baseOutgoingWeight,
+                                    sqrt(saturate(baseOutgoingWeight)), saturate(EFX_SSGI_GatherScatter));
                                 const float distanceWeight = rcp(
                                     1.0 + length(bouncePos - hitPos) * 8.0);
                                 const float bounceWeight = depthWeight
@@ -1820,7 +1867,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                                 const float bounceScreenDist = length(bounceUV - march.uv)
                                     * max(BUFFER_WIDTH, BUFFER_HEIGHT);
                                 const float bounceLod = clamp(
-                                    log2(max(bounceScreenDist / 2.0, 1.0)), 0.0, 5.0);
+                                    log2(max(bounceScreenDist / 2.0, 1.0))
+                                    + 1.5 * saturate(EFX_SSGI_GatherSmoothness), 0.0, 5.0);
                                 const float3 bounceColor = tex2Dlod(
                                     EFX_RT_SceneMipsLinear, float4(bounceUV, 0.0, bounceLod)).rgb;
                                 bounceAccum += EFX_SSGI_ApplyColorBleed(
@@ -1831,6 +1879,81 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                         if (bounceWeightSum > EFX_EPSILON)
                             radiance += (bounceAccum / bounceWeightSum)
                                 * EFX_SSGI_HitBounceStrength * (1.0 - march.t);
+                    }
+                    if (rtPathMode && EFX_SSGI_PathBounceStrength > 0.0
+                        && hitNormalValid > 0.5)
+                    {
+                        const float3 hitPos = EFX_RT_ViewPos(
+                            march.uv, hitDepth, giTanV, giTanH);
+                        float3 secondaryTangent, secondaryBitangent;
+                        EFX_RT_TangentFrame(
+                            hitNormal, secondaryTangent, secondaryBitangent);
+
+                        // Continue the R2 sequence from the shared jitter phase.
+                        // This means Off remains frame-stable, while IGN and
+                        // Blue Noise decorrelate both path segments together.
+                        const float2 secondaryXi = EFX_RT_SampleXi(
+                            jitter, ray + rtRays);
+                        const float3 secondaryDirection =
+                            EFX_SSGI_ScatteredCosineDirection(
+                                secondaryXi, hitNormal, secondaryTangent,
+                                secondaryBitangent, EFX_SSGI_GatherScatter);
+
+                        // Reuse the exact primary reach after the shared Ray
+                        // Length and Gather Spread multipliers have resolved.
+                        const float secondaryRayLength = rayLen * 0.65;
+                        const float secondaryStrideZ = abs(secondaryDirection.z)
+                            * secondaryRayLength / (float)secondarySteps;
+                        const float secondaryThicknessZ = max(
+                            secondaryStrideZ * 1.25
+                            * (1.0 + 2.0 * saturate(EFX_SSGI_GatherSoftness)),
+                            1.0e-3);
+                        const float3 secondaryOrigin = hitPos
+                            + hitNormal * max(secondaryRayLength * 0.0025, 1.0e-4);
+                        const EFX_RT_MarchResult secondaryMarch = EFX_RT_MarchView(
+                            secondaryOrigin, secondaryDirection, secondaryRayLength,
+                            secondarySteps, secondaryThicknessZ, giTanV, giTanH,
+                            2, (quality == 0) ? 1 : 0, 1);
+
+                        float3 secondaryRadiance = 0.0.xxx;
+                        if (secondaryMarch.hit && !secondaryMarch.sky)
+                        {
+                            const float secondaryScreenDist = length(
+                                secondaryMarch.uv - march.uv)
+                                * max(BUFFER_WIDTH, BUFFER_HEIGHT);
+                            const float secondaryLod = clamp(
+                                log2(max(secondaryScreenDist / 2.0, 1.0))
+                                + 1.5 * saturate(EFX_SSGI_GatherSmoothness),
+                                0.0, 5.0);
+                            const float3 secondaryColor = tex2Dlod(
+                                EFX_RT_SceneMipsLinear,
+                                float4(secondaryMarch.uv, 0.0, secondaryLod)).rgb;
+                            secondaryRadiance = EFX_SSGI_ApplyColorBleed(
+                                secondaryColor, EFX_SSGI_ColorBleed)
+                                * (1.0 - secondaryMarch.t);
+                        }
+                        else if (secondaryMarch.sky
+                            && (any(EFX_SSGI_SkyColor > 0.0)
+                                || any(EFX_SSGI_SkyZenithColor > 0.0)))
+                        {
+                            const float secondaryElevation =
+                                saturate(secondaryDirection.y * 0.5 + 0.5);
+                            secondaryRadiance = lerp(
+                                EFX_SSGI_SkyColor, EFX_SSGI_SkyZenithColor,
+                                secondaryElevation) * (1.0 - secondaryMarch.t);
+                        }
+
+                        // The post-process has no material/albedo buffer.
+                        // Use a bounded primary-hit colour proxy for surface
+                        // reflectance so this two-segment estimate cannot
+                        // multiply unbounded display radiance at each bounce.
+                        const float3 pathReflectance = saturate(
+                            EFX_SSGI_ApplyColorBleed(
+                                hitColor, EFX_SSGI_ColorBleed));
+                        const float3 secondBounce = pathReflectance
+                            * secondaryRadiance * EFX_SSGI_PathBounceStrength
+                            * (1.0 - march.t) * 0.65;
+                        radiance += secondBounce;
                     }
                     radiance = (EFX_SSGI_ContributionLimit > 0.0)
                         ? min(radiance, max(EFX_Luma(hitColor), 0.0).xxx
@@ -1880,9 +2003,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             }
             rtHitFraction = hitCount / rtRayDenominator;
             rtMeanHitT = hitTAccum / max(hitCount, 1.0);
-            if (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3)
+            if (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4)
             {
-                // Temporal Diffuse Rays and Glossy VNDF Rays: resolve the validated history
+                // Temporal Diffuse Rays, Glossy VNDF Rays and Two-Bounce Path Tracing: resolve the validated history
                 // through the shared motion-vector contract and blend it
                 // under the History Weight. A rejected or expired history
                 // (no publication, invalid vector, failed confidence,
@@ -1912,13 +2035,19 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                         EFX_TimeNormalizedHistoryWeight(EFX_SSGI_HistoryWeight, EFX_SSGI_FrameTimeMs),
                         EFX_SSGI_AdaptiveFeedback, EFX_SSGI_MotionDecay, EFX_SSGI_CatmullRomHistory);
                     temporalSupport = history.a;
+                    // Smoothness increases the response of validated history
+                    // without changing its motion/depth acceptance tests.
+                    const float historyFeedback = lerp(
+                        history.a,
+                        smoothstep(0.0, 0.70, history.a),
+                        saturate(EFX_SSGI_GatherSmoothness));
                     // Oklab affects only a validated, nonzero history blend.
                     // Saturation also keeps out-of-range preset values bounded.
-                    const float3 linearBlend = lerp(indirect, history.rgb, history.a);
+                    const float3 linearBlend = lerp(indirect, history.rgb, historyFeedback);
                     const float oklabBlend = saturate(EFX_SSGI_OklabTemporal);
-                    if (oklabBlend > 0.0 && history.a > 0.0)
+                    if (oklabBlend > 0.0 && historyFeedback > 0.0)
                         indirect = lerp(linearBlend,
-                            EFX_OklabLerp(indirect, history.rgb, history.a), oklabBlend);
+                            EFX_OklabLerp(indirect, history.rgb, historyFeedback), oklabBlend);
                     else
                         indirect = linearBlend;
                 }
@@ -2280,14 +2409,16 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // Apply receiver-scene adaptation before temporal storage so history
         // and the displayed gather contain the same luminance-conditioned signal.
         // This optional response does not alter depth or sample selection.
-        if (!rtEnableResolved && EFX_SSGI_GatherLightingAdaptation > 0.0)
+        float giLightingAdaptation = 1.0;
+        if (EFX_SSGI_GatherLightingAdaptation > 0.0)
         {
             const float receiverSceneLuma = saturate(EFX_Luma(max(src.rgb, 0.0)));
             const float sceneLightResponse = lerp(
                 0.35, 1.0, smoothstep(0.015, 0.65, receiverSceneLuma));
-            indirect *= lerp(
+            giLightingAdaptation = lerp(
                 1.0, sceneLightResponse,
                 saturate(EFX_SSGI_GatherLightingAdaptation));
+            indirect *= giLightingAdaptation;
         }
         // Per-radiance-tap frame tags continue to reduce history support at
         // disocclusions; validated depth and motion remain the acceptance gate.
@@ -2369,20 +2500,27 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // the SSIL ray length so higher Spread pushes the indirect-light rays
         // further (1.5 full-scale -> 1.75x reach) without changing the ray/step
         // counts. At Spread = 0 the factor is 1.0 (bit-identical).
-        float ssilRayLen = max(EFX_SSGI_IndirectRadius, 0.001) * 2.0 * giTanV * max(centerDepth, 0.05) * (1.0 + EFX_SSGI_Spread * 0.5);
-        float ssilThicknessZ = max(ssilRayLen / (float)ssilSteps * 1.25, 1.0e-3);
+        float ssilRayLen = max(EFX_SSGI_IndirectRadius, 0.001) * 2.0
+            * giTanV * max(centerDepth, 0.05) * rtState.rayLength
+            * (1.0 + EFX_SSGI_Spread * 0.5)
+            * (1.0 + 0.5 * saturate(EFX_SSGI_GatherSpread));
+        float ssilThicknessZ = max(ssilRayLen / (float)ssilSteps * 1.25
+            * (1.0 + 2.0 * saturate(EFX_SSGI_GatherSoftness)), 1.0e-3);
         float3 ssilAccum = 0.0;
         float ssilHitCount = 0.0;
         [loop] for (int r = 0; r < ssilRays; ++r)
         {
             float2 xi = EFX_RT_SampleXi(ssilJitter, r);
-            float3 rayDir = EFX_RT_CosineDirection(xi, giNormal, ssilTangent, ssilBitangent);
+            float3 rayDir = EFX_SSGI_ScatteredCosineDirection(
+                xi, giNormal, ssilTangent, ssilBitangent, EFX_SSGI_GatherScatter);
             EFX_RT_MarchResult march = EFX_RT_MarchView(giPosC, rayDir, ssilRayLen, ssilSteps, ssilThicknessZ,
                 giTanV, giTanH, 2, 0, 1); // Two bisection steps refine the hit interval before color sampling.
             if (march.hit && !march.sky)
             {
                 float ssilHitScreenDist = length(march.uv - giSpatialUV) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
-                float ssilHitLod = clamp(log2(max(ssilHitScreenDist / 2.0, 1.0)), 0.0, 5.0);
+                float ssilHitLod = clamp(
+                    log2(max(ssilHitScreenDist / 2.0, 1.0))
+                    + 1.5 * saturate(EFX_SSGI_GatherSmoothness), 0.0, 5.0);
                 float3 hitColor = tex2Dlod(EFX_RT_SceneMipsLinear, float4(march.uv, 0.0, ssilHitLod)).rgb;
                 // Distance attenuation (the SSIL lineage's smoothstep falloff):
                 // near hits contribute full strength, far hits fade through a
@@ -2442,7 +2580,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // roughly 1/(1 - History Weight) frames - a documented
             // interaction, not a corruption (the accumulated form is still
             // the correct full indirect field).
-            indirect += (ssilAccum / ssilHitCount) * EFX_SSGI_IndirectIntensity * ssilEmphasis;
+            indirect += (ssilAccum / ssilHitCount) * EFX_SSGI_IndirectIntensity
+                * ssilEmphasis * giLightingAdaptation;
     }
     }
     // Diagnostic handoff: the effect-specific view renders the estimator's
@@ -2452,8 +2591,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     float3 payload = (debugMode == 6)
         ? (rtEnableResolved
             ? float3(saturate(EFX_Luma(indirect) * 4.0),
-                     (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3) ? temporalSupport : rtHitFraction,
-                     (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3) ? EFX_SSGI_HistoryWeight * temporalSupport : rtMeanHitT)
+                     (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4) ? temporalSupport : rtHitFraction,
+                     (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4) ? EFX_SSGI_HistoryWeight * temporalSupport : rtMeanHitT)
             : float3(saturate(EFX_Luma(indirect) * 4.0), diagnosticWeightSum / diagnosticTapsF, diagnosticEdgeSum / diagnosticTapsF))
         : indirect;
     result = float4(payload, region);
@@ -2872,7 +3011,7 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         && EFX_SSGI_CameraResponse > 0.0
         && EFX_SSGI_HistoryWeight > 0.0;
     const bool temporalHistoryActive = deterministicGatherHistory
-        || (rtEnableResolved && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3));
+        || (rtEnableResolved && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4));
     float3 storedPayload = (temporalHistoryActive
                             && EFX_SSGI_HistoryWeight > 0.0 && stored.a > 0.0 && debugMode != 6)
         ? EFX_RT_TemporalStoreClamp(stored.rgb, uv, EFX_SSGI_TemporalPoint, EFX_SSGI_HistoryClamp)
