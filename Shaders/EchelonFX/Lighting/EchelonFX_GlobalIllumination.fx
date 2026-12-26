@@ -1158,9 +1158,10 @@ float4 EFX_SSGI_ResolveGatherRadiance(float2 previousUV,
             }
 
             // Ease the validated support rather than the raw feedback amount.
-            // This fades history continuously as valid previous-frame coverage
-            // appears/disappears, without lagging the current spatial radius.
-            float gatherSupport = saturate(support);
+            // Preserve the adaptive-feedback reduction already applied above;
+            // only retime the support term as valid coverage changes.
+            const float rawGatherSupport = saturate(support);
+            float gatherSupport = rawGatherSupport;
             if (EFX_SSGI_GatherSmoothness > 0.0)
             {
                 const float smoothSupport = smoothstep(
@@ -1168,7 +1169,8 @@ float4 EFX_SSGI_ResolveGatherRadiance(float2 previousUV,
                 gatherSupport = lerp(
                     gatherSupport, smoothSupport, saturate(EFX_SSGI_GatherSmoothness));
             }
-            result = float4(history, min(saturate(feedbackCeiling * gatherSupport), 0.95));
+            feedback *= gatherSupport / max(rawGatherSupport, EFX_EPSILON);
+            result = float4(history, min(saturate(feedback), 0.95));
         }
     }
     return result;
