@@ -5952,7 +5952,7 @@ def validate(root: Path) -> dict[str, Any]:
             if eid == "EchelonFX_GlobalIllumination":
                 normalized_temporal_src = re.sub(r"\s+", " ", src)
                 check("temporalSupport = history.a;" in src
-                      and "historyFeedback = lerp(history.a, smoothstep(0.0, 0.70, history.a), saturate(EFX_SSGI_GatherSmoothness))" in normalized_temporal_src
+                      and "historyFeedback = lerp( history.a, smoothstep(0.0, 0.70, history.a), saturate(EFX_SSGI_GatherSmoothness))" in normalized_temporal_src
                       and "lerp(indirect, history.rgb, historyFeedback)" in normalized_temporal_src,
                       f"{eid}: Gather Smoothness must shape the shared resolve's final history support, while zero preserves the helper's history.a feedback exactly")
             else:
