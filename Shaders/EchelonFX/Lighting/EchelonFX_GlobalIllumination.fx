@@ -934,8 +934,13 @@ float3 EFX_SSGI_ApplyHDRSourceCurve(float3 source)
 
     const float sourceLuma = max(EFX_Luma(nonnegative), 0.0);
     const float mappedLuma = EFX_SSGI_HDRMapScalar(sourceLuma);
-    const float3 luminanceMapped = nonnegative
-        * (mappedLuma / max(sourceLuma, 1.0e-5));
+    // Limit the uniform chroma scale by the brightest channel. Without
+    // this second bound, a saturated color with low Rec.709 luminance could
+    // exceed the scalar 16x ceiling after the luminance-derived rescale.
+    const float chromaScale = min(
+        mappedLuma / max(sourceLuma, 1.0e-5),
+        16.0 / max(max(nonnegative.r, max(nonnegative.g, nonnegative.b)), 1.0e-5));
+    const float3 luminanceMapped = nonnegative * chromaScale;
     const float3 conditioned = lerp(
         channelMapped, luminanceMapped, saturate(EFX_SSGI_HDRChromaPreservation));
     return lerp(source, conditioned, blend);
