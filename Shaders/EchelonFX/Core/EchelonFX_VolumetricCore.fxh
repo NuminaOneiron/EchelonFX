@@ -176,7 +176,7 @@ float EFX_VCore_HGPhase(float cosTheta, float asymmetry)
 {
     float a2 = asymmetry * asymmetry;
     float denom = 1.0 + a2 - 2.0 * asymmetry * cosTheta;
-    return (1.0 - a2) / pow(max(denom, EFX_EPSILON), 1.5);
+    return (1.0 - a2) / pow(abs(max(denom, EFX_EPSILON)), 1.5);
 }
 
 // HG-modulated light response: multiplies the response by the HG phase
