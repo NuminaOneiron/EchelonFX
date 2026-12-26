@@ -3354,6 +3354,10 @@ float4 EFX_SSR_SampleReducedTracePayload(
 void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolution,
                           out float4 payloadOut, out float4 normalOut)
 {
+    // Neutral defaults make every output path explicit to FXC, including
+    // paths that return before the selected trace implementation executes.
+    payloadOut = 0.0.xxxx;
+    normalOut = float4(2.0, 2.0, -1.0, -1.0);
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
@@ -4194,6 +4198,9 @@ float4 EFX_SSR_BuildRoughDepthGuide(float4 pos,float2 uv,bool quarter)
 void EFX_SSR_RoughFilterEstimatePS(float4 pos:SV_Position,float2 uv:TEXCOORD,
     out float4 guideOut:SV_Target0,out float4 radianceOut:SV_Target1,bool quarter)
 {
+    // The guide and radiance targets are valid even on every early-out path.
+    guideOut = float4(1.0, 0.0, 0.0, 1.0);
+    radianceOut = 0.0.xxxx;
     const int requested=quarter?EFX_KERNEL_RESOLUTION_QUARTER:EFX_KERNEL_RESOLUTION_HALF;
     const float4 fw0=EFX_Kernel_Texel(0),fw2=EFX_Kernel_Texel(2);
     const bool fwActive=EFX_Kernel_FrameworkActive(fw0,EFX_SSR_FrameCount);
