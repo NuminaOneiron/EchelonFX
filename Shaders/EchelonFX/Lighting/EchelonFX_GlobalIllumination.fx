@@ -368,10 +368,10 @@ uniform float EFX_SSGI_GatherSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "G
         "differences; use sparingly near silhouettes to avoid light leak.\n"
         "0 preserves the existing depth rejection."; > = 0.0;
 uniform float EFX_SSGI_GatherLightingAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Lighting Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Adapts gathered-light energy to its own tone-mapped luminance.\n"
-        "Higher values quiet weak, low-level glow and preserve stronger\n"
-        "sources, helping the gather remain natural across dark and bright\n"
-        "lighting. 0 leaves gathered radiance unchanged."; > = 0.0;
+        "Adapts gathered-light energy to the receiver's tone-mapped\n"
+        "scene luminance. Dark scene regions receive less indirect light;\n"
+        "brighter regions retain more of the gathered contribution.\n"
+        "0 leaves gathered radiance unchanged."; > = 0.0;
 
 uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Color Bleed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls chroma only: 0 converts indirect radiance to\n"
@@ -2096,9 +2096,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // this frame. The default 0 is an exact no-op.
         if (!rtEnableResolved && EFX_SSGI_GatherLightingAdaptation > 0.0)
         {
-            const float gatherLightLuma = saturate(EFX_Luma(max(indirect, 0.0)));
+            const float receiverSceneLuma = saturate(EFX_Luma(max(src.rgb, 0.0)));
             const float sceneLightResponse = lerp(
-                0.35, 1.0, smoothstep(0.015, 0.65, gatherLightLuma));
+                0.35, 1.0, smoothstep(0.015, 0.65, receiverSceneLuma));
             indirect *= lerp(
                 1.0, sceneLightResponse,
                 saturate(EFX_SSGI_GatherLightingAdaptation));
