@@ -907,7 +907,7 @@ float EFX_SSGI_HDRMapScalar(float source)
     else if (EFX_SSGI_HDRCurve == 3)
     {
         // A simple midtone lift/compression curve with an adjustable exponent.
-        mapped = pow(max(x, 0.0), clamp(EFX_SSGI_HDRGamma, 0.25, 1.5));
+        mapped = pow(abs(max(x, 0.0)), clamp(EFX_SSGI_HDRGamma, 0.25, 1.5));
     }
     else
     {
@@ -928,27 +928,27 @@ float EFX_SSGI_HDRMapScalar(float source)
 float3 EFX_SSGI_ApplyHDRSourceCurve(float3 source)
 {
     const float blend = saturate(EFX_SSGI_HDRLightmap);
-    if (blend <= 0.0)
-        return source;
+    float3 result = source;
+    if (blend > 0.0)
+    {
+        const float3 nonnegative = max(source, 0.0);
+        const float3 channelMapped = float3(
+            EFX_SSGI_HDRMapScalar(nonnegative.r),
+            EFX_SSGI_HDRMapScalar(nonnegative.g),
+            EFX_SSGI_HDRMapScalar(nonnegative.b));
 
-    const float3 nonnegative = max(source, 0.0);
-    const float3 channelMapped = float3(
-        EFX_SSGI_HDRMapScalar(nonnegative.r),
-        EFX_SSGI_HDRMapScalar(nonnegative.g),
-        EFX_SSGI_HDRMapScalar(nonnegative.b));
-
-    const float sourceLuma = max(EFX_Luma(nonnegative), 0.0);
-    const float mappedLuma = EFX_SSGI_HDRMapScalar(sourceLuma);
-    // Limit the uniform chroma scale by the brightest channel. Without
-    // this second bound, a saturated color with low Rec.709 luminance could
-    // exceed the scalar 16x ceiling after the luminance-derived rescale.
-    const float chromaScale = min(
-        mappedLuma / max(sourceLuma, 1.0e-5),
-        16.0 / max(max(nonnegative.r, max(nonnegative.g, nonnegative.b)), 1.0e-5));
-    const float3 luminanceMapped = nonnegative * chromaScale;
-    const float3 conditioned = lerp(
-        channelMapped, luminanceMapped, saturate(EFX_SSGI_HDRChromaPreservation));
-    return lerp(source, conditioned, blend);
+        const float sourceLuma = max(EFX_Luma(nonnegative), 0.0);
+        const float mappedLuma = EFX_SSGI_HDRMapScalar(sourceLuma);
+        // Limit the uniform chroma scale by the brightest channel.
+        const float chromaScale = min(
+            mappedLuma / max(sourceLuma, 1.0e-5),
+            16.0 / max(max(nonnegative.r, max(nonnegative.g, nonnegative.b)), 1.0e-5));
+        const float3 luminanceMapped = nonnegative * chromaScale;
+        const float3 conditioned = lerp(
+            channelMapped, luminanceMapped, saturate(EFX_SSGI_HDRChromaPreservation));
+        result = lerp(source, conditioned, blend);
+    }
+    return result;
 }
 
 // Artistic diffuse-lobe broadening shared by primary RT rays, secondary
@@ -960,20 +960,20 @@ float3 EFX_SSGI_ScatteredCosineDirection(float2 xi, float3 normal,
                                         float scatter)
 {
     const float amount = saturate(scatter);
-    if (amount <= 0.0)
-        return EFX_RT_CosineDirection(xi, normal, tangent, bitangent);
-
-    const float cosineTheta = saturate(xi.x);
-    const float sineTheta = sqrt(max(1.0 - cosineTheta * cosineTheta, 0.0));
-    const float phi = 6.28318530718 * xi.y;
-    const float3 uniformDirection = normalize(
-        normal * cosineTheta
-        + tangent * (sineTheta * cos(phi))
-        + bitangent * (sineTheta * sin(phi)));
-    const float3 cosineDirection = EFX_RT_CosineDirection(
-        xi, normal, tangent, bitangent);
-    return EFX_SafeNormalize(lerp(
-        cosineDirection, uniformDirection, 0.65 * amount));
+    float3 result = EFX_RT_CosineDirection(xi, normal, tangent, bitangent);
+    if (amount > 0.0)
+    {
+        const float cosineTheta = saturate(xi.x);
+        const float sineTheta = sqrt(max(1.0 - cosineTheta * cosineTheta, 0.0));
+        const float phi = 6.28318530718 * xi.y;
+        const float3 uniformDirection = normalize(
+            normal * cosineTheta
+            + tangent * (sineTheta * cos(phi))
+            + bitangent * (sineTheta * sin(phi)));
+        result = EFX_SafeNormalize(lerp(
+            result, uniformDirection, 0.65 * amount));
+    }
+    return result;
 }
 
 float EFX_SSGI_SoftEmitterWeight(float luminance, float threshold, float softKnee)
@@ -1219,7 +1219,7 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
                                 ? EFX_SSGI_FrameTimeMs : 16.6667;
                             const float frameScale = clamp(frameTimeMs / 16.6667, 0.25, 4.0);
                             const float historyWeight = min(
-                                pow(saturate(EFX_SSGI_HistoryWeight), frameScale), 0.95);
+                                pow(abs(saturate(EFX_SSGI_HistoryWeight)), frameScale), 0.95);
                             float feedbackCeiling = historyWeight * saturate(EFX_SSGI_CameraResponse);
                             if (positionSpace == 3)
                                 feedbackCeiling *= EFX_CameraProjection_MotionWeightedFactor(
@@ -2389,7 +2389,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // A power-shaped inverse-distance kernel yields a stronger,
             // continuous spread response without moving the sample positions.
             const float baseDistanceFalloff = rcp(1.0 + giDistance * 8.0);
-            float giDistFalloff = pow(max(baseDistanceFalloff, 1.0e-4),
+            float giDistFalloff = pow(abs(max(baseDistanceFalloff, 1.0e-4)), 
                 lerp(1.0, 0.35, saturate(EFX_SSGI_GatherSpread)));
             // Depth bias: a tolerance subtracted from the depth difference so
             // curved or rough surfaces do not over-reject their own bleeding
@@ -2430,7 +2430,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 float lumaEdgeWeight = rcp(1.0 + lumaDifference * EFX_SSGI_EdgeProtection);
                 // Power shaping gives Scatter a wide response range while the
                 // separate depth/sky test still controls geometric eligibility.
-                lumaEdgeWeight = pow(max(lumaEdgeWeight, 1.0e-4),
+                lumaEdgeWeight = pow(abs(max(lumaEdgeWeight, 1.0e-4)), 
                     lerp(1.0, 0.20, saturate(EFX_SSGI_GatherScatter)));
                 // Gather-confidence diagnostics (view 6): the weights that actually
                 // applied, accumulated over accepted taps only (uniform-coherent
