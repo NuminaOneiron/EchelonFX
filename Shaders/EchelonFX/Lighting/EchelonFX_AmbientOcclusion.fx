@@ -1459,11 +1459,13 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                     float sampleDepth = useMip ? EFX_RT_HiZSample(sampleScreenPos, lodG) : EFX_SampleDepth(sampleScreenPos);
                     float3 samplePos = EFX_RT_ViewPos(sampleScreenPos, sampleDepth, tanVG, tanHG);
                     float3 sampleDelta = samplePos - posCG;
-                    float sampleDist = max(length(sampleDelta), 1.0e-5);
+                    float sampleDist = length(sampleDelta);
                     // The wedge the sample subtends: from the front
                     // horizon (the visible surface point) to the
                     // assumed back face (the thickness push-out).
-                    float3 frontDir = sampleDelta / sampleDist;
+                    // Keep the denominator strictly positive on the only path that divides.
+                    float3 frontDir = (sampleDist > 1.0e-5)
+                        ? sampleDelta / sampleDist : 0.0.xxx;
                     float3 backDelta = sampleDelta - viewVecG * EFX_AO_GTAOThickness;
                     float3 backDir = backDelta / max(length(backDelta), 1.0e-5);
                     float phiF = EFX_AO_FastACos(saturate(dot(frontDir, viewVecG)));
@@ -1546,7 +1548,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
         // the 0.03 visibility floor) belongs to the arc-integral
         // lineage only - the multi-contact AO AO_TYPE=1 reference applies a
         // plain saturate, which the ao mapping below carries.
-        visibilityG = pow(max(1.0e-5, visibilityG), 0.8); // FinalValuePower 0.8
+        visibilityG = pow(abs(max(1.0e-5, visibilityG)), 0.8); // FinalValuePower 0.8
         visibilityG = max(0.03, visibilityG);
     }
     // Bent normal: the accumulated least-occluded direction when the arc
