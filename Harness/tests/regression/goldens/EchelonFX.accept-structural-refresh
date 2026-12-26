@@ -1,0 +1,11 @@
+Approved structural EchelonFX regression-golden refresh for feature/perceptual-sample-budgeting.
+
+Reason:
+- Perceptual Sample Budgeting appends Framework control texel 15 and adds one shared half-resolution R16F salience target/pass.
+- Six adaptive consumers (AO, GI, Reflections, Virtual Lights, Volumetric Fog and Volumetric Dust) consume the map only for inherited Depth/Edge Adaptive or Hybrid Adaptive policies.
+- Strength defaults to 0; at 0 the classifier exits before reading scene color or depth, consumers do not sample the map, and the original sample-budget complexity is returned unchanged.
+- Existing effect and technique identities remain unchanged. DOF and Adaptive Lens remain outside this adaptive-sampling consumer set.
+- The candidate changes the golden structural inventory and static cost metrics: 156 -> 157 passes, 1,285 -> 1,292 total samples/pixel, and 21,083 -> 21,194 estimated ALU weight. The performance-threshold gate passed; resource-budget and cross-effect texture-collision audits passed.
+- Full compile/permutation coverage, source/UI/architecture audits and stress gates passed. No representative game-scene capture pairs were available, so visual tolerance remains skipped; this approval does not claim a visual comparison.
+
+This marker is one-time authorization for the repository's structural refresh validator. The workflow must regenerate the candidate from its live report, confirm regression.goldens is the sole failing gate, rerun the complete compile/regression/stress suite against the refreshed golden, and commit only if that recheck succeeds.
