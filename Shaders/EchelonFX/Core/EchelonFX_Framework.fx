@@ -986,7 +986,8 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                           EFX_Framework_USRRTemporalReuse,
                           EFX_Framework_USRRSpatialReuse,
                           EFX_Framework_USRRRadius);
-    else outColor = float4(EFX_Framework_USRRDepthThreshold, EFX_Framework_USRRMotionConfidence, 0.0, 0.0);
+    else // slot 14: USRR depth threshold and motion confidence.
+        outColor = float4(EFX_Framework_USRRDepthThreshold, EFX_Framework_USRRMotionConfidence, 0.0, 0.0);
     return outColor;
 }
 
