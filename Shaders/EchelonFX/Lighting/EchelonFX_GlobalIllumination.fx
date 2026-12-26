@@ -1991,7 +1991,11 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     float emitterLod = clamp(
                         (emitterBaseLod + saturate(EFX_SSGI_GatherSmoothness))
                         * emitterMipConfidence, 0.0, 5.0);
-                    float3 neighbor = tex2Dlod(EFX_RT_SceneMipsLinear, float4(emitterUV, 0.0, emitterLod)).rgb;
+                    // Evaluate the source gate and primary emitted radiance
+                    // from the full-resolution backbuffer. The half-resolution
+                    // color pyramid can average small bright sources below the
+                    // threshold before the emitter gather ever sees them.
+                    float3 neighbor = EFX_SampleColor(emitterUV).rgb;
                     float neighborLuma = EFX_Luma(neighbor);
                     // Gather-confidence diagnostics (view 6): the depth weights
                     // that actually applied, over accepted taps (the shared
