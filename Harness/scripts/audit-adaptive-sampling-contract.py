@@ -200,6 +200,36 @@ def audit(root: Path) -> int:
             f"{effect}: exactly one guarded salience read must feed its inherited spatial/hybrid budget paths",
         )
 
+        # The salience texture is a single extra read, so keep it behind
+        # each consumer's actual work gate. This preserves the exact default
+        # budget while avoiding a fetch on neutral, rejected or RT-idle pixels.
+        sample_call = "perceptualSalience = EFX_PerceptualBudgetSample(uv);"
+        sample_index = source.find(sample_call)
+        if effect == "AmbientOcclusion":
+            active_index = source.find("if (aoActive && region > 0.0)")
+            require(active_index >= 0 and sample_index > active_index,
+                    f"{effect}: salience must be sampled only inside the contribution/depth-region gate")
+        elif effect == "GlobalIllumination":
+            active_index = source.find("if (giActive)")
+            require(active_index >= 0 and sample_index > active_index,
+                    f"{effect}: salience must be sampled only inside the active receiver gate")
+        elif effect == "Reflections":
+            active_index = source.find("if (ssrActive)")
+            surface_gate_index = source.find("if (targetGate <= 0.0)")
+            require(active_index >= 0 and surface_gate_index >= 0
+                    and sample_index > surface_gate_index,
+                    f"{effect}: salience must be sampled only after the active receiver and surface-target gates")
+        elif effect == "VolumetricFog":
+            active_index = source.find("const bool fogPerceptualBudgetPath =")
+            require(active_index >= 0 and sample_index > active_index
+                    and "fogDepth > fogStart" in source[active_index:sample_index]
+                    and "fogHeightMask > EFX_EPSILON" in source[active_index:sample_index],
+                    f"{effect}: salience must be fetched only for an active scattered or RT path inside the fog depth/height span")
+        elif effect == "VolumetricDust":
+            active_index = source.find("if (rtState.enabled && rtState.rayLength > 0.0 && dustAmount > 0.0")
+            require(active_index >= 0 and sample_index > active_index,
+                    f"{effect}: salience must be sampled only inside the non-empty path-traced lighting gate")
+
         if effect == "VirtualLights" and kind == "budget":
             require(
                 "const float4 EFX_FW9AS = needsFrameworkAdaptiveBudget ? fw9 : 0.0.xxxx;" in source,

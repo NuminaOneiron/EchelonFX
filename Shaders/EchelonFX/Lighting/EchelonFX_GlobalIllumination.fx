@@ -1245,8 +1245,6 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_SSGI_OverrideAS, EFX_SSGI_SamplingPolicy, EFX_SSGI_TargetFrameTimeMs, EFX_SSGI_MinimumBudgetRatio, EFX_SSGI_DepthRejectThreshold, EFX_FWActive, EFX_FW6AS, EFX_FW9AS, EFX_FW15AS);
     const int samplingPolicyResolved = adaptiveState.policy;
     float perceptualSalience = 0.5;
-    if (adaptiveState.perceptualBudgetStrength > 0.0)
-        perceptualSalience = EFX_PerceptualBudgetSample(uv);
     // The frame-time guard's budget resolution: while Override Adaptive
     // Sampling is off, the FRAMEWORK's own global target and floor (its
     // Adaptive Sampling group: texel 6.w and texel 9.y) drive the guard - the
@@ -1345,6 +1343,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     float temporalSupport = 0.0;
     if (giActive)
     {
+        if (adaptiveState.perceptualBudgetStrength > 0.0)
+            perceptualSalience = EFX_PerceptualBudgetSample(uv);
+
         // The backbuffer sample rides inside the active gate so inactive
         // pixels (Intensity 0 without debug 6, sky far plane, out-of-range
         // depth) skip the fetch entirely — one backbuffer fetch saved per

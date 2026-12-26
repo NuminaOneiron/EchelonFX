@@ -1597,8 +1597,6 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_Dust_OverrideAS, EFX_Dust_SamplingPolicy, EFX_Dust_TargetFrameTimeMs, EFX_Dust_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS, EFX_FW15AS);
     const int samplingPolicyResolved = adaptiveState.policy;
     float perceptualSalience = 0.5;
-    if (depthState.usable && adaptiveState.perceptualBudgetStrength > 0.0)
-        perceptualSalience = EFX_PerceptualBudgetSample(uv);
 
     if (!depthState.usable)
     {
@@ -2206,6 +2204,9 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     if (rtState.enabled && rtState.rayLength > 0.0 && dustAmount > 0.0
         && (rtLightingStrength > 0.0 || debugMode == 11))
     {
+        if (adaptiveState.perceptualBudgetStrength > 0.0)
+            perceptualSalience = EFX_PerceptualBudgetSample(uv);
+
         // Ray/step budget (the quality ladder, scaled by the resolved adaptive
         // sampling policy): rays 2/2/3/4 and steps 3/4/6/8 from Performance
         // through Ultra - bounded fetch counts comparable to the fog's

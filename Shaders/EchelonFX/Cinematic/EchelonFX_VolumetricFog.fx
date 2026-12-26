@@ -976,8 +976,6 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     const float asTargetMs   = adaptiveState.targetFrameTimeMs;
     const float asMinRatio   = adaptiveState.minimumBudgetRatio;
     float perceptualSalience = 0.5;
-    if (depthState.usable && adaptiveState.perceptualBudgetStrength > 0.0)
-        perceptualSalience = EFX_PerceptualBudgetSample(uv);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Fog_OverrideDD, EFX_Fog_DebandMode, EFX_Fog_DebandStrength, EFX_Fog_DebandThreshold, EFX_Fog_DebandSampling, EFX_Fog_DitherMode, EFX_Fog_DitherStrength, EFX_Fog_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Unusable depth: every implementation fundamentally requires the depth
     // buffer, so the documented neutral fallback returns the untouched frame
@@ -1334,6 +1332,15 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
             saturate(fogHeight * (1.0 + fogHeightBoundaryOffset)), EFX_EPSILON);
         fogHeightMask = smoothstep(0.0, fadeEnd, saturate(uv.y));
     }
+ 
+    const bool fogPerceptualBudgetPath =
+        (EFX_Fog_Implementation == 3 && fogScatteringActive)
+        || (rtState.enabled && rtState.rayLength > 0.0
+            && (rtLightingStrength > 0.0 || debugMode == 13));
+    if (adaptiveState.perceptualBudgetStrength > 0.0
+        && fogPerceptualBudgetPath && fogDepth > fogStart
+        && fogHeightMask > EFX_EPSILON)
+        perceptualSalience = EFX_PerceptualBudgetSample(uv);
 
     if (EFX_Fog_Implementation == 1)
     {

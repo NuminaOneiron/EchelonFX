@@ -3397,8 +3397,6 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
     const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_SSR_OverrideAS, EFX_SSR_SamplingPolicy, EFX_SSR_TargetFrameTimeMs, EFX_SSR_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS, EFX_FW15AS);
     const int samplingPolicyResolved = adaptiveState.policy;
     float perceptualSalience = 0.5;
-    if (depthState.usable && adaptiveState.perceptualBudgetStrength > 0.0)
-        perceptualSalience = EFX_PerceptualBudgetSample(uv);
 
     float centerDepth = EFX_SampleDepth(uv);
     // Uniform-control-flow derivative: the Adaptive Thickness core consumes this
@@ -3503,6 +3501,8 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
             normalOut = float4(EFX_RT_OctEncode(normal), -1.0, -1.0);
             return;
         }
+        if (adaptiveState.perceptualBudgetStrength > 0.0)
+            perceptualSalience = EFX_PerceptualBudgetSample(uv);
         // Geometry edge masking rides the same region factor as the Surface
         // Target gate: one multiply for the whole layer, shared by every
         // implementation, and skipped entirely while the control is 0.

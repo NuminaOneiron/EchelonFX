@@ -1646,8 +1646,6 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     // Centralized depth-range resolution through the shared kernel contract.
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_AO_OverrideDepth, EFX_AO_DepthLayer, EFX_AO_DepthNear, EFX_AO_DepthFar, EFX_AO_DepthCull, EFX_AO_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     float perceptualSalience = 0.5;
-    if (depthState.usable && adaptiveState.perceptualBudgetStrength > 0.0)
-        perceptualSalience = EFX_PerceptualBudgetSample(uv);
     const int quality = EFX_Kernel_Quality(EFX_AO_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, EFX_FWActive, (int)EFX_FW2.a);
     if (!depthState.usable)
@@ -1737,6 +1735,9 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     float edgeComplexity = 1.0;
     if (aoActive && region > 0.0)
     {
+        if (adaptiveState.perceptualBudgetStrength > 0.0)
+            perceptualSalience = EFX_PerceptualBudgetSample(uv);
+
         // Resolve projection lazily: the RT sky fast path does not need
         // view-space tangents. HBAO+, GTAO and ray tracing share the same
         // camera model; the first active consumer resolves it for the pixel.
