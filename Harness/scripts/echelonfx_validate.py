@@ -6813,7 +6813,11 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the implementation combo must carry the four documented density models (Distance, Homogeneous, Depth Band, Scattered; the Height Fog and God Rays implementations are retired - the light shaft belongs outside this fog-only effect)")
             # Both user-facing descriptions must identify the four models.
             fog_technique_start = src.find("technique EchelonFX_VolumetricFog")
-            fog_technique_header = src[fog_technique_start:fog_technique_start + 900] if fog_technique_start >= 0 else ""
+            fog_technique_open = src.find("{", fog_technique_start) if fog_technique_start >= 0 else -1
+            fog_technique_header = (
+                src[fog_technique_start:fog_technique_open]
+                if fog_technique_open > fog_technique_start else ""
+            )
             check(all(name in fog_technique_header for name in (
                       "Distance Fog", "Homogeneous Fog", "Depth Band Fog", "Scattered Fog")),
                   f"{eid}: the technique tooltip must name all four selectable density models")
