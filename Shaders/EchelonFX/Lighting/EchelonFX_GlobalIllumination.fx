@@ -1097,12 +1097,12 @@ void EFX_SSGI_PrepareGatherHistory(float2 uv, float receiverDepth,
     }
 }
 
-// Resolve gathered radiance using the exact same reprojected previous-depth
-// taps used by the radius filter. Each radiance texel must carry the previous
-// frame tag independently; a missing/depth-rejected tap reduces support rather
-// than invalidating the other three. This avoids comparing a reprojected
-// previous receiver against depth sampled at that coordinate in the CURRENT
-// frame, which is not the same surface after camera motion.
+// Resolve gathered radiance using the motion-reprojected receiver footprint
+// prepared above. Each radiance texel carries the previous frame tag
+// independently; a missing/depth-rejected tap reduces support rather than
+// invalidating the other three. The previous receiver depth is read from the
+// prior-frame metadata, never approximated from the CURRENT depth buffer at
+// previousUV (which would identify a different surface after camera motion).
 float4 EFX_SSGI_ResolveGatherRadiance(float2 previousUV,
                                      float4 previousDepthWeights,
                                      float3 currentRadiance,
@@ -1835,19 +1835,12 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // The luma-to-color blend gives Color Bleed a consistent meaning
         // across all deterministic gather variants.
         float edgeAware = (EFX_SSGI_Implementation == 3 || EFX_SSGI_Implementation == 4) ? 1.0 : 0.0;
-        // Depth-proportional radius: scale the screen-space radius by 1/depth
-        // so the view-space gather reach is consistent at all depths (matching
-        // the AO approach and giving the deterministic gather the same
-        // depth-aware reach the RT path achieves through its view-space ray
-        // length). The 0.02 floor prevents division by zero on the near plane.
-        // Spread geometry reach (the linear-trace BounceSpread lineage): scales
-        // the deterministic gather's depth radius so higher Spread widens the
-        // neighbor reach (1.5 full-scale -> 1.75x radius) without changing the
-        // tap count or the Radius control's gather meaning. At Spread = 0 the
-        // factor is 1.0 (bit-identical).
-        // View Space and the Receiver-Tangent mode share the same receiver-depth scale to keep the
-        // reconstructed view-space reach consistent. Screen Space omits that
-        // correction so the sampling footprint remains fixed on the display.
+        // EFX_SampleDepth returns normalized linear depth (0 = near, 1 = far).
+        // Multiplying by receiver depth makes nearer surfaces use a smaller
+        // screen-space footprint and bounds the offsets by Gather Radius.
+        // Screen Space intentionally remains display-fixed. The existing
+        // Spread & Scattering control still scales this radius independently;
+        // Gather Spread below shapes its attenuation without moving samples.
         float depthScale = (positionSpace == 2) ? 1.0 : max(centerDepth, 0.02);
         float depthRadius = EFX_SSGI_Radius * depthScale * (1.0 + EFX_SSGI_Spread * 0.5);
         // Implementation 2 (Diffuse Color Bleed) widens the gather radius
