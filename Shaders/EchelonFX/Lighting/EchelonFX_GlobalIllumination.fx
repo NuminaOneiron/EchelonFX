@@ -407,11 +407,11 @@ uniform float EFX_SSGI_HDRLightmap < __UNIFORM_SLIDER_FLOAT1 ui_category = "Glob
         "0 preserves the original backbuffer exactly; 1 applies\n"
         "the full conditioned result. This cannot recover true\n"
         "scene-linear radiance from a display-encoded image."; > = 0.0;
-uniform int EFX_SSGI_HDRCurve < ui_category = "Global Illumination"; ui_label = "HDR Source Curve"; ui_type = "combo"; ui_items = "Bounded Inverse Reinhard\0Soft Highlight Lift\0Exponential Inverse\0Power-Law Lift\0Filmic Highlight Expansion\0"; ui_tooltip =
+uniform int EFX_SSGI_HDRCurve < ui_category = "Global Illumination"; ui_label = "HDR Source Curve"; ui_type = "combo"; ui_items = "Bounded Inverse Reinhard\0Soft Highlight Lift\0Exponential Inverse\0Power-Law Lift\0Rational Highlight Expansion\0"; ui_tooltip =
         "Selects the source-to-pseudo-HDR transfer function. Inverse\n"
         "Reinhard retains the existing highlight recovery; Soft Lift\n"
         "is restrained; Exponential expands near-white values; Power\n"
-        "Law lifts midtones; Filmic Expansion gives a gentler shoulder.\n"
+        "Law lifts midtones; Rational Expansion gives a gentler shoulder.\n"
         "None reconstructs the game's original scene-linear radiance."; > = 0;
 uniform float EFX_SSGI_HDRExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR Exposure"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
         "Exposure compensation in EV, applied before the selected\n"
@@ -419,7 +419,7 @@ uniform float EFX_SSGI_HDRExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Glob
         "values lift the source before conditioning. 0 is neutral."; > = 0.0;
 uniform float EFX_SSGI_HDRWhitePoint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR White Point"; ui_min = 1.01; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Highlight reference for Inverse Reinhard, Exponential\n"
-        "Inverse and Filmic Expansion. The 1.10 default preserves\n"
+        "Inverse and Rational Expansion. The 1.10 default preserves\n"
         "the original inverse-Reinhard mapping; higher values\n"
         "soften expansion around display white."; > = 1.1;
 uniform float EFX_SSGI_HDRCurveStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR Curve Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
