@@ -245,6 +245,12 @@ uniform float EFX_SSGI_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global
         "untouched (the effect-specific diagnostic view keeps the\n"
         "estimator for tuning)."; > = 0.25;
 
+uniform float EFX_SSGI_Spread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Spread & Scattering"; ui_min = 0.0; ui_max = 1.5; ui_step = 0.05; ui_tooltip =
+        "Widens gather and ray reach across deterministic, ray-traced\n"
+        "and SSIL estimators. It also adds a bounded boost in dark\n"
+        "receiver regions; midtones and highlights taper to neutral.\n"
+        "0 disables both spread adjustments."; > = 0.0;
+
 // Camera projection is independent of the Ray Tracing enable switch: both the
 // deterministic gather and the optional ray-traced estimator share one
 // aspect-correct projection. The View Space path can use depth-validated temporal
@@ -497,11 +503,7 @@ uniform float EFX_SSGI_IndirectColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "= full color bleeding (the neighbor\\'s hue carries\n"
         "through)."; > = 0.5;
 
-uniform float EFX_SSGI_Spread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Spread & Scattering"; ui_min = 0.0; ui_max = 1.5; ui_step = 0.05; ui_tooltip =
-        "Widens gather and ray reach across deterministic, ray-traced\n"
-        "and SSIL estimators. It also adds a bounded boost in dark\n"
-        "receiver regions; midtones and highlights taper to neutral.\n"
-        "0 disables both spread adjustments."; > = 0.0;
+
 
 
 
