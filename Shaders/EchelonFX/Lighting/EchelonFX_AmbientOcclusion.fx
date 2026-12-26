@@ -2073,7 +2073,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                             if (hzDepthDiff > 0.0 && hzDepthDiff < hzMaxThickness)
                             {
                                 float hzW = (1.0 - hzDepthDiff / hzMaxThickness);
-                                hzW = hzW * hzW * pow(saturate(1.0 - hzT), 1.2) * 1.4;
+                                hzW = hzW * hzW * pow(abs(saturate(1.0 - hzT)), 1.2) * 1.4;
                                 hzOcclusion = saturate(hzOcclusion + hzW);
                                 break;
                             }
