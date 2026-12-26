@@ -6495,6 +6495,7 @@ def validate(root: Path) -> dict[str, Any]:
                 ("int", "EFX_SSGI_Implementation"), ("int", "EFX_SSGI_Quality"),
                 ("int", "EFX_SSGI_Resolution"),
                 ("float", "EFX_SSGI_Strength"), ("float", "EFX_SSGI_Intensity"),
+                ("float", "EFX_SSGI_Spread"),
                 ("int", "EFX_SSGI_CameraProjectionHeader"),
                 ("int", "EFX_SSGI_PositioningSpace"), ("int", "EFX_SSGI_FOVSource"),
                 ("float", "EFX_SSGI_FieldOfView"), ("int", "EFX_SSGI_FieldOfViewAxis"),
@@ -6518,8 +6519,18 @@ def validate(root: Path) -> dict[str, Any]:
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must keep Implementation/Quality/Resolution, Camera Projection, Depth & Edge Protection, Gather & Response, and Scene Adaptation in order before shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 41,
-                  f"{eid}: the Global Illumination parent category must contain its 32 current declarations, including Resolution and the four reviewed subgroups")
+            check(src.count('ui_category = "Global Illumination"') == 42,
+                  f"{eid}: the Global Illumination parent category must contain 42 declarations, including shared Spread and the four reviewed subgroups")
+            spread_decl = re.search(
+                r"\buniform\s+float\s+EFX_SSGI_Spread\s*<(?P<meta>[^>]*)>\s*=\s*(?P<default>[^;]+);",
+                src, re.S,
+            )
+            check(
+                spread_decl is not None
+                and 'ui_category = "Global Illumination"' in spread_decl.group("meta")
+                and spread_decl.group("default").strip() == "0.0",
+                f"{eid}: shared Spread must remain a zero-default primary GI control",
+            )
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
             gather_zero_controls = ("GatherSpread", "GatherScatter", "GatherSmoothness", "GatherSoftness", "GatherLightingAdaptation")
             for control in gather_zero_controls:
