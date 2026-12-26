@@ -1601,11 +1601,12 @@ The effect provides two distinct estimator families. Ray-traced options are scre
 4. Multi-Scale Edge-Aware Indirect — three radial bands at 0.75×, 1.65× and 2.5×.
 5. Light-Source Emitter Gather — neighbors above Emitter Threshold contribute as emitters; non-emitter taps contribute zero.
 
-**Ray Tracing Implementation selector** — EFX_SSGI_RTImplementation — *Implementation* (4 estimators):
+**Ray Tracing Implementation selector** — EFX_SSGI_RTImplementation — *Implementation* (5 estimators):
 0. Diffuse Rays — cosine-hemisphere rays contribute validated hit radiance with distance falloff.
 1. Diffuse Rays + Hit Bounce — adds a bounded four-tap neighborhood estimate around each ray hit.
 2. Temporal Diffuse Rays — reprojects and accumulates validated ray estimates through the Framework motion-vector provider.
 3. Glossy VNDF Rays — samples the GGX visible-normal distribution for a roughness-shaped glossy indirect lobe.
+4. Two-Bounce Diffuse Path Tracing — traces a bounded second diffuse screen-space segment from a validated primary hit. The primary hit colour is a bounded reflectance proxy; this is not a material-aware full-scene path tracer.
 
 ### Global Illumination
 
@@ -1617,7 +1618,8 @@ The effect provides two distinct estimator families. Ray-traced options are scre
 - **EFX_SSGI_Radius** *(float/slider)* — **Gather Radius**: Screen-space gather footprint; View Space and Receiver-Tangent convert it to a depth-scaled view-space reach, with Receiver-Tangent additionally adapting each tap to the receiver-normal projection.
 - **EFX_SSGI_PositioningSpace** *(int/combo)* — **Sampling Footprint**: View Space uses a perspective-scaled camera-relative disc; Receiver-Tangent projects tap offsets along the receiver plane, contracting the footprint along the screen-space receiver normal at grazing angles; Screen Space keeps a display-fixed footprint. View Space and Receiver-Tangent retain depth-validated deterministic temporal stabilization; Screen Space bypasses deterministic gather history.
 - **EFX_SSGI_FOVSource**, **EFX_SSGI_FieldOfView** and **EFX_SSGI_FieldOfViewAxis** — **Camera Projection**: Select the Framework camera field of view or a local value and axis for view-space reconstruction used by the gather, ray march and SSIL stage.
-- **EFX_SSGI_CameraResponse**, **EFX_SSGI_GatherResponseSpeed** and **EFX_SSGI_GatherTransitionSmoothness** — **Gather Response**: Control camera-motion response, frame-time-normalized history response and the smooth transition between current and reprojected gather radii.
+- **EFX_SSGI_CameraResponse** — **Camera Movement Response**: Applies the shared camera-motion projection adjustment to the GI sampling footprint; 0 disables the response.
+- **EFX_SSGI_GatherSpread**, **EFX_SSGI_GatherScatter**, **EFX_SSGI_GatherSmoothness**, **EFX_SSGI_GatherSoftness** and **EFX_SSGI_GatherLightingAdaptation** — **Gather & Response**: Spread broadens attenuation and ray reach; Scatter broadens diffuse ray directions and glossy VNDF sampling; Smoothness widens hit-radiance reconstruction and validated history; Softness softens bilateral depth rejection and march thickness; Lighting Adaptation scales receiver-side response. All five default to 0 and preserve the baseline when disabled.
 - **EFX_SSGI_ColorBleed** *(float/slider)* — **Color Bleed**: Blends chroma from achromatic luminance to full source colour while preserving radiance luminance; it no longer acts as an energy control.
 - **EFX_SSGI_DepthFalloff** and **EFX_SSGI_DepthBias** — **Depth Rejection**: Control deterministic gather and SSIL bilateral rejection; Depth Bias does not alter the primary RT ray-march hit test.
 - **EFX_SSGI_EdgeProtection** *(float/slider)* — **Edge Protection**: Controls luminance-edge weighting in deterministic gathers; edge-aware variants apply the full response and other gather variants apply a reduced response.
@@ -1638,7 +1640,9 @@ The effect provides two distinct estimator families. Ray-traced options are scre
 ### Ray Tracing
 
 - **EFX_SSGI_OverrideRT** *(bool)* — **Override Ray Tracing**: When enabled, forces this effect's ray-marched GI on and uses its local Ray Length and Jitter Pattern. When disabled, the Framework global enable and shared ray parameters are used.
-- **EFX_SSGI_RTImplementation** *(int/combo)* and **EFX_SSGI_HitBounceStrength** — **Implementation / Hit Bounce**: Select the stochastic GI estimator and scale the optional depth- and normal-aware secondary gather. The gather validates neighbour depth and outgoing hemisphere.
+- **EFX_SSGI_RTImplementation** *(int/combo)* — **Implementation**: Selects one of the five screen-space ray estimators above.
+- **EFX_SSGI_HitBounceStrength** *(float/slider)* — **Hit Bounce Strength**: Scales the depth- and normal-aware neighborhood contribution in Diffuse Rays + Hit Bounce.
+- **EFX_SSGI_PathBounceStrength** *(float/slider)* — **Path Bounce Strength**: Scales the secondary screen-space ray in Two-Bounce Diffuse Path Tracing; 0 disables that segment. The primary hit colour is only a bounded reflectance proxy because no material/albedo buffer is exposed.
 - **EFX_SSGI_RTRayLength** *(float/slider)* — **Ray Length**: Local override for the Framework's shared ray-reach multiplier; used when Override Ray Tracing is enabled.
 - **EFX_SSGI_RTJitterPattern** *(int/combo)* — **Jitter Pattern**: Local override for the Framework's jitter source; used when Override Ray Tracing is enabled.
 - **EFX_SSGI_RTRoughness** *(float/slider)* — **Glossy Roughness**: Perceptual roughness of the Glossy VNDF Rays lobe.

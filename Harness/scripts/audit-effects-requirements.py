@@ -48,6 +48,7 @@ EFFECTS: dict[str, dict[str, Any]] = {
         "rt": [
             "Diffuse Rays", "Diffuse Rays + Hit Bounce",
             "Temporal Diffuse Rays", "Glossy VNDF Rays",
+            "Two-Bounce Diffuse Path Tracing",
         ],
         "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "Motion", "DD"],
     },

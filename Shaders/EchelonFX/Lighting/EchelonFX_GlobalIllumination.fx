@@ -1364,11 +1364,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     const bool rtEnableResolved = rtState.enabled;
     // Invalid hand-edited selector values degrade to camera-relative View Space.
     const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 3);
-    // Adaptive Sampling resolution (the shared override contract): texel 6.y
-    // carries the framework's global Adaptive Sampling master switch. Without
-    // the local override, a framework switch that is off resolves the policy
-    // to Fixed Quality (0); without the framework the local selection applies.
-    float4 EFX_FW6AS = EFX_Kernel_Texel(6);
+    // Read Framework adaptive settings only on the inherited route. A local
+    // override or inactive Framework uses local controls and needs no texel 6.
+    const float4 EFX_FW6AS = (!EFX_SSGI_OverrideAS && EFX_FWActive)
+        ? EFX_Kernel_Texel(6) : 0.0.xxxx;
     float4 EFX_FW9AS = 0.0.xxxx;
     // Global Illumination also consumes texel 9.z as the shared color-tap
     // rejection threshold, independently of the sample-budget policy. Read
@@ -3380,33 +3379,12 @@ technique EchelonFX_GlobalIllumination <
     enabled = false;
     ui_label = "EchelonFX | Global Illumination";
     ui_tooltip =
-        "****************************************************************\n"
-        "*               EchelonFX | Global Illumination                *\n"
-        "*                                                              *\n"
-        "* Description:                                                 *\n"
-        "*   Adds indirect diffuse illumination using visible scene     *\n"
-        "*   color and depth, with separate screen-space and ray-traced *\n"
-        "*   estimator paths.                                           *\n"
-        "*                                                              *\n"
-        "* Implementations:                                             *\n"
-        "* 1. Screen-Space Gather: Fast Neighborhood, Depth-Weighted    *\n"
-        "*    Gather, Diffuse Color Bleed, Edge-Aware Clamped Gather,   *\n"
-        "*    Multi-Scale Edge-Aware Indirect and Light-Source Emitter  *\n"
-        "*    Gather.                                                   *\n"
-        "*                                                              *\n"
-        "* 2. Ray-Traced GI: Diffuse Rays, Diffuse Rays + Hit Bounce,   *\n"
-        "*    Temporal Diffuse Rays and Glossy VNDF Rays.               *\n"
-        "*                                                              *\n"
-        "* 3. Optional SSIL: adds screen-space indirect-light sampling  *\n"
-        "*    using a quality-tier step budget.                         *\n"
-        "*                                                              *\n"
-        "* Usage:                                                       *\n"
-        "*   The main Implementation selector controls the screen-space *\n"
-        "*   gather. Ray-traced estimators are selected separately in   *\n"
-        "*   the Ray Tracing group. Requires usable game depth;         *\n"
-        "*   temporal modes require valid Framework motion data.        *\n"
-        "****************************************************************\n"
-    ;
+        "Adds screen-space indirect diffuse lighting from visible\n"
+        "scene colour and depth. Choose a deterministic gather or a\n"
+        "ray-marched estimator; Quality sets sample budgets and\n"
+        "Resolution selects the estimator grid. Results are limited\n"
+        "to visible on-screen geometry and the active depth region;\n"
+        "temporal modes need valid Framework motion data.";
     ui_category_order = "Global Illumination\0Indirect Lighting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {

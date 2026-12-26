@@ -1703,7 +1703,7 @@ def validate(root: Path) -> dict[str, Any]:
         "Edge-Aware Clamped Gather", "Multi-Scale Edge-Aware Indirect",
         "Light-Source Emitter Gather",
     ]
-    gi_rt_items = ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays"]
+    gi_rt_items = ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays", "Two-Bounce Diffuse Path Tracing"]
     ao_items = [
         "Compact SSAO", "Horizon-Weighted SSAO", "Multi-Radius SSAO",
         "Depth-Bilateral AO", "Short-Range Contact AO", "Ground-Truth GTAO",
@@ -4052,14 +4052,25 @@ def validate(root: Path) -> dict[str, Any]:
                 response_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_CameraResponse")
                 response_header_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader")
                 radius_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_Radius")
-                transition_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_GatherTransitionSmoothness")
                 rejection_header_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_RejectionHeader")
+                gather_spread_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_GatherSpread")
+                gather_scatter_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_GatherScatter")
+                gather_smoothness_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_GatherSmoothness")
+                gather_softness_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_GatherSoftness")
+                gather_adaptation_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_GatherLightingAdaptation")
+                color_bleed_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_ColorBleed")
                 adaptation_header_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_AdaptationHeader")
                 check(response_pos > max(projection_positions)
+                      and rejection_header_pos > response_pos
                       and response_header_pos > rejection_header_pos
                       and radius_pos > response_header_pos
-                      and transition_pos > radius_pos
-                      and adaptation_header_pos > transition_pos,
+                      and gather_spread_pos > radius_pos
+                      and gather_scatter_pos > gather_spread_pos
+                      and gather_smoothness_pos > gather_scatter_pos
+                      and gather_softness_pos > gather_smoothness_pos
+                      and gather_adaptation_pos > gather_softness_pos
+                      and color_bleed_pos > gather_adaptation_pos
+                      and adaptation_header_pos > color_bleed_pos,
                       f"{eid}: Camera Movement Response must follow Field of View Axis, then Depth & Edge Protection must precede Gather & Response and Scene Adaptation")
             if eid == "EchelonFX_AmbientOcclusion":
                 response_pos = _uniform_decl_pos(src, "float", "EFX_AO_CameraResponse")
@@ -4337,7 +4348,7 @@ def validate(root: Path) -> dict[str, Any]:
                     "EchelonFX_VolumetricFog": ["Screen-Space Path March", "Exponential-Stride Path March", "Long-Range Scatter Rays", "Hybrid Screen-Space + Volumetric", "Volumetric Path Tracing"],
                     "EchelonFX_VolumetricDust": ["Screen-Space Path March", "Exponential-Stride Path March", "Long-Range Scatter Rays", "Hybrid Screen-Space + Volumetric", "Volumetric Path Tracing"],
                     "EchelonFX_VirtualLights": ["Binary Occlusion Rays", "Standard Ray Tracing (Light-Shaft Occlusion)", "Volumetric Raymarching"],
-                    "EchelonFX_GlobalIllumination": ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays"],
+                    "EchelonFX_GlobalIllumination": ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays", "Two-Bounce Diffuse Path Tracing"],
                     "EchelonFX_AmbientOcclusion": ["Stochastic Contact Rays", "Long-Range Visibility Rays", "Exponential-March Contact Rays", "Hi-Z Visibility Rays", "Hemisphere Multi-Bounce Rays", "Temporal Contact Rays", "Temporal Hi-Z Visibility Rays"],
                 }
                 if eid in rt_technique_contracts:
@@ -5798,7 +5809,7 @@ def validate(root: Path) -> dict[str, Any]:
             # Ray Length, Temporal Jitter and Jitter Pattern are resolved
             # through EFX_Kernel_RTState. Camera projection is a separate
             # shared spatial contract where an effect exposes FOV source/axis controls.
-            "EchelonFX_GlobalIllumination": ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays"],
+            "EchelonFX_GlobalIllumination": ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays", "Two-Bounce Diffuse Path Tracing"],
             "EchelonFX_AmbientOcclusion": ["Stochastic Contact Rays", "Long-Range Visibility Rays", "Exponential-March Contact Rays", "Hi-Z Visibility Rays", "Hemisphere Multi-Bounce Rays", "Temporal Contact Rays", "Temporal Hi-Z Visibility Rays"],
         }
         if eid in rt_contracts and isinstance(src, str):
@@ -5938,8 +5949,15 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the temporal resolve must consume the shared validated-history helper (one validation chain for every consumer)")
             check(f"{pfx}OverrideMotion ? {pfx}MotionConfidence : -1.0" in src,
                   f"{eid}: the consumer confidence threshold must apply only while Override Motion Vectors is enabled (the -1 sentinel selects the contract default)")
-            check(re.search(r"lerp\([^,]+,\s*history\.(?:rgb|r),\s*history\.a\)", src) is not None,
-                  f"{eid}: the temporal blend must use the shared resolve's final feedback factor (History Weight scaled by the resample support and the optional adaptive/motion modulations inside the shared helper - a rejected history degrades to the current-frame estimate)")
+            if eid == "EchelonFX_GlobalIllumination":
+                normalized_temporal_src = re.sub(r"\s+", " ", src)
+                check("temporalSupport = history.a;" in src
+                      and "historyFeedback = lerp(history.a, smoothstep(0.0, 0.70, history.a), saturate(EFX_SSGI_GatherSmoothness))" in normalized_temporal_src
+                      and "lerp(indirect, history.rgb, historyFeedback)" in normalized_temporal_src,
+                      f"{eid}: Gather Smoothness must shape the shared resolve's final history support, while zero preserves the helper's history.a feedback exactly")
+            else:
+                check(re.search(r"lerp\([^,]+,\s*history\.(?:rgb|r),\s*history\.a\)", src) is not None,
+                      f"{eid}: the temporal blend must use the shared resolve's final feedback factor (History Weight scaled by the resample support and optional adaptive/motion modulation inside the shared helper)")
             # Temporal refinement controls (per-effect, neutral by
             # default: the shipped defaults reduce to the base history blend).
             check(re.search(r"uniform\s+int\s+" + pfx + r"HistoryClamp\s*<[^>]*ui_items\s*=\s*\"" + re.escape(clamp_items) + r"\"[^>]*>\s*=\s*0\s*;", src, re.S) is not None,
@@ -6382,7 +6400,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "Width = BUFFER_WIDTH;" in src
                   and "EFX_SSGI_History < pooled = false" in src,
                   f"{eid}: GI temporal and persistent history resources must remain full resolution while estimator scratch is reduced")
-            check("EFX_SSGI_DepthRejectThreshold" in src and src.count("if (depthWeight >= depthRejectResolved)") == 2
+            check("EFX_SSGI_DepthRejectThreshold" in src and src.count("if (neighborDepth < EFX_RT_SKY_Z && depthWeight >= depthRejectResolved)") == 2
                   and "if (depthWeight < depthRejectResolved) continue;" not in src
                   and "const float depthRejectResolved = adaptiveState.skipLowDepthWeightThreshold;" in src,
                   f"{eid}: low-contribution depth samples must be rejectable before color sampling through a positive if-guard (never a dynamic continue - the suite's loop-shape discipline), with the threshold routed through the centralized Adaptive Sampling state (OFF -> framework global texel 9.z, ON -> the local slider)")
@@ -6474,25 +6492,48 @@ def validate(root: Path) -> dict[str, Any]:
                 ("float", "EFX_SSGI_CameraResponse"),
                 ("int", "EFX_SSGI_RejectionHeader"), ("float", "EFX_SSGI_DepthFalloff"),
                 ("float", "EFX_SSGI_DepthBias"), ("float", "EFX_SSGI_EdgeProtection"),
-                ("float", "EFX_SSGI_ContributionLimit"),
+                ("float", "EFX_SSGI_ContributionLimit"), ("float", "EFX_SSGI_IndoorOutdoor"),
                 ("int", "EFX_SSGI_ResponseHeader"), ("float", "EFX_SSGI_Radius"),
-                ("float", "EFX_SSGI_ColorBleed"), ("float", "EFX_SSGI_GatherResponseSpeed"),
-                ("float", "EFX_SSGI_GatherTransitionSmoothness"),
+                ("float", "EFX_SSGI_GatherSpread"), ("float", "EFX_SSGI_GatherScatter"),
+                ("float", "EFX_SSGI_GatherSmoothness"), ("float", "EFX_SSGI_GatherSoftness"),
+                ("float", "EFX_SSGI_GatherLightingAdaptation"), ("float", "EFX_SSGI_ColorBleed"),
                 ("int", "EFX_SSGI_AdaptationHeader"), ("float", "EFX_SSGI_AlbedoExtraction"),
                 ("float", "EFX_SSGI_VegetationProtection"), ("float", "EFX_SSGI_BrightnessProtection"),
                 ("float", "EFX_SSGI_HDRLightmap"), ("int", "EFX_SSGI_HDRCurve"),
-                ("float", "EFX_SSGI_BrightnessAdaptive"), ("float", "EFX_SSGI_EmitterThreshold"),
-                ("float", "EFX_SSGI_EmitterSoftKnee"), ("float", "EFX_SSGI_EmitterGain"))]
+                ("float", "EFX_SSGI_HDRExposure"), ("float", "EFX_SSGI_HDRWhitePoint"),
+                ("float", "EFX_SSGI_HDRCurveStrength"), ("float", "EFX_SSGI_HDRGamma"),
+                ("float", "EFX_SSGI_HDRChromaPreservation"), ("float", "EFX_SSGI_BrightnessAdaptive"),
+                ("float", "EFX_SSGI_EmitterThreshold"), ("float", "EFX_SSGI_EmitterSoftKnee"),
+                ("float", "EFX_SSGI_EmitterGain"), ("float", "EFX_SSGI_EmitterBounce"))]
             ssgi_sampling_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_SamplingPolicy")
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must keep Implementation/Quality/Resolution, Camera Projection, Depth & Edge Protection, Gather & Response, and Scene Adaptation in order before shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 32,
+            check(src.count('ui_category = "Global Illumination"') == 41,
                   f"{eid}: the Global Illumination parent category must contain its 32 current declarations, including Resolution and the four reviewed subgroups")
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
-            rejection = src.find("if (depthWeight >= depthRejectResolved)")
-            color_fetch = src.find("tex2Dlod(EFX_RT_SceneMipsLinear", rejection)
-            check(rejection >= 0 and color_fetch > rejection, f"{eid}: depth rejection must execute before the expensive color fetch")
+            gather_zero_controls = ("GatherSpread", "GatherScatter", "GatherSmoothness", "GatherSoftness", "GatherLightingAdaptation")
+            for control in gather_zero_controls:
+                check(re.search(r"uniform\s+float\s+EFX_SSGI_" + control + r"\b\s*<[^>]*ui_min\s*=\s*0\.0;[^>]*ui_max\s*=\s*1\.0;[^>]*>\s*=\s*0\.0\s*;", src, re.S) is not None,
+                      f"{eid}: {control} must remain a 0-1 optional control with a neutral zero default")
+            check("lerp(1.0, 0.35, saturate(EFX_SSGI_GatherSpread))" in src
+                  and "lerp(1.0, 0.20, saturate(EFX_SSGI_GatherScatter))" in src
+                  and "saturate(EFX_SSGI_GatherSmoothness)" in src
+                  and "float localDepthSoftness = saturate(EFX_SSGI_GatherSoftness)" in src
+                  and "float giLightingAdaptation = 1.0;" in src
+                  and "if (EFX_SSGI_GatherLightingAdaptation > 0.0)" in src,
+                  f"{eid}: zero-valued Gather modifiers must preserve base distance, distribution, temporal, depth and lighting responses")
+            check("const float4 EFX_FW6AS = (!EFX_SSGI_OverrideAS && EFX_FWActive)" in src
+                  and "float4 EFX_FW6AS = EFX_Kernel_Texel(6);" not in src,
+                  f"{eid}: the Framework adaptive control texel must be fetched only when this effect inherits Adaptive Sampling")
+            check("EFX_CompositeScoping(blendMode, opacity, region, giPresence," in src
+                  and "EFX_Kernel_FilmGrainDelta(EFX_SSGI_OverrideGrain" in src
+                  and "EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta)" in src
+                  and "EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 8, saturate(region * giPresence))" in src,
+                  f"{eid}: local blend, film grain and debanding must be scoped to the active GI contribution; global settings remain Framework-owned when overrides are off")
+            rejection = src.find("if (neighborDepth < EFX_RT_SKY_Z && depthWeight >= depthRejectResolved)")
+            color_fetch = src.find("EFX_SSGI_ApplyHDRSourceCurve(EFX_SampleColor(sampleUV).rgb)", rejection)
+            check(rejection >= 0 and color_fetch > rejection, f"{eid}: depth rejection must execute before the full-resolution source-color fetch")
             # Region-first neutral bypass contract: the region gate resolves
             # before the estimator through the bit-identical pre-sampled-depth
             # form (no duplicate receiver-depth fetch), Intensity 0 and
@@ -6532,7 +6573,7 @@ def validate(root: Path) -> dict[str, Any]:
             # mean depth weight that no debug view ever displayed); with ray
             # tracing the slot carries the ray hit fraction and mean
             # normalized hit distance instead - real intermediates either way.
-            check("float3(saturate(EFX_Luma(indirect) * 4.0), diagnosticWeightSum / diagnosticTapsF, diagnosticEdgeSum / diagnosticTapsF)" in src and "float3(saturate(EFX_Luma(indirect) * 4.0),\n                     (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3) ? temporalSupport : rtHitFraction," in src.replace("\r", "") or ("(EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3) ? temporalSupport : rtHitFraction" in src and "diagnosticWeightSum / diagnosticTapsF" in src), f"{eid}: the effect-specific diagnostic slot must carry the real radiance magnitude plus the gather-confidence weights (deterministic), the ray hit fraction and mean hit distance (ray tracing), or the temporal resample support and applied history blend (temporal implementation)")
+            check("float3(saturate(EFX_Luma(indirect) * 4.0), diagnosticWeightSum / diagnosticTapsF, diagnosticEdgeSum / diagnosticTapsF)" in src and "float3(saturate(EFX_Luma(indirect) * 4.0),\n                     (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4) ? temporalSupport : rtHitFraction," in src.replace("\r", "") or ("(EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4) ? temporalSupport : rtHitFraction" in src and "diagnosticWeightSum / diagnosticTapsF" in src), f"{eid}: the effect-specific diagnostic slot must carry the real radiance magnitude plus the gather-confidence weights (deterministic), the ray hit fraction and mean hit distance (ray tracing), or the temporal resample support and applied history blend (temporal implementation)")
             # Neutral-default response controls (settings-contract completion):
             # the falloff scale must map its midpoint to exactly 1.0, the bias
             # must subtract from the depth difference, the edge coefficient
