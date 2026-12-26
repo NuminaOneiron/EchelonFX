@@ -257,14 +257,14 @@ float EFX_Grain_AnimatedEnergy(float2 cell, float phase, float2 salt)
     const float seedA = frac(frame * 0.6180339887) * 256.0;
     const float hashA = EFX_Deband_Hash12(
         cell + salt + float2(seedA, seedA * 0.754877666));
-    const float valueA = pow(max(hashA, 0.0), 2.2) - (1.0 / 3.2);
+    const float valueA = pow(abs(max(hashA, 0.0)), 2.2) - (1.0 / 3.2);
     float result = valueA;
     if (!(phase <= 0.0))
     {
         const float seedB = frac((frame + 1.0) * 0.6180339887) * 256.0;
         const float hashB = EFX_Deband_Hash12(
             cell + salt + float2(seedB, seedB * 0.754877666));
-        const float valueB = pow(max(hashB, 0.0), 2.2) - (1.0 / 3.2);
+        const float valueB = pow(abs(max(hashB, 0.0)), 2.2) - (1.0 / 3.2);
         const float smoothBlend = blend * blend * (3.0 - 2.0 * blend);
         result = lerp(valueA, valueB, smoothBlend);
     }
@@ -502,7 +502,7 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
     {
         // 7. Quantized Halide: per-exposure frame seeds animate stochastic
         // quantization without changing the level count or the mean target.
-        const float levels = 1.0 + 0.5 * (1.0 + pow(max(1.0 - a, 0.0), 2.0) * 255.0);
+        const float levels = 1.0 + 0.5 * (1.0 + pow(abs(max(1.0 - a, 0.0)), 2.0) * 255.0);
         const float2 cell = floor(pixelPos / max(size, 1.0));
         const float frameSeed = EFX_Grain_FrameSeed(exposurePhase);
         const float nMono = EFX_Grain_FrameHash(cell, frameSeed, float2(0.0, 0.0));
