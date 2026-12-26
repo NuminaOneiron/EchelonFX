@@ -1475,6 +1475,11 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         && EFX_Motion_IsValid(giTemporalMotion)
         && EFX_Motion_Confidence(giTemporalMotion) >= giMotionThreshold;
     float3 indirect = 0.0.xxx;
+    // Shared by the primary RT estimator and the later optional SSIL stage.
+    // Keep this in the enclosing active-pixel scope so deterministic gathers,
+    // every ray-traced implementation and SSIL all compile with one resolved
+    // receiver-light adaptation factor.
+    float giLightingAdaptation = 1.0;
     float diagnosticWeightSum = 0.0;
     float diagnosticEdgeSum = 0.0;
     int diagnosticTaps = 0;
@@ -2462,7 +2467,6 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // Apply receiver-scene adaptation before temporal storage so history
         // and the displayed gather contain the same luminance-conditioned signal.
         // This optional response does not alter depth or sample selection.
-        float giLightingAdaptation = 1.0;
         if (EFX_SSGI_GatherLightingAdaptation > 0.0)
         {
             const float receiverSceneLuma = saturate(EFX_Luma(max(src.rgb, 0.0)));
