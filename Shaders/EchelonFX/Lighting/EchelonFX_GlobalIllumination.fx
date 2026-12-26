@@ -211,7 +211,8 @@ uniform int EFX_SSGI_Implementation < ui_category = "Global Illumination"; ui_la
         "Gather prioritizes depth-compatible neighbors; Diffuse Color\n"
         "Bleed transfers neighbor chroma; Edge-Aware Clamped Gather\n"
         "limits edge-crossing contributions; Multi-Scale combines\n"
-        "radial bands; Emitter Gather emphasizes bright neighbors.\n"
+        "radial bands; Emitter Gather adds bright-source emission and\n"
+        "a broader screen-space secondary-bounce approximation.\n"
         "Ray-traced estimators use the separate Ray Tracing selector.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_SSGI_Quality < ui_category = "Global Illumination"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
@@ -348,21 +349,21 @@ uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Il
 // Gather response modifiers. They alter attenuation or temporal blending,
 // never the current sample directions. Zero disables each modifier.
 uniform float EFX_SSGI_GatherSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Broadens radial attenuation within the existing Gather Radius.\n"
-        "It changes the distance response, not sample positions or\n"
-        "the gather footprint."; > = 0.0;
+        "Controls how strongly light survives distance inside Radius.\n"
+        "Higher values flatten radial and view-distance attenuation,\n"
+        "creating a broader, more visible indirect-light spread."; > = 0.0;
 uniform float EFX_SSGI_GatherScatter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Scatter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Relaxes luminance-edge weighting while retaining the original\n"
-        "depth and silhouette rejection. In Emitter Gather it softens\n"
-        "the bright-source threshold instead."; > = 0.0;
+        "Controls cross-surface light transfer by relaxing luminance-edge\n"
+        "weighting. Hard sky rejection and geometric depth tests remain\n"
+        "active, while Emitter Gather also softens its source gate."; > = 0.0;
 uniform float EFX_SSGI_GatherSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Smoothness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Eases validated temporal transitions for both the gather\n"
-        "footprint and accumulated radiance. Motion, frame and depth\n"
-        "validation remain authoritative."; > = 0.0;
+        "Smooths the gather with depth-safe scene-mip blending and\n"
+        "eases validated temporal history transitions. Far-plane\n"
+        "receivers suppress coarse mips to avoid sky contamination."; > = 0.0;
 uniform float EFX_SSGI_GatherSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Softens rejection only for small local depth differences.\n"
-        "Large depth discontinuities and sky/geometry boundaries keep\n"
-        "the original rejection strength."; > = 0.0;
+        "Reduces bilateral depth falloff across nearby geometry\n"
+        "differences for more continuous light transfer. Large depth\n"
+        "discontinuities and all sky samples remain rejected."; > = 0.0;
 uniform float EFX_SSGI_GatherLightingAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Lighting Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Adapts gathered-light energy to the receiver's scene luminance.\n"
         "Dark regions receive a gentler indirect contribution; brighter\n"
@@ -430,8 +431,13 @@ uniform float EFX_SSGI_EmitterSoftKnee < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "hard threshold; larger values reduce abrupt changes when\n"
         "source brightness varies slightly between frames."; > = 0.08;
 uniform float EFX_SSGI_EmitterGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Emitter Gain"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Scales bright-source energy independently of Color Bleed,\n"
-        "which controls chroma without changing luminance."; > = 1.0;
+        "Scales visible bright-source radiance after the source gate.\n"
+        "Higher gain makes sparse screen-space emitters contribute\n"
+        "noticeable diffuse illumination."; > = 1.5;
+uniform float EFX_SSGI_EmitterBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Emitter Bounce"; ui_min = 0.0; ui_max = 1.5; ui_step = 0.05; ui_tooltip =
+        "Adds a second, broader screen-space source-neighborhood\n"
+        "contribution from the next scene-mip level. This approximates\n"
+        "additional diffuse bounce without tracing another ray."; > = 0.35;
 
 
 // Indirect Lighting group (the linear-trace SSIL lineage): a depth-aware
@@ -1097,7 +1103,7 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
                             const float linearRadiusFeedback = feedbackCeiling * saturate(support);
                             const float easedRadiusFeedback = lerp(
                                 linearRadiusFeedback,
-                                smoothstep(0.0, 1.0, linearRadiusFeedback),
+                                smoothstep(0.0, 0.70, linearRadiusFeedback),
                                 saturate(EFX_SSGI_GatherSmoothness));
                             result = exp2(lerp(log2(max(currentRadius, EFX_EPSILON)),
                                                log2(max(previousRadius, EFX_EPSILON)),
@@ -1181,7 +1187,7 @@ float4 EFX_SSGI_ResolveGatherRadiance(float2 previousUV,
 
             const float linearFeedback = saturate(feedback);
             const float easedFeedback = lerp(
-                linearFeedback, smoothstep(0.0, 1.0, linearFeedback),
+                linearFeedback, smoothstep(0.0, 0.70, linearFeedback),
                 saturate(EFX_SSGI_GatherSmoothness));
             result = float4(history, min(easedFeedback, 0.95));
         }
@@ -1300,7 +1306,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     // zero-region gate; debug 6 keeps the estimator alive through the
     // exemption). The strength-zero gate is uniform-coherent (per draw).
     const float giUniformActive = (EFX_SSGI_Intensity > 0.0 && EFX_SSGI_Strength > 0.0 || debugMode == 6) ? 1.0 : 0.0;
-    const float geoPresence = (centerDepth < 0.99999) ? 1.0 : 0.0;
+    // The shared RT contract treats depths at or beyond SKY_Z as background.
+    // The old 0.99999 cutoff admitted near-far-plane sky pixels as receivers.
+    const float geoPresence = (centerDepth < EFX_RT_SKY_Z) ? 1.0 : 0.0;
     // Vegetation protection (the adaptive-thickness reference lineage): suppresses the GI on
     // foliage/alpha-tested surfaces (high depth-noise). 0 = bit-identical.
     float vegConf = EFX_VegetationConfidence(centerDepth, EFX_SSGI_VegetationProtection);
@@ -1943,7 +1951,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 float radial = 0.15 + 0.85 * frac(ringJitter + (float)i * 0.6180339887);
                 float emitterFootprint = (positionSpace == 1)
                     ? EFX_CameraProjection_TangentFootprintScale(giNormal, EFX_SSGI_Dirs[i]) : 1.0;
-                float2 emitterUV = giSpatialUV + EFX_SSGI_Dirs[i] * (depthRadius * radial * emitterFootprint);
+                float2 emitterUV = EFX_ClampUV(
+                    giSpatialUV + EFX_SSGI_Dirs[i] * (depthRadius * radial * emitterFootprint));
                 float neighborDepth = EFX_SampleDepth(emitterUV);
                 // View-space hemisphere projection (the HBAO/GTAO lineage):
                 // weight by the cosine of the angle between the receiver
@@ -1960,9 +1969,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 // depth gap reaches the local-edge range, the original
                 // falloff is restored so sky/geometry boundaries stay rejected.
                 float localDepthSoftness = saturate(EFX_SSGI_GatherSoftness)
-                    * (1.0 - smoothstep(0.02, 0.08, depthDifference));
+                    * (1.0 - smoothstep(0.03, 0.15, depthDifference));
                 float depthWeight = exp2(-depthDifference * depthFalloff
-                    * lerp(1.0, 0.5, localDepthSoftness));
+                    * lerp(1.0, 0.25, localDepthSoftness));
                 // Reject negligible bilateral weights before sampling color (the
                 // shared early-rejection policy), expressed as a positive if-guard
                 // instead of a dynamic continue: the suite's loop-shape discipline
@@ -1970,10 +1979,18 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 // AO gather's early-reject and every march form the same shape; some
                 // drivers reject dynamic continues at runtime even when the offline
                 // compile passes). Bit-identical: the guarded body is the same code.
-                if (depthWeight >= depthRejectResolved)
+                if (neighborDepth < EFX_RT_SKY_Z && depthWeight >= depthRejectResolved)
                 {
                     float emitterScreenDist = length(emitterUV - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
-                    float emitterLod = clamp(log2(max(emitterScreenDist / 2.0, 1.0)), 0.0, 5.0);
+                    float emitterBaseLod = clamp(log2(max(emitterScreenDist / 2.0, 1.0)), 0.0, 5.0);
+                    // The scene pyramid is color-only. Near the far plane its
+                    // coarse texels can mix distant geometry with sky; taper
+                    // mip use to zero as the receiver or source nears SKY_Z.
+                    float emitterMipConfidence = saturate(
+                        (EFX_RT_SKY_Z - max(centerDepth, neighborDepth)) * 12.5);
+                    float emitterLod = clamp(
+                        (emitterBaseLod + saturate(EFX_SSGI_GatherSmoothness))
+                        * emitterMipConfidence, 0.0, 5.0);
                     float3 neighbor = tex2Dlod(EFX_RT_SceneMipsLinear, float4(emitterUV, 0.0, emitterLod)).rgb;
                     float neighborLuma = EFX_Luma(neighbor);
                     // Gather-confidence diagnostics (view 6): the depth weights
@@ -2000,21 +2017,47 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     float radialFalloff = pow(
                         max(1.0 - smoothstep(0.0, 1.0, radial), 0.0),
                         lerp(1.0, 0.55, saturate(EFX_SSGI_GatherSpread)));
-                    float attenuation = depthWeight * radialFalloff * emitterGate * giEmitterNDotD;
-                    // Match the other estimators: 0 renders achromatic light;
-                    // 1 preserves the emitter's full radiance color.
+                    // Keep a small grazing-angle floor: visible source pixels
+                    // often lie nearly tangent to the receiver in reconstructed
+                    // view space, and a hard cosine cutoff discarded most emitters.
+                    float emitterHemisphere = lerp(
+                        0.20, 1.0, sqrt(saturate(giEmitterNDotD)));
+                    emitterHemisphere = lerp(
+                        emitterHemisphere, 1.0, 0.35 * saturate(EFX_SSGI_GatherScatter));
+                    float attenuation = depthWeight * radialFalloff * emitterGate * emitterHemisphere;
+
+                    // Scene-mip radiance is already the source's prefiltered
+                    // outgoing light. Do not multiply it by luminance again:
+                    // color*luma squared source brightness and suppressed normal emitters.
                     float3 radiance = EFX_SSGI_ApplyColorBleed(
-                        neighbor, EFX_SSGI_ColorBleed) * neighborLuma * EFX_SSGI_EmitterGain;
-                    // The shared firefly clamp against the emitter's luminance.
+                        neighbor, EFX_SSGI_ColorBleed) * EFX_SSGI_EmitterGain;
+                    // Approximate a second diffuse bounce with the next broader
+                    // scene-mip neighborhood. It is depth-safe and fades out
+                    // near the far plane where color mips mix distant geometry and sky.
+                    if (EFX_SSGI_EmitterBounce > 0.0 && emitterMipConfidence > 0.25)
+                    {
+                        const float bounceLod = min(emitterLod + emitterMipConfidence, 5.0);
+                        const float3 bounceColor = tex2Dlod(
+                            EFX_RT_SceneMipsLinear, float4(emitterUV, 0.0, bounceLod)).rgb;
+                        radiance += EFX_SSGI_ApplyColorBleed(
+                            bounceColor, EFX_SSGI_ColorBleed)
+                            * EFX_SSGI_EmitterGain * EFX_SSGI_EmitterBounce;
+                    }
+                    // The contribution cap bounds primary and secondary source
+                    // energy when the user opts into it.
                     radiance = (EFX_SSGI_ContributionLimit > 0.0)
                         ? min(radiance, max(neighborLuma, 0.0).xxx * EFX_SSGI_ContributionLimit)
                         : radiance;
                     accum += radiance * attenuation;
+                    weightSum += attenuation;
                 }
             }
-            // The reference normalizes by the tap count (Intensity / Samples
-            // in its terms): non-emitter taps legitimately contribute zero.
-            indirect = accum / max((float)count, 1.0);
+            // Normalize accepted emitter taps, then retain their fractional
+            // angular coverage. Sparse sources are no longer divided by every
+            // non-emitting tap, but isolated emitters still fade with coverage.
+            const float emitterCoverage = saturate(
+                weightSum / max((float)count * 0.35, 1.0));
+            indirect = (accum / max(weightSum, EFX_EPSILON)) * emitterCoverage;
         }
         else
         {
@@ -2027,7 +2070,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 scale = (i < 4) ? 0.75 : ((i < 8) ? 1.65 : 2.5);
             float sampleFootprint = (positionSpace == 1)
                 ? EFX_CameraProjection_TangentFootprintScale(giNormal, EFX_SSGI_Dirs[i]) : 1.0;
-            float2 sampleUV = giSpatialUV + EFX_SSGI_Dirs[i] * depthRadius * scale * sampleFootprint;
+            float2 sampleUV = EFX_ClampUV(
+                giSpatialUV + EFX_SSGI_Dirs[i] * depthRadius * scale * sampleFootprint);
             float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i) : EFX_SampleDepth(sampleUV);
             // View-space hemisphere projection (the HBAO/GTAO lineage):
             // weight by the cosine of the angle between the receiver normal
@@ -2046,8 +2090,11 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 * rsqrt(max(giDistanceSq, EFX_EPSILON));
             const float giDistance = sqrt(giDistanceSq);
             float giNDotD = max(0.0, dot(giNormal, giSampleDirection));
-            float giDistFalloff = 1.0 / (1.0 + giDistance
-                * lerp(8.0, 2.0, saturate(EFX_SSGI_GatherSpread)));
+            // A power-shaped inverse-distance kernel yields a stronger,
+            // continuous spread response without moving the sample positions.
+            const float baseDistanceFalloff = rcp(1.0 + giDistance * 8.0);
+            float giDistFalloff = pow(max(baseDistanceFalloff, 1.0e-4),
+                lerp(1.0, 0.35, saturate(EFX_SSGI_GatherSpread)));
             // Depth bias: a tolerance subtracted from the depth difference so
             // curved or rough surfaces do not over-reject their own bleeding
 
@@ -2060,9 +2107,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // depth gap reaches the local-edge range, the original
             // falloff is restored so sky/geometry boundaries stay rejected.
             float localDepthSoftness = saturate(EFX_SSGI_GatherSoftness)
-                * (1.0 - smoothstep(0.02, 0.08, depthDifference));
+                * (1.0 - smoothstep(0.03, 0.15, depthDifference));
             float depthWeight = exp2(-depthDifference * depthFalloff
-                * lerp(1.0, 0.5, localDepthSoftness));
+                * lerp(1.0, 0.25, localDepthSoftness));
             // Reject negligible bilateral weights before sampling color. This saves a
             // color read at disocclusions/depth edges with negligible lost contribution,
             // expressed as a positive if-guard instead of a dynamic continue: the
@@ -2071,16 +2118,26 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // march form the same shape; some drivers reject dynamic continues at
             // runtime even when the offline compile passes). Bit-identical: the
             // guarded body is the same code.
-            if (depthWeight >= depthRejectResolved)
+            if (neighborDepth < EFX_RT_SKY_Z && depthWeight >= depthRejectResolved)
             {
                 float sampleScreenDist = length(sampleUV - giSpatialUV) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
-                float sampleLod = clamp(log2(max(sampleScreenDist / 2.0, 1.0)), 0.0, 5.0);
+                float sampleBaseLod = clamp(log2(max(sampleScreenDist / 2.0, 1.0)), 0.0, 5.0);
+                // The color pyramid has no matching depth mips. Near the far
+                // plane, restrict it to fine levels to prevent sky/geometry
+                // mixtures from becoming black rings in the gathered radiance.
+                float sampleMipConfidence = saturate(
+                    (EFX_RT_SKY_Z - max(centerDepth, neighborDepth)) * 12.5);
+                float sampleLod = clamp(
+                    (sampleBaseLod + saturate(EFX_SSGI_GatherSmoothness))
+                    * sampleMipConfidence, 0.0, 5.0);
                 float3 neighbor = tex2Dlod(EFX_RT_SceneMipsLinear, float4(sampleUV, 0.0, sampleLod)).rgb;
                 float neighborLuma = EFX_Luma(neighbor);
                 float lumaDifference = abs(neighborLuma - centerLuma);
                 float lumaEdgeWeight = rcp(1.0 + lumaDifference * EFX_SSGI_EdgeProtection);
-                lumaEdgeWeight = lerp(
-                    lumaEdgeWeight, 1.0, saturate(EFX_SSGI_GatherScatter));
+                // Power shaping gives Scatter a wide response range while the
+                // separate depth/sky test still controls geometric eligibility.
+                lumaEdgeWeight = pow(max(lumaEdgeWeight, 1.0e-4),
+                    lerp(1.0, 0.20, saturate(EFX_SSGI_GatherScatter)));
                 // Gather-confidence diagnostics (view 6): the weights that actually
                 // applied, accumulated over accepted taps only (uniform-coherent
                 // gate as above).
