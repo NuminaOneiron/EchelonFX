@@ -1588,8 +1588,17 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     {
         EFX_FW9AS = EFX_Kernel_Texel(9);
     }
-    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_Dust_OverrideAS, EFX_Dust_SamplingPolicy, EFX_Dust_TargetFrameTimeMs, EFX_Dust_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
+    float4 EFX_FW15AS = 0.0.xxxx;
+    if (!EFX_Dust_OverrideAS && EFX_FWActive && EFX_FW6AS.y > 0.5
+        && (EFX_FW6AS.z == 1.0 || EFX_FW6AS.z == 3.0))
+    {
+        EFX_FW15AS = EFX_Kernel_Texel(15);
+    }
+    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_Dust_OverrideAS, EFX_Dust_SamplingPolicy, EFX_Dust_TargetFrameTimeMs, EFX_Dust_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS, EFX_FW15AS);
     const int samplingPolicyResolved = adaptiveState.policy;
+    float perceptualSalience = 0.5;
+    if (depthState.usable && adaptiveState.perceptualBudgetStrength > 0.0)
+        perceptualSalience = EFX_PerceptualBudgetSample(uv);
 
     if (!depthState.usable)
     {
@@ -2218,9 +2227,9 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         // identical.
         const float asTargetMs   = adaptiveState.targetFrameTimeMs;
         const float asMinRatio   = adaptiveState.minimumBudgetRatio;
-        const int rayBudget = EFX_AdaptiveSampleCount(requestedRaysPT, 1, samplingPolicyResolved, dustAdaptiveComplexity,
+        const int rayBudget = EFX_AdaptiveSampleCount(requestedRaysPT, 1, samplingPolicyResolved, EFX_PerceptualBudgetComplexity(dustAdaptiveComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength),
                                                       EFX_Dust_FrameTime, asTargetMs, asMinRatio);
-        const int stepBudget = EFX_AdaptiveSampleCount(requestedStepsPT, 2, samplingPolicyResolved, dustAdaptiveComplexity,
+        const int stepBudget = EFX_AdaptiveSampleCount(requestedStepsPT, 2, samplingPolicyResolved, EFX_PerceptualBudgetComplexity(dustAdaptiveComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength),
                                                        EFX_Dust_FrameTime, asTargetMs, asMinRatio);
         // The stride schedule per RT implementation (the shared march
         // taxonomy; identical to the fog's path-traced layer).

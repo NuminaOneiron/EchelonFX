@@ -959,7 +959,13 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     {
         EFX_FW9AS = EFX_Kernel_Texel(9);
     }
-    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_Fog_OverrideAS, EFX_Fog_SamplingPolicy, EFX_Fog_TargetFrameTimeMs, EFX_Fog_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
+    float4 EFX_FW15AS = 0.0.xxxx;
+    if (!EFX_Fog_OverrideAS && EFX_FWActive && EFX_FW6AS.y > 0.5
+        && (EFX_FW6AS.z == 1.0 || EFX_FW6AS.z == 3.0))
+    {
+        EFX_FW15AS = EFX_Kernel_Texel(15);
+    }
+    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_Fog_OverrideAS, EFX_Fog_SamplingPolicy, EFX_Fog_TargetFrameTimeMs, EFX_Fog_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS, EFX_FW15AS);
     const int samplingPolicyResolved = adaptiveState.policy;
     // The frame-time guard's budget resolution: while Override Adaptive
     // Sampling is off, the FRAMEWORK's own global target and floor (its
@@ -969,6 +975,9 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // identical.
     const float asTargetMs   = adaptiveState.targetFrameTimeMs;
     const float asMinRatio   = adaptiveState.minimumBudgetRatio;
+    float perceptualSalience = 0.5;
+    if (depthState.usable && adaptiveState.perceptualBudgetStrength > 0.0)
+        perceptualSalience = EFX_PerceptualBudgetSample(uv);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Fog_OverrideDD, EFX_Fog_DebandMode, EFX_Fog_DebandStrength, EFX_Fog_DebandThreshold, EFX_Fog_DebandSampling, EFX_Fog_DitherMode, EFX_Fog_DitherStrength, EFX_Fog_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Unusable depth: every implementation fundamentally requires the depth
     // buffer, so the documented neutral fallback returns the untouched frame
@@ -1381,7 +1390,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         // (SM3-safe: the bitwise shift requires SM4 integer ALU, which D3D9
         // lacks), floored at 2 so the spiral always keeps a usable cover.
         int sampleCount = EFX_AdaptiveSampleCount(requestedCount, max(2, (int)((float)requestedCount * 0.5)),
-            samplingPolicyResolved, fogAdaptiveComplexity, EFX_Fog_FrameTimeMs,
+            samplingPolicyResolved, EFX_PerceptualBudgetComplexity(fogAdaptiveComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength), EFX_Fog_FrameTimeMs,
             asTargetMs, asMinRatio);
         float edgeThreshold = lerp(0.25, 0.005, saturate(EFX_Fog_EdgeProtection));
         // Clamp the uniform Fog Radius once before the spiral loop; the
@@ -1513,9 +1522,9 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         float fogAdaptiveComplexity = 1.0;
         if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
             fogAdaptiveComplexity = saturate(fogAmount * 2.0);
-        const int rayBudget = EFX_AdaptiveSampleCount(requestedRays, 1, samplingPolicyResolved, fogAdaptiveComplexity,
+        const int rayBudget = EFX_AdaptiveSampleCount(requestedRays, 1, samplingPolicyResolved, EFX_PerceptualBudgetComplexity(fogAdaptiveComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength),
                                                       EFX_Fog_FrameTimeMs, asTargetMs, asMinRatio);
-        const int stepBudget = EFX_AdaptiveSampleCount(requestedSteps, 2, samplingPolicyResolved, fogAdaptiveComplexity,
+        const int stepBudget = EFX_AdaptiveSampleCount(requestedSteps, 2, samplingPolicyResolved, EFX_PerceptualBudgetComplexity(fogAdaptiveComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength),
                                                        EFX_Fog_FrameTimeMs, asTargetMs, asMinRatio);
         // The stride schedule per RT implementation (the shared march
         // taxonomy). Long-Range Scatter Rays: 2.5x reach on top of the shared
