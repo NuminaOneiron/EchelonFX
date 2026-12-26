@@ -22,7 +22,7 @@ SOFTWARE.
 
 EchelonFX | Kernel
 
-The framework control contract: declares the shared 15x1 control texture and
+The framework control contract: declares the shared 16x1 control texture and
 pristine full-resolution capture consumed by every EchelonFX effect. It owns
 the all-effect framework-active, quality, depth, blending, debug, film-grain,
 chromatic-aberration and debanding/dithering resolution contracts. Ray
@@ -145,14 +145,16 @@ in opt-in modules imported only by their measured consumer sets.
  *    Split Screen A/B compositor similarly fetches its framework-only side
  *    selector from texel 3), so effect call sites remain compact.
  *  - Control-texture reads are sparse: consumers fetch only the texels
- *    required by their active subsystems (indices 0-14). The framework
- *    publishes one 15x1 row; its depth-presence variation scan runs only
- *    for publisher slot 1. The framework also captures one full-resolution
- *    RGBA8 pristine frame per frame while enabled. Debanding and dithering
- *    default to Off, and the shared stage exits before sampling in that
- *    configuration. No extra control texture is allocated per effect.
+ *    required by their active subsystems (indices 0-15). The framework
+ *    publishes one 16x1 row; its depth-presence variation scan runs only
+ *    for publisher slot 1. Texel 15 appends the opt-in Perceptual Sample
+ *    Budgeting strength while USRR remains in texels 13-14. The framework
+ *    also captures one full-resolution RGBA8 pristine frame per frame while
+ *    enabled. Debanding and dithering default to Off, and the shared stage
+ *    exits before sampling in that configuration. No extra control texture
+ *    is allocated per effect.
  *
- * Texel layout (16x1 RGBA16F; texels 0-14 retain their existing layout):
+ * Texel layout (16x1 RGBA16F; texels 0-15 are defined):
  *   texel 0 = (DepthLayer, DepthNear, DepthFar, MAGIC 0.5)
  *   texel 1 = (DepthCull, DepthValid, CAMode, CAStrength)
  *   texel 2 = (BlendMode, Opacity, Quality, DebugMode)
@@ -219,6 +221,7 @@ in opt-in modules imported only by their measured consumer sets.
  *             slider default, preserving the shipped calibrated
  *             displacement) when the framework is off. The screenshot guard's
  *             fallback is 0.0 (diagnostics behave exactly as selected).
+ *   texel 15 = (PerceptualBudgetStrength, Reserved, Reserved, Reserved)
  */
 #pragma once
 #include "ReShade.fxh"

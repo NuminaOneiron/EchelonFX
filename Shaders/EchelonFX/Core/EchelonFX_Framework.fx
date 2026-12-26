@@ -440,7 +440,7 @@ uniform float EFX_Framework_PerceptualBudgetStrength < __UNIFORM_SLIDER_FLOAT1
 //    "Quality" the second, matching every other EchelonFX effect's primary
 //    group contract. The settings are consumed only by this file's own
 //    estimator passes (the published vector contract is quality-agnostic),
-//    so this group needs no control-texture texel: the 15x1 layout is
+//    so this group needs no control-texture texel: the 16x1 layout is
 //    unchanged for these uniforms and no consumer reads them.
 //
 //    Implementations (all original EchelonFX code; the estimation FAMILIES
@@ -922,14 +922,16 @@ float EFX_Framework_DetectDepthVariation()
     return (dmax - dmin) > 1.0e-3 ? 1.0 : 0.0;
 }
 
-// Control publisher: one pass, fifteen output texels (slot = pixel index).
+// Control publisher: one pass, sixteen output texels (slot = pixel index).
 // Depth presence is consumed only by texel 1, so the 24-probe variation scan
-// runs once per publication in that slot's invocation. The other fourteen
+// runs once per publication in that slot's invocation. The other fifteen
 // slots return their static values without touching the depth buffer.
 float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 outColor;
     int slot = (int)pos.x;
+    if (slot == 15)
+        return float4(EFX_Framework_PerceptualBudgetStrength, 0.0, 0.0, 0.0);
     if (slot == 0)
         outColor = float4(float(EFX_Framework_DepthLayer), EFX_Framework_DepthNear, EFX_Framework_DepthFar, EFX_KERNEL_MAGIC);
     else if (slot == 1)
@@ -984,11 +986,7 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                           EFX_Framework_USRRTemporalReuse,
                           EFX_Framework_USRRSpatialReuse,
                           EFX_Framework_USRRRadius);
-    else if (slot == 14) // USRR relative-depth threshold and motion confidence.
-        outColor = float4(EFX_Framework_USRRDepthThreshold,
-                          EFX_Framework_USRRMotionConfidence, 0.0, 0.0);
-    else // slot 15: Perceptual Sample Budgeting strength.
-        outColor = float4(EFX_Framework_PerceptualBudgetStrength, 0.0, 0.0, 0.0);
+    else outColor = float4(EFX_Framework_USRRDepthThreshold, EFX_Framework_USRRMotionConfidence, 0.0, 0.0);
     return outColor;
 }
 
@@ -1003,12 +1001,12 @@ float EFX_Framework_PerceptualBudgetPixel(float2 uv : TEXCOORD) : SV_Target
     if (EFX_Framework_PerceptualBudgetStrength <= 0.0)
         return 0.5;
 
-    const float2 px = ReShade::PixelSize;
-    const float centerLuma = EFX_Luma(tex2D(ReShade::BackBuffer, uv).rgb);
-    const float northLuma = EFX_Luma(tex2D(ReShade::BackBuffer, uv - float2(0.0, px.y)).rgb);
-    const float southLuma = EFX_Luma(tex2D(ReShade::BackBuffer, uv + float2(0.0, px.y)).rgb);
-    const float eastLuma = EFX_Luma(tex2D(ReShade::BackBuffer, uv + float2(px.x, 0.0)).rgb);
-    const float westLuma = EFX_Luma(tex2D(ReShade::BackBuffer, uv - float2(px.x, 0.0)).rgb);
+    const float2 px = ReShade::PixelSize * 2.0;
+    const float centerLuma = EFX_Luma(tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb);
+    const float northLuma = EFX_Luma(tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv - float2(0.0, px.y)), 0.0, 0.0)).rgb);
+    const float southLuma = EFX_Luma(tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv + float2(0.0, px.y)), 0.0, 0.0)).rgb);
+    const float eastLuma = EFX_Luma(tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv + float2(px.x, 0.0)), 0.0, 0.0)).rgb);
+    const float westLuma = EFX_Luma(tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv - float2(px.x, 0.0)), 0.0, 0.0)).rgb);
     const float range = max(max(northLuma, southLuma), max(eastLuma, westLuma))
                       - min(min(northLuma, southLuma), min(eastLuma, westLuma));
     const float highPass = abs(centerLuma - 0.25 * (northLuma + southLuma + eastLuma + westLuma));
@@ -1881,13 +1879,6 @@ technique EchelonFX_Framework <
         VertexShader = PostProcessVS;
         PixelShader = EFX_Framework_CAPS;
     }
-    // Single shared half-resolution scene classifier for adaptive consumers.
-    pass PerceptualSampleBudget
-    {
-        VertexShader = PostProcessVS;
-        PixelShader = EFX_Framework_PerceptualBudgetPixel;
-        RenderTarget = EFX_PerceptualBudgetMap;
-    }
     // Motion-vector provider. Order inside the technique: capture first (the
     // estimator's current-frame source), then the estimator's scratch chain,
     // then the publication boundary (vectors + 1x1 meta record), then the
@@ -1949,6 +1940,13 @@ technique EchelonFX_Framework <
         VertexShader = PostProcessVS;
         PixelShader = EFX_Framework_MotionStoreDepthPixel;
         RenderTarget = EchelonFX_Motion_PrevDepth;
+    }
+    // Single shared half-resolution scene classifier for adaptive consumers.
+    pass PerceptualSampleBudget
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_Framework_PerceptualBudgetPixel;
+        RenderTarget = EFX_PerceptualBudgetMap;
     }
     // Full-screen film-grain pass, deliberately ordered before the debanding
     // & dithering pass: the motion estimator and its frame-history stores
