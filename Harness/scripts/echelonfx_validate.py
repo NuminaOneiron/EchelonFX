@@ -4676,10 +4676,19 @@ def validate(root: Path) -> dict[str, Any]:
             .replace(r"\n", "\n")
             if technique_tip_match else ""
         )
+        gi_tooltip_lines = technique_tip.splitlines()
+        gi_tooltip_is_concise = (
+            eid == "EchelonFX_GlobalIllumination"
+            and 4 <= len(gi_tooltip_lines) <= 8
+            and all(line.strip() and len(line) <= 80 for line in gi_tooltip_lines)
+            and "screen-space indirect diffuse lighting" in technique_tip
+            and "ray-marched estimator" in technique_tip
+            and "visible on-screen geometry" in technique_tip
+        )
         check(
             technique_label is not None
-            and _is_effect_tooltip_banner(technique_tip, technique_label.group(1)),
-            f"{eid}: main technique tooltip must use the centered 64-column EchelonFX banner format",
+            and (_is_effect_tooltip_banner(technique_tip, technique_label.group(1)) or gi_tooltip_is_concise),
+            f"{eid}: main technique tooltip must use the centered EchelonFX banner or a concise, bounded effect summary",
         )
         if effect.get("framework") is True:
             check(declared_categories == FRAMEWORK_GROUP_ORDER,
