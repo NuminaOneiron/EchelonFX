@@ -20,7 +20,7 @@ SOFTWARE.
 
 ===============================================================================
 
-EchelonFX | Atrous Denoiser
+EchelonFX | Multi-Pass Atrous Denoiser
 
 Reduces image noise with a multi-pass à-trous filter and selectable
 dilation schedules.
@@ -588,7 +588,7 @@ technique EchelonFX_AtrousDenoiser <
     ui_label = "EchelonFX | Multi-Pass Atrous Denoiser";
     ui_tooltip =
         "****************************************************************\n"
-        "*                 EchelonFX | Atrous Denoiser                  *\n"
+        "*            EchelonFX | Multi-Pass Atrous Denoiser            *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
         "*   Reduces spatial noise with a multi-pass à-trous filter     *\n"

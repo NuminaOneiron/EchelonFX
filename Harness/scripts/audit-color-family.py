@@ -486,6 +486,12 @@ def audit(root):
  norm_stats=fn(hdr_source,"EFX_HDR_NormStatsPS") or ""
  norm_adapt=fn(hdr_source,"EFX_HDR_NormAdaptPS") or ""
  norm_store=fn(hdr_source,"EFX_HDR_NormStorePS") or ""
+ norm_stats_signature=re.search(
+     r"\bvoid\s+EFX_HDR_NormStatsPS\s*\(([^)]*)\)",hdr_source,re.S)
+ norm_store_signature=re.search(
+     r"\bvoid\s+EFX_HDR_NormStorePS\s*\(([^)]*)\)",hdr_source,re.S)
+ norm_stats_parameters=norm_stats_signature.group(1) if norm_stats_signature else ""
+ norm_store_parameters=norm_store_signature.group(1) if norm_store_signature else ""
  ck("for (int y = 0; y < grid; ++y)" in hdr_source
     and "for (int x = 0; x < grid; ++x)" in hdr_source
     and "if (y < grid)" not in hdr_source
@@ -501,8 +507,8 @@ def audit(root):
     and "maxBounds = max(maxBounds, sampleValue);" in norm_stats
     and "minOutput = float4(0.0, 0.0, 0.0, 1.0);" in norm_stats
     and "maxOutput = float4(1.0, 1.0, 1.0, 1.0);" in norm_stats
-    and "minOutput : SV_Target0" in norm_stats
-    and "maxOutput : SV_Target1" in norm_stats
+    and "minOutput : SV_Target0" in norm_stats_parameters
+    and "maxOutput : SV_Target1" in norm_stats_parameters
     and "EFX_Kernel_Texel(1)" not in norm_stats,
     "HDR normalization: one bounded source traversal must produce both identity-safe min/max MRT outputs")
  ck("EFX_HDR_NormHistoryMinSampler" in norm_adapt
@@ -518,8 +524,8 @@ def audit(root):
     "HDR normalization: paired temporal reduction must preserve both bounds and their frame tag/epoch histories")
  ck("EFX_HDR_NormAdaptedMinSampler" in norm_store
     and "EFX_HDR_NormAdaptedMaxSampler" in norm_store
-    and "historyMin : SV_Target0" in norm_store
-    and "historyMax : SV_Target1" in norm_store,
+    and "historyMin : SV_Target0" in norm_store_parameters
+    and "historyMax : SV_Target1" in norm_store_parameters,
     "HDR normalization: one MRT store must persist both adapted bound histories")
  ck("RenderTarget0 = EFX_HDR_NormMinTex;" in hdr_raw
     and "RenderTarget1 = EFX_HDR_NormMaxTex;" in hdr_raw
