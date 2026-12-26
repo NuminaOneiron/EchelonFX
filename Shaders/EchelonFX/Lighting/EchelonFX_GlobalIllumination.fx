@@ -1364,10 +1364,13 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     const bool rtEnableResolved = rtState.enabled;
     // Invalid hand-edited selector values degrade to camera-relative View Space.
     const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 3);
-    // Read Framework adaptive settings only on the inherited route. A local
-    // override or inactive Framework uses local controls and needs no texel 6.
-    const float4 EFX_FW6AS = (!EFX_SSGI_OverrideAS && EFX_FWActive)
-        ? EFX_Kernel_Texel(6) : 0.0.xxxx;
+    // HLSL's conditional operator evaluates both operands. Use an explicit
+    // uniform branch so local/fallback routes skip the Framework texel read.
+    float4 EFX_FW6AS = 0.0.xxxx;
+    [branch] if (!EFX_SSGI_OverrideAS && EFX_FWActive)
+    {
+        EFX_FW6AS = EFX_Kernel_Texel(6);
+    }
     float4 EFX_FW9AS = 0.0.xxxx;
     // Global Illumination also consumes texel 9.z as the shared color-tap
     // rejection threshold, independently of the sample-budget policy. Read

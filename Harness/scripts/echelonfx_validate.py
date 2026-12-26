@@ -6523,9 +6523,11 @@ def validate(root: Path) -> dict[str, Any]:
                   and "float giLightingAdaptation = 1.0;" in src
                   and "if (EFX_SSGI_GatherLightingAdaptation > 0.0)" in src,
                   f"{eid}: zero-valued Gather modifiers must preserve base distance, distribution, temporal, depth and lighting responses")
-            check("const float4 EFX_FW6AS = (!EFX_SSGI_OverrideAS && EFX_FWActive)" in src
-                  and "float4 EFX_FW6AS = EFX_Kernel_Texel(6);" not in src,
-                  f"{eid}: the Framework adaptive control texel must be fetched only when this effect inherits Adaptive Sampling")
+            check("float4 EFX_FW6AS = 0.0.xxxx;" in src
+                  and "[branch] if (!EFX_SSGI_OverrideAS && EFX_FWActive)" in src
+                  and "EFX_FW6AS = EFX_Kernel_Texel(6);" in src
+                  and "const float4 EFX_FW6AS = (!EFX_SSGI_OverrideAS && EFX_FWActive)" not in src,
+                  f"{eid}: the Framework adaptive control texel must be read inside a branch only when this effect inherits Adaptive Sampling")
             check("EFX_CompositeScoping(blendMode, opacity, region, giPresence," in src
                   and "EFX_Kernel_FilmGrainDelta(EFX_SSGI_OverrideGrain" in src
                   and "EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta)" in src
