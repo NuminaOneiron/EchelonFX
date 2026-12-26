@@ -997,10 +997,10 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 // capture visible texture and edges; relative linear-depth variation protects
 // silhouettes. Run before global grain/dithering so synthetic noise cannot
 // inflate the sample budget.
-float EFX_Framework_PerceptualBudgetPixel(float2 uv : TEXCOORD) : SV_Target
+float4 EFX_Framework_PerceptualBudgetPixel(float2 uv : TEXCOORD) : SV_Target
 {
     if (EFX_Framework_PerceptualBudgetStrength <= 0.0)
-        return 0.5;
+        return float4(0.5, 0.0, 0.0, 0.0);
 
     const float2 px = ReShade::PixelSize * 2.0;
     const float centerLuma = EFX_Luma(tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb);
@@ -1030,7 +1030,7 @@ float EFX_Framework_PerceptualBudgetPixel(float2 uv : TEXCOORD) : SV_Target
             max(abs(eastDepth - centerDepth), abs(westDepth - centerDepth)));
         depthSalience = saturate(depthRange / max(centerDepth, 0.05) * 4.0);
     }
-    return max(colorSalience, depthSalience);
+    return float4(max(colorSalience, depthSalience), 0.0, 0.0, 0.0);
 }
 // Pristine-frame capture: copies the game's back buffer exactly as it was
 // before any EchelonFX effect ran this frame. This pass must run before every
