@@ -182,9 +182,15 @@ def audit(root: Path) -> int:
             and f"float4 EFX_FW6AS = (!{override_name} && EFX_FWActive)" in source
             and "? EFX_Kernel_Texel(6) : 0.0.xxxx;" in source
         )
+        explicit_branch_policy_texel = (
+            effect == "GlobalIllumination"
+            and "float4 EFX_FW6AS = 0.0.xxxx;" in source
+            and f"[branch] if (!{override_name} && EFX_FWActive)" in source_flat
+            and "EFX_FW6AS = EFX_Kernel_Texel(6);" in source
+        )
         require(
             "EFX_Kernel_AdaptiveSamplingState(" in source
-            and (direct_policy_texel or lazy_policy_texel or cached_policy_texel),
+            and (direct_policy_texel or lazy_policy_texel or cached_policy_texel or explicit_branch_policy_texel),
             f"{effect}: shared adaptive state and Framework policy texel must remain wired (directly or through the local-override guard)",
         )
 
