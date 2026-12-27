@@ -2252,7 +2252,11 @@ def validate(root: Path) -> dict[str, Any]:
             "EFX_Kernel_DebandDither",
             "EFX_Kernel_DebandDitherScoped",
         ),
-        "Lighting/EchelonFX_Reflections.fx": ("EFX_SSR_FetchHitColor",),
+        "Lighting/EchelonFX_Reflections.fx": (
+            "EFX_SSR_FetchHitColor",
+            "EFX_SSR_ReconstructReceiverNormal",
+            "EFX_SSR_SampleReducedTracePayload",
+        ),
         "Catalogs/EchelonFX_DirtCatalog.fxh": ("EFX_Catalog_DirtSample",),
         "Catalogs/EchelonFX_LUTCatalog.fxh": ("EFX_Catalog_LUTFetch", "EFX_Catalog_LUTSample", "EFX_Catalog_LUTSampleDirect"),
     }
