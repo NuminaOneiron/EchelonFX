@@ -2378,7 +2378,7 @@ def validate(root: Path) -> dict[str, Any]:
           "AO deterministic gather must keep an adaptive sample count of at least one")
     check(ao_source.count("for (int stepG = 0; stepG < gtaoSteps; ++stepG)") == 2
           and re.search(r"\[\s*loop\s*\]\s*for\s*\(\s*int\s+stepG", ao_source) is None,
-          "GTAO adaptive step loops must not force FXC's loop attribute (X3557 regression)")
+          "GTAO short bounded step loops must remain eligible for FXC's automatic unrolling (avoid X3557 too-simple-loop warnings)")
 
     dof_path = group / "Cinematic" / "EchelonFX_DepthOfField.fx"
     dof_source = dof_path.read_text(encoding="utf-8") if dof_path.is_file() else ""
