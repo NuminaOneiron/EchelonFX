@@ -1708,7 +1708,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     and re.search(r"\bui_min\s*=\s*0\.0\s*;", declaration[0]) is not None
                     for declaration in shaft_intensity_contracts
                 )
-                and "if (!enable || shaftsIntensity <= 0.0)" in sample_shaft_source_normalized
+                and "float3 result = 0.0.xxx;" in sample_shaft_source_normalized
+                and "if (enable && shaftsIntensity > 0.0)" in sample_shaft_source_normalized
+                and "result = EFX_VL_LightShaftSource(" in sample_shaft_source_normalized
                 and "basePosition, 1.0" in sample_shaft_source_normalized
                 and all(
                     f"EFX_VL_Light{slot}Enable" in coarse_shaft_body
