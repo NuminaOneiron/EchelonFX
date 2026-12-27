@@ -71,6 +71,7 @@ struct EFX_LightShaft_Settings
     float occlusionDensity;
     float occlusionBias;
     int occlusionSteps;
+    float frameIndex;
     float3 tintColor;
     int tintMode; // -1 preserves the legacy raw-color tint path for non-UI consumers.
     float tintStrength;
@@ -401,10 +402,13 @@ float3 EFX_LightShaft_ResolveField(
     if (allowDepthMarch && settings.occlusionThickness > 0.0)
     {
         const float2 pixelPosition = floor(uv / ReShade::PixelSize);
-        // Keep the interleaved-gradient-noise phase fixed per pixel.
-        // Advancing it every frame changes the depth-march sample locations
-        // and makes the shaft occlusion mask shimmer independently of flare animation.
-        const float phase = frac(EFX_RT_IGN(pixelPosition));
+        // The phase is caller-controlled so consumers can choose between a
+        // stable spatial pattern (frameIndex = 0) and per-frame rotation.
+        // Adaptive Lens pins this to zero to match its original implementation.
+        const float framePhase = settings.frameIndex
+            - 256.0 * floor(settings.frameIndex / 256.0);
+        const float phase = frac(EFX_RT_IGN(pixelPosition)
+            + framePhase * 0.6180339887);
         const float blockedFraction = EFX_LightShaft_PathOcclusion(
             uv, pixelDepth, lightUV, sourceDepth,
             settings.occlusionSteps, settings.occlusionThickness,
