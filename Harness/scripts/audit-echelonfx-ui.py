@@ -574,7 +574,7 @@ def _self_test() -> int:
             float3 result = 0.0.xxx;
             if (enable && shaftsIntensity > 0.0) {
                 EFX_VL_AnimateLight(basePosition, 1.0);
-                result = 1.0.xxx;
+                result = EFX_VL_LightShaftSource(uv, lightUV, color, haloRadius, reach, true, threshold, softKnee, qualityLadder);
             }
             return result;
         }
