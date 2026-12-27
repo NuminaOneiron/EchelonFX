@@ -99,12 +99,13 @@ def audit(root: Path) -> int:
 
     kernel = (root / "Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh").read_text(encoding="utf-8")
     require(
-        "Width = BUFFER_WIDTH / 2;" in adaptive_sampling
-        and "Height = BUFFER_HEIGHT / 2;" in adaptive_sampling
-        and "Format = R16F;" in adaptive_sampling
+        "Width = (BUFFER_WIDTH + 1) / 2;" in adaptive_sampling
+        and "Height = (BUFFER_HEIGHT + 1) / 2;" in adaptive_sampling
+        and "Format = RGBA16F;" in adaptive_sampling
         and "EFX_PerceptualBudgetSample(float2 uv)" in adaptive_sampling
-        and "if (strength <= 0.0)" in adaptive_sampling
-        and "return complexity;" in adaptive_sampling,
+        and "float result = complexity;" in adaptive_sampling
+        and "if (strength > 0.0)" in adaptive_sampling
+        and "return result;" in adaptive_sampling,
         "shared salience target must be half-resolution R16F and strength zero must bypass its complexity bias",
     )
     require(
@@ -116,7 +117,9 @@ def audit(root: Path) -> int:
         'ui_label = "Perceptual Budget Strength"' in framework
         and "> = 0.0;" in framework
         and "EFX_Framework_PerceptualBudgetStrength, 0.0, 0.0, 0.0" in framework
-        and "float EFX_Framework_PerceptualBudgetPixel(float2 uv : TEXCOORD)" in framework
+        and "float4 EFX_Framework_PerceptualBudgetPixel(float2 uv : TEXCOORD)" in framework
+        and "return float4(0.5, 0.0, 0.0, 0.0);" in framework
+        and "return float4(max(colorSalience, depthSalience), 0.0, 0.0, 0.0);" in framework
         and "pass PerceptualSampleBudget" in framework
         and "RenderTarget = EFX_PerceptualBudgetMap;" in framework
         and "const float depthAvailable = EFX_Kernel_Texel(1).y;" in framework
