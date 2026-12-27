@@ -3337,6 +3337,14 @@ void EFX_VL_ShaftEstimateHalfPS(
     out float4 guideOut : SV_Target0, out float4 light1Out : SV_Target1,
     out float4 light2Out : SV_Target2, out float4 light3Out : SV_Target3)
 {
+    // Initialize each MRT at the shader entry point as well as in the shared
+    // implementation. FXC's generated wrapper must see a defined value for
+    // every target even when the inner uniform gate returns early.
+    const float4 neutralSource = float4(0.0, 0.0, 0.0, 1.0);
+    guideOut = float4(1.0, 0.0, 0.0, 1.0);
+    light1Out = neutralSource;
+    light2Out = neutralSource;
+    light3Out = neutralSource;
     EFX_VL_ShaftEstimatePS(pos, uv, guideOut, light1Out, light2Out, light3Out, false);
 }
 void EFX_VL_ShaftEstimateQuarterPS(
@@ -3344,6 +3352,14 @@ void EFX_VL_ShaftEstimateQuarterPS(
     out float4 guideOut : SV_Target0, out float4 light1Out : SV_Target1,
     out float4 light2Out : SV_Target2, out float4 light3Out : SV_Target3)
 {
+    // Initialize each MRT at the shader entry point as well as in the shared
+    // implementation. FXC's generated wrapper must see a defined value for
+    // every target even when the inner uniform gate returns early.
+    const float4 neutralSource = float4(0.0, 0.0, 0.0, 1.0);
+    guideOut = float4(1.0, 0.0, 0.0, 1.0);
+    light1Out = neutralSource;
+    light2Out = neutralSource;
+    light3Out = neutralSource;
     EFX_VL_ShaftEstimatePS(pos, uv, guideOut, light1Out, light2Out, light3Out, true);
 }
 
