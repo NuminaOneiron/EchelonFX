@@ -564,18 +564,23 @@ float2 EFX_Spatial_IntegrateScreenAnchor(float2 accumulated,
                                          float2 motionUV, bool motionValid,
                                          float confidence, float response)
 {
-    if (response <= 0.0)
-        return 0.0.xx;
-    float2 cameraDelta = EFX_CameraProjection_MouseMotionUV(response);
-    if (motionValid)
+    // Zero response is an exact neutral offset. A single initialized return
+    // also keeps ReShade/FXC's generated function wrapper fully defined.
+    float2 result = 0.0.xx;
+    if (response > 0.0)
     {
-        const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
-        const float confidenceWeight = EFX_CameraProjection_MotionWeightedFactor(
-            confidence, motionPixels);
-        cameraDelta += motionUV * confidenceWeight * saturate(response);
+        float2 cameraDelta = EFX_CameraProjection_MouseMotionUV(response);
+        if (motionValid)
+        {
+            const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+            const float confidenceWeight = EFX_CameraProjection_MotionWeightedFactor(
+                confidence, motionPixels);
+            cameraDelta += motionUV * confidenceWeight * saturate(response);
+        }
+        result = clamp(accumulated - cameraDelta,
+                      float2(-2.0, -2.0), float2(2.0, 2.0));
     }
-    accumulated -= cameraDelta;
-    return clamp(accumulated, float2(-2.0, -2.0), float2(2.0, 2.0));
+    return result;
 }
 
 // Receiver-Tangent anchor integration composes trusted Framework flow with per-frame
