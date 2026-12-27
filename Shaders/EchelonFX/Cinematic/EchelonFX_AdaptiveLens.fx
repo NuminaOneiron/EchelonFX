@@ -73,13 +73,9 @@ texture EFX_AL_ShaftPivotHistTex < pooled = false; > { Width = 1;  Height = 1;  
 texture EFX_AL_ShaftCurrentTex < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 texture EFX_AL_VignetteHistoryMetaTex < pooled = false; > { Width = 1; Height = 1; Format = RGBA32F; };
 
-// The adaptive sprite atlas: a screen-space photographic lens overlay
-// pattern, instantiated PER FLARE CATEGORY through the shared
-// EFX_AL_SpriteMask resolver. The 4x4 atlas carries sixteen 480x270 cells:
-// each flare category owns a four-cell base collection plus a scenario
-// extension (row 0 the Ghost collection + the extreme-brightness burst,
-// row 1 the Chapman collection + the intense spectral halo, row 2 the
-// Anamorphic Flares collection + the long thin streak), and cell 15 is the shared dim-light veil. Same
+// The 4x4 sprite atlas stores sixteen 480x270 cells for Ghost, Chapman
+// and Anamorphic flare variants, including their bright-source extensions
+// and a shared dim-light veil.
 texture EFX_AL_SpriteTex < source = "EchelonFX/EFX_LensSpriteSet.png"; > { Width = 1920; Height = 1080; Format = RGBA8; };
 
 // The vignette motion detector keeps its 1/8-resolution RG16F history
@@ -513,10 +509,20 @@ uniform float EFX_AL_LightShaftCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Le
         "(brighter, more diffuse rays toward the tracked source)."; > = 1.0;
 
 uniform float EFX_AL_ShaftResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Modulates occluder-edge highlight contrast and reach with the flare\n"
-        "animation envelope. 0 keeps the edge response steady. This does\n"
-        "not animate or jitter the shaft depth-occlusion sampling."; > = 0.0;
+        "Modulates edge-highlight contrast and reach with flare\n"
+        "animation. 0 keeps highlights steady; it does not change\n"
+        "the shaft depth-occlusion sampling."; > = 0.0;
 
+uniform int EFX_AL_ShaftTintMode < ui_category = "Lens Flare"; ui_label = "Shaft Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
+        "Selects the shaft color: Natural keeps scene colors; Chroma\n"
+        "uses source hue; the hybrid modes combine source and custom\n"
+        "color; Source uses emitter RGB; Custom uses Shaft Tint."; > = 5;
+uniform float3 EFX_AL_ShaftTint < ui_category = "Lens Flare"; ui_label = "Shaft Atmospheric Tint"; ui_type = "color"; ui_tooltip =
+        "Color used by the Chromaticity Luma, Luminance Hue and\n"
+        "Custom tint modes. Near-black colors resolve to neutral."; > = float3(0.88, 0.93, 1.0);
+uniform float EFX_AL_ShaftTintStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tint Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Blend from native shaft radiance toward the selected tint.\n"
+        "0 disables tinting and preserves the untinted shaft color."; > = 0.0;
 
 uniform float EFX_AL_ShaftOcclusionThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Occlusion Thickness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.001; ui_tooltip =
         "Occluder thickness of the Shaft Depth Occlusion gather, in\n"
@@ -3366,7 +3372,14 @@ void EFX_AL_ShaftCoarsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD,
 
     const float sceneLuma = max(EFX_Luma(EFX_SampleColor(texcoord).rgb), 0.0);
     if (sceneLuma > 0.0)
-        coarseOut = float4(sceneLuma, EFX_SampleDepth(texcoord), 0.0, 0.0);
+    {
+        float sourceDepth = 1.0;
+        if (EFX_AL_ShaftOcclusionThickness > 0.0
+            || EFX_AL_ShaftClarity > 0.0
+            || EFX_AL_ShaftHighlightBloom > 0.0)
+            sourceDepth = EFX_SampleDepth(texcoord);
+        coarseOut = float4(sceneLuma, sourceDepth, 0.0, 0.0);
+    }
 }
 
 // Scan the 16x16 reduction for the brightest scene cell. A single 1x1
@@ -3427,7 +3440,6 @@ void EFX_AL_ShaftSavePivotPS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
 
 void EFX_AL_ShaftResolvePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 shaftOut : SV_Target)
 {
-    const float receiverDepth = EFX_SampleDepth(texcoord);
     shaftOut = float4(0.0.xxx, 1.0);
     if (!EFX_AL_Enable || !EFX_AL_UseFlareSprite || !EFX_AL_UseFlareShafts
         || EFX_AL_LightShaftIntensity <= 0.0
@@ -3445,6 +3457,15 @@ void EFX_AL_ShaftResolvePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD
     const bool frameworkActive = EFX_Kernel_FrameworkActive(framework0, EFX_AL_FrameCount);
     const int quality = EFX_Kernel_Quality(
         EFX_AL_Quality, frameworkActive, (int)framework2.z, EFX_KERNEL_QUALITY);
+
+    // Depth is needed only by shaft occlusion or the edge-highlight response.
+    const bool depthNeeded = EFX_AL_ShaftOcclusionThickness > 0.0
+        || EFX_AL_ShaftClarity > 0.0
+        || EFX_AL_ShaftHighlightBloom > 0.0;
+    float receiverDepth = 1.0;
+    if (depthNeeded)
+        receiverDepth = EFX_SampleDepth(texcoord);
+
     const float3 field = EFX_AL_LightShafts(
         texcoord, receiverDepth, pivotData, quality);
     shaftOut.rgb = field;
@@ -3452,18 +3473,9 @@ void EFX_AL_ShaftResolvePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD
 
 void EFX_AL_VignetteHistoryMetaPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 metaOut : SV_Target)
 {
-    const float4 pivot = tex2Dlod(
-        EFX_AL_ShaftPivotSampler, float4(0.5, 0.5, 0.0, 0.0));
-    const bool active = EFX_AL_Enable && EFX_AL_UseFlareSprite
-        && EFX_AL_UseFlareShafts && EFX_AL_LightShaftIntensity > 0.0
-        && ((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
-            || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0))
-        && pivot.w > 0.0;
-    metaOut = float4(
-        EFX_FrameTag((int)max(EFX_AL_FrameCount, 0.0)),
-        EFX_FrameEpoch((int)max(EFX_AL_FrameCount, 0.0)),
-        active ? pivot.w : 0.0,
-        active ? 1.0 : 0.0);
+    // The vignette motion detector needs only a frame/epoch freshness stamp.
+    const int frameCount = (int)max(EFX_AL_FrameCount, 0.0);
+    metaOut = float4(EFX_FrameTag(frameCount), EFX_FrameEpoch(frameCount), 0.0, 0.0);
 }
 
 float3 EFX_AL_ShaftUpsample(float2 uv)
@@ -4317,16 +4329,13 @@ technique EchelonFX_AdaptiveLens <
     pass FlareBlurV  { VertexShader = PostProcessVS; PixelShader = EFX_AL_FlareBlurV; RenderTarget = EFX_AL_FlareTex2; }
     pass FlareBlurH  { VertexShader = PostProcessVS; PixelShader = EFX_AL_FlareBlurH; RenderTarget = EFX_AL_FlareTex1; }
 
-    // The light-shaft pivot tracker (the tracking-reference methodology): the 16x16
-    // coarse luminance reduction -> the 1x1 brightest-cell pivot with
-    // temporal smoothing -> the history copy. The Flare Sprite subgroup's Shaft
-    // Intensity/Scale/Curve consume the tracked pivot in the composite.
+    // Track the brightest 16x16 source cell, smooth its 1x1 screen-space
+    // pivot, then render the current-frame shaft field.
     pass ShaftCoarse     { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftCoarsePS;    RenderTarget = EFX_AL_ShaftCoarseTex; }
     pass ShaftTrack      { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftTrackPS;     RenderTarget = EFX_AL_ShaftPivotTex; }
     pass ShaftSavePivot   { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftSavePivotPS; RenderTarget = EFX_AL_ShaftPivotHistTex; }
     pass ShaftResolve    { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftResolvePS; RenderTarget = EFX_AL_ShaftCurrentTex; }
-    // The one-texel frame-history stamp belongs to the vignette motion detector;
-    // it is not a per-pixel shaft accumulation buffer.
+    // The vignette motion detector owns a separate one-texel frame stamp.
     pass VignetteMotionResponse { VertexShader = PostProcessVS; PixelShader = EFX_AL_MotionResponsePS; RenderTarget = EFX_AL_MotionMetricTex; }
     pass VignetteHistoryMeta { VertexShader = PostProcessVS; PixelShader = EFX_AL_VignetteHistoryMetaPS; RenderTarget = EFX_AL_VignetteHistoryMetaTex; }
     pass VignetteMotionHistory { VertexShader = PostProcessVS; PixelShader = EFX_AL_MotionHistoryPS; RenderTarget = EFX_AL_MotionPreviousTex; }
