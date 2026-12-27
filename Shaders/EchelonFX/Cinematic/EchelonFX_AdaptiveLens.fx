@@ -71,8 +71,6 @@ texture EFX_AL_ShaftCoarseTex < pooled = true; >    { Width = 16; Height = 16; F
 texture EFX_AL_ShaftPivotTex < pooled = true; >     { Width = 1;  Height = 1;  Format = RGBA16F; };
 texture EFX_AL_ShaftPivotHistTex < pooled = false; > { Width = 1;  Height = 1;  Format = RGBA16F; };
 texture EFX_AL_ShaftCurrentTex < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
-texture EFX_AL_ShaftHistoryNextTex < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
-texture EFX_AL_ShaftHistoryTex < pooled = false; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 texture EFX_AL_ShaftHistoryMetaTex < pooled = false; > { Width = 1; Height = 1; Format = RGBA32F; };
 
 // The adaptive sprite atlas: a screen-space photographic lens overlay
@@ -112,8 +110,6 @@ sampler EFX_AL_ShaftCoarseSampler    { Texture = EFX_AL_ShaftCoarseTex;    Addre
 sampler EFX_AL_ShaftPivotSampler     { Texture = EFX_AL_ShaftPivotTex;     AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_ShaftPivotHistSampler { Texture = EFX_AL_ShaftPivotHistTex; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_ShaftCurrentSampler { Texture = EFX_AL_ShaftCurrentTex; AddressU = Clamp; AddressV = Clamp; MinFilter = LINEAR; MagFilter = LINEAR; };
-sampler EFX_AL_ShaftHistoryNextSampler { Texture = EFX_AL_ShaftHistoryNextTex; AddressU = Clamp; AddressV = Clamp; MinFilter = LINEAR; MagFilter = LINEAR; };
-sampler EFX_AL_ShaftHistorySampler { Texture = EFX_AL_ShaftHistoryTex; AddressU = Clamp; AddressV = Clamp; MinFilter = LINEAR; MagFilter = LINEAR; };
 sampler EFX_AL_ShaftHistoryMetaSampler { Texture = EFX_AL_ShaftHistoryMetaTex; AddressU = Clamp; AddressV = Clamp; MinFilter = POINT; MagFilter = POINT; };
 sampler EFX_AL_SpriteSampler { Texture = EFX_AL_SpriteTex; MinFilter = Linear; MagFilter = Linear; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_MotionPreviousSampler { Texture = EFX_AL_MotionPreviousTex; AddressU = Clamp; AddressV = Clamp; };
@@ -517,96 +513,10 @@ uniform float EFX_AL_LightShaftCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Le
         "(brighter, more diffuse rays toward the tracked source)."; > = 1.0;
 
 uniform float EFX_AL_ShaftResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Modulates occluder-edge highlight contrast and reach with\n"
-        "the flare's Pulsation, Flickering and Range animation. 0 keeps\n"
-        "the edge response steady; source-tracking stability is controlled\n"
-        "separately by the Shaft Tracking controls."; > = 0.0;
+        "Modulates occluder-edge highlight contrast and reach with the flare\n"
+        "animation envelope. 0 keeps the edge response steady. This does\n"
+        "not animate or jitter the shaft depth-occlusion sampling."; > = 0.0;
 
-
-uniform int EFX_AL_ShaftSourceMode < ui_category = "Lens Flare"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Associated Bright Source\0Brightest Scene Source\0Manual Screen Position\0"; ui_tooltip =
-        "Selects the tracked emitter. Brightest Scene Source preserves\n"
-        "the original global bright-source behavior; Associated Bright\n"
-        "Source favours the active flare field; Manual Screen Position\n"
-        "uses the X/Y controls below."; > = 1;
-uniform bool EFX_AL_ShaftBrightPass < ui_category = "Lens Flare"; ui_label = "Shaft Bright-Source Extraction"; ui_tooltip =
-        "Extracts bright radiance before the radial blur so ordinary\n"
-        "scene detail does not smear into shafts. Disable to use the\n"
-        "broader legacy scene-image tracking blur."; > = true;
-
-uniform int EFX_AL_ShaftTintMode < ui_category = "Lens Flare"; ui_label = "Shaft Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
-        "Natural preserves the shaft's native scene color; Chroma uses\n"
-        "the tracked light's chromaticity. Chromaticity Luma applies the\n"
-        "selected color's luminance to source chroma; Luminance Hue keeps\n"
-        "source luminance with the selected color's hue. Source uses the\n"
-        "tracked emitter RGB; Custom uses Shaft Atmospheric Tint.\n"
-        "Shaft Tint Strength controls the blend for non-Natural modes.\n"
-        ""; > = 5;
-
-uniform float3 EFX_AL_ShaftTint < ui_category = "Lens Flare"; ui_label = "Shaft Atmospheric Tint"; ui_type = "color"; ui_tooltip =
-        "Palette anchor for Chromaticity Luma, Luminance Hue and Custom.\n"
-        "Custom retains the original luminance-normalized hue tint; the\n"
-        "hybrid modes use this color's luma or chroma as their label states.\n"
-        "Near-black values resolve to neutral white."; > = float3(0.88, 0.93, 1.0);
-
-uniform float EFX_AL_ShaftTintStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tint Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Blend from native shaft radiance toward the selected preset. Custom\n"
-        "retains the previous normalized hue-multiplier behavior; 0 disables\n"
-        "all tinting."; > = 0.0;
-
-uniform float EFX_AL_ShaftSourceThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Minimum scene luminance for source tracking and shaft bright-pass.\n"
-        "Higher values reject midtones and favour intense lights."; > = 0.75;
-uniform float EFX_AL_ShaftSourceKnee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Soft Knee"; ui_min = 0.001; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Softens source tracking and shaft extraction around the threshold.\n"
-        "A wider knee reduces source popping as exposure changes."; > = 0.35;
-uniform float EFX_AL_ShaftSourceAssociation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Association"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How strongly candidates must overlap the active flare field.\n"
-        "0 tracks scene highlights; 1 favours the visible Ghost/Chapman\n"
-        "emitter."; > = 0.7;
-uniform float EFX_AL_ShaftTrackingStability < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tracking Stability"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Adds spatial hysteresis to the weighted source centroid to\n"
-        "reduce jumps between similarly bright candidates."; > = 0.65;
-uniform float EFX_AL_ShaftTrackingRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tracking Radius"; ui_min = 4.0; ui_max = 160.0; ui_step = 1.0; ui_tooltip =
-        "Screen-space radius in full-resolution pixels for source\n"
-        "hysteresis. Larger values retain a source over wider movement."; > = 32.0;
-uniform float EFX_AL_ShaftTrackingSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tracking Smoothing"; ui_min = 0.01; ui_max = 0.6; ui_step = 0.01; ui_tooltip =
-        "Exponential damping time constant in seconds. Lower values\n"
-        "follow moving emitters faster; higher values are steadier."; > = 0.15;
-uniform float EFX_AL_ShaftManualX < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Manual Shaft Source X"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
-        "Horizontal normalized screen position for Manual Screen\n"
-        "Position source mode."; > = 0.5;
-uniform float EFX_AL_ShaftManualY < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Manual Shaft Source Y"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
-        "Vertical normalized screen position for Manual Screen\n"
-        "Position source mode."; > = 0.5;
-uniform float EFX_AL_ShaftTemporalWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Temporal Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
-        "Maximum reprojected history contribution. History is rejected\n"
-        "when motion data is stale, confidence is low or depth differs."; > = 0.8;
-uniform float EFX_AL_ShaftTemporalDepthThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Temporal Depth Threshold"; ui_min = 0.001; ui_max = 0.05; ui_step = 0.001; ui_tooltip =
-        "Maximum normalized depth difference accepted for history.\n"
-        "Lower values reject more disocclusion and parallax."; > = 0.012;
-uniform float EFX_AL_ShaftMotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Motion Confidence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Minimum shared motion-vector confidence required to reuse\n"
-        "previous-frame shaft samples."; > = 0.25;
-uniform bool EFX_AL_ShaftAdaptiveSampling < ui_category = "Lens Flare"; ui_label = "Shaft Adaptive Sampling"; ui_tooltip =
-        "Faint source fields use fewer zoom taps; bright fields retain\n"
-        "the selected quality-tier budget. The minimum is nine taps."; > = false;
-uniform float EFX_AL_ShaftAnisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Anisotropy"; ui_min = -0.8; ui_max = 0.8; ui_step = 0.01; ui_tooltip =
-        "Henyey-Greenstein phase bias: positive favours forward\n"
-        "scattering, negative favours backward scattering; 0 is\n"
-        "isotropic. This remains a screen-space optical approximation."; > = 0.0;
-uniform float EFX_AL_ShaftExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Extinction"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.01; ui_tooltip =
-        "Beer-Lambert attenuation along the reconstructed screen-space\n"
-        "source path. 0 disables distance extinction."; > = 0.0;
-uniform int EFX_AL_ShaftFOVSource < ui_category = "Lens Flare"; ui_label = "Shaft Camera FOV Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
-        "Framework inherits the shared vertical camera FOV. Custom uses\n"
-        "the local FOV and axis controls; local values are the fallback\n"
-        "when the Framework is inactive."; > = 0;
-uniform float EFX_AL_ShaftCustomFOV < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 0.5; ui_tooltip =
-        "Local field of view used when FOV Source is Custom or the\n"
-        "Framework is inactive."; > = 90.0;
-uniform int EFX_AL_ShaftFOVAxis < ui_category = "Lens Flare"; ui_label = "Shaft Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
-        "Selects the local custom FOV axis. Framework FOV is always\n"
-        "vertical."; > = 0;
 
 uniform float EFX_AL_ShaftOcclusionThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Occlusion Thickness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.001; ui_tooltip =
         "Occluder thickness of the Shaft Depth Occlusion gather, in\n"
@@ -1700,20 +1610,7 @@ float3 EFX_AL_SpriteMask(float2 uv, int cellBase, float3 field)
 // source texture fetches, flare-pivot lookup, and Framework RT policy.
 float3 EFX_AL_ShaftSampleRadiance(float2 uv)
 {
-    float3 radiance = EFX_SampleColor(uv).rgb;
-    if (EFX_AL_ShaftBrightPass)
-        radiance = EFX_LightShaft_ExtractBrightSource(
-            radiance, EFX_AL_ShaftSourceThreshold, EFX_AL_ShaftSourceKnee);
-
-    if (EFX_AL_ShaftSourceMode == 0 && EFX_AL_ShaftSourceAssociation > 0.0)
-    {
-        const float3 flareField = tex2Dlod(
-            EFX_AL_Flare1Sampler, float4(uv, 0.0, 0.0)).rgb;
-        const float flareWeight = saturate(
-            EFX_Luma(flareField) * EFX_AL_FlarePresenceGain);
-        radiance *= lerp(1.0, flareWeight, saturate(EFX_AL_ShaftSourceAssociation));
-    }
-    return radiance;
+    return EFX_SampleColor(uv).rgb;
 }
 float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qualityLadder)
 {
@@ -1721,9 +1618,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
     float3 result = 0.0.xxx;
     if (!(sourceConfidence <= 0.0))
     {
-        const int tierTaps = EFX_LightShaft_QualityTapCount(qualityLadder);
-        const int shaftTaps = EFX_LightShaft_AdaptiveTapCount(
-            tierTaps, sourceConfidence, EFX_AL_ShaftAdaptiveSampling);
+        const int shaftTaps = EFX_LightShaft_QualityTapCount(qualityLadder);
         const float inverseScale = EFX_LightShaft_InverseZoomScale(
             EFX_AL_LightShaftScale, shaftTaps);
 
@@ -1764,25 +1659,28 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
         settings.occlusionDensity = EFX_AL_ShaftOcclusionDensity;
         settings.occlusionBias = 0.001;
         settings.occlusionSteps = EFX_LightShaft_OcclusionTapCount(qualityLadder);
-        settings.frameIndex = EFX_AL_FrameCount;
         const float3 requestedTint = max(EFX_AL_ShaftTint, 0.0);
         const float requestedTintLuma = EFX_Luma(requestedTint);
         settings.tintColor = (requestedTintLuma > 1.0e-4)
             ? requestedTint : 1.0.xxx;
         settings.tintMode = clamp(EFX_AL_ShaftTintMode, 0, 5);
         settings.tintStrength = EFX_AL_ShaftTintStrength;
-        settings.anisotropy = EFX_AL_ShaftAnisotropy;
-        settings.extinction = EFX_AL_ShaftExtinction;
+        settings.anisotropy = 0.0;
+        settings.extinction = 0.0;
         const float4 framework0 = EFX_Kernel_Texel(0);
         settings.frameworkActive = EFX_Kernel_FrameworkActive(framework0, EFX_AL_FrameCount);
-        settings.fovSource = EFX_AL_ShaftFOVSource;
-        settings.customFov = EFX_AL_ShaftCustomFOV;
-        settings.fovAxis = EFX_AL_ShaftFOVAxis;
-        const bool frameworkFovNeeded = settings.frameworkActive && settings.fovSource == 0;
-        const bool frameworkOcclusionNeeded = settings.frameworkActive && settings.occlusionThickness > 0.0;
+        // Use the Framework's camera projection automatically for the optional
+        // light-facing highlight response; no per-effect FOV controls are needed.
+        settings.fovSource = 0;
+        settings.customFov = 90.0;
+        settings.fovAxis = 0;
+        const bool frameworkFovNeeded = settings.frameworkActive
+            && settings.highlightSurfaceResponse > 0.0;
+        const bool frameworkOcclusionNeeded = settings.frameworkActive
+            && settings.occlusionThickness > 0.0;
         const float4 framework7 = (frameworkFovNeeded || frameworkOcclusionNeeded)
             ? EFX_Kernel_Texel(7) : 0.0.xxxx;
-        settings.frameworkFov = framework7.z;
+        settings.frameworkFov = frameworkFovNeeded ? framework7.z : 90.0;
 
         const bool allowDepthMarch = settings.occlusionThickness > 0.0
             && (!settings.frameworkActive || framework7.x > 0.5);
@@ -3459,28 +3357,18 @@ void EFX_AL_ShaftCoarsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD,
 {
     coarseOut = 0.0.xxxx;
     if (!EFX_AL_Enable || !EFX_AL_UseFlareSprite || !EFX_AL_UseFlareShafts
-        || EFX_AL_LightShaftIntensity <= 0.0 || EFX_AL_ShaftSourceMode == 2
+        || EFX_AL_LightShaftIntensity <= 0.0
         || !((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
              || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)))
         return;
 
     const float sceneLuma = max(EFX_Luma(EFX_SampleColor(texcoord).rgb), 0.0);
-    const float brightWeight = EFX_LightShaft_BrightSourceWeight(
-        sceneLuma, EFX_AL_ShaftSourceThreshold, EFX_AL_ShaftSourceKnee);
-    const float flareSignal = saturate(EFX_Luma(
-        tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord, 0.0, 0.0)).rgb)
-        * EFX_AL_FlarePresenceGain);
-    const float association = (EFX_AL_ShaftSourceMode == 0)
-        ? EFX_AL_ShaftSourceAssociation : 0.0;
-    const float sourceWeight = EFX_LightShaft_SourceAssociationWeight(
-        brightWeight, flareSignal, association);
-    if (sourceWeight <= 0.0) return;
-    coarseOut = float4(sourceWeight, EFX_SampleDepth(texcoord), sceneLuma, flareSignal);
+    if (sceneLuma > 0.0)
+        coarseOut = float4(sceneLuma, EFX_SampleDepth(texcoord), 0.0, 0.0);
 }
 
-// Track pass: scan the 16x16 coarse reduction for the brightest texel and
-// apply delay smoothing (the reference's track pass). Writes
-// (pivot.x, pivot.y, brightness, 1) to the 1x1 pivot texture.
+// Scan the 16x16 reduction for the brightest scene cell. A single 1x1
+// pivot history smooths the source position, matching the original tracker.
 void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 pivotOut : SV_Target)
 {
     pivotOut = float4(0.5, 0.5, 1.0, 0.0);
@@ -3492,131 +3380,39 @@ void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 
     const float4 previousPivot = tex2Dlod(
         EFX_AL_ShaftPivotHistSampler, float4(0.5, 0.5, 0.0, 0.0));
-    const float4 previousMeta = tex2Dlod(
-        EFX_AL_ShaftHistoryMetaSampler, float4(0.5, 0.5, 0.0, 0.0));
-    const int frameCount = (int)max(EFX_AL_FrameCount, 0.0);
-    const int previousFrame = EFX_PreviousFrameIndex(frameCount);
-    const bool historyFresh =
-        previousPivot.w > 0.0 && previousMeta.w > 0.5
-        && abs(previousMeta.x - EFX_FrameTag(previousFrame)) < 0.25
-        && abs(previousMeta.y - EFX_FrameEpoch(previousFrame)) < 0.25;
+    float2 pivot = 0.5.xx;
+    float sourceDepth = 1.0;
+    float brightest = 0.0;
 
-    float2 pivot = float2(EFX_AL_ShaftManualX, EFX_AL_ShaftManualY);
-    float sourceDepth = EFX_SampleDepth(pivot);
-    float sourceConfidence = 0.0;
-
-    if (EFX_AL_ShaftSourceMode == 2)
+    [loop]
+    for (int y = 0; y < 16; ++y)
     {
-        // An explicit screen-space emitter does not need scene bright-pass
-        // detection or local flare-texture association.
-        sourceConfidence = 1.0;
-    }
-    else
-    {
-        // Pick the strongest candidate first. Hysteresis biases seed selection
-        // without averaging distant bright objects into an artificial midpoint.
-        float2 seedUV = 0.5.xx;
-        float bestScore = 0.0;
         [loop]
-        for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 16; ++x)
         {
-            [loop]
-            for (int x = 0; x < 16; ++x)
+            const float2 cellUV = (float2(x, y) + 0.5) / 16.0;
+            const float4 cell = tex2Dlod(
+                EFX_AL_ShaftCoarseSampler, float4(cellUV, 0.0, 0.0));
+            if (cell.r > brightest)
             {
-                const float2 cellUV = (float2(x, y) + 0.5) / 16.0;
-                const float4 cell = tex2Dlod(
-                    EFX_AL_ShaftCoarseSampler, float4(cellUV, 0.0, 0.0));
-                float score = max(cell.r, 0.0);
-                if (historyFresh && EFX_AL_ShaftTrackingStability > 0.0)
-                {
-                    score *= EFX_LightShaft_TrackingPriorWeight(
-                        cellUV, previousPivot.xy,
-                        EFX_AL_ShaftTrackingStability,
-                        EFX_AL_ShaftTrackingRadius);
-                }
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    seedUV = cellUV;
-                }
+                brightest = cell.r;
+                pivot = cellUV;
+                sourceDepth = cell.g;
             }
         }
-
-        // Refine only the selected emitter with a Gaussian-weighted centroid.
-        // Distances are measured in coarse-grid cells, not output pixels.
-        float2 weightedPosition = 0.0.xx;
-        float weightedDepth = 0.0;
-        float totalWeight = 0.0;
-        float peakWeight = 0.0;
-        if (bestScore > 0.0)
-        {
-            [loop]
-            for (int y = 0; y < 16; ++y)
-            {
-                [loop]
-                for (int x = 0; x < 16; ++x)
-                {
-                    const float2 cellUV = (float2(x, y) + 0.5) / 16.0;
-                    const float4 cell = tex2Dlod(
-                        EFX_AL_ShaftCoarseSampler, float4(cellUV, 0.0, 0.0));
-                    const float2 cellDelta = (cellUV - seedUV) * 16.0;
-                    const float spatialWeight = exp2(-0.5 * dot(cellDelta, cellDelta));
-                    const float weight = max(cell.r, 0.0) * spatialWeight;
-                    weightedPosition += cellUV * weight;
-                    weightedDepth += cell.g * weight;
-                    totalWeight += weight;
-                    peakWeight = max(peakWeight, cell.r * spatialWeight);
-                }
-            }
-        }
-
-        if (totalWeight > 1.0e-5)
-        {
-            pivot = weightedPosition / totalWeight;
-            sourceDepth = weightedDepth / totalWeight;
-            sourceConfidence = saturate(peakWeight * 0.75 + totalWeight * 0.08);
-        }
     }
 
-    bool historyContinuous = historyFresh;
-    if (historyContinuous && EFX_Motion_Published(frameCount))
+    if (brightest > 0.0)
     {
-        const float4 motion = EFX_Motion_Sample(pivot);
-        float2 previousSourceUV;
-        if (EFX_Motion_IsValid(motion)
-            && EFX_Motion_Confidence(motion) >= EFX_AL_ShaftMotionConfidence
-            && EFX_Motion_ReprojectionInFrame(pivot, motion, previousSourceUV))
+        if (previousPivot.w > 0.0)
         {
-            const float2 deltaPixels = (previousSourceUV - previousPivot.xy)
-                                     * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
-            historyContinuous = length(deltaPixels)
-                <= max(EFX_AL_ShaftTrackingRadius * 1.5, 4.0);
+            const float blend = saturate(EFX_AL_FrameTime / 150.0);
+            pivot = lerp(previousPivot.xy, pivot, blend);
         }
-        else
-        {
-            historyContinuous = false;
-        }
+        pivotOut = float4(pivot, sourceDepth, 1.0);
     }
-
-    const float dt = clamp(EFX_AL_FrameTime * 0.001, 1.0 / 240.0, 0.1);
-    float4 resolved = EFX_LightShaft_SmoothPivot(
-        pivot, sourceDepth, sourceConfidence, previousPivot,
-        dt, EFX_AL_ShaftTrackingSmoothing, historyContinuous);
-
-    // Associated mode tracks an emitter present in the active flare field.
-    // Brightest-scene and manual modes intentionally remain independent.
-    if (resolved.w > 0.0 && EFX_AL_ShaftSourceMode == 0)
-    {
-        const float3 sourceFlare = tex2Dlod(
-            EFX_AL_Flare1Sampler, float4(resolved.xy, 0.0, 0.0)).rgb;
-        resolved.w *= saturate(
-            EFX_Luma(sourceFlare) * EFX_AL_FlarePresenceGain);
-    }
-    pivotOut = resolved;
 }
 
-// Save pass: copy the resolved pivot into the history texture for next frame's
-// delay smoothing (the reference's pivot-save pass).
 void EFX_AL_ShaftSavePivotPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 saveOut : SV_Target)
 {
     saveOut = tex2D(EFX_AL_ShaftPivotSampler, float2(0.5, 0.5));
@@ -3625,12 +3421,8 @@ void EFX_AL_ShaftSavePivotPS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
 
 void EFX_AL_ShaftResolvePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 shaftOut : SV_Target)
 {
-    // Always preserve receiver depth, even if no source is currently tracked.
-    // This lets temporal rejection distinguish an empty current field from
-    // valid history and prevents a source-disappearance frame from reusing
-    // an uninitialized depth value.
     const float receiverDepth = EFX_SampleDepth(texcoord);
-    shaftOut = float4(0.0.xxx, receiverDepth);
+    shaftOut = float4(0.0.xxx, 1.0);
     if (!EFX_AL_Enable || !EFX_AL_UseFlareSprite || !EFX_AL_UseFlareShafts
         || EFX_AL_LightShaftIntensity <= 0.0
         || !((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
@@ -3652,63 +3444,6 @@ void EFX_AL_ShaftResolvePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD
     shaftOut.rgb = field;
 }
 
-void EFX_AL_ShaftTemporalPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 temporalOut : SV_Target)
-{
-    const float4 current = tex2Dlod(
-        EFX_AL_ShaftCurrentSampler, float4(texcoord, 0.0, 0.0));
-    temporalOut = current;
-    const int frameCount = (int)max(EFX_AL_FrameCount, 0.0);
-    if (EFX_AL_ShaftTemporalWeight <= 0.0 || !EFX_Motion_Published(frameCount))
-        return;
-
-    const float4 meta = tex2Dlod(
-        EFX_AL_ShaftHistoryMetaSampler, float4(0.5, 0.5, 0.0, 0.0));
-    const int previousFrame = EFX_PreviousFrameIndex(frameCount);
-    const bool historyFresh =
-        abs(meta.x - EFX_FrameTag(previousFrame)) < 0.25
-        && abs(meta.y - EFX_FrameEpoch(previousFrame)) < 0.25
-        && meta.w > 0.5 && meta.z > 0.0;
-    if (!historyFresh) return;
-
-    const float4 motion = EFX_Motion_Sample(texcoord);
-    if (!EFX_Motion_IsValid(motion)
-        || EFX_Motion_Confidence(motion) < EFX_AL_ShaftMotionConfidence)
-        return;
-    float2 previousUV;
-    if (!EFX_Motion_ReprojectionInFrame(texcoord, motion, previousUV))
-        return;
-
-    const float4 history = tex2Dlod(
-        EFX_AL_ShaftHistorySampler, float4(previousUV, 0.0, 0.0));
-    const float2 halfPixel = ReShade::PixelSize * 2.0;
-    const float4 n1 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
-        float4(EFX_ClampUV(texcoord + float2(halfPixel.x, 0.0)), 0.0, 0.0));
-    const float4 n2 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
-        float4(EFX_ClampUV(texcoord - float2(halfPixel.x, 0.0)), 0.0, 0.0));
-    const float4 n3 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
-        float4(EFX_ClampUV(texcoord + float2(0.0, halfPixel.y)), 0.0, 0.0));
-    const float4 n4 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
-        float4(EFX_ClampUV(texcoord - float2(0.0, halfPixel.y)), 0.0, 0.0));
-    const float3 neighborhoodMin = min(current.rgb, min(min(n1.rgb, n2.rgb), min(n3.rgb, n4.rgb)));
-    const float3 neighborhoodMax = max(current.rgb, max(max(n1.rgb, n2.rgb), max(n3.rgb, n4.rgb)));
-    const float temporalEdgeConfidence = EFX_LightShaft_TemporalEdgeConfidence(
-        current.a, float4(n1.a, n2.a, n3.a, n4.a),
-        EFX_AL_ShaftTemporalDepthThreshold);
-    const float velocityFade = exp2(-EFX_Motion_VelocityPixels(motion) * 0.035);
-    temporalOut = EFX_LightShaft_TemporalResolve(
-        current, history, neighborhoodMin, neighborhoodMax,
-        EFX_TimeNormalizedHistoryWeight(EFX_AL_ShaftTemporalWeight, EFX_AL_FrameTime)
-            * velocityFade * temporalEdgeConfidence,
-        EFX_AL_ShaftTemporalDepthThreshold,
-        EFX_Motion_Confidence(motion));
-}
-
-void EFX_AL_ShaftHistorySavePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 historyOut : SV_Target)
-{
-    historyOut = tex2Dlod(
-        EFX_AL_ShaftHistoryNextSampler, float4(texcoord, 0.0, 0.0));
-}
-
 void EFX_AL_ShaftHistoryMetaPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 metaOut : SV_Target)
 {
     const float4 pivot = tex2Dlod(
@@ -3725,25 +3460,9 @@ void EFX_AL_ShaftHistoryMetaPS(float4 vpos : SV_Position, float2 texcoord : TEXC
         active ? 1.0 : 0.0);
 }
 
-float3 EFX_AL_ShaftUpsample(float2 uv, float receiverDepth)
+float3 EFX_AL_ShaftUpsample(float2 uv)
 {
-    const float2 offset = ReShade::PixelSize;
-    const float4 s0 = tex2Dlod(EFX_AL_ShaftHistorySampler,
-        float4(EFX_ClampUV(uv + float2(-offset.x, -offset.y)), 0.0, 0.0));
-    const float4 s1 = tex2Dlod(EFX_AL_ShaftHistorySampler,
-        float4(EFX_ClampUV(uv + float2( offset.x, -offset.y)), 0.0, 0.0));
-    const float4 s2 = tex2Dlod(EFX_AL_ShaftHistorySampler,
-        float4(EFX_ClampUV(uv + float2(-offset.x,  offset.y)), 0.0, 0.0));
-    const float4 s3 = tex2Dlod(EFX_AL_ShaftHistorySampler,
-        float4(EFX_ClampUV(uv + float2( offset.x,  offset.y)), 0.0, 0.0));
-    const float depthScale = rcp(max(EFX_AL_ShaftTemporalDepthThreshold, 0.001));
-    const float w0 = exp2(-abs(s0.a - receiverDepth) * depthScale);
-    const float w1 = exp2(-abs(s1.a - receiverDepth) * depthScale);
-    const float w2 = exp2(-abs(s2.a - receiverDepth) * depthScale);
-    const float w3 = exp2(-abs(s3.a - receiverDepth) * depthScale);
-    const float weightSum = w0 + w1 + w2 + w3;
-    const float3 sum = s0.rgb * w0 + s1.rgb * w1 + s2.rgb * w2 + s3.rgb * w3;
-    return (weightSum > 1.0e-5) ? sum / weightSum : 0.0.xxx;
+    return tex2D(EFX_AL_ShaftCurrentSampler, EFX_ClampUV(uv)).rgb;
 }
 
 // ===========================================================================
@@ -4311,7 +4030,8 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         flareSpriteVis = saturate(EFX_Luma(lensflareSample) * EFX_AL_FlarePresenceGain);
     }
     if (EFX_AL_Enable && EFX_AL_UseFlareSprite && EFX_AL_UseFlareShafts
-        && EFX_AL_LightShaftIntensity > 0.0 && ghostChapmanActive)
+        && EFX_AL_LightShaftIntensity > 0.0 && flareSpriteVis > 0.0
+        && ghostChapmanActive)
     {
         const float sourceConfidence = tex2Dlod(
             EFX_AL_ShaftPivotSampler, float4(0.5, 0.5, 0.0, 0.0)).w;
@@ -4319,8 +4039,8 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         {
             regionDepth = EFX_SampleDepth(uv);
             regionDepthFetched = true;
-            const float3 rays = EFX_AL_ShaftUpsample(uv, regionDepth);
-            shaftAmount = max(EFX_AL_LightShaftIntensity, 0.0);
+            const float3 rays = EFX_AL_ShaftUpsample(uv);
+            shaftAmount = max(EFX_AL_LightShaftIntensity, 0.0) * flareSpriteVis;
             rawRGB = EFX_LightShaft_ScreenBlend(rawRGB, rays, shaftAmount);
         }
     }
@@ -4598,12 +4318,9 @@ technique EchelonFX_AdaptiveLens <
     pass ShaftCoarse     { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftCoarsePS;    RenderTarget = EFX_AL_ShaftCoarseTex; }
     pass ShaftTrack      { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftTrackPS;     RenderTarget = EFX_AL_ShaftPivotTex; }
     pass ShaftSavePivot   { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftSavePivotPS; RenderTarget = EFX_AL_ShaftPivotHistTex; }
-    pass ShaftResolve     { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftResolvePS; RenderTarget = EFX_AL_ShaftCurrentTex; }
-    pass ShaftTemporal    { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftTemporalPS; RenderTarget = EFX_AL_ShaftHistoryNextTex; }
-    pass ShaftHistorySave { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftHistorySavePS; RenderTarget = EFX_AL_ShaftHistoryTex; }
-    // MotionFocus-inspired temporal luma detector for the adaptive vignette.
-    // The response reads the preceding frame's shared shaft-history stamp;
-    // ShaftHistoryMeta refreshes it, then MotionHistory stores current luma.
+    pass ShaftResolve    { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftResolvePS; RenderTarget = EFX_AL_ShaftCurrentTex; }
+    // The one-texel frame-history stamp belongs to the vignette motion detector;
+    // it is not a per-pixel shaft accumulation buffer.
     pass VignetteMotionResponse { VertexShader = PostProcessVS; PixelShader = EFX_AL_MotionResponsePS; RenderTarget = EFX_AL_MotionMetricTex; }
     pass ShaftHistoryMeta { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftHistoryMetaPS; RenderTarget = EFX_AL_ShaftHistoryMetaTex; }
     pass VignetteMotionHistory { VertexShader = PostProcessVS; PixelShader = EFX_AL_MotionHistoryPS; RenderTarget = EFX_AL_MotionPreviousTex; }
