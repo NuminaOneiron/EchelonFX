@@ -909,9 +909,9 @@ float EFX_Framework_DetectDepthVariation()
     return (dmax - dmin) > 1.0e-3 ? 1.0 : 0.0;
 }
 
-// Control publisher: one pass, sixteen output texels (slot = pixel index).
+// Control publisher: one pass, fifteen output texels (slot = pixel index).
 // Depth presence is consumed only by texel 1, so the 24-probe variation scan
-// runs once per publication in that slot's invocation. The other fifteen
+// runs once per publication in that slot's invocation. The other fourteen
 // slots return their static values without touching the depth buffer.
 float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {

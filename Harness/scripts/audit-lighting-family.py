@@ -1931,7 +1931,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             "FrameworkControls", "FrameworkOriginalCapture", "ChromaticAberration",
             "MotionLumaQ", "MotionLumaS", "MotionSeedS", "MotionEstimateF",
             "MotionEstimateQ", "MotionPublish", "MotionMeta", "MotionStoreColor",
-            "MotionStoreDepth", "PerceptualSampleBudget", "FilmGrain", "DebandDither",
+            "MotionStoreDepth", "FilmGrain", "DebandDither",
         ]
         check(technique_passes(framework_source, "EchelonFX_Framework") == framework_passes,
               "Framework pass order must publish controls/capture first, process CA before motion, and apply global Grain/DD once at the end")

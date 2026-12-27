@@ -162,10 +162,10 @@
       "header": "Core/EchelonFX_Kernel.fxh",
       "foundationEffect": "Core/EchelonFX_Framework.fx",
       "foundationTechniqueLabel": "EchelonFX | Framework",
-      "purpose": "The 'EchelonFX | Framework' effect hosts every shared/global system (Quality including its Resolution control, Blending, Film Grain, Depth Buffer, Ray Tracing, Adaptive Sampling, Motion Vectors, Radiance Reservoir, Chromatic Aberration, Debanding & Dithering, Debug) in that exact group order and publishes them into the shared EchelonFX_FrameworkControls texture; it also captures the pristine pre-effect frame into EchelonFX_FrameworkOriginal for the shared Split Screen A/B debug view and the motion-vector provider's current-frame input. Every effect inherits the globals through its own per-system Override toggles and the Global quality entry, and the framework must always be ordered first because it acts as the group's framework and kernel. Perceptual Sample Budgeting strength is appended at control texel 15; existing texels 0-14 retain their indices.",
+      "purpose": "The 'EchelonFX | Framework' effect hosts every shared/global system (Quality including its Resolution control, Blending, Film Grain, Depth Buffer, Ray Tracing, Adaptive Sampling, Motion Vectors, Radiance Reservoir, Chromatic Aberration, Debanding & Dithering, Debug) in that exact group order and publishes them into the shared EchelonFX_FrameworkControls texture; it also captures the pristine pre-effect frame into EchelonFX_FrameworkOriginal for the shared Split Screen A/B debug view and the motion-vector provider's current-frame input. Every effect inherits the globals through its own per-system Override toggles and the Global quality entry, and the framework must always be ordered first because it acts as the group's framework and kernel.",
       "controlTexture": {
         "name": "EchelonFX_FrameworkControls",
-        "width": 16,
+        "width": 15,
         "height": 1,
         "format": "RGBA16F",
         "sharedByName": true
@@ -258,12 +258,6 @@
         "texel14": [
           "USRRDepthThreshold",
           "USRRMotionConfidence",
-          "Reserved",
-          "Reserved"
-        ],
-        "texel15": [
-          "PerceptualBudgetStrength",
-          "Reserved",
           "Reserved",
           "Reserved"
         ]
@@ -486,7 +480,7 @@
         "position": "seventh framework group (between Adaptive Sampling and Radiance Reservoir)",
         "firstSetting": "Implementation",
         "secondSetting": "Quality",
-        "controlTexel": "none - motion settings are consumed only by provider passes; the 16x1 texture dimensions are unchanged, while texel 8.y carries the independent Framework internal-resolution selector",
+        "controlTexel": "none - motion settings are consumed only by provider passes; the 15x1 control row is compacted to remove the retired salience channel, while texel 8.y continues to carry the independent Framework internal-resolution selector",
         "implementations": [
           "Same-Pixel Validation",
           "Nine-Point Local Match",
@@ -1725,7 +1719,7 @@
       "assetTextures": [
         "EFX_BlueNoiseTex"
       ],
-      "notes": "Structural foundation of the EchelonFX group. Hosts the shared Quality, Resolution, Blending, Film Grain, Depth Buffer, Ray Tracing, Adaptive Sampling, Motion Vectors, Radiance Reservoir, Chromatic Aberration, Debanding & Dithering and Debug systems, and publishes their resolved state once per frame through the shared 16x1 RGBA16F control texture declared in Core/EchelonFX_Kernel.fxh. Captures the pristine pre-effect frame in EchelonFX_FrameworkOriginal for Split Screen A/B diagnostics and as the motion provider's current-frame input. The Framework technique runs before the effects that consume its controls and owns the shared motion-vector provider, including its versioned vector/confidence/validity publication and persistent previous-frame color/depth history. Quality and internal Resolution are separate controls: Quality drives the Global quality entry, while EFX_Framework_Resolution is published through texel 8.y (texel 8.x remains Jitter Pattern) and selects Full/Half/Quarter processing only in effects that explicitly support it; it never changes backbuffer dimensions or enables hardware variable-rate shading. Depth presence is determined from a sparse 24-point variation scan of the bound depth texture, so constant or degenerate depth planes are rejected without relying on the legacy ReShade bufready_depth source. The Motion Vectors implementations share one publication contract: Same-Pixel Validation, Nine-Point Local Match, Coarse-to-Fine Pyramid and Quantized Quarter-Res trade search cost against displacement range and precision. The global Film Grain pass applies the shared grain system after pristine-frame capture and motion estimation; per-effect local grain, chromatic aberration, blending and debanding/dithering are separately scoped by each effect's contribution region. The appended control texel 15 carries the optional Perceptual Sample Budgeting strength; the Framework also produces the shared half-resolution salience map for its six adaptive consumers."
+      "notes": "Structural foundation of the EchelonFX group. Hosts the shared Quality, Resolution, Blending, Film Grain, Depth Buffer, Ray Tracing, Adaptive Sampling, Motion Vectors, Radiance Reservoir, Chromatic Aberration, Debanding & Dithering and Debug systems, and publishes their resolved state once per frame through the shared 15x1 RGBA16F control texture declared in Core/EchelonFX_Kernel.fxh. Captures the pristine pre-effect frame in EchelonFX_FrameworkOriginal for Split Screen A/B diagnostics and as the motion provider's current-frame input. The Framework technique runs before the effects that consume its controls and owns the shared motion-vector provider, including its versioned vector/confidence/validity publication and persistent previous-frame color/depth history. Quality and internal Resolution are separate controls: Quality drives the Global quality entry, while EFX_Framework_Resolution is published through texel 8.y (texel 8.x remains Jitter Pattern) and selects Full/Half/Quarter processing only in effects that explicitly support it; it never changes backbuffer dimensions or enables hardware variable-rate shading. Depth presence is determined from a sparse 24-point variation scan of the bound depth texture, so constant or degenerate depth planes are rejected without relying on the legacy ReShade bufready_depth source. The Motion Vectors implementations share one publication contract: Same-Pixel Validation, Nine-Point Local Match, Coarse-to-Fine Pyramid and Quantized Quarter-Res trade search cost against displacement range and precision. The global Film Grain pass applies the shared grain system after pristine-frame capture and motion estimation; per-effect local grain, chromatic aberration, blending and debanding/dithering are separately scoped by each effect's contribution region."
     },
     {
       "id": "EchelonFX_Reflections",
