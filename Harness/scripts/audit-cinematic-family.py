@@ -51,12 +51,10 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_AL_ShaftCoarseTex": (32, 33),
         "EFX_AL_ShaftPivotTex": (33, 41),
         "EFX_AL_ShaftPivotHistTex": (33, 34),
-        "EFX_AL_ShaftCurrentTex": (35, 36),
-        "EFX_AL_ShaftHistoryNextTex": (36, 37),
-        "EFX_AL_ShaftHistoryTex": (36, 41),
-        "EFX_AL_ShaftHistoryMetaTex": (33, 39),
-        "EFX_AL_MotionPreviousTex": (38, 40),
-        "EFX_AL_MotionMetricTex": (38, 41),
+        "EFX_AL_ShaftCurrentTex": (35, 39),
+        "EFX_AL_ShaftHistoryMetaTex": (36, 37),
+        "EFX_AL_MotionPreviousTex": (36, 38),
+        "EFX_AL_MotionMetricTex": (36, 39),
     },
     "EchelonFX_VolumetricFog": {
         "EFX_Fog_HalfDepthGuide": (0, 2),
@@ -118,8 +116,7 @@ EFFECTS: dict[str, dict[str, Any]] = {
             "AmbientDirtH11", "AmbientDirtV11", "AmbientDirtH12", "AmbientDirtV12",
             "FlarePass0", "FlareBlurV", "FlareBlurH",
             "ShaftCoarse", "ShaftTrack", "ShaftSavePivot",
-            "ShaftResolve", "ShaftTemporal", "ShaftHistorySave",
-            "VignetteMotionResponse", "ShaftHistoryMeta",
+            "ShaftResolve", "VignetteMotionResponse", "ShaftHistoryMeta",
             "VignetteMotionHistory", "AdaptiveLens",
         ],
         "selectors": {
@@ -1025,8 +1022,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 r"if \(quality >= 1\)[\s\S]*?count = 5\.0;",
                 r"if \(quality >= 2\)[\s\S]*?count = 9\.0;",
                 r"if \(quality >= 3\)[\s\S]*?count = 13\.0;",
-                r"const int tierTaps = EFX_LightShaft_QualityTapCount\(qualityLadder\);",
-                r"const int shaftTaps = EFX_LightShaft_AdaptiveTapCount\(\s*tierTaps,\s*sourceConfidence,\s*EFX_AL_ShaftAdaptiveSampling\);",
+                r"const int shaftTaps = EFX_LightShaft_QualityTapCount\(qualityLadder\);",
             ],
             "VolumetricFog": [
                 r"int requestedCount = \(quality == 0\) \? 4 : \(\(quality == 1\) \? 8 : \(\(quality == 2\) \? 12 : 16\)\);",
@@ -1791,22 +1787,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Adaptive Lens RG16F motion-history lifetime must span previous-frame read and current-frame write",
             )
 
-            shaft_track_index = pass_names.index("ShaftTrack") if "ShaftTrack" in pass_names else -1
+            motion_response_index = pass_names.index("VignetteMotionResponse") if "VignetteMotionResponse" in pass_names else -1
             shaft_meta_index = pass_names.index("ShaftHistoryMeta") if "ShaftHistoryMeta" in pass_names else -1
-            shaft_track_start = code.find("void EFX_AL_ShaftTrackPS(")
-            shaft_track_body = (
-                braced_body(code, shaft_track_start)
-                if shaft_track_start >= 0 else ""
-            )
             check(
-                shaft_track_index >= 0 and shaft_meta_index > shaft_track_index
-                and "EFX_AL_ShaftHistoryMetaSampler" in shaft_track_body,
-                "Adaptive Lens shaft tracking must read persistent history metadata before the metadata refresh pass",
+                motion_response_index >= 0 and shaft_meta_index > motion_response_index,
+                "Adaptive Lens vignette frame metadata must be refreshed after the previous-frame validation read",
             )
             check(
                 RESOURCE_LIFETIMES["EchelonFX_AdaptiveLens"].get("EFX_AL_ShaftHistoryMetaTex")
-                    == (shaft_track_index, shaft_meta_index),
-                "Adaptive Lens shaft metadata lifetime must begin at its ShaftTrack read and end at ShaftHistoryMeta write",
+                    == (motion_response_index, shaft_meta_index),
+                "Adaptive Lens one-texel frame metadata lifetime must span vignette validation and refresh",
             )
 
             pooled_scratch = {
@@ -1814,11 +1804,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_AL_FlareTex1", "EFX_AL_FlareTex2",
                 "EFX_AL_AnamTexA", "EFX_AL_AnamTexB",
                 "EFX_AL_ShaftCoarseTex", "EFX_AL_ShaftPivotTex",
-                "EFX_AL_ShaftCurrentTex", "EFX_AL_ShaftHistoryNextTex",
-                "EFX_AL_MotionMetricTex",
+                "EFX_AL_ShaftCurrentTex", "EFX_AL_MotionMetricTex",
             }
             persistent = {
-                "EFX_AL_ShaftPivotHistTex", "EFX_AL_ShaftHistoryTex",
+                "EFX_AL_ShaftPivotHistTex",
                 "EFX_AL_ShaftHistoryMetaTex", "EFX_AL_MotionPreviousTex",
             }
             by_name = {
@@ -1835,7 +1824,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 check(texture_pool_flag(source, texture_name) is False,
                       f"{name}/{texture_name}: cross-frame history must be explicitly unpooled")
                 check(texture_name in by_name and by_name[texture_name].get("pooled") is False,
-                      f"{name}/{texture_name}: policy must keep temporal history unpooled")
+                      f"{name}/{texture_name}: policy must keep cross-frame state unpooled")
             check(
                 texture_pool_flag(source, "EFX_AL_MotionPreviousTex") is False
                 and by_name.get("EFX_AL_MotionPreviousTex", {}).get("format") == "RG16F"
@@ -2258,28 +2247,37 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     shaft_adapter = braced_body(lens, shaft_adapter_start) if shaft_adapter_start >= 0 else ""
     shaft_track_start = lens.find("void EFX_AL_ShaftTrackPS(")
     shaft_track_body = braced_body(lens, shaft_track_start) if shaft_track_start >= 0 else ""
-    shaft_temporal_start = lens.find("void EFX_AL_ShaftTemporalPS(")
-    shaft_temporal_body = braced_body(lens, shaft_temporal_start) if shaft_temporal_start >= 0 else ""
     shaft_resolve_start = shaft_core.find("float3 EFX_LightShaft_ResolveField(")
     shaft_resolve_body = braced_body(shaft_core, shaft_resolve_start) if shaft_resolve_start >= 0 else ""
     check(
         '#include "../Core/EchelonFX_LightShaftCore.fxh"' in lens
-        and "EFX_LightShaft_QualityTapCount(qualityLadder)" in shaft_adapter
-        and "EFX_LightShaft_AdaptiveTapCount(" in shaft_adapter
+        and "const int shaftTaps = EFX_LightShaft_QualityTapCount(qualityLadder);" in shaft_adapter
+        and "EFX_LightShaft_AdaptiveTapCount(" not in shaft_adapter
         and "EFX_LightShaft_InverseZoomScale(" in shaft_adapter
         and "EFX_LightShaft_ZoomStep(" in shaft_adapter
         and "EFX_LightShaft_ResolveField(" in shaft_adapter
         and "EFX_AL_ShaftResolvePS" in lens
-        and "EFX_AL_ShaftTemporalPS" in lens,
-        "Adaptive Lens must consume shared shaft sampling and resolve via half-resolution/temporal passes",
+        and "EFX_AL_ShaftTemporalPS" not in lens
+        and "EFX_AL_ShaftHistorySavePS" not in lens,
+        "Adaptive Lens must use fixed quality-tier shaft taps and a current-frame resolve without temporal accumulation passes",
     )
     check(
-        "const bool frameworkFovNeeded = settings.frameworkActive && settings.fovSource == 0;" in shaft_adapter
-        and "const bool frameworkOcclusionNeeded = settings.frameworkActive && settings.occlusionThickness > 0.0;" in shaft_adapter
-        and "frameworkFovNeeded || frameworkOcclusionNeeded" in shaft_adapter
-        and "settings.frameworkFov = framework7.z;" in shaft_adapter
+        "settings.fovSource = 0;" in shaft_adapter
+        and "settings.customFov = 90.0;" in shaft_adapter
+        and "settings.fovAxis = 0;" in shaft_adapter
+        and "settings.frameworkFov = frameworkFovNeeded ? framework7.z : 90.0;" in shaft_adapter
+        and "const bool frameworkOcclusionNeeded" in shaft_adapter
         and "(!settings.frameworkActive || framework7.x > 0.5)" in shaft_adapter,
-        "Adaptive Lens must fetch Framework texel 7 only for inherited FOV or active Framework-controlled depth occlusion",
+        "Adaptive Lens must use automatic Framework projection internally without exposing per-effect FOV controls",
+    )
+    check(
+        not any(name in lens for name in (
+            "EFX_AL_ShaftFOVSource", "EFX_AL_ShaftCustomFOV", "EFX_AL_ShaftFOVAxis",
+            "EFX_AL_ShaftAdaptiveSampling", "EFX_AL_ShaftTemporalWeight",
+            "EFX_AL_ShaftTemporalDepthThreshold", "EFX_AL_ShaftMotionConfidence",
+            "EFX_AL_ShaftAnisotropy", "EFX_AL_ShaftExtinction",
+        )),
+        "Adaptive Lens must not expose redundant FOV, adaptive-sampling or per-pixel temporal controls",
     )
     highlight_core_path = base / "Core" / "EchelonFX_HighlightCore.fxh"
     try:
@@ -2299,14 +2297,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check(
         "struct EFX_LightShaft_Settings" in shaft_core
         and "EFX_LightShaft_QualityTapCount(" in shaft_core
-        and "EFX_LightShaft_SmoothPivot(" in shaft_core
-        and "EFX_LightShaft_TemporalResolve(" in shaft_core
+        and "EFX_LightShaft_TemporalResolve(" not in shaft_core
+        and "EFX_LightShaft_TemporalEdgeConfidence(" not in shaft_core
         and "EFX_LightShaft_BrightSourceWeight(" in shaft_core
         and "EFX_LightShaft_ScreenBlend(" in shaft_core
         and '#include "EchelonFX_Noise.fxh"' in shaft_core
         and '#include "EchelonFX_RayTracingOptical.fxh"' not in shaft_core
         and "EFX_AL_" not in shaft_core,
-        "Light Shaft Core must expose reusable effect-independent math with only focused dependencies",
+        "Light Shaft Core must expose reusable effect-independent sampling and composition math without Adaptive Lens temporal-history helpers",
     )
     shaft_shape_start = shaft_core.find("float3 EFX_LightShaft_ShapeAverage(")
     shaft_shape_body = braced_body(shaft_core, shaft_shape_start) if shaft_shape_start >= 0 else ""
@@ -2325,41 +2323,28 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_LightShaft_PathOcclusion(" in shaft_resolve_body
         and "EFX_LightShaft_HGPhaseRatio(" in shaft_resolve_body
         and "EFX_LightShaft_ExpectedPathDepth(" in shaft_core,
-        "Light Shaft Core must use shared highlights, perspective path occlusion and optional HG scattering",
+        "Light Shaft Core must use shared highlights, depth-aware path occlusion and optional Virtual Lights scattering",
     )
     shaft_resolve_ps_start = lens.find("void EFX_AL_ShaftResolvePS(")
     shaft_resolve_ps_body = braced_body(lens, shaft_resolve_ps_start) if shaft_resolve_ps_start >= 0 else ""
     check(
-        "shaftOut = float4(0.0.xxx, receiverDepth)" in shaft_resolve_ps_body
+        "shaftOut = float4(0.0.xxx, 1.0);" in shaft_resolve_ps_body
         and shaft_resolve_ps_body.find("EFX_SampleDepth(texcoord)")
             < shaft_resolve_ps_body.find("pivotData.w <= 0.0"),
-        "Half-resolution shaft resolve must preserve receiver depth on inactive-source pixels for temporal rejection",
-    )
-    source_mode_decl = re.search(
-        r"uniform\s+int\s+EFX_AL_ShaftSourceMode\s*<([^>]*)>\s*=\s*1\s*;",
-        lens,
-        re.S,
-    )
-    manual_source_start = shaft_track_body.find("if (EFX_AL_ShaftSourceMode == 2)")
-    manual_source_body = (
-        braced_body(shaft_track_body, manual_source_start)
-        if manual_source_start >= 0 else ""
+        "Half-resolution shaft resolve must initialize its current-frame output and read receiver depth before inactive-source rejection",
     )
     check(
-        source_mode_decl is not None
-        and "Brightest Scene Source" in source_mode_decl.group(1)
-        and "Manual Screen Position" in source_mode_decl.group(1)
-        and "float2 pivot = float2(EFX_AL_ShaftManualX, EFX_AL_ShaftManualY);" in shaft_track_body
-        and "sourceDepth = EFX_SampleDepth(pivot);" in shaft_track_body
-        and "sourceConfidence = 1.0;" in manual_source_body
-        and "seedUV" not in manual_source_body,
-        "Shaft source mode must preserve brightest-source default and make manual coordinates authoritative",
+        "if (cell.r > brightest)" in shaft_track_body
+        and "pivot = cellUV;" in shaft_track_body
+        and "sourceDepth = cell.g;" in shaft_track_body
+        and "const float blend = saturate(EFX_AL_FrameTime / 150.0);" in shaft_track_body
+        and "EFX_AL_ShaftPivotHistSampler" in shaft_track_body
+        and "EFX_Motion_" not in shaft_track_body
+        and "weightedPosition" not in shaft_track_body,
+        "Shaft tracking must use the original brightest-cell scan and fixed 0.15-second pivot smoothing",
     )
     shaft_path_start = shaft_core.find("float EFX_LightShaft_PathOcclusion(")
-    shaft_path_body = (
-        braced_body(shaft_core, shaft_path_start)
-        if shaft_path_start >= 0 else ""
-    )
+    shaft_path_body = braced_body(shaft_core, shaft_path_start) if shaft_path_start >= 0 else ""
     check(
         "EFX_SampleDepth is normalized linear depth [0,1]" in shaft_core_source
         and "lerp(saturate(receiverDepth), saturate(sourceDepth), saturate(segmentT))" in shaft_core
@@ -2367,52 +2352,33 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Shaft path visibility must use the normalized-linear-depth contract",
     )
     check(
-        "EFX_LightShaft_SmoothPivot(" in shaft_track_body
-        and "EFX_Motion_Published(frameCount)" in shaft_track_body
-        and "EFX_LightShaft_TrackingPriorWeight(" in shaft_track_body
-        and "EFX_LightShaft_TemporalResolve(" in shaft_temporal_body
-        and "EFX_Motion_ReprojectionInFrame(" in shaft_temporal_body,
-        "Source tracking/history must validate motion, hysteresis and depth",
+        "const float phase = frac(EFX_RT_IGN(pixelPosition));" in shaft_resolve_body
+        and "framePhase" not in shaft_resolve_body
+        and "settings.frameIndex" not in shaft_resolve_body,
+        "Shaft occlusion jitter must be spatially stable per pixel and must not advance from frame to frame",
     )
     check(
-        "EFX_LightShaft_TemporalEdgeConfidence(" in shaft_temporal_body
-        and "float4(n1.a, n2.a, n3.a, n4.a)" in shaft_temporal_body
-        and "temporalEdgeConfidence" in shaft_temporal_body,
-        "Adaptive Lens temporal shaft accumulation must reduce history weight at current-frame depth edges using existing alpha samples",
-    )
-    check(
-        "EFX_AL_ShaftHighlightSurfaceResponse" in lens
-        and "EFX_AL_ShaftHighlightDepthSensitivity" in lens
-        and "settings.highlightQuality = qualityLadder" in shaft_adapter
-        and "settings.highlightSurfaceResponse = saturate(EFX_AL_ShaftHighlightSurfaceResponse)" in shaft_adapter
-        and "settings.highlightBloom = saturate(EFX_AL_ShaftHighlightBloom)" in shaft_adapter
-        and "settings.highlightStrength = saturate(EFX_AL_ShaftClarity)" in shaft_adapter
-        and "if (settings.highlightStrength > 0.0 || settings.highlightBloom > 0.0)" in shaft_resolve_body
-        and "(s <= 0.0 && bl <= 0.0)" in highlight_core
-        and "settings.highlightNearDepthFloor = saturate(EFX_AL_ShaftNearDepthFloor)" in shaft_adapter
-        and "settings.highlightPixelScale = 2.0" in shaft_adapter
-        and "settings.shaftNearDepthFloor = 0.0;" in shaft_adapter
-        and "EFX_AL_ShaftSourceMode" in lens
-        and "EFX_AL_ShaftManualX" in lens
-        and "EFX_AL_ShaftManualY" in lens
-        and "EFX_AL_ShaftSourceAssociation" in lens
-        and "EFX_AL_ShaftAnisotropy" in lens
-        and "EFX_AL_ShaftExtinction" in lens
-        and "EFX_AL_ShaftBrightPass" in lens
-        and "EFX_AL_ShaftTintStrength" in lens
-        and "EFX_LightShaft_ExtractBrightSource(" in shaft_core
+        "EFX_AL_ShaftTintStrength" in lens
         and "const float3 requestedTint = max(EFX_AL_ShaftTint, 0.0);" in shaft_adapter
         and "const float requestedTintLuma = EFX_Luma(requestedTint);" in shaft_adapter
         and "settings.tintColor = (requestedTintLuma > 1.0e-4)" in shaft_adapter
-        and "settings.tintStrength = EFX_AL_ShaftTintStrength" in shaft_adapter,
-        "Adaptive Lens must expose source selection, bright extraction, tint and optical attenuation",
+        and "settings.tintStrength = EFX_AL_ShaftTintStrength" in shaft_adapter
+        and "settings.anisotropy = 0.0;" in shaft_adapter
+        and "settings.extinction = 0.0;" in shaft_adapter,
+        "Adaptive Lens must retain shaft tint while leaving FOV-dependent optical attenuation disabled",
     )
     check(
-        "EFX_AL_ShaftHistoryMetaTex" in lens
-        and "EFX_AL_ShaftHistorySavePS" in lens
-        and "RenderTarget = EFX_AL_ShaftHistoryTex" in lens
-        and "RenderTarget = EFX_AL_ShaftHistoryNextTex" in lens,
-        "Temporal shaft history must use separate read, next and persistent targets",
+        "EFX_AL_ShaftCurrentTex" in lens
+        and "EFX_AL_ShaftCurrentSampler" in lens
+        and "float3 EFX_AL_ShaftUpsample(float2 uv)" in lens
+        and "tex2D(EFX_AL_ShaftCurrentSampler, EFX_ClampUV(uv)).rgb" in lens
+        and "EFX_AL_ShaftHistoryMetaTex" in lens
+        and "EFX_AL_ShaftPivotHistTex" in lens
+        and "EFX_AL_ShaftHistoryNextTex" not in lens
+        and "EFX_AL_ShaftHistoryTex" not in lens
+        and "ShaftTemporal" not in lens
+        and "ShaftHistorySave" not in lens,
+        "Adaptive Lens must retain only the current shaft field and the minimal pivot/vignette metadata histories",
     )
     check(
         "return (qualityLadder <= 0) ? 9" in shaft_core
@@ -2696,12 +2662,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     shaft_track_start = lens.find("void EFX_AL_ShaftTrackPS(")
     shaft_track_body = braced_body(lens, shaft_track_start) if shaft_track_start >= 0 else ""
     check(
-        "weightedPosition += cellUV * weight" in shaft_track_body
-        and "weightedDepth += cell.g * weight" in shaft_track_body
-        and "pivot = weightedPosition / totalWeight" in shaft_track_body
-        and "EFX_LightShaft_TrackingPriorWeight(" in shaft_track_body
-        and "historyContinuous" in shaft_track_body,
-        "Adaptive Lens shaft pivot must use a weighted source centroid with spatial hysteresis and validated temporal damping",
+        "if (cell.r > brightest)" in shaft_track_body
+        and "pivot = cellUV;" in shaft_track_body
+        and "const float blend = saturate(EFX_AL_FrameTime / 150.0);" in shaft_track_body
+        and "EFX_AL_ShaftPivotHistSampler" in shaft_track_body
+        and "weightedPosition" not in shaft_track_body
+        and "EFX_Motion_" not in shaft_track_body,
+        "Adaptive Lens shaft pivot must follow the original brightest-cell and fixed-delay smoothing method",
     )
 
     check(
@@ -2960,11 +2927,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
     check(
         '#include "../Core/EchelonFX_RadianceReservoir.fxh"' not in lens
-        and "void EFX_AL_ShaftTemporalPS(" in lens
-        and "EFX_LightShaft_TemporalResolve(" in lens
-        and "EFX_LightShaft_TemporalEdgeConfidence(" in lens
-        and "EFX_Motion_Published(" in lens,
-        "Adaptive Lens should retain its motion-validated temporal shaft resolver rather than duplicate it with volumetric USRR",
+        and "void EFX_AL_ShaftTemporalPS(" not in lens
+        and "void EFX_AL_ShaftHistorySavePS(" not in lens
+        and "EFX_AL_ShaftTemporalWeight" not in lens
+        and "EFX_AL_ShaftTemporalDepthThreshold" not in lens
+        and "EFX_AL_ShaftMotionConfidence" not in lens,
+        "Adaptive Lens shaft rendering must remain current-frame only and must not allocate motion-reprojected shaft history",
     )
 
     for name, source, prefix, low, high in (
