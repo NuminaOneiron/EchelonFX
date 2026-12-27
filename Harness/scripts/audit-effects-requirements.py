@@ -722,12 +722,14 @@ def audit_virtual_light_shafts(root: Path, errors: list[str]) -> None:
     shaft_source_start = source.find("float3 EFX_VL_SampleShaftSourceForLight(")
     shaft_source_end = source.find("\n}", shaft_source_start)
     shaft_source = source[shaft_source_start:shaft_source_end] if shaft_source_start >= 0 and shaft_source_end > shaft_source_start else ""
-    if ("if (!enable || shaftsIntensity <= 0.0)" not in shaft_source
+    if ("float3 result = 0.0.xxx;" not in shaft_source
+            or "if (enable && shaftsIntensity > 0.0)" not in shaft_source
+            or "result = EFX_VL_LightShaftSource(" not in shaft_source
             or "basePosition, 1.0" not in shaft_source
             or "EFX_VL_Light1Intensity" in shaft_source
             or "EFX_VL_Light2Intensity" in shaft_source
             or "EFX_VL_Light3Intensity" in shaft_source):
-        errors.append(f"{rel}: shaft source must remain independently animated and gated only by Enable and Shaft Intensity")
+        errors.append(f"{rel}: shaft source must initialize to zero and remain gated only by Enable and Shaft Intensity")
 
 
 
