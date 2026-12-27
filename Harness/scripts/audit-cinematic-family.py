@@ -2183,7 +2183,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Adaptive Lens ambient-dirt diffusion must retain its ordered bright-pass and 12 H/V iterations",
     )
     quality_metadata = re.search(
-        r"uniform\\s+int\\s+EFX_AL_Quality\\s*<(?P<meta>.*?)>\\s*=\\s*1\\s*;",
+        r"uniform\s+int\s+EFX_AL_Quality\s*<(?P<meta>.*?)>\s*=\s*1\s*;",
         lens,
         re.DOTALL,
     )
