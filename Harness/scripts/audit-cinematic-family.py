@@ -2354,10 +2354,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Shaft path visibility must use the normalized-linear-depth contract",
     )
     check(
-        "const float phase = frac(EFX_RT_IGN(pixelPosition));" in shaft_resolve_body
-        and "framePhase" not in shaft_resolve_body
-        and "settings.frameIndex" not in shaft_resolve_body,
-        "Shaft occlusion jitter must be spatially stable per pixel and must not advance from frame to frame",
+        "settings.frameIndex = 0.0;" in shaft_adapter
+        and "const float framePhase = settings.frameIndex" in shaft_resolve_body
+        and "framePhase * 0.6180339887" in shaft_resolve_body,
+        "Adaptive Lens must pin shared shaft occlusion jitter to its original stable per-pixel pattern",
     )
     check(
         "EFX_AL_ShaftTintStrength" in lens
