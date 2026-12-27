@@ -52,7 +52,7 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_AL_ShaftPivotTex": (33, 39),
         "EFX_AL_ShaftPivotHistTex": (33, 34),
         "EFX_AL_ShaftCurrentTex": (35, 39),
-        "EFX_AL_ShaftHistoryMetaTex": (36, 37),
+        "EFX_AL_VignetteHistoryMetaTex": (36, 37),
         "EFX_AL_MotionPreviousTex": (36, 38),
         "EFX_AL_MotionMetricTex": (36, 39),
     },
@@ -116,7 +116,7 @@ EFFECTS: dict[str, dict[str, Any]] = {
             "AmbientDirtH11", "AmbientDirtV11", "AmbientDirtH12", "AmbientDirtV12",
             "FlarePass0", "FlareBlurV", "FlareBlurH",
             "ShaftCoarse", "ShaftTrack", "ShaftSavePivot",
-            "ShaftResolve", "VignetteMotionResponse", "ShaftHistoryMeta",
+            "ShaftResolve", "VignetteMotionResponse", "VignetteHistoryMeta",
             "VignetteMotionHistory", "AdaptiveLens",
         ],
         "selectors": {
@@ -1762,10 +1762,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             motion_history_body = braced_body(code, motion_history_start) if motion_history_start >= 0 else ""
             check(
                 motion_response_index >= 0 and motion_history_index > motion_response_index
-                and pass_names.index("ShaftHistoryMeta") > motion_response_index
-                and motion_history_index > pass_names.index("ShaftHistoryMeta")
+                and pass_names.index("VignetteHistoryMeta") > motion_response_index
+                and motion_history_index > pass_names.index("VignetteHistoryMeta")
                 and bool(motion_response_body) and bool(motion_history_body)
-                and "EFX_AL_ShaftHistoryMetaSampler" in motion_response_body
+                and "EFX_AL_VignetteHistoryMetaSampler" in motion_response_body
                 and "EFX_PreviousFrameIndex(EFX_AL_FrameCount)" in motion_response_body
                 and "historyMeta.x" in motion_response_body
                 and "historyMeta.y" in motion_response_body
@@ -1788,13 +1788,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
 
             motion_response_index = pass_names.index("VignetteMotionResponse") if "VignetteMotionResponse" in pass_names else -1
-            shaft_meta_index = pass_names.index("ShaftHistoryMeta") if "ShaftHistoryMeta" in pass_names else -1
+            shaft_meta_index = pass_names.index("VignetteHistoryMeta") if "VignetteHistoryMeta" in pass_names else -1
             check(
                 motion_response_index >= 0 and shaft_meta_index > motion_response_index,
                 "Adaptive Lens vignette frame metadata must be refreshed after the previous-frame validation read",
             )
             check(
-                RESOURCE_LIFETIMES["EchelonFX_AdaptiveLens"].get("EFX_AL_ShaftHistoryMetaTex")
+                RESOURCE_LIFETIMES["EchelonFX_AdaptiveLens"].get("EFX_AL_VignetteHistoryMetaTex")
                     == (motion_response_index, shaft_meta_index),
                 "Adaptive Lens one-texel frame metadata lifetime must span vignette validation and refresh",
             )
@@ -1808,7 +1808,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             }
             persistent = {
                 "EFX_AL_ShaftPivotHistTex",
-                "EFX_AL_ShaftHistoryMetaTex", "EFX_AL_MotionPreviousTex",
+                "EFX_AL_VignetteHistoryMetaTex", "EFX_AL_MotionPreviousTex",
             }
             by_name = {
                 item.get("name"): item
@@ -1828,7 +1828,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 texture_pool_flag(source, "EFX_AL_MotionPreviousTex") is False
                 and by_name.get("EFX_AL_MotionPreviousTex", {}).get("format") == "RG16F"
-                and "EFX_AL_ShaftHistoryMetaSampler" in source,
+                and "EFX_AL_VignetteHistoryMetaSampler" in source,
                 f"{name}/EFX_AL_MotionPreviousTex: luma/response history must remain persistent RG16F and share the existing 1x1 frame metadata",
             )
             check(texture_pool_flag(source, "EFX_AL_SpriteTex") is None,
@@ -2372,7 +2372,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_AL_ShaftCurrentSampler" in lens
         and "float3 EFX_AL_ShaftUpsample(float2 uv)" in lens
         and "tex2D(EFX_AL_ShaftCurrentSampler, EFX_ClampUV(uv)).rgb" in lens
-        and "EFX_AL_ShaftHistoryMetaTex" in lens
+        and "EFX_AL_VignetteHistoryMetaTex" in lens
         and "EFX_AL_ShaftPivotHistTex" in lens
         and "EFX_AL_ShaftHistoryNextTex" not in lens
         and "EFX_AL_ShaftHistoryTex" not in lens
