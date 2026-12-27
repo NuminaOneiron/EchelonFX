@@ -762,7 +762,7 @@ def audit_adaptive_lens_pass_architecture(root: Path, errors: list[str]) -> None
     )
     if dirt_start is None:
         errors.append(f"{rel}: ambient dirt must retain the bright-pass and twelve ordered H/V ping-pong iterations")
-    if len(pass_names) != 42 or pass_names[-1:] != ["AdaptiveLens"]:
+    if len(pass_names) != 40 or pass_names[-1:] != ["AdaptiveLens"]:
         errors.append(f"{rel}: unexpected Adaptive Lens technique pass topology ({len(pass_names)} passes)")
 
     def pass_body(name: str) -> str:
