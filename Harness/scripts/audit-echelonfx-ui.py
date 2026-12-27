@@ -457,12 +457,17 @@ def _audit_virtual_light_shafts(source: str, relative_path: str) -> list[str]:
             issues.append(f"{relative_path}: coarse shaft gate for light {slot} must not depend on main Intensity")
 
     shaft_source = re.sub(r"\s+", " ", _strip_comments(source))
-    if re.search(
-        r"if\s*\(\s*!enable\s*\|\|\s*shaftsIntensity\s*<=\s*0\.0\s*\)\s*"
-        r"return\s+0\.0\.xxx\s*;",
+    # Use one initialized result and a positive work gate. This is equivalent
+    # to the negative early-return, while keeping the FXC wrapper's return
+    # value defined on every path.
+    shaft_gate = re.search(
+        r"float3\s+result\s*=\s*0\.0\.xxx\s*;[\s\S]*?"
+        r"if\s*\(\s*enable\s*&&\s*shaftsIntensity\s*>\s*0\.0\s*\)"
+        r"[\s\S]*?result\s*=\s*EFX_VL_LightShaftSource\s*\(",
         shaft_source,
-    ) is None:
-        issues.append(f"{relative_path}: shaft source gathering must early-out when disabled or Shaft Intensity is zero")
+    )
+    if shaft_gate is None:
+        issues.append(f"{relative_path}: shaft source must initialize to zero and sample only when enabled with positive Shaft Intensity")
     if "basePosition, 1.0" not in shaft_source:
         issues.append(f"{relative_path}: shaft animation must use normalized amplitude independent of main Intensity")
     if "const bool shaftsActive = shaftsIntensity > 0.0;" not in source:
@@ -566,10 +571,12 @@ def _self_test() -> int:
         }
         void EFX_VL_AnimateLight(float3 position, float intensity) {}
         float3 EFX_VL_SampleShaftSourceForLight(bool enable, float shaftsIntensity) {
-            if (!enable || shaftsIntensity <= 0.0)
-                return 0.0.xxx;
-            EFX_VL_AnimateLight(basePosition, 1.0);
-            return 1.0.xxx;
+            float3 result = 0.0.xxx;
+            if (enable && shaftsIntensity > 0.0) {
+                EFX_VL_AnimateLight(basePosition, 1.0);
+                result = 1.0.xxx;
+            }
+            return result;
         }
         void EFX_VL_EvaluateLight(float shaftsIntensity) {
             const bool shaftsActive = shaftsIntensity > 0.0;
