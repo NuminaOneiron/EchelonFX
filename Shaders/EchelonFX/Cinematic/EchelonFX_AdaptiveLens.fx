@@ -71,7 +71,7 @@ texture EFX_AL_ShaftCoarseTex < pooled = true; >    { Width = 16; Height = 16; F
 texture EFX_AL_ShaftPivotTex < pooled = true; >     { Width = 1;  Height = 1;  Format = RGBA16F; };
 texture EFX_AL_ShaftPivotHistTex < pooled = false; > { Width = 1;  Height = 1;  Format = RGBA16F; };
 texture EFX_AL_ShaftCurrentTex < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
-texture EFX_AL_ShaftHistoryMetaTex < pooled = false; > { Width = 1; Height = 1; Format = RGBA32F; };
+texture EFX_AL_VignetteHistoryMetaTex < pooled = false; > { Width = 1; Height = 1; Format = RGBA32F; };
 
 // The adaptive sprite atlas: a screen-space photographic lens overlay
 // pattern, instantiated PER FLARE CATEGORY through the shared
@@ -110,7 +110,7 @@ sampler EFX_AL_ShaftCoarseSampler    { Texture = EFX_AL_ShaftCoarseTex;    Addre
 sampler EFX_AL_ShaftPivotSampler     { Texture = EFX_AL_ShaftPivotTex;     AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_ShaftPivotHistSampler { Texture = EFX_AL_ShaftPivotHistTex; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_ShaftCurrentSampler { Texture = EFX_AL_ShaftCurrentTex; AddressU = Clamp; AddressV = Clamp; MinFilter = LINEAR; MagFilter = LINEAR; };
-sampler EFX_AL_ShaftHistoryMetaSampler { Texture = EFX_AL_ShaftHistoryMetaTex; AddressU = Clamp; AddressV = Clamp; MinFilter = POINT; MagFilter = POINT; };
+sampler EFX_AL_VignetteHistoryMetaSampler { Texture = EFX_AL_VignetteHistoryMetaTex; AddressU = Clamp; AddressV = Clamp; MinFilter = POINT; MagFilter = POINT; };
 sampler EFX_AL_SpriteSampler { Texture = EFX_AL_SpriteTex; MinFilter = Linear; MagFilter = Linear; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_MotionPreviousSampler { Texture = EFX_AL_MotionPreviousTex; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_MotionMetricSampler   { Texture = EFX_AL_MotionMetricTex;   AddressU = Clamp; AddressV = Clamp; };
@@ -3274,7 +3274,7 @@ float3 EFX_AL_VignetteFactor(float2 uv, float dirtPresence, float flareLuma,
 
 // MotionFocus-inspired temporal detector. The 1x1 response pass compares
 // current luminance against the previous 1/8-resolution history. It reads
-// the previous frame/epoch from ShaftHistoryMeta; that shared stamp is
+// the previous frame/epoch from VignetteHistoryMeta; that shared stamp is
 // refreshed immediately afterward.
 void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float responseOut : SV_Target)
 {
@@ -3286,11 +3286,11 @@ void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
         || EFX_AL_VignetteStrength <= 0.0 || EFX_AL_FrameCount <= 1)
         return;
 
-    // ShaftHistoryMeta executes after this response and carries the shared
+    // VignetteHistoryMeta executes after this response and carries the shared
     // previous-frame tag/epoch. A stale stamp means the complete technique
     // was disabled; skip comparison until current-frame history is saved.
     const float4 historyMeta = tex2Dlod(
-        EFX_AL_ShaftHistoryMetaSampler, float4(0.5, 0.5, 0.0, 0.0));
+        EFX_AL_VignetteHistoryMetaSampler, float4(0.5, 0.5, 0.0, 0.0));
     const int previousFrame = EFX_PreviousFrameIndex(EFX_AL_FrameCount);
     const bool historyFresh =
         abs(historyMeta.x - EFX_FrameTag(previousFrame)) < 0.25
@@ -3448,7 +3448,7 @@ void EFX_AL_ShaftResolvePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD
     shaftOut.rgb = field;
 }
 
-void EFX_AL_ShaftHistoryMetaPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 metaOut : SV_Target)
+void EFX_AL_VignetteHistoryMetaPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 metaOut : SV_Target)
 {
     const float4 pivot = tex2Dlod(
         EFX_AL_ShaftPivotSampler, float4(0.5, 0.5, 0.0, 0.0));
@@ -4326,7 +4326,7 @@ technique EchelonFX_AdaptiveLens <
     // The one-texel frame-history stamp belongs to the vignette motion detector;
     // it is not a per-pixel shaft accumulation buffer.
     pass VignetteMotionResponse { VertexShader = PostProcessVS; PixelShader = EFX_AL_MotionResponsePS; RenderTarget = EFX_AL_MotionMetricTex; }
-    pass ShaftHistoryMeta { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftHistoryMetaPS; RenderTarget = EFX_AL_ShaftHistoryMetaTex; }
+    pass VignetteHistoryMeta { VertexShader = PostProcessVS; PixelShader = EFX_AL_VignetteHistoryMetaPS; RenderTarget = EFX_AL_VignetteHistoryMetaTex; }
     pass VignetteMotionHistory { VertexShader = PostProcessVS; PixelShader = EFX_AL_MotionHistoryPS; RenderTarget = EFX_AL_MotionPreviousTex; }
 
     // The composite.
