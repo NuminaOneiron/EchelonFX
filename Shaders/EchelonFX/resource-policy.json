@@ -1590,7 +1590,7 @@
           "format": "RGBA32F",
           "pooled": true,
           "firstPass": 4,
-          "lastPass": 41,
+          "lastPass": 39,
           "purpose": "1/16-resolution RGBA32F ping-pong A: written by AmbientDirtBrightPass and every vertical diffusion pass, sampled by each horizontal pass, then read by the full-resolution AdaptiveLens composite (pass 37). Frame-local and eligible for cross-effect pooling."
         },
         {
@@ -1610,7 +1610,7 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 0,
-          "lastPass": 41,
+          "lastPass": 39,
           "purpose": "Half-resolution RGBA16F scratch: AnamorphicSource writes it at pass 0 and AnamorphicStreak reads it; FlarePass0 overwrites it at pass 29, then blur and final composite consumers read it through pass 37. Eligible for cross-effect pooling.",
           "notes": "Shared anamorphic-source and HDR flare target. It remains live from the initial source pass through the final AdaptiveLens composite because the composite samples the blurred flare field."
         },
@@ -1632,7 +1632,7 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 1,
-          "lastPass": 41,
+          "lastPass": 39,
           "notes": "Kept live through the final composite so the sharp anamorphic core bypasses the shared Ghost/Chapman Gaussian blur. ChapmanSource now uses FlareTex2 instead of overwriting this buffer.",
           "purpose": "Half-resolution RGBA16F anamorphic source/core buffer: AnamorphicStreak writes the raw diffraction field at pass 1, AnamorphicSoftness reads it at pass 2, and the final AdaptiveLens composite samples it for the separate sharp core at pass 37."
         },
@@ -1665,8 +1665,8 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 33,
-          "lastPass": 41,
-          "notes": "Current-frame tracked emitter: written by ShaftTrack, read by ShaftResolve and by the final composite source-confidence gate."
+          "lastPass": 39,
+          "notes": "Current-frame tracked source: written by ShaftTrack, sampled by ShaftResolve and the final composite source-confidence gate."
         },
         {
           "name": "EFX_AL_ShaftPivotHistTex",
@@ -1677,7 +1677,7 @@
           "pooled": false,
           "firstPass": 33,
           "lastPass": 34,
-          "notes": "Fixed 1x1 RGBA16F persistent pivot history: read by ShaftTrack at pass 33 and updated by ShaftSavePivot at pass 34 for the next frame. Unpooled cross-frame state."
+          "notes": "Persistent 1x1 RGBA16F source-pivot history. ShaftTrack reads the previous pivot and ShaftSavePivot writes the smoothed pivot for the next frame."
         },
         {
           "name": "EFX_AL_MotionPreviousTex",
@@ -1685,9 +1685,9 @@
           "heightScale": 0.125,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 38,
-          "lastPass": 40,
-          "purpose": "Persistent 1/8-resolution RG16F vignette motion history: R stores previous-frame scene luminance per texel and G stores the preceding frame's filtered motion response. Frame/epoch freshness is shared with the existing persistent 1x1 EFX_AL_ShaftHistoryMetaTex (its XY channels). VignetteMotionResponse reads that previous-frame stamp; ShaftHistoryMeta refreshes it later in the same frame. No wider history surface or additional metadata allocation is required."
+          "firstPass": 36,
+          "lastPass": 38,
+          "purpose": "Persistent 1/8-resolution RG16F vignette motion history: R stores previous-frame scene luminance and G stores the previous filtered motion response. VignetteMotionResponse reads the prior frame tag/epoch from VignetteHistoryMeta; VignetteMotionHistory updates this texture after the response."
         },
         {
           "name": "EFX_AL_MotionMetricTex",
@@ -1695,9 +1695,9 @@
           "height": 1,
           "format": "R16F",
           "pooled": true,
-          "firstPass": 38,
-          "lastPass": 41,
-          "purpose": "Fixed 1x1 R16F current-frame vignette motion metric, fully rewritten before the response/composite reads it; eligible for cross-effect pooling. Previous-frame data remains in unpooled MotionPreviousTex.",
+          "firstPass": 36,
+          "lastPass": 39,
+          "purpose": "Fixed 1x1 R16F current-frame vignette motion metric. Rewritten before the composite reads it; pooled scratch.",
           "dimensionType": "fixed2d",
           "depth": 1
         },
@@ -1708,39 +1708,19 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 35,
-          "lastPass": 36,
-          "purpose": "Half-resolution current shaft radiance (RGB) and receiver depth (A), consumed by the temporal resolve."
+          "lastPass": 39,
+          "purpose": "Half-resolution current-frame shaft radiance, sampled by the final Adaptive Lens composite."
         },
         {
-          "name": "EFX_AL_ShaftHistoryNextTex",
-          "widthScale": 0.5,
-          "heightScale": 0.5,
-          "format": "RGBA16F",
-          "pooled": true,
-          "firstPass": 36,
-          "lastPass": 37,
-          "purpose": "Half-resolution temporally resolved shaft radiance and receiver depth, copied into persistent history."
-        },
-        {
-          "name": "EFX_AL_ShaftHistoryTex",
-          "widthScale": 0.5,
-          "heightScale": 0.5,
-          "format": "RGBA16F",
-          "pooled": false,
-          "firstPass": 36,
-          "lastPass": 41,
-          "purpose": "Persistent half-resolution shaft radiance and receiver-depth history for reprojection and depth-aware upsampling."
-        },
-        {
-          "name": "EFX_AL_ShaftHistoryMetaTex",
+          "name": "EFX_AL_VignetteHistoryMetaTex",
           "dimensionType": "fixed2d",
           "width": 1,
           "height": 1,
           "format": "RGBA32F",
           "pooled": false,
-          "firstPass": 33,
-          "lastPass": 39,
-          "purpose": "Persistent one-texel previous frame tag, epoch, source confidence and validity."
+          "firstPass": 36,
+          "lastPass": 37,
+          "purpose": "Persistent one-texel frame/epoch freshness stamp for the vignette motion detector; read by VignetteMotionResponse and refreshed by VignetteHistoryMeta."
         }
       ],
       "qualityProfiles": {
@@ -1776,7 +1756,7 @@
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 29,
-          "lastPass": 41,
+          "lastPass": 39,
           "notes": "Stable-prefix lens-dirt catalog texture 0 (Cosmic Dirty Lens Flare Overlay.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
         },
         {
@@ -1789,7 +1769,7 @@
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 29,
-          "lastPass": 41,
+          "lastPass": 39,
           "notes": "Stable-prefix lens-dirt catalog texture 1 (Dirty Lens Grunge Overlay.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
         },
         {
@@ -1802,7 +1782,7 @@
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 29,
-          "lastPass": 41,
+          "lastPass": 39,
           "notes": "Stable-prefix lens-dirt catalog texture 2 (Prismatic Cracked Lens Flare.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
         },
         {
@@ -1815,7 +1795,7 @@
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 29,
-          "lastPass": 41,
+          "lastPass": 39,
           "notes": "Stable-prefix lens-dirt catalog texture 3 (Prismatic Grime Lens Overlay.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
         },
         {
@@ -1828,7 +1808,7 @@
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 29,
-          "lastPass": 41,
+          "lastPass": 39,
           "notes": "User-added lens-dirt catalog texture 4 (Cinematic Grime and Rainbow Lens Flare.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
         },
         {
@@ -1841,7 +1821,7 @@
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 29,
-          "lastPass": 41,
+          "lastPass": 39,
           "notes": "User-added lens-dirt catalog texture 5 (Cracked Lens in Prismatic Shadows.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
         },
         {
@@ -1854,7 +1834,7 @@
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 29,
-          "lastPass": 41,
+          "lastPass": 39,
           "notes": "User-added lens-dirt catalog texture 6 (Dusty Lens in Cinematic Light.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
         },
         {
@@ -1867,7 +1847,7 @@
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 29,
-          "lastPass": 41,
+          "lastPass": 39,
           "notes": "User-added lens-dirt catalog texture (Neon Bokeh Through Grimy Glass.png), standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3) and wired by Harness/tools/native/efx_catalog. Shipped catalog entries retain indices 0-8; user-added entries append in case-insensitive filename order."
         },
         {
@@ -1880,7 +1860,7 @@
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 29,
-          "lastPass": 41,
+          "lastPass": 39,
           "notes": "User-added lens-dirt catalog texture 8 (Scratched Lens Prism in the Dark.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
         },
         {
@@ -1893,12 +1873,12 @@
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 29,
-          "lastPass": 41,
+          "lastPass": 39,
           "notes": "The 4x4 sprite-mask atlas stores sixteen 480x270 cells in one 1920x1080 RGBA8 texture. The cells provide the Ghost, Chapman and Anamorphic flare collections, scenario extensions and a shared dim-light veil. The composite selects and blends atlas cells using the flare field's intensity, chroma and radial position. Generated variants are level-lifted to a near-white multiplicative mask with a 0.5 floor and stored in Textures/EchelonFX/."
         }
       ],
       "qualitySelector": true,
-      "notes": "Pass pipeline: the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass -> the flare-field pass + the two-pass 21-tap-equivalent Gaussian (11 bilinear reads per axis, half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas contains sixteen 480x270 cells in one 1920x1080 RGBA8 texture. Light shafts resolve at half resolution with motion/depth temporal accumulation and depth-aware upsampling; current/next fields are pooled and history/metadata persist. Highlights use four axial depth samples at Performance/Balanced and add four diagonal Scharr samples at Quality/Ultra. Optional thickness, softening and secondary-edge probes remain uniform-gated. Compatible zero-spread Virtual Lights configurations share one per-pixel edge cache with Adaptive Sampling. Optional surface response reconstructs view normals from the same axial samples. Adaptive Lens temporal edge confidence reuses the existing half-resolution current-buffer alpha and four neighbor reads without additional edge-history storage. The vignette motion detector retains its 1/8-resolution RG16F luminance/response history and reuses the persistent 1x1 shaft-history frame tag/epoch. VignetteMotionResponse reads the prior stamp before ShaftHistoryMeta refreshes it; this adds no pass or texture and does not widen the history surface. Edge-kernel pixel scale follows the consumer grid: Adaptive Lens uses two full-resolution depth texels for its half-resolution shaft resolve; Virtual Lights uses one. Global follows Framework Quality; when Framework is inactive, Global falls back to Balanced."
+      "notes": "Adaptive Lens composes independently enabled optical layers: ambient dirt, dirt modulation, Ghost and Chapman flares with one shared sprite, anamorphic diffraction streaks, and an adaptive vignette. Dirt diffusion uses 1/16-resolution ping-pong targets; flare and anamorphic fields use half-resolution targets. Light shafts use a 16x16 scene-luminance reduction, a brightest-cell pivot with 150 ms position smoothing, and a current-frame half-resolution shaft resolve. The shaft depth-occlusion phase is fixed per pixel to prevent frame-to-frame shimmer. The vignette motion detector maintains its own 1/8-resolution luminance/response history and one-texel frame/epoch stamp. The global Framework controls remain authoritative unless the corresponding local override is enabled; local overrides are applied only within the active lens contribution region. Global Quality follows Framework Quality and falls back to Balanced when Framework is inactive."
     },
     {
       "id": "EchelonFX_DepthOfField",
