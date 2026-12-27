@@ -3381,7 +3381,7 @@ void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     const float4 previousPivot = tex2Dlod(
         EFX_AL_ShaftPivotHistSampler, float4(0.5, 0.5, 0.0, 0.0));
     float2 pivot = 0.5.xx;
-    float sourceDepth = 1.0;
+    float sourceDepth = 0.0;
     float brightest = 0.0;
 
     [loop]
@@ -3402,20 +3402,24 @@ void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         }
     }
 
-    if (brightest > 0.0)
+    // Keep pivot damping continuous even through source-loss frames. The saved
+    // history marks the pivot valid independently of whether this frame found
+    // a bright source; current-frame w remains the shaft-enable signal.
+    if (previousPivot.w > 0.0)
     {
-        if (previousPivot.w > 0.0)
-        {
-            const float blend = saturate(EFX_AL_FrameTime / 150.0);
-            pivot = lerp(previousPivot.xy, pivot, blend);
-        }
-        pivotOut = float4(pivot, sourceDepth, 1.0);
+        const float blend = saturate(EFX_AL_FrameTime / 150.0);
+        pivot = lerp(previousPivot.xy, pivot, blend);
     }
+    const float sourceValid = (brightest > 0.0) ? 1.0 : 0.0;
+    pivotOut = float4(pivot, sourceValid > 0.0 ? sourceDepth : 0.0, sourceValid);
 }
 
 void EFX_AL_ShaftSavePivotPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 saveOut : SV_Target)
 {
-    saveOut = tex2D(EFX_AL_ShaftPivotSampler, float2(0.5, 0.5));
+    // The pivot is persistent even when the current frame has no light source;
+    // only the current pivot's w flag controls whether shafts are rendered.
+    const float4 pivotData = tex2D(EFX_AL_ShaftPivotSampler, float2(0.5, 0.5));
+    saveOut = float4(pivotData.xy, pivotData.z, 1.0);
 }
 
 
