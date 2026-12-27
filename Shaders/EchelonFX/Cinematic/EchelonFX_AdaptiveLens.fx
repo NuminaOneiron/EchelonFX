@@ -1659,6 +1659,8 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
         settings.occlusionDensity = EFX_AL_ShaftOcclusionDensity;
         settings.occlusionBias = 0.001;
         settings.occlusionSteps = EFX_LightShaft_OcclusionTapCount(qualityLadder);
+        // Preserve the original fixed per-pixel occlusion pattern; never rotate it by frame.
+        settings.frameIndex = 0.0;
         const float3 requestedTint = max(EFX_AL_ShaftTint, 0.0);
         const float requestedTintLuma = EFX_Luma(requestedTint);
         settings.tintColor = (requestedTintLuma > 1.0e-4)
