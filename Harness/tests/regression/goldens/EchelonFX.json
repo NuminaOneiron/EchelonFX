@@ -182,14 +182,7 @@
     "EFX_AL_OverrideDepth",
     "EFX_AL_OverrideGrain",
     "EFX_AL_Quality",
-    "EFX_AL_ShaftAdaptiveSampling",
-    "EFX_AL_ShaftAnisotropy",
-    "EFX_AL_ShaftBrightPass",
     "EFX_AL_ShaftClarity",
-    "EFX_AL_ShaftCustomFOV",
-    "EFX_AL_ShaftExtinction",
-    "EFX_AL_ShaftFOVAxis",
-    "EFX_AL_ShaftFOVSource",
     "EFX_AL_ShaftHighlightBloom",
     "EFX_AL_ShaftHighlightBlur",
     "EFX_AL_ShaftHighlightDepthBias",
@@ -203,25 +196,13 @@
     "EFX_AL_ShaftHighlightThickness",
     "EFX_AL_ShaftHighlightThreshold",
     "EFX_AL_ShaftHighlightsHeader",
-    "EFX_AL_ShaftManualX",
-    "EFX_AL_ShaftManualY",
-    "EFX_AL_ShaftMotionConfidence",
     "EFX_AL_ShaftNearDepthFloor",
     "EFX_AL_ShaftOcclusionDensity",
     "EFX_AL_ShaftOcclusionThickness",
     "EFX_AL_ShaftResponse",
-    "EFX_AL_ShaftSourceAssociation",
-    "EFX_AL_ShaftSourceKnee",
-    "EFX_AL_ShaftSourceMode",
-    "EFX_AL_ShaftSourceThreshold",
-    "EFX_AL_ShaftTemporalDepthThreshold",
-    "EFX_AL_ShaftTemporalWeight",
     "EFX_AL_ShaftTint",
     "EFX_AL_ShaftTintMode",
     "EFX_AL_ShaftTintStrength",
-    "EFX_AL_ShaftTrackingRadius",
-    "EFX_AL_ShaftTrackingSmoothing",
-    "EFX_AL_ShaftTrackingStability",
     "EFX_AL_SpriteBrightness",
     "EFX_AL_SpriteCAVisibility",
     "EFX_AL_SpriteTint",
@@ -1196,6 +1177,7 @@
     "EFX_SSGI_DitherMode",
     "EFX_SSGI_DitherStrength",
     "EFX_SSGI_EdgeProtection",
+    "EFX_SSGI_EmitterBounce",
     "EFX_SSGI_EmitterGain",
     "EFX_SSGI_EmitterSoftKnee",
     "EFX_SSGI_EmitterThreshold",
@@ -1204,8 +1186,11 @@
     "EFX_SSGI_FieldOfViewAxis",
     "EFX_SSGI_FrameCount",
     "EFX_SSGI_FrameTimeMs",
-    "EFX_SSGI_GatherResponseSpeed",
-    "EFX_SSGI_GatherTransitionSmoothness",
+    "EFX_SSGI_GatherLightingAdaptation",
+    "EFX_SSGI_GatherScatter",
+    "EFX_SSGI_GatherSmoothness",
+    "EFX_SSGI_GatherSoftness",
+    "EFX_SSGI_GatherSpread",
     "EFX_SSGI_Grain",
     "EFX_SSGI_GrainAmount",
     "EFX_SSGI_GrainAnchor",
@@ -1214,8 +1199,13 @@
     "EFX_SSGI_GrainHighlightReach",
     "EFX_SSGI_GrainShadowReach",
     "EFX_SSGI_GrainSize",
+    "EFX_SSGI_HDRChromaPreservation",
     "EFX_SSGI_HDRCurve",
+    "EFX_SSGI_HDRCurveStrength",
+    "EFX_SSGI_HDRExposure",
+    "EFX_SSGI_HDRGamma",
     "EFX_SSGI_HDRLightmap",
+    "EFX_SSGI_HDRWhitePoint",
     "EFX_SSGI_HistoryClamp",
     "EFX_SSGI_HistoryWeight",
     "EFX_SSGI_HitBounceStrength",
@@ -1240,6 +1230,7 @@
     "EFX_SSGI_OverrideGrain",
     "EFX_SSGI_OverrideMotion",
     "EFX_SSGI_OverrideRT",
+    "EFX_SSGI_PathBounceStrength",
     "EFX_SSGI_PositioningSpace",
     "EFX_SSGI_Quality",
     "EFX_SSGI_RTAdvancedHeader",
@@ -2436,44 +2427,8 @@
       ]
     },
     {
-      "n": "EFX_AL_ShaftAdaptiveSampling",
-      "d": "false"
-    },
-    {
-      "n": "EFX_AL_ShaftAnisotropy",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_AL_ShaftBrightPass",
-      "d": "true"
-    },
-    {
       "n": "EFX_AL_ShaftClarity",
       "d": "0.0"
-    },
-    {
-      "n": "EFX_AL_ShaftCustomFOV",
-      "d": "90.0"
-    },
-    {
-      "n": "EFX_AL_ShaftExtinction",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_AL_ShaftFOVAxis",
-      "d": "0",
-      "i": [
-        "Vertical",
-        "Horizontal"
-      ]
-    },
-    {
-      "n": "EFX_AL_ShaftFOVSource",
-      "d": "0",
-      "i": [
-        "Framework",
-        "Custom"
-      ]
     },
     {
       "n": "EFX_AL_ShaftHighlightBloom",
@@ -2528,18 +2483,6 @@
       "d": "0"
     },
     {
-      "n": "EFX_AL_ShaftManualX",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_AL_ShaftManualY",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_AL_ShaftMotionConfidence",
-      "d": "0.25"
-    },
-    {
       "n": "EFX_AL_ShaftNearDepthFloor",
       "d": "0.0"
     },
@@ -2554,35 +2497,6 @@
     {
       "n": "EFX_AL_ShaftResponse",
       "d": "0.0"
-    },
-    {
-      "n": "EFX_AL_ShaftSourceAssociation",
-      "d": "0.7"
-    },
-    {
-      "n": "EFX_AL_ShaftSourceKnee",
-      "d": "0.35"
-    },
-    {
-      "n": "EFX_AL_ShaftSourceMode",
-      "d": "1",
-      "i": [
-        "Associated Bright Source",
-        "Brightest Scene Source",
-        "Manual Screen Position"
-      ]
-    },
-    {
-      "n": "EFX_AL_ShaftSourceThreshold",
-      "d": "0.75"
-    },
-    {
-      "n": "EFX_AL_ShaftTemporalDepthThreshold",
-      "d": "0.012"
-    },
-    {
-      "n": "EFX_AL_ShaftTemporalWeight",
-      "d": "0.8"
     },
     {
       "n": "EFX_AL_ShaftTint",
@@ -2603,18 +2517,6 @@
     {
       "n": "EFX_AL_ShaftTintStrength",
       "d": "0.0"
-    },
-    {
-      "n": "EFX_AL_ShaftTrackingRadius",
-      "d": "32.0"
-    },
-    {
-      "n": "EFX_AL_ShaftTrackingSmoothing",
-      "d": "0.15"
-    },
-    {
-      "n": "EFX_AL_ShaftTrackingStability",
-      "d": "0.65"
     },
     {
       "n": "EFX_AL_SpriteBrightness",
@@ -8180,8 +8082,12 @@
       "d": "2.5"
     },
     {
+      "n": "EFX_SSGI_EmitterBounce",
+      "d": "0.35"
+    },
+    {
       "n": "EFX_SSGI_EmitterGain",
-      "d": "1.0"
+      "d": "1.5"
     },
     {
       "n": "EFX_SSGI_EmitterSoftKnee",
@@ -8220,12 +8126,24 @@
       "d": null
     },
     {
-      "n": "EFX_SSGI_GatherResponseSpeed",
-      "d": "1.0"
+      "n": "EFX_SSGI_GatherLightingAdaptation",
+      "d": "0.0"
     },
     {
-      "n": "EFX_SSGI_GatherTransitionSmoothness",
-      "d": "0.35"
+      "n": "EFX_SSGI_GatherScatter",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_SSGI_GatherSmoothness",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_SSGI_GatherSoftness",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_SSGI_GatherSpread",
+      "d": "0.0"
     },
     {
       "n": "EFX_SSGI_Grain",
@@ -8272,16 +8190,39 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_SSGI_HDRChromaPreservation",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_SSGI_HDRCurve",
       "d": "0",
       "i": [
         "Bounded Inverse Reinhard",
-        "Soft Highlight Lift"
+        "Soft Highlight Lift",
+        "Exponential Inverse",
+        "Power-Law Lift",
+        "Rational Highlight Expansion"
       ]
+    },
+    {
+      "n": "EFX_SSGI_HDRCurveStrength",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_SSGI_HDRExposure",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_SSGI_HDRGamma",
+      "d": "0.75"
     },
     {
       "n": "EFX_SSGI_HDRLightmap",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_SSGI_HDRWhitePoint",
+      "d": "1.1"
     },
     {
       "n": "EFX_SSGI_HistoryClamp",
@@ -8318,7 +8259,7 @@
     },
     {
       "n": "EFX_SSGI_IndirectIntensity",
-      "d": "1.5"
+      "d": "1.0"
     },
     {
       "n": "EFX_SSGI_IndirectRadius",
@@ -8400,6 +8341,10 @@
       "d": "false"
     },
     {
+      "n": "EFX_SSGI_PathBounceStrength",
+      "d": "0.5"
+    },
+    {
       "n": "EFX_SSGI_PositioningSpace",
       "d": "0",
       "i": [
@@ -8431,7 +8376,8 @@
         "Diffuse Rays",
         "Diffuse Rays + Hit Bounce",
         "Temporal Diffuse Rays",
-        "Glossy VNDF Rays"
+        "Glossy VNDF Rays",
+        "Two-Bounce Diffuse Path Tracing"
       ]
     },
     {
@@ -10747,12 +10693,10 @@
     "EFX_AL_MotionPreviousTex",
     "EFX_AL_ShaftCoarseTex",
     "EFX_AL_ShaftCurrentTex",
-    "EFX_AL_ShaftHistoryMetaTex",
-    "EFX_AL_ShaftHistoryNextTex",
-    "EFX_AL_ShaftHistoryTex",
     "EFX_AL_ShaftPivotHistTex",
     "EFX_AL_ShaftPivotTex",
     "EFX_AL_SpriteTex",
+    "EFX_AL_VignetteHistoryMetaTex",
     "EFX_AO_BentNormalsHalf",
     "EFX_AO_BentNormalsQuarter",
     "EFX_AO_HalfDepthGuide",
@@ -10909,9 +10853,9 @@
     "EchelonFX_VL_USRR_HistoryNormal"
   ],
   "metrics": {
-    "totalPasses": 157,
-    "totalSamplesPerPixel": 1292,
-    "estimatedAluWeight": 21194,
-    "maxTechniqueSamplesPerPixel": 362
+    "totalPasses": 155,
+    "totalSamplesPerPixel": 1271,
+    "estimatedAluWeight": 21236,
+    "maxTechniqueSamplesPerPixel": 341
   }
 }
