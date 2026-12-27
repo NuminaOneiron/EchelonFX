@@ -2339,6 +2339,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "sourceDepth = cell.g;" in shaft_track_body
         and "const float blend = saturate(EFX_AL_FrameTime / 150.0);" in shaft_track_body
         and "EFX_AL_ShaftPivotHistSampler" in shaft_track_body
+        and "const float sourceValid = (brightest > 0.0) ? 1.0 : 0.0;" in shaft_track_body
+        and "saveOut = float4(pivotData.xy, pivotData.z, 1.0);" in lens
         and "EFX_Motion_" not in shaft_track_body
         and "weightedPosition" not in shaft_track_body,
         "Shaft tracking must use the original brightest-cell scan and fixed 0.15-second pivot smoothing",
