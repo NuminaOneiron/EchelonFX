@@ -418,19 +418,6 @@ uniform float EFX_Framework_SkipLowDepthWeightColor < __UNIFORM_SLIDER_FLOAT1 ui
         "Color Taps).\n"
         ""; > = 0.02;
 
-uniform float EFX_Framework_PerceptualBudgetStrength < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Adaptive Sampling";
-    ui_label = "Perceptual Budget Strength";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip =
-        "Biases spatial sample allocation with shared color-contrast and\n"
-        "depth-edge salience. Detailed regions retain or receive more\n"
-        "samples; visually calm regions can use fewer. Applies only to\n"
-        "inherited Depth/Edge Adaptive and Hybrid Adaptive policies.\n"
-        "0 preserves existing sample budgets. Local overrides ignore it.\n"
-        "";
-> = 0.0;
-
 
 // ---------------------------------------------------------------------------
 
@@ -930,8 +917,6 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 {
     float4 outColor;
     int slot = (int)pos.x;
-    if (slot == 15)
-        return float4(EFX_Framework_PerceptualBudgetStrength, 0.0, 0.0, 0.0);
     if (slot == 0)
         outColor = float4(float(EFX_Framework_DepthLayer), EFX_Framework_DepthNear, EFX_Framework_DepthFar, EFX_KERNEL_MAGIC);
     else if (slot == 1)
@@ -993,45 +978,6 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 
 
  
-// Build a half-resolution salience field. Luma contrast/high-pass response
-// capture visible texture and edges; relative linear-depth variation protects
-// silhouettes. Run before global grain/dithering so synthetic noise cannot
-// inflate the sample budget.
-float4 EFX_Framework_PerceptualBudgetPixel(float2 uv : TEXCOORD) : SV_Target
-{
-    if (EFX_Framework_PerceptualBudgetStrength <= 0.0)
-        return float4(0.5, 0.0, 0.0, 0.0);
-
-    const float2 px = ReShade::PixelSize * 2.0;
-    const float centerLuma = EFX_Luma(tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb);
-    const float northLuma = EFX_Luma(tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv - float2(0.0, px.y)), 0.0, 0.0)).rgb);
-    const float southLuma = EFX_Luma(tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv + float2(0.0, px.y)), 0.0, 0.0)).rgb);
-    const float eastLuma = EFX_Luma(tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv + float2(px.x, 0.0)), 0.0, 0.0)).rgb);
-    const float westLuma = EFX_Luma(tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv - float2(px.x, 0.0)), 0.0, 0.0)).rgb);
-    const float range = max(max(northLuma, southLuma), max(eastLuma, westLuma))
-                      - min(min(northLuma, southLuma), min(eastLuma, westLuma));
-    const float highPass = abs(centerLuma - 0.25 * (northLuma + southLuma + eastLuma + westLuma));
-    const float colorSalience = saturate(max(range * 2.5, highPass * 8.0));
-
-    // Slot 1.y is the Framework's once-per-frame depth-presence result. Do
-    // not touch the depth buffer at all when the bound depth source is absent
-    // or degenerate; color salience remains available without depth.
-    float depthSalience = 0.0;
-    const float depthAvailable = EFX_Kernel_Texel(1).y;
-    if (depthAvailable > 0.5)
-    {
-        const float centerDepth = EFX_SampleDepth(uv);
-        const float northDepth = EFX_SampleDepth(uv - float2(0.0, px.y));
-        const float southDepth = EFX_SampleDepth(uv + float2(0.0, px.y));
-        const float eastDepth = EFX_SampleDepth(uv + float2(px.x, 0.0));
-        const float westDepth = EFX_SampleDepth(uv - float2(px.x, 0.0));
-        const float depthRange = max(
-            max(abs(northDepth - centerDepth), abs(southDepth - centerDepth)),
-            max(abs(eastDepth - centerDepth), abs(westDepth - centerDepth)));
-        depthSalience = saturate(depthRange / max(centerDepth, 0.05) * 4.0);
-    }
-    return float4(max(colorSalience, depthSalience), 0.0, 0.0, 0.0);
-}
 // Pristine-frame capture: copies the game's back buffer exactly as it was
 // before any EchelonFX effect ran this frame. This pass must run before every
 // other EchelonFX effect (keep the framework ordered first), because the
@@ -1949,13 +1895,6 @@ technique EchelonFX_Framework <
         VertexShader = PostProcessVS;
         PixelShader = EFX_Framework_MotionStoreDepthPixel;
         RenderTarget = EchelonFX_Motion_PrevDepth;
-    }
-    // Single shared half-resolution scene classifier for adaptive consumers.
-    pass PerceptualSampleBudget
-    {
-        VertexShader = PostProcessVS;
-        PixelShader = EFX_Framework_PerceptualBudgetPixel;
-        RenderTarget = EFX_PerceptualBudgetMap;
     }
     // Full-screen film-grain pass, deliberately ordered before the debanding
     // & dithering pass: the motion estimator and its frame-history stores

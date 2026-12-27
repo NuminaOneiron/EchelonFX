@@ -1378,15 +1378,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     {
         EFX_FW9AS = EFX_Kernel_Texel(9);
     }
-    float4 EFX_FW15AS = 0.0.xxxx;
-    if (!EFX_SSGI_OverrideAS && EFX_FWActive && EFX_FW6AS.y > 0.5
-        && (EFX_FW6AS.z == 1.0 || EFX_FW6AS.z == 3.0))
-    {
-        EFX_FW15AS = EFX_Kernel_Texel(15);
-    }
-    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_SSGI_OverrideAS, EFX_SSGI_SamplingPolicy, EFX_SSGI_TargetFrameTimeMs, EFX_SSGI_MinimumBudgetRatio, EFX_SSGI_DepthRejectThreshold, EFX_FWActive, EFX_FW6AS, EFX_FW9AS, EFX_FW15AS);
+    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_SSGI_OverrideAS, EFX_SSGI_SamplingPolicy, EFX_SSGI_TargetFrameTimeMs, EFX_SSGI_MinimumBudgetRatio, EFX_SSGI_DepthRejectThreshold, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
     const int samplingPolicyResolved = adaptiveState.policy;
-    float perceptualSalience = 0.5;
     // The frame-time guard's budget resolution: while Override Adaptive
     // Sampling is off, the FRAMEWORK's own global target and floor (its
     // Adaptive Sampling group: texel 6.w and texel 9.y) drive the guard - the
@@ -1492,8 +1485,6 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     float temporalSupport = 0.0;
     if (giActive)
     {
-        if (adaptiveState.perceptualBudgetStrength > 0.0)
-            perceptualSalience = EFX_PerceptualBudgetSample(uv);
 
         // The backbuffer sample rides inside the active gate so inactive
         // pixels (Intensity 0 without debug 6, sky far plane, out-of-range
@@ -1624,7 +1615,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // post-loop normalizations; keep division semantics unchanged.
             const float rtRayDenominator = max((float)rtRays, 1.0);
             int rtSteps = (quality == 0) ? 8 : ((quality == 1) ? 12 : ((quality == 2) ? 16 : 24));
-            rtSteps = EFX_AdaptiveSampleCount(rtSteps, min(4, rtSteps), samplingPolicyResolved, EFX_PerceptualBudgetComplexity(giEdgeComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength), EFX_SSGI_FrameTimeMs, asTargetMs, asMinRatio);
+            rtSteps = EFX_AdaptiveSampleCount(rtSteps, min(4, rtSteps), samplingPolicyResolved, giEdgeComplexity, EFX_SSGI_FrameTimeMs, asTargetMs, asMinRatio);
             // Reserve a second, lower-cost march only for the explicit path
             // tracer. The max-tier cost is 8 * (24 + 8) = 256 depth steps,
             // matching the existing Ultra combined-march budget.
@@ -2218,7 +2209,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             requestedSamples = max(min(4, requestedSamples), 1 + (int)ceil(bScale * (float)(requestedSamples - 1)));
         }
         int count = EFX_AdaptiveSampleCount(requestedSamples, min(4, requestedSamples),
-            samplingPolicyResolved, EFX_PerceptualBudgetComplexity(edgeComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength), EFX_SSGI_FrameTimeMs,
+            samplingPolicyResolved, edgeComplexity, EFX_SSGI_FrameTimeMs,
             asTargetMs, asMinRatio);
         if (EFX_SSGI_Implementation == 5)
         {
@@ -2539,7 +2530,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // The SSIL step budget follows the shared adaptive-sampling policy
         // (the Sampling Policy contract's "estimator's step budget"; the ray
         // count follows the Quality ladder like the RT estimator's).
-        ssilSteps = EFX_AdaptiveSampleCount(ssilSteps, min(4, ssilSteps), samplingPolicyResolved, EFX_PerceptualBudgetComplexity(giEdgeComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength), EFX_SSGI_FrameTimeMs, asTargetMs, asMinRatio);
+        ssilSteps = EFX_AdaptiveSampleCount(ssilSteps, min(4, ssilSteps), samplingPolicyResolved, giEdgeComplexity, EFX_SSGI_FrameTimeMs, asTargetMs, asMinRatio);
         const int combinedMarchBudget = (quality == 0) ? 32
             : ((quality == 1) ? 64 : ((quality == 2) ? 128 : 256));
         const int remainingMarchBudget = max(

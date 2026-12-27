@@ -78,8 +78,7 @@
             "Sampling Policy",
             "Target Frame Time (Ms)",
             "Minimum Sample Budget Ratio",
-            "Skip Low Depth-Weight Color",
-            "Perceptual Budget Strength"
+            "Skip Low Depth-Weight Color"
           ],
           "sections": []
         },

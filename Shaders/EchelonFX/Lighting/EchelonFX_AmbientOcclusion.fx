@@ -1183,7 +1183,6 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                             float2 gtaoNoise, float tanVG, float tanHG, float3 posCG, float3 vsNormal,
                             int quality, float edgeComplexity, int samplingPolicy,
                             float asTargetMs, float asMinRatio,
-                            float perceptualSalience, float perceptualBudgetStrength,
                             out float3 bentNormal)
 {
     bentNormal = vsNormal;
@@ -1208,10 +1207,10 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
     // quadratic worst-case workload under spatial or frame-time pressure,
     // while Fixed Quality preserves the requested grid exactly.
     gtaoSlices = max(EFX_AdaptiveSampleCount(gtaoSlices, 1, samplingPolicy,
-        EFX_PerceptualBudgetComplexity(edgeComplexity, perceptualSalience, perceptualBudgetStrength),
+        edgeComplexity,
         EFX_AO_FrameTimeMs, asTargetMs, asMinRatio), 1);
     gtaoSteps = max(EFX_AdaptiveSampleCount(gtaoSteps, 1, samplingPolicy,
-        EFX_PerceptualBudgetComplexity(edgeComplexity, perceptualSalience, perceptualBudgetStrength),
+        edgeComplexity,
         EFX_AO_FrameTimeMs, asTargetMs, asMinRatio), 1);
     // The quality ladder and adaptive resolver request at least one sample;
     // retain an explicit floor at every arithmetic denominator as well so
@@ -1625,13 +1624,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     {
         EFX_FW9AS = EFX_Kernel_Texel(9);
     }
-    float4 EFX_FW15AS = 0.0.xxxx;
-    if (!EFX_AO_OverrideAS && EFX_FWActive && EFX_FW6AS.y > 0.5
-        && (EFX_FW6AS.z == 1.0 || EFX_FW6AS.z == 3.0))
-    {
-        EFX_FW15AS = EFX_Kernel_Texel(15);
-    }
-    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_AO_OverrideAS, EFX_AO_SamplingPolicy, EFX_AO_TargetFrameTimeMs, EFX_AO_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS, EFX_FW15AS);
+    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_AO_OverrideAS, EFX_AO_SamplingPolicy, EFX_AO_TargetFrameTimeMs, EFX_AO_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
     const int samplingPolicyResolved = adaptiveState.policy;
     // The frame-time guard's budget resolution: while Override Adaptive
     // Sampling is off, the FRAMEWORK's own global target and floor (its
@@ -1647,7 +1640,6 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     const float asMinRatio   = adaptiveState.minimumBudgetRatio;
     // Centralized depth-range resolution through the shared kernel contract.
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_AO_OverrideDepth, EFX_AO_DepthLayer, EFX_AO_DepthNear, EFX_AO_DepthFar, EFX_AO_DepthCull, EFX_AO_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
-    float perceptualSalience = 0.5;
     const int quality = EFX_Kernel_Quality(EFX_AO_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, EFX_FWActive, (int)EFX_FW2.a);
     if (!depthState.usable)
@@ -1737,8 +1729,6 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     float edgeComplexity = 1.0;
     if (aoActive && region > 0.0)
     {
-        if (adaptiveState.perceptualBudgetStrength > 0.0)
-            perceptualSalience = EFX_PerceptualBudgetSample(uv);
 
         // Resolve projection lazily: the RT sky fast path does not need
         // view-space tangents. HBAO+, GTAO and ray tracing share the same
@@ -1943,7 +1933,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                 // below, so scaling rtSteps here would be dead work for them.
                 if (EFX_AO_RTImplementation != 4 && EFX_AO_RTImplementation != 6)
                     rtSteps = EFX_AdaptiveSampleCount(rtSteps, min(4, rtSteps), samplingPolicyResolved,
-                        EFX_PerceptualBudgetComplexity(edgeComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength), EFX_AO_FrameTimeMs, asTargetMs, asMinRatio);
+                        edgeComplexity, EFX_AO_FrameTimeMs, asTargetMs, asMinRatio);
                 rtSteps = max(rtSteps, 1);
                 // Hit-band floor: the same soft depth window the deterministic
                 // estimator uses, so the march never rejects a hit the window
@@ -2006,7 +1996,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     // resolver as the t-march estimators, so the opt-in
                     // policies modulate the leap budget too.
                     hzSteps = max(EFX_AdaptiveSampleCount(hzSteps, min(4, hzSteps), samplingPolicyResolved,
-                        EFX_PerceptualBudgetComplexity(edgeComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength), EFX_AO_FrameTimeMs, asTargetMs, asMinRatio), 1);
+                        edgeComplexity, EFX_AO_FrameTimeMs, asTargetMs, asMinRatio), 1);
                     const float hzStepCount = max((float)hzSteps, 1.0);
                     float hzOcclusion = 0.0;
                     float hzT = 0.0;
@@ -2403,16 +2393,16 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     // -----------------------------------------------------
                     float3 bentCoarse, bentContact;
                     float aoCoarse = EFX_AO_GTAOVisibility(aoSpatialUV, centerDepth, radiusUV, EFX_AO_GTAORadiusFalloff,
-                        gtaoNoise, tanVG, tanHG, aoSpatialPosCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, perceptualSalience, adaptiveState.perceptualBudgetStrength, bentCoarse);
+                        gtaoNoise, tanVG, tanHG, aoSpatialPosCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentCoarse);
                     float aoContact = EFX_AO_GTAOVisibility(aoSpatialUV, centerDepth, radiusUV * EFX_AO_ContactRadiusScale, EFX_AO_GTAORadiusFalloff,
-                        gtaoNoise, tanVG, tanHG, aoSpatialPosCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, perceptualSalience, adaptiveState.perceptualBudgetStrength, bentContact);
+                        gtaoNoise, tanVG, tanHG, aoSpatialPosCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentContact);
                     ao = 1.0 - (1.0 - aoCoarse) * (1.0 - aoContact);
                     gtaoBentNormal = bentCoarse;
                 }
                 else
                 {
                     ao = EFX_AO_GTAOVisibility(aoSpatialUV, centerDepth, radiusUV, EFX_AO_GTAORadiusFalloff,
-                        gtaoNoise, tanVG, tanHG, aoSpatialPosCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, perceptualSalience, adaptiveState.perceptualBudgetStrength, gtaoBentNormal);
+                        gtaoNoise, tanVG, tanHG, aoSpatialPosCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, gtaoBentNormal);
                 }
                 // Bent-normal bus: the GTAO dispatch's least-occluded
                 // direction (the true arc-integral bent normal under the
@@ -2453,7 +2443,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                                         : (quality == 2) ? 3 : 4;
                 int hbaoSlices = max(EFX_AdaptiveSampleCount(
                     requestedHbaoSlices, 1, samplingPolicyResolved,
-                    EFX_PerceptualBudgetComplexity(edgeComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength), EFX_AO_FrameTimeMs,
+                    edgeComplexity, EFX_AO_FrameTimeMs,
                     asTargetMs, asMinRatio), 1);
                 // Per-pixel deterministic jitter so the slice
                 // directions rotate per-pixel without temporal
@@ -2552,7 +2542,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     edgeComplexity = saturate(depthRange * 32.0);
                 }
                 int sampleCount = max(EFX_AdaptiveSampleCount(requestedSamples, min(4, requestedSamples),
-                    samplingPolicyResolved, EFX_PerceptualBudgetComplexity(edgeComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength), EFX_AO_FrameTimeMs,
+                    samplingPolicyResolved, edgeComplexity, EFX_AO_FrameTimeMs,
                     asTargetMs, asMinRatio), 1);
                 float occlusionSum = 0.0;
                 float weightSum = 0.0;
@@ -2655,7 +2645,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
             // through the shared adaptive policy, and stays clamped to 16 taps.
             int shadowRequested = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));
             int shadowCount = EFX_AdaptiveSampleCount(shadowRequested, min(4, shadowRequested),
-                samplingPolicyResolved, EFX_PerceptualBudgetComplexity(edgeComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength), EFX_AO_FrameTimeMs,
+                samplingPolicyResolved, edgeComplexity, EFX_AO_FrameTimeMs,
                 asTargetMs, asMinRatio);
             // The optional view-space core shares this estimator's quality
             // ladder, adaptive-sampling policy and resolved Ray Length.

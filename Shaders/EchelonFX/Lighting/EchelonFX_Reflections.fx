@@ -3407,15 +3407,8 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
     {
         EFX_FW9AS = EFX_Kernel_Texel(9);
     }
-    float4 EFX_FW15AS = 0.0.xxxx;
-    if (!EFX_SSR_OverrideAS && EFX_FWActive && EFX_FW6AS.y > 0.5
-        && (EFX_FW6AS.z == 1.0 || EFX_FW6AS.z == 3.0))
-    {
-        EFX_FW15AS = EFX_Kernel_Texel(15);
-    }
-    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_SSR_OverrideAS, EFX_SSR_SamplingPolicy, EFX_SSR_TargetFrameTimeMs, EFX_SSR_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS, EFX_FW15AS);
+    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_SSR_OverrideAS, EFX_SSR_SamplingPolicy, EFX_SSR_TargetFrameTimeMs, EFX_SSR_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
     const int samplingPolicyResolved = adaptiveState.policy;
-    float perceptualSalience = 0.5;
 
     float centerDepth = EFX_SampleDepth(uv);
     // Uniform-control-flow derivative: the Adaptive Thickness core consumes this
@@ -3520,8 +3513,6 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
             normalOut = float4(EFX_RT_OctEncode(normal), -1.0, -1.0);
             return;
         }
-        if (adaptiveState.perceptualBudgetStrength > 0.0)
-            perceptualSalience = EFX_PerceptualBudgetSample(uv);
         // Geometry edge masking rides the same region factor as the Surface
         // Target gate: one multiply for the whole layer, shared by every
         // implementation, and skipped entirely while the control is 0.
@@ -3562,7 +3553,7 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
         const float asTargetMs   = adaptiveState.targetFrameTimeMs;
         const float asMinRatio   = adaptiveState.minimumBudgetRatio;
         maxSteps = EFX_AdaptiveSampleCount(maxSteps, min(4, maxSteps), samplingPolicyResolved,
-            EFX_PerceptualBudgetComplexity(edgeComplexity, perceptualSalience, adaptiveState.perceptualBudgetStrength),
+            edgeComplexity,
             EFX_SSR_FrameTimeMs, asTargetMs, asMinRatio);
 
         // Shared, temporally decorrelated phase. Every implementation consumes it.
