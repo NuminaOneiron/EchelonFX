@@ -2325,13 +2325,31 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_LightShaft_ExpectedPathDepth(" in shaft_core,
         "Light Shaft Core must use shared highlights, depth-aware path occlusion and optional Virtual Lights scattering",
     )
+    shaft_coarse_start = lens.find("void EFX_AL_ShaftCoarsePS(")
+    shaft_coarse_body = braced_body(lens, shaft_coarse_start) if shaft_coarse_start >= 0 else ""
     shaft_resolve_ps_start = lens.find("void EFX_AL_ShaftResolvePS(")
     shaft_resolve_ps_body = braced_body(lens, shaft_resolve_ps_start) if shaft_resolve_ps_start >= 0 else ""
+    vignette_meta_start = lens.find("void EFX_AL_VignetteHistoryMetaPS(")
+    vignette_meta_body = braced_body(lens, vignette_meta_start) if vignette_meta_start >= 0 else ""
     check(
         "shaftOut = float4(0.0.xxx, 1.0);" in shaft_resolve_ps_body
-        and shaft_resolve_ps_body.find("EFX_SampleDepth(texcoord)")
-            < shaft_resolve_ps_body.find("pivotData.w <= 0.0"),
-        "Half-resolution shaft resolve must initialize its current-frame output and read receiver depth before inactive-source rejection",
+        and shaft_resolve_ps_body.find("EFX_AL_LightShaftIntensity <= 0.0")
+            < shaft_resolve_ps_body.find("EFX_SampleDepth(texcoord)")
+        and "const bool depthNeeded = EFX_AL_ShaftOcclusionThickness > 0.0" in shaft_resolve_ps_body
+        and "if (depthNeeded)" in shaft_resolve_ps_body,
+        "Half-resolution shaft resolve must bypass inactive shafts and fetch receiver depth only for active depth consumers",
+    )
+    check(
+        "if (EFX_AL_ShaftOcclusionThickness > 0.0" in shaft_coarse_body
+        and "sourceDepth = EFX_SampleDepth(texcoord);" in shaft_coarse_body,
+        "Shaft source reduction must avoid depth sampling when occlusion and edge highlights are disabled",
+    )
+    check(
+        "EFX_FrameTag(frameCount)" in vignette_meta_body
+        and "EFX_FrameEpoch(frameCount)" in vignette_meta_body
+        and "EFX_AL_ShaftPivotSampler" not in vignette_meta_body
+        and "EFX_AL_LightShaftIntensity" not in vignette_meta_body,
+        "Vignette frame metadata must remain independent of shaft activation and pivot resources",
     )
     check(
         "if (cell.r > brightest)" in shaft_track_body
