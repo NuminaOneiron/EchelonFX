@@ -974,7 +974,6 @@
     "EFX_Framework_MinimumBudgetRatio",
     "EFX_Framework_Opacity",
     "EFX_Framework_OutputBitDepth",
-    "EFX_Framework_PerceptualBudgetStrength",
     "EFX_Framework_Quality",
     "EFX_Framework_RayLength",
     "EFX_Framework_RayTracingEnable",
@@ -6885,10 +6884,6 @@
       ]
     },
     {
-      "n": "EFX_Framework_PerceptualBudgetStrength",
-      "d": "0.0"
-    },
-    {
       "n": "EFX_Framework_Quality",
       "d": "1",
       "i": [
@@ -10768,7 +10763,6 @@
     "EFX_HDR_NormMaxTex",
     "EFX_HDR_NormMinTex",
     "EFX_LC_BlockStats",
-    "EFX_PerceptualBudgetMap",
     "EFX_SSGI_EnvironmentState",
     "EFX_SSGI_GatherFrameMeta",
     "EFX_SSGI_HalfDepthGuide",
@@ -10853,9 +10847,9 @@
     "EchelonFX_VL_USRR_HistoryNormal"
   ],
   "metrics": {
-    "totalPasses": 155,
-    "totalSamplesPerPixel": 1271,
-    "estimatedAluWeight": 21236,
+    "totalPasses": 154,
+    "totalSamplesPerPixel": 1264,
+    "estimatedAluWeight": 21125,
     "maxTechniqueSamplesPerPixel": 341
   }
 }
