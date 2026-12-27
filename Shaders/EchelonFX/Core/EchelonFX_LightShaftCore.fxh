@@ -27,8 +27,8 @@ occlusion, occluder-edge response and HDR-safe compositing.
 
 The consuming effect owns its scene/depth sampling, emitter selection,
 tracking resources and visibility gate. This header owns reusable source
-weighting, tracking helpers, optical attenuation, path visibility, temporal
-resolve and HDR composite math.
+weighting, tracking helpers, optical attenuation, path visibility and
+HDR composite math.
 
 ===============================================================================*/
 
@@ -38,7 +38,6 @@ resolve and HDR composite math.
 #include "EchelonFX_SceneColor.fxh"
 #include "EchelonFX_HighlightCore.fxh"
 #include "EchelonFX_Noise.fxh"
-#include "EchelonFX_Motion.fxh"
 #include "EchelonFX_CameraProjection.fxh"
 
 // Effect-independent controls for resolving a screen-space light-shaft field.
@@ -72,7 +71,6 @@ struct EFX_LightShaft_Settings
     float occlusionDensity;
     float occlusionBias;
     int occlusionSteps;
-    float frameIndex;
     float3 tintColor;
     int tintMode; // -1 preserves the legacy raw-color tint path for non-UI consumers.
     float tintStrength;
@@ -124,24 +122,6 @@ float2 EFX_LightShaft_RaySampleUV(float2 startUV, float2 endUV, float sampleT)
 // light-pivot history. The UV is damped; brightness remains the current
 // frame's measured source confidence so a stale historical source cannot keep
 // the shafts alive after its emitter disappears.
-float4 EFX_LightShaft_SmoothPivot(
-    float2 targetUV,
-    float targetDepth,
-    float targetConfidence,
-    float4 previousPivot,
-    float deltaTimeSeconds,
-    float smoothingSeconds,
-    bool historyContinuous)
-{
-    const float tau = max(smoothingSeconds, 1.0e-4);
-    const float response = 1.0 - exp2(-1.44269504 * max(deltaTimeSeconds, 0.0) / tau);
-    const float blend = historyContinuous ? saturate(response) : 1.0;
-    return float4(
-        lerp(previousPivot.xy, targetUV, blend),
-        lerp(previousPivot.z, targetDepth, blend),
-        saturate(targetConfidence));
-}
-
 // Convert the zoom-blurred scene average into a contrast-shaped shaft field.
 // The signed curve is expressed in stops and stays finite across its
 // complete supported range, including high-dynamic-range radiance.
@@ -182,35 +162,6 @@ float3 EFX_LightShaft_ExtractBrightSource(float3 sceneColor,
     const float weight = EFX_LightShaft_BrightSourceWeight(
         EFX_Luma(radiance), threshold, softKnee);
     return radiance * weight;
-}
-
-float EFX_LightShaft_SourceAssociationWeight(float brightWeight,
-                                             float flareSignal,
-                                             float association)
-{
-    return brightWeight * lerp(1.0, saturate(flareSignal), saturate(association));
-}
-
-float EFX_LightShaft_TrackingPriorWeight(float2 candidateUV,
-                                         float2 previousUV,
-                                         float stability,
-                                         float radiusPixels)
-{
-    const float2 deltaPixels = (candidateUV - previousUV)
-                             * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
-    const float distancePixels = length(deltaPixels);
-    const float prior = exp2(-distancePixels / max(radiusPixels, 1.0));
-    return lerp(1.0, prior, saturate(stability));
-}
-int EFX_LightShaft_AdaptiveTapCount(int qualityTaps,
-                                    float sourceConfidence,
-                                    bool adaptive)
-{
-    int result = qualityTaps;
-    if (adaptive && qualityTaps > 9)
-        result = max(9, (int)round(lerp(9.0, (float)qualityTaps,
-                                       saturate(sourceConfidence * 2.0))));
-    return result;
 }
 
 int EFX_LightShaft_OcclusionTapCount(int qualityLadder)
@@ -279,39 +230,6 @@ float EFX_LightShaft_PathOcclusion(float2 uv,
             blockedSum += blocker * weight;
         }
         result = saturate(blockedSum / max(weightSum, EFX_EPSILON));
-    }
-    return result;
-}
-
-float EFX_LightShaft_TemporalEdgeConfidence(float centerDepth,
-                                             float4 neighborDepths,
-                                             float depthThreshold)
-{
-    const float edgeDelta = max(
-        max(abs(centerDepth - neighborDepths.x),
-            abs(centerDepth - neighborDepths.y)),
-        max(abs(centerDepth - neighborDepths.z),
-            abs(centerDepth - neighborDepths.w)));
-    const float threshold = max(depthThreshold, 1.0e-4);
-    return 1.0 - smoothstep(threshold * 0.5, threshold * 2.0, edgeDelta);
-}
-float4 EFX_LightShaft_TemporalResolve(float4 current,
-                                      float4 history,
-                                      float3 neighborhoodMin,
-                                      float3 neighborhoodMax,
-                                      float historyWeight,
-                                      float depthThreshold,
-                                      float motionConfidence)
-{
-    float4 result = current;
-    if (!(abs(current.a - history.a) > max(depthThreshold, 1.0e-4)))
-    {
-        const float3 range = max(neighborhoodMax - neighborhoodMin, 0.0);
-        const float3 expansion = max(range * 0.125, 0.001.xxx);
-        const float3 boundedHistory = clamp(
-            history.rgb, neighborhoodMin - expansion, neighborhoodMax + expansion);
-        const float weight = saturate(historyWeight) * saturate(motionConfidence);
-        result = float4(lerp(current.rgb, boundedHistory, weight), current.a);
     }
     return result;
 }
@@ -483,13 +401,10 @@ float3 EFX_LightShaft_ResolveField(
     if (allowDepthMarch && settings.occlusionThickness > 0.0)
     {
         const float2 pixelPosition = floor(uv / ReShade::PixelSize);
-        // Golden-ratio phase rotation advances by a decorrelated fraction
-        // every frame, rather than the extremely slow drift of a timer-based
-        // phase. The 256-frame wrap keeps float precision bounded.
-        const float framePhase = settings.frameIndex
-            - 256.0 * floor(settings.frameIndex / 256.0);
-        const float phase = frac(EFX_RT_IGN(pixelPosition)
-            + framePhase * 0.6180339887);
+        // Keep the interleaved-gradient-noise phase fixed per pixel.
+        // Advancing it every frame changes the depth-march sample locations
+        // and makes the shaft occlusion mask shimmer independently of flare animation.
+        const float phase = frac(EFX_RT_IGN(pixelPosition));
         const float blockedFraction = EFX_LightShaft_PathOcclusion(
             uv, pixelDepth, lightUV, sourceDepth,
             settings.occlusionSteps, settings.occlusionThickness,
