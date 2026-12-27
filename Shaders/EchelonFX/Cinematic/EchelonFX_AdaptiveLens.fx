@@ -129,7 +129,9 @@ uniform bool EFX_AL_Enable < ui_category = "Adaptive Lens"; ui_label = "Enable A
 uniform int EFX_AL_Quality < ui_category = "Adaptive Lens"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
-        "at higher GPU cost. Global follows Framework Quality."; > = 1;
+        "at higher GPU cost.\n"
+        "Global follows Framework Quality; when Framework is inactive,\n"
+        "Global falls back to Balanced."; > = 1;
 
 uniform float EFX_AL_DirtPresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Dirt Presence Gain"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
         "Sensitivity of the lens presence mask to the dirt layers:\n"

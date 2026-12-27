@@ -2182,6 +2182,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         ambient_dirt_passes == expected_ambient_dirt_passes,
         "Adaptive Lens ambient-dirt diffusion must retain its ordered bright-pass and 12 H/V iterations",
     )
+    quality_metadata = re.search(
+        r"uniform\\s+int\\s+EFX_AL_Quality\\s*<(?P<meta>.*?)>\\s*=\\s*1\\s*;",
+        lens,
+        re.DOTALL,
+    )
+    check(
+        quality_metadata is not None
+        and "Global follows Framework Quality" in quality_metadata.group("meta")
+        and "Global falls back to Balanced" in quality_metadata.group("meta"),
+        "Adaptive Lens Quality tooltip must document Global inheritance and Balanced fallback",
+    )
     for issue in ambient_dirt_texel_contract_issues(lens):
         check(False, f"Adaptive Lens: {issue}")
     no_depth_texel1_functions = (

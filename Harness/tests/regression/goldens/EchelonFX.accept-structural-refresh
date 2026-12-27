@@ -1,0 +1,1 @@
+Refresh the EchelonFX structural regression snapshot only after the current branch passes required shader compilation, selector permutations, resource audits, source audits, stress checks, and performance gates. The approved refresh is limited to generated uniform, texture, and cost inventories; effect and technique identities remain fixed.
