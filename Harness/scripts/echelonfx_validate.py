@@ -1444,11 +1444,12 @@ def validate(root: Path) -> dict[str, Any]:
           and "EFX_Framework_Resolution" in framework_effect_notes
           and "texel 8.y" in framework_effect_notes
           and framework_texture_decl is not None
-          and "15x1 control row is compacted without changing indices 0-14" in motion_group_contract.get("controlTexel", "")
+          and "15x1 control row is compacted to remove the retired salience channel" in motion_group_contract.get("controlTexel", "")
+          and "texels 0-14 retain their existing indices" in framework_control_resource.get("notes", "")
           and "texel 8.y" in motion_group_contract.get("controlTexel", "")
           and motion_group_contract.get("position") == position_note
           and "texel 8.y" in framework_control_resource.get("notes", ""),
-          "Framework catalog metadata, source declaration and resource policy must agree on the control texture, live group position and Resolution channel")
+          "Framework catalog metadata, source declaration and resource policy must agree on the compacted 15x1 control row, preserved texels 0-14, live group position and texel 8.y Resolution channel")
     check(live_framework_order == catalog.get("sharedContracts", {}).get("frameworkControlContract", {}).get("frameworkGroupOrder"),
           "Framework catalog group order must match live ui_category_order")
     dither_contract = catalog.get("sharedContracts", {}).get("debandDitherContract", {}).get("ditheringModeSemantics", {})
