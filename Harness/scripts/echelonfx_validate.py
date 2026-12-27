@@ -2240,7 +2240,7 @@ def validate(root: Path) -> dict[str, Any]:
 
     grain_path = group / "Core" / "EchelonFX_FilmGrain.fxh"
     grain_source = grain_path.read_text(encoding="utf-8") if grain_path.is_file() else ""
-    check("pow(max(1.0 - a, 0.0), 2.0)" in grain_source,
+    check("pow(abs(max(1.0 - a, 0.0)), 2.0)" in grain_source,
           "Film Grain Halide quantization pow base must remain explicitly non-negative (FXC X3571 regression)")
 
     # These inlined helpers emitted X4000 "potentially uninitialized" return
@@ -2303,14 +2303,14 @@ def validate(root: Path) -> dict[str, Any]:
 
     grain_path = group / "Core" / "EchelonFX_FilmGrain.fxh"
     grain_source = grain_path.read_text(encoding="utf-8") if grain_path.is_file() else ""
-    check("pow(max(hashA, 0.0), 2.2)" in grain_source
-          and "pow(max(hashB, 0.0), 2.2)" in grain_source,
+    check("pow(abs(max(hashA, 0.0)), 2.2)" in grain_source
+          and "pow(abs(max(hashB, 0.0)), 2.2)" in grain_source,
           "energy-conservative Film Grain must clamp each independently shaped hash sample before gamma conversion")
     ao_path = group / "Lighting" / "EchelonFX_AmbientOcclusion.fx"
     ao_source = ao_path.read_text(encoding="utf-8") if ao_path.is_file() else ""
     check("rcp(max(sectorBit, EFX_EPSILON))" in ao_source,
           "AO bitmask sector reciprocal must retain an explicit positive denominator")
-    check("pow(saturate(1.0 - hzT), 1.2)" in ao_source,
+    check("pow(abs(saturate(1.0 - hzT)), 1.2)" in ao_source,
           "AO hierarchical-march pow base must remain clamped to [0,1]")
     check("bentNormal = bentAccum / max(bentLen, 1.0e-4);" in ao_source,
           "AO bent-normal normalization must explicitly guard its divisor (FXC X4008 regression)")
@@ -3785,7 +3785,9 @@ def validate(root: Path) -> dict[str, Any]:
                 and "const float weight = mainLightActive" in vl_evaluator
                 and "shaftRadiance * (shaftVisibility * shaftsIntensity)" in vl_evaluator
                 and "fieldOut += independentHighlight;" in vl_evaluator
-                and "if (!enable || shaftsIntensity <= 0.0)" in vl_shaft_source
+                and "float3 result = 0.0.xxx;" in vl_shaft_source
+                and "if (enable && shaftsIntensity > 0.0)" in vl_shaft_source
+                and "result = EFX_VL_LightShaftSource(" in vl_shaft_source
                 and "basePosition, 1.0" in vl_shaft_source
                 and all(
                     f"EFX_VL_Light{slot}ShaftsIntensity > 0.0" in vl_coarse_shafts
