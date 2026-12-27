@@ -86,7 +86,7 @@ texture EFX_AL_SpriteTex < source = "EchelonFX/EFX_LensSpriteSet.png"; > { Width
 // unpooled across frames. Its 1x1 R16F current-frame metric is pooled scratch:
 // it is rewritten before the composite reads it, so no temporal state is lost.
 // Persistent 1/8-resolution luma/response history. Frame/epoch freshness is
-// shared with the existing 1x1 shaft-history metadata target.
+// shared with the existing 1x1 vignette-history metadata target.
 texture EFX_AL_MotionPreviousTex < pooled = false; > { Width = BUFFER_WIDTH / 8; Height = BUFFER_HEIGHT / 8; Format = RG16F; };
 texture EFX_AL_MotionMetricTex < pooled = true; >   { Width = 1; Height = 1; Format = R16F; };
 
