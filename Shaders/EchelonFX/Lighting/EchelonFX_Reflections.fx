@@ -3210,34 +3210,38 @@ float4 EFX_SSR_BuildTraceDepthGuideQuarter(float4 pos, float2 uv)
 float3 EFX_SSR_ReconstructReceiverNormal(float2 uv, float centerDepth,
                                          bool frameworkActive)
 {
-    if (centerDepth <= 1.0e-4
-        || centerDepth >= EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation))
-        return 0.0.xxx;
-
-    const float4 fw7Fov = (frameworkActive && EFX_SSR_FOVSource == 0)
-        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
-    float tanV, tanH;
-    EFX_SSR_CameraTangentPair(frameworkActive, fw7Fov.z, tanV, tanH);
-    const float nearRatio = EFX_SSR_MetricToNormalizedDepth(SSR_NEAR_PLANE);
-    const float diffRatio = 1.0 - nearRatio;
-    float3 normal = EFX_SSR_ReconstructNormal(
-        uv, centerDepth, tanV, tanH, nearRatio, diffRatio);
-    if (EFX_SSR_Detail > 0.0)
-        normal = EFX_SSR_CalculateBumpyNormal(uv, normal, EFX_SSR_Detail, frameworkActive);
-
-    if (EFX_SSR_BentNormalBias > 0.0 && EFX_SSR_Roughness > 0.0
-        && EFX_RT_AOBusFresh((float)EFX_SSR_FrameCount))
+    // A neutral normal is the explicit invalid/far-plane result. Initialize
+    // before the gate so FXC can prove the wrapper return on every path.
+    float3 result = 0.0.xxx;
+    if (centerDepth > 1.0e-4
+        && centerDepth < EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation))
     {
-        bool bentValid;
-        const float3 bent = EFX_RT_BentNormalSample(uv, bentValid);
-        if (bentValid)
+        const float4 fw7Fov = (frameworkActive && EFX_SSR_FOVSource == 0)
+            ? EFX_Kernel_Texel(7) : 0.0.xxxx;
+        float tanV, tanH;
+        EFX_SSR_CameraTangentPair(frameworkActive, fw7Fov.z, tanV, tanH);
+        const float nearRatio = EFX_SSR_MetricToNormalizedDepth(SSR_NEAR_PLANE);
+        const float diffRatio = 1.0 - nearRatio;
+        float3 normal = EFX_SSR_ReconstructNormal(
+            uv, centerDepth, tanV, tanH, nearRatio, diffRatio);
+        if (EFX_SSR_Detail > 0.0)
+            normal = EFX_SSR_CalculateBumpyNormal(uv, normal, EFX_SSR_Detail, frameworkActive);
+
+        if (EFX_SSR_BentNormalBias > 0.0 && EFX_SSR_Roughness > 0.0
+            && EFX_RT_AOBusFresh((float)EFX_SSR_FrameCount))
         {
-            float bentScale = EFX_SSR_BentNormalBias * saturate(EFX_SSR_Roughness * 2.0);
-            bentScale *= saturate(dot(bent, normal) * 4.0);
-            normal = EFX_SafeNormalize(lerp(normal, bent, saturate(bentScale)));
+            bool bentValid = false;
+            const float3 bent = EFX_RT_BentNormalSample(uv, bentValid);
+            if (bentValid)
+            {
+                float bentScale = EFX_SSR_BentNormalBias * saturate(EFX_SSR_Roughness * 2.0);
+                bentScale *= saturate(dot(bent, normal) * 4.0);
+                normal = EFX_SafeNormalize(lerp(normal, bent, saturate(bentScale)));
+            }
         }
+        result = EFX_SafeNormalize(normal);
     }
-    return EFX_SafeNormalize(normal);
+    return result;
 }
 
 // Bilateral lifting of a coarse trace into one full-resolution receiver.
@@ -3339,16 +3343,27 @@ float4 EFX_SSR_SampleReducedTracePayload(
     float2 uv, float receiverDepth, int traceResolution, float3 receiverNormal,
     out float4 hitMeta, out float support)
 {
+    // Keep the wrapper's out contract defined independently of the selected
+    // resolution path; the reconstruction helper overwrites these only when
+    // it has validated support for this receiver.
+    hitMeta = float4(2.0, 2.0, -1.0, -1.0);
+    support = 0.0;
+    float4 result = 0.0.xxxx;
     if (traceResolution == EFX_KERNEL_RESOLUTION_QUARTER)
-        return EFX_SSR_ReconstructReducedTracePayload(uv, receiverDepth, receiverNormal,
+    {
+        result = EFX_SSR_ReconstructReducedTracePayload(uv, receiverDepth, receiverNormal,
             EFX_SSR_QuarterTemporalPoint, EFX_SSR_QuarterHitNormalsPoint,
             EFX_SSR_QuarterDepthGuidePoint,
             EFX_SSR_TraceDimensions(EFX_KERNEL_RESOLUTION_QUARTER), hitMeta, support);
-
-    return EFX_SSR_ReconstructReducedTracePayload(uv, receiverDepth, receiverNormal,
-        EFX_SSR_HalfTemporalPoint, EFX_SSR_HalfHitNormalsPoint,
-        EFX_SSR_HalfDepthGuidePoint,
-        EFX_SSR_TraceDimensions(EFX_KERNEL_RESOLUTION_HALF), hitMeta, support);
+    }
+    else
+    {
+        result = EFX_SSR_ReconstructReducedTracePayload(uv, receiverDepth, receiverNormal,
+            EFX_SSR_HalfTemporalPoint, EFX_SSR_HalfHitNormalsPoint,
+            EFX_SSR_HalfDepthGuidePoint,
+            EFX_SSR_TraceDimensions(EFX_KERNEL_RESOLUTION_HALF), hitMeta, support);
+    }
+    return result;
 }
 
 void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolution,
