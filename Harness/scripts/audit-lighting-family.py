@@ -1346,6 +1346,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "float ssilEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);" in gi_code,
                 "Indirect Lighting must restore the main-branch SSIL controls/defaults and Indoor/Outdoor response in group order",
             )
+            ssil_response_code = re.sub(r"\s+", " ", strip_comments(source))
+            ssil_response_fragments = (
+                "float hitLuma = EFX_Luma(hitColor);",
+                "float3 radiance = hitColor * hitLuma * attenuation * normalWeight;",
+                "float3 indirectColor = lerp(hitLuma.xxx, radiance, saturate(EFX_SSGI_IndirectColorBleed));",
+            )
+            check(
+                all(fragment in ssil_response_code for fragment in ssil_response_fragments)
+                and "EFX_SSGI_ApplyColorBleed(radiance, EFX_SSGI_IndirectColorBleed)" not in ssil_response_code,
+                "SSIL must retain main-branch hit-luminance weighting and Indirect Color Bleed blending",
+            )
             smoothness_issues = gi_gather_smoothness_contract_issues(source)
             check(
                 not smoothness_issues,
@@ -3502,6 +3513,21 @@ def self_test() -> int:
     expect(bool(gi_gather_smoothness_contract_issues(
         smooth_gather_sample.replace("const float mipLevel = 2.0 * strength;", "const float mipLevel = 0.0;")
     )), "smoothness contract rejects a non-increasing blur radius")
+    ssil_response_sample = """
+        float hitLuma = EFX_Luma(hitColor);
+        float3 radiance = hitColor * hitLuma * attenuation * normalWeight;
+        float3 indirectColor = lerp(hitLuma.xxx, radiance, saturate(EFX_SSGI_IndirectColorBleed));
+    """
+    ssil_response_code = re.sub(r"\s+", " ", ssil_response_sample)
+    expect(
+        "float3 radiance = hitColor * hitLuma * attenuation * normalWeight;" in ssil_response_code
+        and "float3 indirectColor = lerp(hitLuma.xxx, radiance, saturate(EFX_SSGI_IndirectColorBleed));" in ssil_response_code,
+        "SSIL contract accepts the main-branch brightness-weighted response",
+    )
+    expect(
+        "float3 radiance = hitColor * attenuation * normalWeight;" not in ssil_response_code,
+        "SSIL contract rejects unweighted first-hit radiance",
+    )
     expect(profile_metrics_are_monotonic({
         "Performance": {"samples": 2}, "Balanced": {"samples": 4},
         "Quality": {"samples": 8}, "Ultra": {"samples": 16},

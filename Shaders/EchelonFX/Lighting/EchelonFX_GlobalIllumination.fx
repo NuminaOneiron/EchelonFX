@@ -2636,13 +2636,16 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     normalWeight = max(0.0, dot(giNormal, hitNormal));
                     normalWeight *= normalWeight;
                 }
-                float3 radiance = hitColor * attenuation * normalWeight;
+                // Restore main-branch SSIL response: weight first-hit radiance
+                // by hit luminance, then blend from achromatic luminance to color.
+                // Reuse hitLuma for the optional contribution clamp.
+                float hitLuma = EFX_Luma(hitColor);
+                float3 radiance = hitColor * hitLuma * attenuation * normalWeight;
                 radiance = (EFX_SSGI_ContributionLimit > 0.0)
-                    ? min(radiance, max(EFX_Luma(hitColor), 0.0).xxx
+                    ? min(radiance, max(hitLuma, 0.0).xxx
                         * EFX_SSGI_ContributionLimit)
                     : radiance;
-                float3 indirectColor = EFX_SSGI_ApplyColorBleed(
-                    radiance, EFX_SSGI_IndirectColorBleed);
+                float3 indirectColor = lerp(hitLuma.xxx, radiance, saturate(EFX_SSGI_IndirectColorBleed));
                 ssilAccum += indirectColor;
                 ssilHitCount += 1.0;
             }

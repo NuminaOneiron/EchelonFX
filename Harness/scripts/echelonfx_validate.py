@@ -6559,6 +6559,13 @@ def validate(root: Path) -> dict[str, Any]:
                 and "float ssilEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);" in src,
                 f"{eid}: Indirect Lighting must restore the main-branch SSIL controls, defaults and Indoor/Outdoor adaptation",
             )
+            ssil_response_code = re.sub(r"\s+", " ", src)
+            check(
+                "float hitLuma = EFX_Luma(hitColor);" in ssil_response_code
+                and "float3 radiance = hitColor * hitLuma * attenuation * normalWeight;" in ssil_response_code
+                and "float3 indirectColor = lerp(hitLuma.xxx, radiance, saturate(EFX_SSGI_IndirectColorBleed));" in ssil_response_code,
+                f"{eid}: SSIL must preserve main-branch luminance-weighted bounce and Indirect Color Bleed response",
+            )
             ssgi_sampling_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_SamplingPolicy")
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
