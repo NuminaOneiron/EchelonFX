@@ -583,7 +583,8 @@ def _self_test() -> int:
             return result;
         }
         void EFX_VL_EvaluateLight(float shaftsIntensity) {
-            const bool shaftsActive = shaftsIntensity > 0.0 && trackingStrength > 0.0;
+            const float shaftTrackingStrength = EFX_VL_Light1ShaftsTrackingStrength;
+            const bool shaftsActive = shaftsIntensity > 0.0 && shaftTrackingStrength > 0.0;
         }
     '''
     shaft_issues = _audit_virtual_light_shafts(shaft_sample, "VirtualLightsSelfTest.fx")
