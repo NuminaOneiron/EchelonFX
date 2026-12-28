@@ -1309,7 +1309,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "if (receiverDepth >= EFX_AO_SkyDepthThreshold()) return;" in ao_sky_estimate
                 and ao_sky_estimate.count("receiverDepth < EFX_AO_SkyDepthThreshold()") == 2
                 and "depth < EFX_AO_SkyDepthThreshold()" in ao_sky_normal
-                and "centerDepth >= EFX_AO_SkyDepthThreshold()" in ao_sky_resolve,
+                and "centerDepth >= EFX_AO_SkyDepthThreshold()" in ao_sky_resolve
+                and "depth < EFX_AO_SkyDepthThreshold()" in ao_sky_resolve,
                 f"{effect_id}: full adaptation must exclude sky in the receiver gate, reduced-resolution lift and USRR paths while zero preserves the legacy cutoff",
             )
             check(

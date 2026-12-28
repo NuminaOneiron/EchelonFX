@@ -3460,7 +3460,7 @@ void EFX_AO_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // could accept this tagged history without a valid surface normal.
     const bool valid = EFX_AO_FrameCount > 0 && frameworkActive && settings0.x > 0.5
         && current.a > 0.0 && state.a > 0.0 && weight > 0.0
-        && useNormalValidation && depth > 0.0 && depth < 0.99999
+        && useNormalValidation && depth > 0.0 && depth < EFX_AO_SkyDepthThreshold()
         && dot(receiverNormal, receiverNormal) > 1.0e-4;
     if (!valid)
     {

@@ -6268,7 +6268,7 @@ def validate(root: Path) -> dict[str, Any]:
                 and "centerDepth < EFX_AO_SkyDepthThreshold()" in src
                 and "if (receiverDepth >= EFX_AO_SkyDepthThreshold())" in src
                 and src.count("receiverDepth < EFX_AO_SkyDepthThreshold()") == 2
-                and "depth < EFX_AO_SkyDepthThreshold()" in src
+                and src.count("depth < EFX_AO_SkyDepthThreshold()") == 2
                 and "centerDepth >= EFX_AO_SkyDepthThreshold()" in src,
                 f"{eid}: Indoor/Outdoor Adaptation must progressively tighten the sky receiver cutoff and apply it to reduced-resolution, USRR normal and resolve paths",
             )
