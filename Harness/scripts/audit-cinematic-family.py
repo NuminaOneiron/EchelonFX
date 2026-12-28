@@ -2286,7 +2286,6 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             "EFX_AL_ShaftFOVSource", "EFX_AL_ShaftCustomFOV", "EFX_AL_ShaftFOVAxis",
             "EFX_AL_ShaftAdaptiveSampling", "EFX_AL_ShaftTemporalWeight",
             "EFX_AL_ShaftTemporalDepthThreshold", "EFX_AL_ShaftMotionConfidence",
-            "EFX_AL_ShaftAnisotropy", "EFX_AL_ShaftExtinction",
         )),
         "Adaptive Lens must not expose redundant FOV, adaptive-sampling or per-pixel temporal controls",
     )
@@ -2311,6 +2310,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_LightShaft_TemporalResolve(" not in shaft_core
         and "EFX_LightShaft_TemporalEdgeConfidence(" not in shaft_core
         and "EFX_LightShaft_BrightSourceWeight(" in shaft_core
+        and "EFX_LightShaft_ApplyBrightSourceExtinction(" in shaft_core
+        and "EFX_LightShaft_SourceUV(" in shaft_core
+        and "EFX_LightShaft_TrackingPriorWeight(" in shaft_core
+        and "EFX_LightShaft_SmoothPivot(" in shaft_core
         and "EFX_LightShaft_ScreenBlend(" in shaft_core
         and '#include "EchelonFX_Noise.fxh"' in shaft_core
         and '#include "EchelonFX_RayTracingOptical.fxh"' not in shaft_core
@@ -2346,6 +2349,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "shaftOut = float4(0.0.xxx, 1.0);" in shaft_resolve_ps_body
         and shaft_resolve_ps_body.find("EFX_AL_LightShaftIntensity <= 0.0")
             < shaft_resolve_ps_body.find("EFX_SampleDepth(texcoord)")
+        and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_resolve_ps_body
         and "const bool depthNeeded = EFX_AL_ShaftOcclusionThickness > 0.0" in shaft_resolve_ps_body
         and "if (depthNeeded)" in shaft_resolve_ps_body,
         "Half-resolution shaft resolve must bypass inactive shafts and fetch receiver depth only for active depth consumers",
@@ -2363,16 +2367,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Vignette frame metadata must remain independent of shaft activation and pivot resources",
     )
     check(
-        "if (cell.r > brightest)" in shaft_track_body
+        "if (score > bestScore)" in shaft_track_body
         and "pivot = cellUV;" in shaft_track_body
         and "sourceDepth = cell.g;" in shaft_track_body
-        and "const float blend = saturate(EFX_AL_FrameTime / 150.0);" in shaft_track_body
+        and "EFX_LightShaft_TrackingPriorWeight(" in shaft_track_body
+        and "EFX_LightShaft_SmoothPivot(" in shaft_track_body
+        and "EFX_AL_ShaftManualX" in shaft_track_body
+        and "EFX_AL_ShaftManualY" in shaft_track_body
         and "EFX_AL_ShaftPivotHistSampler" in shaft_track_body
-        and "const float sourceValid = (brightest > 0.0) ? 1.0 : 0.0;" in shaft_track_body
-        and "saveOut = float4(pivotData.xy, pivotData.z, 1.0);" in lens
+        and "sourceValid > 0.0 ? sourceDepth : 0.0" in shaft_track_body
+        and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_track_body
         and "EFX_Motion_" not in shaft_track_body
         and "weightedPosition" not in shaft_track_body,
-        "Shaft tracking must use the original brightest-cell scan and fixed 0.15-second pivot smoothing",
+        "Shaft tracking must support coarse source selection, manual pivoting and optional 1x1 smoothing without motion-vector reprojection",
     )
     shaft_path_start = shaft_core.find("float EFX_LightShaft_PathOcclusion(")
     shaft_path_body = braced_body(shaft_core, shaft_path_start) if shaft_path_start >= 0 else ""
@@ -2394,9 +2401,25 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "const float requestedTintLuma = EFX_Luma(requestedTint);" in shaft_adapter
         and "settings.tintColor = (requestedTintLuma > 1.0e-4)" in shaft_adapter
         and "settings.tintStrength = EFX_AL_ShaftTintStrength" in shaft_adapter
-        and "settings.anisotropy = 0.0;" in shaft_adapter
-        and "settings.extinction = 0.0;" in shaft_adapter,
-        "Adaptive Lens must retain shaft tint while leaving FOV-dependent optical attenuation disabled",
+        and "settings.anisotropy = EFX_AL_ShaftAnisotropy;" in shaft_adapter
+        and "settings.extinction = EFX_AL_ShaftExtinction;" in shaft_adapter,
+        "Adaptive Lens must retain shaft tint and expose the shared anisotropy/extinction controls",
+    )
+    check(
+        all(name in lens for name in (
+            "EFX_AL_ShaftSourceMode", "EFX_AL_ShaftManualX", "EFX_AL_ShaftManualY",
+            "EFX_AL_ShaftSourceThreshold", "EFX_AL_ShaftSourceKnee",
+            "EFX_AL_ShaftTrackingStrength", "EFX_AL_ShaftTrackingStability",
+            "EFX_AL_ShaftTrackingRadius", "EFX_AL_ShaftTrackingSmoothing",
+            "EFX_AL_ShaftAnisotropy", "EFX_AL_ShaftBrightSourceExtinction",
+            "EFX_AL_ShaftExtinction",
+        ))
+        and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_coarse_body
+        and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_resolve_ps_body
+        and "EFX_AL_ShaftTrackingStrength > 0.0" in lens
+        and "EFX_AL_ShaftBrightSourceExtinction" in shaft_coarse_body
+        and "EFX_LightShaft_ApplyBrightSourceExtinction(" in shaft_coarse_body,
+        "Adaptive Lens shaft-source controls must be wired through the existing current-frame passes with a zero-strength bypass",
     )
     check(
         "EFX_AL_ShaftCurrentTex" in lens

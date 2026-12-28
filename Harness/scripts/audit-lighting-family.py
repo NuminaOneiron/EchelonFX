@@ -1616,7 +1616,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 check(shafts_header >= 0 and highlights_header > shafts_header,
                       f"Virtual Lights: Light {light_index} Light Shafts must precede Highlights")
                 required_controls = (
-                    "ShaftsIntensity", "ShaftsReach", "ShaftsCurve",
+                    "ShaftsIntensity", "ShaftsSourceMode", "ShaftsManualX",
+                    "ShaftsManualY", "ShaftsTrackingStrength",
+                    "ShaftsTrackingStability", "ShaftsTrackingRadius",
+                    "ShaftsTrackingSmoothing", "ShaftsReach", "ShaftsCurve",
                     "ShaftsBrightPass", "ShaftsThreshold", "ShaftsSoftKnee",
                     "ShaftsNearDepthFloor", "ShaftsExtinction",
                 )
@@ -1636,6 +1639,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 '#include "../Core/EchelonFX_LightShaftCore.fxh"' in code
                 and "EFX_LightShaft_RaySampleUV(" in shaft_source_body
                 and "EFX_LightShaft_ExtractBrightSource(" in shaft_source_body
+                and "EFX_LightShaft_TrackingPriorWeight(" in shaft_source_body
+                and "trackingStrength <= 0.0" in shaft_source_body
+                and "EFX_LightShaft_SourceUV(" in code
                 and "EFX_LightShaft_ResolveField(" in shaft_body,
                 "Virtual Lights must split radial source gathering from the reusable full-resolution Light Shaft Core resolve",
             )
@@ -1679,13 +1685,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             check(
                 "const bool mainLightActive = intensity > 0.0;" in evaluate_body
-                and "const bool shaftsActive = shaftsIntensity > 0.0;" in evaluate_body
+                and "const bool shaftsActive = shaftsIntensity > 0.0 && shaftTrackingStrength > 0.0;" in evaluate_body
                 and "const bool highlightsActive = (highlights > 0.0 || highlightBloom > 0.0);" in evaluate_body
                 and "if (!enable || (!mainLightActive && !shaftsActive && !highlightsActive))" in evaluate_body
                 and "const float animationBaseIntensity = mainLightActive ? intensity : 1.0;" in evaluate_body
                 and "const float animationResponse = animInt / max(animationBaseIntensity, EFX_EPSILON);" in evaluate_body
                 and "spatial > 1.0e-4 || shaftsActive || highlightsActive" in evaluate_body
-                and "shaftRadiance * (shaftVisibility * shaftsIntensity)" in evaluate_body
+                and "shaftRadiance * (shaftVisibility * shaftsIntensity * shaftTrackingStrength)" in evaluate_body
                 and "EFX_VL_LightShaftField(" in evaluate_body
                 and "presenceOut = max(presenceOut, saturate(EFX_Luma(shaftContribution)));" in evaluate_body
                 and "const float3 independentHighlight = color" in evaluate_body
@@ -1709,12 +1715,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     for declaration in shaft_intensity_contracts
                 )
                 and "float3 result = 0.0.xxx;" in sample_shaft_source_normalized
-                and "if (enable && shaftsIntensity > 0.0)" in sample_shaft_source_normalized
+                and "if (enable && shaftsIntensity > 0.0 && trackingStrength > 0.0)" in sample_shaft_source_normalized
                 and "result = EFX_VL_LightShaftSource(" in sample_shaft_source_normalized
                 and "basePosition, 1.0" in sample_shaft_source_normalized
                 and all(
                     f"EFX_VL_Light{slot}Enable" in coarse_shaft_body
                     and f"EFX_VL_Light{slot}ShaftsIntensity > 0.0" in coarse_shaft_body
+                    and f"EFX_VL_Light{slot}ShaftsTrackingStrength > 0.0" in coarse_shaft_body
                     and f"EFX_VL_Light{slot}Intensity > 0.0" not in coarse_shaft_body
                     for slot in (1, 2, 3)
                 ),

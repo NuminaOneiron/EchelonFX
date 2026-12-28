@@ -142,6 +142,10 @@ float EFX_LightShaft_BrightSourceWeight(float sceneLuminance,
                                         float threshold,
                                         float softKnee)
 {
+    // A zero threshold bypasses bright-pass extraction rather than removing
+    // all source energy. This keeps the neutral value visually transparent.
+    if (threshold <= 0.0)
+        return 1.0;
     // Quadratic soft knee bridges [threshold-knee, threshold+knee] and
     // joins the hard excess continuously without an exposure-dependent step.
     const float luma = max(sceneLuminance, 0.0);
@@ -163,6 +167,55 @@ float3 EFX_LightShaft_ExtractBrightSource(float3 sceneColor,
     const float weight = EFX_LightShaft_BrightSourceWeight(
         EFX_Luma(radiance), threshold, softKnee);
     return radiance * weight;
+}
+
+// Optional HDR-source attenuation. Each additional stop above unit luminance
+// is attenuated by the configured amount; zero is an exact identity operation.
+float3 EFX_LightShaft_ApplyBrightSourceExtinction(float3 sceneColor,
+                                                   float extinction)
+{
+    const float3 radiance = max(sceneColor, 0.0);
+    if (extinction <= 0.0)
+        return radiance;
+    const float sourceStops = max(log2(max(EFX_Luma(radiance), 1.0)), 0.0);
+    return radiance * exp2(-clamp(extinction, 0.0, 8.0) * sourceStops);
+}
+
+// Resolve the optical source without changing the consumer's main light.
+float2 EFX_LightShaft_SourceUV(int sourceMode, float2 anchorUV, float2 manualUV)
+{
+    return EFX_ClampUV(sourceMode == 1 ? manualUV : anchorUV);
+}
+
+// Spatial prior shared by the coarse emitter tracker and per-light ray gather.
+// Zero stability or radius bypasses the prior; smoothing broadens its falloff.
+float EFX_LightShaft_TrackingPriorWeight(float2 candidateUV, float2 pivotUV,
+                                          float stability, float radiusPixels,
+                                          float smoothing)
+{
+    if (stability <= 0.0 || radiusPixels <= 0.0)
+        return 1.0;
+    const float2 deltaPixels =
+        (candidateUV - pivotUV) * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+    const float radius = max(radiusPixels, 1.0) * (1.0 + saturate(smoothing));
+    const float exponent = -0.7213475 * dot(deltaPixels, deltaPixels)
+                         / max(radius * radius, 1.0);
+    const float prior = max(exp2(max(exponent, -24.0)), 0.05);
+    return lerp(1.0, prior, saturate(stability));
+}
+
+// Frame-rate-aware 1x1 pivot damping. Current-frame validity is never
+// inherited from previous state; no image-space reprojection is involved.
+float4 EFX_LightShaft_SmoothPivot(float4 currentPivot, float4 previousPivot,
+                                  float frameTimeMs, float smoothingSeconds)
+{
+    if (smoothingSeconds <= 0.0 || previousPivot.w <= 0.0)
+        return currentPivot;
+    const float dt = clamp(max(frameTimeMs, 0.0) * 0.001, 0.0, 0.1);
+    const float alpha = 1.0 - exp2(
+        -1.442695 * dt / max(smoothingSeconds, 1.0e-4));
+    return float4(lerp(previousPivot.xyz, currentPivot.xyz, saturate(alpha)),
+                  currentPivot.w);
 }
 
 int EFX_LightShaft_OcclusionTapCount(int qualityLadder)

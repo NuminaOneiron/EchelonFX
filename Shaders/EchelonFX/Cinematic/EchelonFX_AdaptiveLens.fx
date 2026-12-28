@@ -515,6 +515,46 @@ uniform float EFX_AL_ShaftResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens
         "animation. 0 keeps highlights steady; it does not change\n"
         "the shaft depth-occlusion sampling."; > = 0.0;
 
+// The source tracker reuses the existing coarse reduction and 1x1 pivot.
+// It does not allocate or reproject a per-pixel shaft history image.
+uniform int EFX_AL_ShaftSourceMode < ui_category = "Lens Flare"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Associated Bright Source\0Brightest Scene Source\0Manual Screen Position\0"; ui_tooltip =
+        "Selects the shaft pivot: associate a bright source with the\n"
+        "active flare, track the brightest scene source, or use the\n"
+        "normalized manual screen position."; > = 1;
+uniform float EFX_AL_ShaftManualX < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Manual Shaft Source X"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
+        "Horizontal normalized coordinate used by Manual Screen\n"
+        "Position. 0 is left; 1 is right."; > = 0.5;
+uniform float EFX_AL_ShaftManualY < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Manual Shaft Source Y"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
+        "Vertical normalized coordinate used by Manual Screen\n"
+        "Position. 0 is top; 1 is bottom."; > = 0.5;
+uniform float EFX_AL_ShaftSourceThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "Minimum scene luminance used to identify shaft sources.\n"
+        "0 disables bright-source extraction."; > = 0.75;
+uniform float EFX_AL_ShaftSourceKnee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Soft Knee"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Softens the source threshold transition. 0 uses a hard\n"
+        "threshold; it does not disable the threshold."; > = 0.35;
+uniform float EFX_AL_ShaftTrackingStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tracking Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Scales tracked shaft rays independently of Shaft Intensity.\n"
+        "0 skips source tracking and all shaft-ray work."; > = 1.0;
+uniform float EFX_AL_ShaftTrackingStability < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tracking Stability"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Biases source selection toward the previous valid pivot.\n"
+        "0 disables the stability prior."; > = 0.65;
+uniform float EFX_AL_ShaftTrackingRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tracking Radius"; ui_min = 0.0; ui_max = 160.0; ui_step = 1.0; ui_tooltip =
+        "Pixel radius of the source-selection stability prior.\n"
+        "0 disables radius weighting."; > = 32.0;
+uniform float EFX_AL_ShaftTrackingSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tracking Smoothing"; ui_min = 0.0; ui_max = 0.6; ui_step = 0.01; ui_tooltip =
+        "Time constant for smoothing the 1x1 source pivot. 0\n"
+        "disables damping; no shaft-image history is accumulated."; > = 0.15;
+uniform float EFX_AL_ShaftAnisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Anisotropy"; ui_min = -0.8; ui_max = 0.8; ui_step = 0.01; ui_tooltip =
+        "Henyey-Greenstein phase bias for shaft scattering.\n"
+        "Positive values favour forward scatter; 0 is isotropic."; > = 0.0;
+uniform float EFX_AL_ShaftBrightSourceExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft-Bright Source Extinction"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.01; ui_tooltip =
+        "Attenuates HDR source energy per luminance stop above 1.\n"
+        "0 preserves the extracted source radiance."; > = 0.0;
+uniform float EFX_AL_ShaftExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Extinction"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.01; ui_tooltip =
+        "Beer-Lambert attenuation along the reconstructed shaft\n"
+        "path. 0 disables distance extinction."; > = 0.0;
+
 uniform int EFX_AL_ShaftTintMode < ui_category = "Lens Flare"; ui_label = "Shaft Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Selects the shaft color: Natural keeps scene colors; Chroma\n"
         "uses source hue; the hybrid modes combine source and custom\n"
@@ -1618,7 +1658,12 @@ float3 EFX_AL_SpriteMask(float2 uv, int cellBase, float3 field)
 // source texture fetches, flare-pivot lookup, and Framework RT policy.
 float3 EFX_AL_ShaftSampleRadiance(float2 uv)
 {
-    return EFX_SampleColor(uv).rgb;
+    float3 radiance = max(EFX_SampleColor(uv).rgb, 0.0);
+    if (EFX_AL_ShaftSourceThreshold > 0.0)
+        radiance = EFX_LightShaft_ExtractBrightSource(
+            radiance, EFX_AL_ShaftSourceThreshold, EFX_AL_ShaftSourceKnee);
+    return EFX_LightShaft_ApplyBrightSourceExtinction(
+        radiance, EFX_AL_ShaftBrightSourceExtinction);
 }
 float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qualityLadder)
 {
@@ -1675,8 +1720,8 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
             ? requestedTint : 1.0.xxx;
         settings.tintMode = clamp(EFX_AL_ShaftTintMode, 0, 5);
         settings.tintStrength = EFX_AL_ShaftTintStrength;
-        settings.anisotropy = 0.0;
-        settings.extinction = 0.0;
+        settings.anisotropy = EFX_AL_ShaftAnisotropy;
+        settings.extinction = EFX_AL_ShaftExtinction;
         const float4 framework0 = EFX_Kernel_Texel(0);
         settings.frameworkActive = EFX_Kernel_FrameworkActive(framework0, EFX_AL_FrameCount);
         // Use the Framework's camera projection automatically for the optional
@@ -3367,67 +3412,109 @@ void EFX_AL_ShaftCoarsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD,
 {
     coarseOut = 0.0.xxxx;
     if (!EFX_AL_Enable || !EFX_AL_UseFlareSprite || !EFX_AL_UseFlareShafts
-        || EFX_AL_LightShaftIntensity <= 0.0
+        || EFX_AL_LightShaftIntensity <= 0.0 || EFX_AL_ShaftTrackingStrength <= 0.0
+        || clamp(EFX_AL_ShaftSourceMode, 0, 2) == 2
         || !((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
              || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)))
         return;
 
-    const float sceneLuma = max(EFX_Luma(EFX_SampleColor(texcoord).rgb), 0.0);
-    if (sceneLuma > 0.0)
-    {
-        float sourceDepth = 1.0;
-        if (EFX_AL_ShaftOcclusionThickness > 0.0
-            || EFX_AL_ShaftClarity > 0.0
-            || EFX_AL_ShaftHighlightBloom > 0.0)
-            sourceDepth = EFX_SampleDepth(texcoord);
-        coarseOut = float4(sceneLuma, sourceDepth, 0.0, 0.0);
-    }
+    const float3 sceneRadiance = max(EFX_SampleColor(texcoord).rgb, 0.0);
+    float3 sourceRadiance = sceneRadiance;
+    if (EFX_AL_ShaftSourceThreshold > 0.0)
+        sourceRadiance = EFX_LightShaft_ExtractBrightSource(
+            sourceRadiance, EFX_AL_ShaftSourceThreshold, EFX_AL_ShaftSourceKnee);
+    sourceRadiance = EFX_LightShaft_ApplyBrightSourceExtinction(
+        sourceRadiance, EFX_AL_ShaftBrightSourceExtinction);
+    float sourceWeight = max(EFX_Luma(sourceRadiance), 0.0);
+    const float flareSignal = EFX_AL_ShaftSourceMode == 0
+        ? saturate(EFX_Luma(tex2Dlod(
+            EFX_AL_Flare1Sampler, float4(texcoord, 0.0, 0.0)).rgb)
+            * EFX_AL_FlarePresenceGain)
+        : 1.0;
+    sourceWeight *= flareSignal;
+    if (sourceWeight <= 0.0)
+        return;
+
+    const float sceneLuma = max(EFX_Luma(sceneRadiance), 0.0);
+    float sourceDepth = 1.0;
+    if (EFX_AL_ShaftOcclusionThickness > 0.0
+        || EFX_AL_ShaftClarity > 0.0
+        || EFX_AL_ShaftHighlightBloom > 0.0)
+        sourceDepth = EFX_SampleDepth(texcoord);
+    coarseOut = float4(sourceWeight, sourceDepth, sceneLuma, flareSignal);
 }
 
-// Scan the 16x16 reduction for the brightest scene cell. A single 1x1
-// pivot history smooths the source position, matching the original tracker.
 void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 pivotOut : SV_Target)
 {
     pivotOut = float4(0.5, 0.5, 1.0, 0.0);
     if (!EFX_AL_Enable || !EFX_AL_UseFlareSprite || !EFX_AL_UseFlareShafts
-        || EFX_AL_LightShaftIntensity <= 0.0
+        || EFX_AL_LightShaftIntensity <= 0.0 || EFX_AL_ShaftTrackingStrength <= 0.0
         || !((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
              || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)))
         return;
 
     const float4 previousPivot = tex2Dlod(
         EFX_AL_ShaftPivotHistSampler, float4(0.5, 0.5, 0.0, 0.0));
+    const int sourceMode = clamp(EFX_AL_ShaftSourceMode, 0, 2);
     float2 pivot = 0.5.xx;
     float sourceDepth = 0.0;
-    float brightest = 0.0;
-
-    [loop]
-    for (int y = 0; y < 16; ++y)
+    float sourceScore = 0.0;
+    if (sourceMode == 2)
     {
+        pivot = EFX_LightShaft_SourceUV(
+            1, 0.5.xx, float2(EFX_AL_ShaftManualX, EFX_AL_ShaftManualY));
+        sourceDepth = EFX_SampleDepth(pivot);
+        sourceScore = 1.0;
+    }
+    else
+    {
+        float bestScore = 0.0;
         [loop]
-        for (int x = 0; x < 16; ++x)
+        for (int y = 0; y < 16; ++y)
         {
-            const float2 cellUV = (float2(x, y) + 0.5) / 16.0;
-            const float4 cell = tex2Dlod(
-                EFX_AL_ShaftCoarseSampler, float4(cellUV, 0.0, 0.0));
-            if (cell.r > brightest)
+            [loop]
+            for (int x = 0; x < 16; ++x)
             {
-                brightest = cell.r;
-                pivot = cellUV;
-                sourceDepth = cell.g;
+                const float2 cellUV = (float2(x, y) + 0.5) / 16.0;
+                const float4 cell = tex2Dlod(
+                    EFX_AL_ShaftCoarseSampler, float4(cellUV, 0.0, 0.0));
+                float score = max(cell.r, 0.0);
+                if (previousPivot.w > 0.0
+                    && EFX_AL_ShaftTrackingStability > 0.0
+                    && EFX_AL_ShaftTrackingRadius > 0.0)
+                {
+                    score *= EFX_LightShaft_TrackingPriorWeight(
+                        cellUV, previousPivot.xy, EFX_AL_ShaftTrackingStability,
+                        EFX_AL_ShaftTrackingRadius, 0.0);
+                }
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    pivot = cellUV;
+                    sourceDepth = cell.g;
+                }
             }
         }
+        sourceScore = bestScore;
     }
 
-    // Keep pivot damping continuous even through source-loss frames. The saved
-    // history marks the pivot valid independently of whether this frame found
-    // a bright source; current-frame w remains the shaft-enable signal.
-    if (previousPivot.w > 0.0)
+    const float sourceValid = sourceScore > 0.0 ? 1.0 : 0.0;
+    if (sourceValid > 0.0)
     {
-        const float blend = saturate(EFX_AL_FrameTime / 150.0);
-        pivot = lerp(previousPivot.xy, pivot, blend);
+        const float4 currentPivot = float4(pivot, sourceDepth, sourceValid);
+        const float4 smoothedPivot = sourceMode != 2
+            ? EFX_LightShaft_SmoothPivot(
+                currentPivot, previousPivot, EFX_AL_FrameTime,
+                EFX_AL_ShaftTrackingSmoothing)
+            : currentPivot;
+        pivot = smoothedPivot.xy;
+        sourceDepth = smoothedPivot.z;
     }
-    const float sourceValid = (brightest > 0.0) ? 1.0 : 0.0;
+    else if (previousPivot.w > 0.0)
+    {
+        pivot = previousPivot.xy;
+        sourceDepth = previousPivot.z;
+    }
     pivotOut = float4(pivot, sourceValid > 0.0 ? sourceDepth : 0.0, sourceValid);
 }
 
@@ -3444,7 +3531,7 @@ void EFX_AL_ShaftResolvePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD
 {
     shaftOut = float4(0.0.xxx, 1.0);
     if (!EFX_AL_Enable || !EFX_AL_UseFlareSprite || !EFX_AL_UseFlareShafts
-        || EFX_AL_LightShaftIntensity <= 0.0
+        || EFX_AL_LightShaftIntensity <= 0.0 || EFX_AL_ShaftTrackingStrength <= 0.0
         || !((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
              || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)))
         return;
@@ -4050,8 +4137,8 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         flareSpriteVis = saturate(EFX_Luma(lensflareSample) * EFX_AL_FlarePresenceGain);
     }
     if (EFX_AL_Enable && EFX_AL_UseFlareSprite && EFX_AL_UseFlareShafts
-        && EFX_AL_LightShaftIntensity > 0.0 && flareSpriteVis > 0.0
-        && ghostChapmanActive)
+        && EFX_AL_LightShaftIntensity > 0.0 && EFX_AL_ShaftTrackingStrength > 0.0
+        && flareSpriteVis > 0.0 && ghostChapmanActive)
     {
         const float sourceConfidence = tex2Dlod(
             EFX_AL_ShaftPivotSampler, float4(0.5, 0.5, 0.0, 0.0)).w;
@@ -4060,7 +4147,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             regionDepth = EFX_SampleDepth(uv);
             regionDepthFetched = true;
             const float3 rays = EFX_AL_ShaftUpsample(uv);
-            shaftAmount = max(EFX_AL_LightShaftIntensity, 0.0) * flareSpriteVis;
+            shaftAmount = max(EFX_AL_LightShaftIntensity, 0.0) * max(EFX_AL_ShaftTrackingStrength, 0.0) * flareSpriteVis;
             rawRGB = EFX_LightShaft_ScreenBlend(rawRGB, rays, shaftAmount);
         }
     }

@@ -433,6 +433,27 @@ uniform int EFX_VL_Light1ShaftsHeader < ui_type = "radio"; ui_category = "Virtua
 uniform float EFX_VL_Light1ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
         "and bloom. 0 disables shaft sampling."; > = 0.0;
+uniform int EFX_VL_Light1ShaftsSourceMode < ui_category = "Virtual Light 1"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Light Position\\0Manual Screen Position\\0"; ui_tooltip =
+        "Use this light's animated anchor or a manual screen\n"
+        "coordinate as the shaft source. The light core is unchanged."; > = 0;
+uniform float EFX_VL_Light1ShaftsManualX < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Manual Shaft Source X"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
+        "Horizontal normalized coordinate for Manual Screen\n"
+        "Position. 0 is left; 1 is right."; > = 0.5;
+uniform float EFX_VL_Light1ShaftsManualY < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Manual Shaft Source Y"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
+        "Vertical normalized coordinate for Manual Screen\n"
+        "Position. 0 is top; 1 is bottom."; > = 0.5;
+uniform float EFX_VL_Light1ShaftsTrackingStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Tracking Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Scales this light's shaft rays independently of Shaft\n"
+        "Intensity. 0 skips shaft source and ray sampling."; > = 1.0;
+uniform float EFX_VL_Light1ShaftsTrackingStability < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Tracking Stability"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Biases the source gather toward the selected light anchor.\n"
+        "0 disables the stability prior."; > = 0.0;
+uniform float EFX_VL_Light1ShaftsTrackingRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Tracking Radius"; ui_min = 0.0; ui_max = 160.0; ui_step = 1.0; ui_tooltip =
+        "Pixel radius of the source-tracking prior. 0 disables\n"
+        "the radius weighting."; > = 0.0;
+uniform float EFX_VL_Light1ShaftsTrackingSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Tracking Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Softens the spatial tracking falloff around the source.\n"
+        "0 uses the unsmoothed prior; no temporal history is used."; > = 0.0;
 uniform float EFX_VL_Light1ShaftsReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Reach"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Fraction of the screen-space path integrated from source\n"
         "toward the receiver. Higher values extend beams farther."; > = 0.65;
@@ -840,6 +861,27 @@ uniform int EFX_VL_Light2ShaftsHeader < ui_type = "radio"; ui_category = "Virtua
 uniform float EFX_VL_Light2ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
         "and bloom. 0 disables shaft sampling."; > = 0.0;
+uniform int EFX_VL_Light2ShaftsSourceMode < ui_category = "Virtual Light 2"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Light Position\\0Manual Screen Position\\0"; ui_tooltip =
+        "Use this light's animated anchor or a manual screen\n"
+        "coordinate as the shaft source. The light core is unchanged."; > = 0;
+uniform float EFX_VL_Light2ShaftsManualX < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Manual Shaft Source X"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
+        "Horizontal normalized coordinate for Manual Screen\n"
+        "Position. 0 is left; 1 is right."; > = 0.5;
+uniform float EFX_VL_Light2ShaftsManualY < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Manual Shaft Source Y"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
+        "Vertical normalized coordinate for Manual Screen\n"
+        "Position. 0 is top; 1 is bottom."; > = 0.5;
+uniform float EFX_VL_Light2ShaftsTrackingStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Tracking Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Scales this light's shaft rays independently of Shaft\n"
+        "Intensity. 0 skips shaft source and ray sampling."; > = 1.0;
+uniform float EFX_VL_Light2ShaftsTrackingStability < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Tracking Stability"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Biases the source gather toward the selected light anchor.\n"
+        "0 disables the stability prior."; > = 0.0;
+uniform float EFX_VL_Light2ShaftsTrackingRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Tracking Radius"; ui_min = 0.0; ui_max = 160.0; ui_step = 1.0; ui_tooltip =
+        "Pixel radius of the source-tracking prior. 0 disables\n"
+        "the radius weighting."; > = 0.0;
+uniform float EFX_VL_Light2ShaftsTrackingSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Tracking Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Softens the spatial tracking falloff around the source.\n"
+        "0 uses the unsmoothed prior; no temporal history is used."; > = 0.0;
 uniform float EFX_VL_Light2ShaftsReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Reach"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Fraction of the screen-space path integrated from source\n"
         "toward the receiver. Higher values extend beams farther."; > = 0.65;
@@ -1251,6 +1293,27 @@ uniform int EFX_VL_Light3ShaftsHeader < ui_type = "radio"; ui_category = "Virtua
 uniform float EFX_VL_Light3ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
         "and bloom. 0 disables shaft sampling."; > = 0.0;
+uniform int EFX_VL_Light3ShaftsSourceMode < ui_category = "Virtual Light 3"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Light Position\\0Manual Screen Position\\0"; ui_tooltip =
+        "Use this light's animated anchor or a manual screen\n"
+        "coordinate as the shaft source. The light core is unchanged."; > = 0;
+uniform float EFX_VL_Light3ShaftsManualX < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Manual Shaft Source X"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
+        "Horizontal normalized coordinate for Manual Screen\n"
+        "Position. 0 is left; 1 is right."; > = 0.5;
+uniform float EFX_VL_Light3ShaftsManualY < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Manual Shaft Source Y"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
+        "Vertical normalized coordinate for Manual Screen\n"
+        "Position. 0 is top; 1 is bottom."; > = 0.5;
+uniform float EFX_VL_Light3ShaftsTrackingStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Tracking Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Scales this light's shaft rays independently of Shaft\n"
+        "Intensity. 0 skips shaft source and ray sampling."; > = 1.0;
+uniform float EFX_VL_Light3ShaftsTrackingStability < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Tracking Stability"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Biases the source gather toward the selected light anchor.\n"
+        "0 disables the stability prior."; > = 0.0;
+uniform float EFX_VL_Light3ShaftsTrackingRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Tracking Radius"; ui_min = 0.0; ui_max = 160.0; ui_step = 1.0; ui_tooltip =
+        "Pixel radius of the source-tracking prior. 0 disables\n"
+        "the radius weighting."; > = 0.0;
+uniform float EFX_VL_Light3ShaftsTrackingSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Tracking Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Softens the spatial tracking falloff around the source.\n"
+        "0 uses the unsmoothed prior; no temporal history is used."; > = 0.0;
 uniform float EFX_VL_Light3ShaftsReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Reach"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Fraction of the screen-space path integrated from source\n"
         "toward the receiver. Higher values extend beams farther."; > = 0.65;
@@ -1956,8 +2019,12 @@ float3 EFX_VL_LightShaftSource(
     float2 uv, float2 lightUV, float3 lightColor,
     float haloRadiusPixels, float rayReach,
     bool brightPass, float sourceThreshold, float sourceSoftKnee,
+    float trackingStrength, float trackingStability,
+    float trackingRadius, float trackingSmoothing,
     int qualityLadder)
 {
+    if (trackingStrength <= 0.0)
+        return 0.0.xxx;
     const int tapCount = EFX_LightShaft_QualityTapCount(qualityLadder);
     float3 weightedRadiance = 0.0.xxx;
     float weightSum = 0.0;
@@ -1971,6 +2038,9 @@ float3 EFX_VL_LightShaftSource(
         if (brightPass)
             sampleRadiance = EFX_LightShaft_ExtractBrightSource(
                 sampleRadiance, sourceThreshold, sourceSoftKnee);
+        sampleRadiance *= EFX_LightShaft_TrackingPriorWeight(
+            sampleUV, lightUV, trackingStability, trackingRadius,
+            trackingSmoothing);
         const float2 emitterDelta =
             (sampleUV - lightUV) * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
         const float emitterRadiusPixels = max(haloRadiusPixels * 0.12, 2.0);
@@ -2099,47 +2169,59 @@ float3 EFX_VL_SampleShaftSourceForLight(
 {
     const bool enable = lightIndex == 0 ? EFX_VL_Light1Enable : lightIndex == 1 ? EFX_VL_Light2Enable : EFX_VL_Light3Enable;
     const float shaftsIntensity = lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity;
+    const float trackingStrength = lightIndex == 0 ? EFX_VL_Light1ShaftsTrackingStrength : lightIndex == 1 ? EFX_VL_Light2ShaftsTrackingStrength : EFX_VL_Light3ShaftsTrackingStrength;
+    const int sourceMode = clamp(lightIndex == 0 ? EFX_VL_Light1ShaftsSourceMode : lightIndex == 1 ? EFX_VL_Light2ShaftsSourceMode : EFX_VL_Light3ShaftsSourceMode, 0, 1);
+    const float2 manualSourceUV = float2(
+        lightIndex == 0 ? EFX_VL_Light1ShaftsManualX : lightIndex == 1 ? EFX_VL_Light2ShaftsManualX : EFX_VL_Light3ShaftsManualX,
+        lightIndex == 0 ? EFX_VL_Light1ShaftsManualY : lightIndex == 1 ? EFX_VL_Light2ShaftsManualY : EFX_VL_Light3ShaftsManualY);
+    const float trackingStability = lightIndex == 0 ? EFX_VL_Light1ShaftsTrackingStability : lightIndex == 1 ? EFX_VL_Light2ShaftsTrackingStability : EFX_VL_Light3ShaftsTrackingStability;
+    const float trackingRadius = lightIndex == 0 ? EFX_VL_Light1ShaftsTrackingRadius : lightIndex == 1 ? EFX_VL_Light2ShaftsTrackingRadius : EFX_VL_Light3ShaftsTrackingRadius;
+    const float trackingSmoothing = lightIndex == 0 ? EFX_VL_Light1ShaftsTrackingSmoothing : lightIndex == 1 ? EFX_VL_Light2ShaftsTrackingSmoothing : EFX_VL_Light3ShaftsTrackingSmoothing;
     float3 result = 0.0.xxx;
-    if (enable && shaftsIntensity > 0.0)
+    if (enable && shaftsIntensity > 0.0 && trackingStrength > 0.0)
     {
-    const int space = clamp(
-        lightIndex == 0 ? EFX_VL_Light1Space
-        : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space),
-        0, 3);
-    const float3 basePosition = lightIndex == 0 ? EFX_VL_Light1Position : lightIndex == 1 ? EFX_VL_Light2Position : EFX_VL_Light3Position;
-    const float bloom = lightIndex == 0 ? EFX_VL_Light1Bloom : lightIndex == 1 ? EFX_VL_Light2Bloom : EFX_VL_Light3Bloom;
-    const float scale = lightIndex == 0 ? EFX_VL_Light1Scale : lightIndex == 1 ? EFX_VL_Light2Scale : EFX_VL_Light3Scale;
-    const int animMode = lightIndex == 0 ? EFX_VL_Light1AnimMode : lightIndex == 1 ? EFX_VL_Light2AnimMode : EFX_VL_Light3AnimMode;
-    const float animSpeed = lightIndex == 0 ? EFX_VL_Light1AnimSpeed : lightIndex == 1 ? EFX_VL_Light2AnimSpeed : EFX_VL_Light3AnimSpeed;
-    const float animStrength = lightIndex == 0 ? EFX_VL_Light1AnimStrength : lightIndex == 1 ? EFX_VL_Light2AnimStrength : EFX_VL_Light3AnimStrength;
-    const float turbulence = lightIndex == 0 ? EFX_VL_Light1Turbulence : lightIndex == 1 ? EFX_VL_Light2Turbulence : EFX_VL_Light3Turbulence;
-    const float gusts = lightIndex == 0 ? EFX_VL_Light1Gusts : lightIndex == 1 ? EFX_VL_Light2Gusts : EFX_VL_Light3Gusts;
-    const bool brightPass = lightIndex == 0 ? EFX_VL_Light1ShaftsBrightPass : lightIndex == 1 ? EFX_VL_Light2ShaftsBrightPass : EFX_VL_Light3ShaftsBrightPass;
-    const float threshold = lightIndex == 0 ? EFX_VL_Light1ShaftsThreshold : lightIndex == 1 ? EFX_VL_Light2ShaftsThreshold : EFX_VL_Light3ShaftsThreshold;
-    const float softKnee = lightIndex == 0 ? EFX_VL_Light1ShaftsSoftKnee : lightIndex == 1 ? EFX_VL_Light2ShaftsSoftKnee : EFX_VL_Light3ShaftsSoftKnee;
-    const float reach = lightIndex == 0 ? EFX_VL_Light1ShaftsReach : lightIndex == 1 ? EFX_VL_Light2ShaftsReach : EFX_VL_Light3ShaftsReach;
-    const int colorPreset = lightIndex == 0 ? EFX_VL_Light1ColorPreset : lightIndex == 1 ? EFX_VL_Light2ColorPreset : EFX_VL_Light3ColorPreset;
-    const float3 customColor = lightIndex == 0 ? EFX_VL_Light1Color : lightIndex == 1 ? EFX_VL_Light2Color : EFX_VL_Light3Color;
-    const float3 naturalColor = lightIndex == 0 ? float3(1.0, 0.85, 0.6)
-                               : lightIndex == 1 ? float3(0.6, 0.8, 1.0)
-                                                 : float3(1.0, 0.6, 0.8);
-    const float3 color = EFX_ResolveColorPreset(colorPreset, naturalColor, customColor, sourceColor, localChroma);
+        const int space = clamp(
+            lightIndex == 0 ? EFX_VL_Light1Space
+            : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space),
+            0, 3);
+        const float3 basePosition = lightIndex == 0 ? EFX_VL_Light1Position : lightIndex == 1 ? EFX_VL_Light2Position : EFX_VL_Light3Position;
+        const float bloom = lightIndex == 0 ? EFX_VL_Light1Bloom : lightIndex == 1 ? EFX_VL_Light2Bloom : EFX_VL_Light3Bloom;
+        const float scale = lightIndex == 0 ? EFX_VL_Light1Scale : lightIndex == 1 ? EFX_VL_Light2Scale : EFX_VL_Light3Scale;
+        const int animMode = lightIndex == 0 ? EFX_VL_Light1AnimMode : lightIndex == 1 ? EFX_VL_Light2AnimMode : EFX_VL_Light3AnimMode;
+        const float animSpeed = lightIndex == 0 ? EFX_VL_Light1AnimSpeed : lightIndex == 1 ? EFX_VL_Light2AnimSpeed : EFX_VL_Light3AnimSpeed;
+        const float animStrength = lightIndex == 0 ? EFX_VL_Light1AnimStrength : lightIndex == 1 ? EFX_VL_Light2AnimStrength : EFX_VL_Light3AnimStrength;
+        const float turbulence = lightIndex == 0 ? EFX_VL_Light1Turbulence : lightIndex == 1 ? EFX_VL_Light2Turbulence : EFX_VL_Light3Turbulence;
+        const float gusts = lightIndex == 0 ? EFX_VL_Light1Gusts : lightIndex == 1 ? EFX_VL_Light2Gusts : EFX_VL_Light3Gusts;
+        const bool brightPass = lightIndex == 0 ? EFX_VL_Light1ShaftsBrightPass : lightIndex == 1 ? EFX_VL_Light2ShaftsBrightPass : EFX_VL_Light3ShaftsBrightPass;
+        const float threshold = lightIndex == 0 ? EFX_VL_Light1ShaftsThreshold : lightIndex == 1 ? EFX_VL_Light2ShaftsThreshold : EFX_VL_Light3ShaftsThreshold;
+        const float softKnee = lightIndex == 0 ? EFX_VL_Light1ShaftsSoftKnee : lightIndex == 1 ? EFX_VL_Light2ShaftsSoftKnee : EFX_VL_Light3ShaftsSoftKnee;
+        const float reach = lightIndex == 0 ? EFX_VL_Light1ShaftsReach : lightIndex == 1 ? EFX_VL_Light2ShaftsReach : EFX_VL_Light3ShaftsReach;
+        const int colorPreset = lightIndex == 0 ? EFX_VL_Light1ColorPreset : lightIndex == 1 ? EFX_VL_Light2ColorPreset : EFX_VL_Light3ColorPreset;
+        const float3 customColor = lightIndex == 0 ? EFX_VL_Light1Color : lightIndex == 1 ? EFX_VL_Light2Color : EFX_VL_Light3Color;
+        const float3 naturalColor = lightIndex == 0 ? float3(1.0, 0.85, 0.6)
+                                   : lightIndex == 1 ? float3(0.6, 0.8, 1.0)
+                                                     : float3(1.0, 0.6, 0.8);
+        const float3 color = EFX_ResolveColorPreset(colorPreset, naturalColor, customColor, sourceColor, localChroma);
 
-    float3 animatedPosition;
-    float animatedIntensity;
-    EFX_VL_AnimateLight(animMode, animSpeed, animStrength, basePosition, 1.0,
-        timeSeconds, turbulence, gusts, (float)(lightIndex + 1), animatedPosition, animatedIntensity);
-    if (animatedIntensity > 0.0)
-    {
-    const float2 anchorOffset =
-        (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3);
-    const float receiverDepth = (space == 3) ? EFX_SampleDepth(uv) : 0.0;
-    const float2 lightUV = EFX_VL_LightAnchor(
-        space, animatedPosition, anchorOffset, tanV, tanH, receiverDepth);
-    const float haloRadiusPixels = max(bloom * scale, 0.001) * max(BUFFER_WIDTH, BUFFER_HEIGHT) * 0.5;
-    result = EFX_VL_LightShaftSource(uv, lightUV, color, haloRadiusPixels, reach,
-        brightPass, threshold, softKnee, qualityLadder);
-    }
+        float3 animatedPosition;
+        float animatedIntensity;
+        EFX_VL_AnimateLight(animMode, animSpeed, animStrength, basePosition, 1.0,
+            timeSeconds, turbulence, gusts, (float)(lightIndex + 1), animatedPosition, animatedIntensity);
+        if (animatedIntensity > 0.0)
+        {
+            const float2 anchorOffset = lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3;
+            const float receiverDepth = (sourceMode == 0 && space == 3)
+                ? EFX_SampleDepth(uv) : 0.0;
+            const float2 anchorUV = sourceMode == 0
+                ? EFX_VL_LightAnchor(space, animatedPosition, anchorOffset, tanV, tanH, receiverDepth)
+                : 0.5.xx;
+            const float2 shaftSourceUV = EFX_LightShaft_SourceUV(
+                sourceMode, anchorUV, manualSourceUV);
+            const float haloRadiusPixels = max(bloom * scale, 0.001) * max(BUFFER_WIDTH, BUFFER_HEIGHT) * 0.5;
+            result = EFX_VL_LightShaftSource(uv, shaftSourceUV, color, haloRadiusPixels, reach,
+                brightPass, threshold, softKnee, trackingStrength, trackingStability,
+                trackingRadius, trackingSmoothing, qualityLadder);
+        }
     }
     return result;
 }
@@ -2153,9 +2235,9 @@ bool EFX_VL_CoarseShaftsAllowed()
     const int blendMode = EFX_Kernel_PickI(EFX_VL_OverrideBlend, EFX_VL_Blend,
         frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
     const bool anyShafts =
-        (EFX_VL_Light1Enable && EFX_VL_Light1ShaftsIntensity > 0.0)
-        || (EFX_VL_Light2Enable && EFX_VL_Light2ShaftsIntensity > 0.0)
-        || (EFX_VL_Light3Enable && EFX_VL_Light3ShaftsIntensity > 0.0);
+        (EFX_VL_Light1Enable && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1ShaftsTrackingStrength > 0.0)
+        || (EFX_VL_Light2Enable && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2ShaftsTrackingStrength > 0.0)
+        || (EFX_VL_Light3Enable && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3ShaftsTrackingStrength > 0.0);
     return EFX_VL_Enable && anyShafts && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE;
 }
 
@@ -2163,7 +2245,7 @@ bool EFX_VL_CoarseShaftsAllowed()
 // implementation consumed identically by all three lights)
 // ===========================================================================
 void EFX_VL_EvaluateLight(
-    bool enable, int space, float3 basePos, float2 anchorOffset,
+    int lightIndex, bool enable, int space, float3 basePos, float2 anchorOffset,
     float3 color, float intensity, float size, float bloom, float scale,
     float3 coarseShaftSource, bool coarseShaftSourceValid,
     float softness, float luminescence, float attenuation,
@@ -2202,12 +2284,25 @@ void EFX_VL_EvaluateLight(
     presenceOut = 0.0;
     visibilityOut = 1.0;
     glowOut = 0.0.xxx;
+    const float shaftTrackingStrength = lightIndex == 0 ? EFX_VL_Light1ShaftsTrackingStrength
+        : lightIndex == 1 ? EFX_VL_Light2ShaftsTrackingStrength : EFX_VL_Light3ShaftsTrackingStrength;
+    const int shaftSourceMode = clamp(lightIndex == 0 ? EFX_VL_Light1ShaftsSourceMode
+        : lightIndex == 1 ? EFX_VL_Light2ShaftsSourceMode : EFX_VL_Light3ShaftsSourceMode, 0, 1);
+    const float2 shaftManualSourceUV = float2(
+        lightIndex == 0 ? EFX_VL_Light1ShaftsManualX : lightIndex == 1 ? EFX_VL_Light2ShaftsManualX : EFX_VL_Light3ShaftsManualX,
+        lightIndex == 0 ? EFX_VL_Light1ShaftsManualY : lightIndex == 1 ? EFX_VL_Light2ShaftsManualY : EFX_VL_Light3ShaftsManualY);
+    const float shaftTrackingStability = lightIndex == 0 ? EFX_VL_Light1ShaftsTrackingStability
+        : lightIndex == 1 ? EFX_VL_Light2ShaftsTrackingStability : EFX_VL_Light3ShaftsTrackingStability;
+    const float shaftTrackingRadius = lightIndex == 0 ? EFX_VL_Light1ShaftsTrackingRadius
+        : lightIndex == 1 ? EFX_VL_Light2ShaftsTrackingRadius : EFX_VL_Light3ShaftsTrackingRadius;
+    const float shaftTrackingSmoothing = lightIndex == 0 ? EFX_VL_Light1ShaftsTrackingSmoothing
+        : lightIndex == 1 ? EFX_VL_Light2ShaftsTrackingSmoothing : EFX_VL_Light3ShaftsTrackingSmoothing;
     // Main emission, shafts and silhouette highlights are independent
     // contribution systems. Keep their zero-value gates explicit so an
     // inactive subsystem performs no work, while shafts/highlights can still
     // evaluate when the main Light Intensity is zero.
     const bool mainLightActive = intensity > 0.0;
-    const bool shaftsActive = shaftsIntensity > 0.0;
+    const bool shaftsActive = shaftsIntensity > 0.0 && shaftTrackingStrength > 0.0;
     const bool highlightsActive = (highlights > 0.0 || highlightBloom > 0.0);
     if (!enable || (!mainLightActive && !shaftsActive && !highlightsActive))
         return;
@@ -2357,20 +2452,23 @@ void EFX_VL_EvaluateLight(
             * falloff * depthBand * atmosFade);
         if (shaftVisibility > 0.0)
         {
+            const float2 shaftSourceUV = EFX_LightShaft_SourceUV(
+                shaftSourceMode, anchorUV, shaftManualSourceUV);
             const float3 shaftSource = coarseShaftSourceValid
                 ? coarseShaftSource
                 : EFX_VL_LightShaftSource(
-                    uv, anchorUV, color, haloRadiusPx, shaftsReach,
+                    uv, shaftSourceUV, color, haloRadiusPx, shaftsReach,
                     shaftsBrightPass, shaftsThreshold, shaftsSoftKnee,
-                    qualityLadder);
+                    shaftTrackingStrength, shaftTrackingStability,
+                    shaftTrackingRadius, shaftTrackingSmoothing, qualityLadder);
             const float3 shaftRadiance = EFX_VL_LightShaftField(
-                uv, pixelDepth, anchorUV, lz, color, shaftSource,
+                uv, pixelDepth, shaftSourceUV, lz, color, shaftSource,
                 shaftsCurve, shaftsNearDepthFloor, shaftsAnisotropy,
                 shaftsExtinction, qualityLadder, frameworkActive,
                 frameworkFov, fovSource, customFov, fovAxis,
                 (float)EFX_VL_FrameCount);
             const float3 shaftContribution =
-                shaftRadiance * (shaftVisibility * shaftsIntensity);
+                shaftRadiance * (shaftVisibility * shaftsIntensity * shaftTrackingStrength);
             fieldOut += shaftContribution;
             presenceOut = max(presenceOut, saturate(EFX_Luma(shaftContribution)));
         }
@@ -2499,12 +2597,15 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
                                 float4(((float)idx + 0.5) / 3.0, 0.5, 0.0, 0.0));
     // Resolve each slot's state; each light has independent movement response.
     bool enabled; int space; float3 basePos; float response;
-    float intensity; float shaftsIntensity; float highlights; float highlightBloom;
+    float intensity; float shaftsIntensity; float shaftTrackingStrength; int shaftSourceMode;
+    float highlights; float highlightBloom;
     if (idx == 0)
     {
         enabled = EFX_VL_Light1Enable; space = EFX_VL_Light1Space;
         basePos = EFX_VL_Light1Position; response = EFX_VL_Light1CameraResponse;
         intensity = EFX_VL_Light1Intensity; shaftsIntensity = EFX_VL_Light1ShaftsIntensity;
+        shaftTrackingStrength = EFX_VL_Light1ShaftsTrackingStrength;
+        shaftSourceMode = EFX_VL_Light1ShaftsSourceMode;
         highlights = EFX_VL_Light1Highlights; highlightBloom = EFX_VL_Light1HighlightBloom;
     }
     else if (idx == 1)
@@ -2512,6 +2613,8 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
         enabled = EFX_VL_Light2Enable; space = EFX_VL_Light2Space;
         basePos = EFX_VL_Light2Position; response = EFX_VL_Light2CameraResponse;
         intensity = EFX_VL_Light2Intensity; shaftsIntensity = EFX_VL_Light2ShaftsIntensity;
+        shaftTrackingStrength = EFX_VL_Light2ShaftsTrackingStrength;
+        shaftSourceMode = EFX_VL_Light2ShaftsSourceMode;
         highlights = EFX_VL_Light2Highlights; highlightBloom = EFX_VL_Light2HighlightBloom;
     }
     else
@@ -2519,14 +2622,17 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
         enabled = EFX_VL_Light3Enable; space = EFX_VL_Light3Space;
         basePos = EFX_VL_Light3Position; response = EFX_VL_Light3CameraResponse;
         intensity = EFX_VL_Light3Intensity; shaftsIntensity = EFX_VL_Light3ShaftsIntensity;
+        shaftTrackingStrength = EFX_VL_Light3ShaftsTrackingStrength;
+        shaftSourceMode = EFX_VL_Light3ShaftsSourceMode;
         highlights = EFX_VL_Light3Highlights; highlightBloom = EFX_VL_Light3HighlightBloom;
     }
     // Invalid stored selectors safely degrade to View Space. A light with
     // only shafts or highlights enabled still needs its independent camera
     // anchor; fully inactive or zero-response lights skip motion/depth reads.
     space = clamp(space, 0, 3);
-    const bool lightContributionActive = intensity > 0.0 || shaftsIntensity > 0.0
-                                      || highlights > 0.0 || highlightBloom > 0.0;
+    const bool lightContributionActive = intensity > 0.0
+        || (shaftsIntensity > 0.0 && shaftTrackingStrength > 0.0 && shaftSourceMode == 0)
+        || highlights > 0.0 || highlightBloom > 0.0;
     if (!EFX_VL_Enable || !enabled || !lightContributionActive || response <= 0.0)
         return float4(0.0, 0.0, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
     // The framework's resolved camera FOV (the same resolution the main pass
@@ -2867,9 +2973,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // contributing light has a nonzero movement response. All four positioning
     // spaces consume these offsets; zero-response lights skip the history reads.
     const bool anyCameraOffset = EFX_VL_Enable
-        && ((EFX_VL_Light1Enable && (EFX_VL_Light1Intensity > 0.0 || EFX_VL_Light1ShaftsIntensity > 0.0 || EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0) && EFX_VL_Light1CameraResponse > 0.0)
-            || (EFX_VL_Light2Enable && (EFX_VL_Light2Intensity > 0.0 || EFX_VL_Light2ShaftsIntensity > 0.0 || EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0) && EFX_VL_Light2CameraResponse > 0.0)
-            || (EFX_VL_Light3Enable && (EFX_VL_Light3Intensity > 0.0 || EFX_VL_Light3ShaftsIntensity > 0.0 || EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0) && EFX_VL_Light3CameraResponse > 0.0));
+        && ((EFX_VL_Light1Enable && (EFX_VL_Light1Intensity > 0.0 || (EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1ShaftsTrackingStrength > 0.0 && EFX_VL_Light1ShaftsSourceMode == 0) || EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0) && EFX_VL_Light1CameraResponse > 0.0)
+            || (EFX_VL_Light2Enable && (EFX_VL_Light2Intensity > 0.0 || (EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2ShaftsTrackingStrength > 0.0 && EFX_VL_Light2ShaftsSourceMode == 0) || EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0) && EFX_VL_Light2CameraResponse > 0.0)
+            || (EFX_VL_Light3Enable && (EFX_VL_Light3Intensity > 0.0 || (EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3ShaftsTrackingStrength > 0.0 && EFX_VL_Light3ShaftsSourceMode == 0) || EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0) && EFX_VL_Light3CameraResponse > 0.0));
     float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
     if (anyCameraOffset)
     {
@@ -2989,7 +3095,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
         const float3 selectedCoarseShaftSource = lightIndex == 0
             ? coarseShaftSource1 : (lightIndex == 1 ? coarseShaftSource2 : coarseShaftSource3);
         EFX_VL_EvaluateLight(
-            selectedEnable,
+            lightIndex, selectedEnable,
             clamp((lightIndex == 0 ? EFX_VL_Light1Space
                 : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space)), 0, 3),
             (lightIndex == 0 ? EFX_VL_Light1Position : (lightIndex == 1 ? EFX_VL_Light2Position : EFX_VL_Light3Position)),
@@ -3309,9 +3415,9 @@ void EFX_VL_ShaftEstimatePS(
         || EFX_VL_Light3ColorPreset == EFX_PRESET_CHROMA;
     const float3 localChroma = anyPresetChroma ? EFX_VCore_LocalChroma(sourceColor) : 1.0.xxx;
     const bool anyShaftCameraOffset = EFX_VL_Enable
-        && ((EFX_VL_Light1Enable && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
-            || (EFX_VL_Light2Enable && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
-            || (EFX_VL_Light3Enable && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
+        && ((EFX_VL_Light1Enable && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1ShaftsTrackingStrength > 0.0 && EFX_VL_Light1ShaftsSourceMode == 0 && EFX_VL_Light1CameraResponse > 0.0)
+            || (EFX_VL_Light2Enable && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2ShaftsTrackingStrength > 0.0 && EFX_VL_Light2ShaftsSourceMode == 0 && EFX_VL_Light2CameraResponse > 0.0)
+            || (EFX_VL_Light3Enable && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3ShaftsTrackingStrength > 0.0 && EFX_VL_Light3ShaftsSourceMode == 0 && EFX_VL_Light3CameraResponse > 0.0));
     float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
     if (anyShaftCameraOffset)
     {
@@ -3430,9 +3536,9 @@ void EFX_VL_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     }
     const float3 centerNormal = EFX_VL_USRRNormalAt(uv);
     const bool anyCameraResponse =
-        (EFX_VL_Light1Enable && (EFX_VL_Light1Intensity > 0.0 || EFX_VL_Light1ShaftsIntensity > 0.0 || EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0) && EFX_VL_Light1CameraResponse > 0.0)
-        || (EFX_VL_Light2Enable && (EFX_VL_Light2Intensity > 0.0 || EFX_VL_Light2ShaftsIntensity > 0.0 || EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0) && EFX_VL_Light2CameraResponse > 0.0)
-        || (EFX_VL_Light3Enable && (EFX_VL_Light3Intensity > 0.0 || EFX_VL_Light3ShaftsIntensity > 0.0 || EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0) && EFX_VL_Light3CameraResponse > 0.0);
+        (EFX_VL_Light1Enable && (EFX_VL_Light1Intensity > 0.0 || (EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1ShaftsTrackingStrength > 0.0 && EFX_VL_Light1ShaftsSourceMode == 0) || EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0) && EFX_VL_Light1CameraResponse > 0.0)
+        || (EFX_VL_Light2Enable && (EFX_VL_Light2Intensity > 0.0 || (EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2ShaftsTrackingStrength > 0.0 && EFX_VL_Light2ShaftsSourceMode == 0) || EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0) && EFX_VL_Light2CameraResponse > 0.0)
+        || (EFX_VL_Light3Enable && (EFX_VL_Light3Intensity > 0.0 || (EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3ShaftsTrackingStrength > 0.0 && EFX_VL_Light3ShaftsSourceMode == 0) || EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0) && EFX_VL_Light3CameraResponse > 0.0);
     float4 motion = 0.0.xxxx;
     bool motionPublished = false;
     if (settings0.y > 0.0 && anyCameraResponse)
