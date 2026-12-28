@@ -1774,8 +1774,9 @@ uniform float EFX_VL_CASpread       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chr
         "default) keeps each style's calibrated displacement;\n"
         "higher values widen the fringe area; lower values tighten\n"
         "it. Applies only while 'Override Chromatic Aberration' is\n"
-        "enabled; otherwise the framework global on control texel 9\n"
-        "is inherited."; > = 1.0;
+        "enabled; with the override off the Framework's full-screen\n"
+        "chromatic aberration covers the frame and no local fringe is\n"
+        "added."; > = 1.0;
 
 // ===========================================================================
 // 15. Debanding & Dithering (centralized EchelonFX DD + local override)
