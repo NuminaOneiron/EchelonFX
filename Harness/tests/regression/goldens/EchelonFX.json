@@ -182,7 +182,10 @@
     "EFX_AL_OverrideDepth",
     "EFX_AL_OverrideGrain",
     "EFX_AL_Quality",
+    "EFX_AL_ShaftAnisotropy",
+    "EFX_AL_ShaftBrightSourceExtinction",
     "EFX_AL_ShaftClarity",
+    "EFX_AL_ShaftExtinction",
     "EFX_AL_ShaftHighlightBloom",
     "EFX_AL_ShaftHighlightBlur",
     "EFX_AL_ShaftHighlightDepthBias",
@@ -196,13 +199,22 @@
     "EFX_AL_ShaftHighlightThickness",
     "EFX_AL_ShaftHighlightThreshold",
     "EFX_AL_ShaftHighlightsHeader",
+    "EFX_AL_ShaftManualX",
+    "EFX_AL_ShaftManualY",
     "EFX_AL_ShaftNearDepthFloor",
     "EFX_AL_ShaftOcclusionDensity",
     "EFX_AL_ShaftOcclusionThickness",
     "EFX_AL_ShaftResponse",
+    "EFX_AL_ShaftSourceKnee",
+    "EFX_AL_ShaftSourceMode",
+    "EFX_AL_ShaftSourceThreshold",
     "EFX_AL_ShaftTint",
     "EFX_AL_ShaftTintMode",
     "EFX_AL_ShaftTintStrength",
+    "EFX_AL_ShaftTrackingRadius",
+    "EFX_AL_ShaftTrackingSmoothing",
+    "EFX_AL_ShaftTrackingStability",
+    "EFX_AL_ShaftTrackingStrength",
     "EFX_AL_SpriteBrightness",
     "EFX_AL_SpriteCAVisibility",
     "EFX_AL_SpriteTint",
@@ -1510,10 +1522,17 @@
     "EFX_VL_Light1ShaftsExtinction",
     "EFX_VL_Light1ShaftsHeader",
     "EFX_VL_Light1ShaftsIntensity",
+    "EFX_VL_Light1ShaftsManualX",
+    "EFX_VL_Light1ShaftsManualY",
     "EFX_VL_Light1ShaftsNearDepthFloor",
     "EFX_VL_Light1ShaftsReach",
     "EFX_VL_Light1ShaftsSoftKnee",
+    "EFX_VL_Light1ShaftsSourceMode",
     "EFX_VL_Light1ShaftsThreshold",
+    "EFX_VL_Light1ShaftsTrackingRadius",
+    "EFX_VL_Light1ShaftsTrackingSmoothing",
+    "EFX_VL_Light1ShaftsTrackingStability",
+    "EFX_VL_Light1ShaftsTrackingStrength",
     "EFX_VL_Light1Size",
     "EFX_VL_Light1Softness",
     "EFX_VL_Light1Space",
@@ -1573,10 +1592,17 @@
     "EFX_VL_Light2ShaftsExtinction",
     "EFX_VL_Light2ShaftsHeader",
     "EFX_VL_Light2ShaftsIntensity",
+    "EFX_VL_Light2ShaftsManualX",
+    "EFX_VL_Light2ShaftsManualY",
     "EFX_VL_Light2ShaftsNearDepthFloor",
     "EFX_VL_Light2ShaftsReach",
     "EFX_VL_Light2ShaftsSoftKnee",
+    "EFX_VL_Light2ShaftsSourceMode",
     "EFX_VL_Light2ShaftsThreshold",
+    "EFX_VL_Light2ShaftsTrackingRadius",
+    "EFX_VL_Light2ShaftsTrackingSmoothing",
+    "EFX_VL_Light2ShaftsTrackingStability",
+    "EFX_VL_Light2ShaftsTrackingStrength",
     "EFX_VL_Light2Size",
     "EFX_VL_Light2Softness",
     "EFX_VL_Light2Space",
@@ -1636,10 +1662,17 @@
     "EFX_VL_Light3ShaftsExtinction",
     "EFX_VL_Light3ShaftsHeader",
     "EFX_VL_Light3ShaftsIntensity",
+    "EFX_VL_Light3ShaftsManualX",
+    "EFX_VL_Light3ShaftsManualY",
     "EFX_VL_Light3ShaftsNearDepthFloor",
     "EFX_VL_Light3ShaftsReach",
     "EFX_VL_Light3ShaftsSoftKnee",
+    "EFX_VL_Light3ShaftsSourceMode",
     "EFX_VL_Light3ShaftsThreshold",
+    "EFX_VL_Light3ShaftsTrackingRadius",
+    "EFX_VL_Light3ShaftsTrackingSmoothing",
+    "EFX_VL_Light3ShaftsTrackingStability",
+    "EFX_VL_Light3ShaftsTrackingStrength",
     "EFX_VL_Light3Size",
     "EFX_VL_Light3Softness",
     "EFX_VL_Light3Space",
@@ -2426,7 +2459,19 @@
       ]
     },
     {
+      "n": "EFX_AL_ShaftAnisotropy",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_ShaftBrightSourceExtinction",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_AL_ShaftClarity",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_ShaftExtinction",
       "d": "0.0"
     },
     {
@@ -2482,6 +2527,14 @@
       "d": "0"
     },
     {
+      "n": "EFX_AL_ShaftManualX",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_AL_ShaftManualY",
+      "d": "0.5"
+    },
+    {
       "n": "EFX_AL_ShaftNearDepthFloor",
       "d": "0.0"
     },
@@ -2496,6 +2549,23 @@
     {
       "n": "EFX_AL_ShaftResponse",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_ShaftSourceKnee",
+      "d": "0.35"
+    },
+    {
+      "n": "EFX_AL_ShaftSourceMode",
+      "d": "1",
+      "i": [
+        "Associated Bright Source",
+        "Brightest Scene Source",
+        "Manual Screen Position"
+      ]
+    },
+    {
+      "n": "EFX_AL_ShaftSourceThreshold",
+      "d": "0.75"
     },
     {
       "n": "EFX_AL_ShaftTint",
@@ -2516,6 +2586,22 @@
     {
       "n": "EFX_AL_ShaftTintStrength",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_ShaftTrackingRadius",
+      "d": "32.0"
+    },
+    {
+      "n": "EFX_AL_ShaftTrackingSmoothing",
+      "d": "0.15"
+    },
+    {
+      "n": "EFX_AL_ShaftTrackingStability",
+      "d": "0.65"
+    },
+    {
+      "n": "EFX_AL_ShaftTrackingStrength",
+      "d": "1.0"
     },
     {
       "n": "EFX_AL_SpriteBrightness",
@@ -9937,6 +10023,14 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light1ShaftsManualX",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsManualY",
+      "d": "0.5"
+    },
+    {
       "n": "EFX_VL_Light1ShaftsNearDepthFloor",
       "d": "0.0"
     },
@@ -9949,8 +10043,32 @@
       "d": "0.35"
     },
     {
+      "n": "EFX_VL_Light1ShaftsSourceMode",
+      "d": "0",
+      "i": [
+        "Light Position",
+        "Manual Screen Position"
+      ]
+    },
+    {
       "n": "EFX_VL_Light1ShaftsThreshold",
       "d": "0.75"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsTrackingRadius",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsTrackingSmoothing",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsTrackingStability",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light1ShaftsTrackingStrength",
+      "d": "1.0"
     },
     {
       "n": "EFX_VL_Light1Size",
@@ -10217,6 +10335,14 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light2ShaftsManualX",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsManualY",
+      "d": "0.5"
+    },
+    {
       "n": "EFX_VL_Light2ShaftsNearDepthFloor",
       "d": "0.0"
     },
@@ -10229,8 +10355,32 @@
       "d": "0.35"
     },
     {
+      "n": "EFX_VL_Light2ShaftsSourceMode",
+      "d": "0",
+      "i": [
+        "Light Position",
+        "Manual Screen Position"
+      ]
+    },
+    {
       "n": "EFX_VL_Light2ShaftsThreshold",
       "d": "0.75"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsTrackingRadius",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsTrackingSmoothing",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsTrackingStability",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light2ShaftsTrackingStrength",
+      "d": "1.0"
     },
     {
       "n": "EFX_VL_Light2Size",
@@ -10497,6 +10647,14 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_VL_Light3ShaftsManualX",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsManualY",
+      "d": "0.5"
+    },
+    {
       "n": "EFX_VL_Light3ShaftsNearDepthFloor",
       "d": "0.0"
     },
@@ -10509,8 +10667,32 @@
       "d": "0.35"
     },
     {
+      "n": "EFX_VL_Light3ShaftsSourceMode",
+      "d": "0",
+      "i": [
+        "Light Position",
+        "Manual Screen Position"
+      ]
+    },
+    {
       "n": "EFX_VL_Light3ShaftsThreshold",
       "d": "0.75"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsTrackingRadius",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsTrackingSmoothing",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsTrackingStability",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light3ShaftsTrackingStrength",
+      "d": "1.0"
     },
     {
       "n": "EFX_VL_Light3Size",
@@ -10848,8 +11030,8 @@
   ],
   "metrics": {
     "totalPasses": 154,
-    "totalSamplesPerPixel": 1264,
-    "estimatedAluWeight": 21125,
-    "maxTechniqueSamplesPerPixel": 341
+    "totalSamplesPerPixel": 1265,
+    "estimatedAluWeight": 21240,
+    "maxTechniqueSamplesPerPixel": 342
   }
 }
