@@ -302,16 +302,17 @@ uniform float EFX_AO_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambie
         "Soft view-depth window for deterministic and HBAO+\n"
         "occluders, scaled by the receiver depth. Samples outside\n"
         "this window fade out instead of creating distant halos.\n"
-        "GTAO uses its separate GTAO Radius Falloff control.\n"
+        "It also floors the ray-traced hit band. GTAO uses its\n"
+        "separate GTAO Radius Falloff control.\n"
         ""; > = 0.1;
 
 uniform float EFX_AO_Bias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Depth Bias"; ui_min = 0.0; ui_max = 0.03; ui_step = 0.001; ui_tooltip =
         "Depth offset subtracted from neighbor comparisons to keep\n"
         "surfaces from occluding themselves (view-depth units).\n"
-        "Neutral for the ray-traced estimator: its hits are\n"
-        "confirmed geometrically by the shared march's first-stride\n"
-        "self-intersection guard and stride-consistent hit band,\n"
-        "which take over this role.\n"
+        "Unused by the GTAO cores (their Occluder Thickness takes\n"
+        "this role) and neutral for the ray-traced estimator, whose\n"
+        "hits are confirmed geometrically by the shared march's\n"
+        "first-stride self-intersection guard and hit band.\n"
         ""; > = 0.003;
 
 uniform float EFX_AO_NormalSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Normal Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
@@ -485,7 +486,10 @@ uniform int EFX_AO_ShadowMarchCore < ui_category = "Shadow Casting"; ui_label = 
         "Opt-in march cores for the directional shadow term.\n"
         "Screen-Space (UV March): a linear UV march with quadratic\n"
         "perpendicular penumbra spread and frame-stable\n"
-        "interleaved-gradient dither (default).\n"
+        "interleaved-gradient dither (default). View-Space (Shared\n"
+        "Core): a view-space march toward the light with the shell\n"
+        "thickness and penumbra controls the other lighting effects\n"
+        "share.\n"
         ""; > = 0;
 uniform float EFX_AO_ShadowThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Shadow Shell Thickness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.001; ui_tooltip =
         "Occluder thickness of the View-Space (Shared Core) shadow\n"
@@ -755,7 +759,10 @@ uniform int EFX_AO_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "Hi
         "payload entering the history (the shared store clamp; the\n"
         "same nine neighborhood fetches in both modes). Padded\n"
         "Range (default) is the classic [min, max] box widened by\n"
-        "25% of its range per side.\n"
+        "25% of its range per side. Variance Moments uses the\n"
+        "neighborhood mean plus/minus 1.25 standard deviations\n"
+        "with a relax term, so the box follows local contrast\n"
+        "instead of its extremes.\n"
         ""; > = 0;
 uniform float EFX_AO_AdaptiveFeedback < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Adaptive Feedback"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Divergence-driven reduction of the history blend: when the\n"
