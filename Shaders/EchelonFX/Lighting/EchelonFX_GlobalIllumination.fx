@@ -3076,7 +3076,7 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
         // Local DD is blended only into the effect's active contribution
         // region. The scoped kernel returns the composite before sampler work
         // when the region is zero; the Framework route remains full-screen.
-finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 8, saturate(region * giPresence));
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 8, saturate(region * giPresence));
         }
         else if (debugMode >= 8 && debugMode <= 10)
         {

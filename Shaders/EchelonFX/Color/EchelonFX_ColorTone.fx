@@ -847,7 +847,6 @@ float3 EFX_ColorTone_FilmLookTransform(float3 color, int look)
     float3 graded = c;
 
     // Apply the selected atlas LUT; unsupported selector values remain neutral.
-
     if (look >= EFX_FILMLOOK_LUT_BASE && look < EFX_FILMLOOK_LUT_BASE + EFX_FILMLOOK_LUT_COUNT)
         graded = EFX_ColorTone_FilmLookLUT(c, look);
 
@@ -982,8 +981,8 @@ float3 EFX_ColorTone_Piecewise(float3 x)
         {
             float t = c / max(toeLen, EFX_EPSILON);
             // max(t, 0.0) is bit-identical on the guarded branch (c <= toeLen
-            // keeps t in [0, 1] for non-negative c) and defines the power curve
-
+            // keeps t in [0, 1] for non-negative c) and defines the power
+            // curve for the rare negative input.
             y[i] = toeLen * pow(max(t, 0.0), toeStr);
         }
         else if (c <= shldrLen)
@@ -1476,7 +1475,6 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         {
             postTM = EFX_ColorTone_ToneMapStage(stageInput, tmOperator);
         }
-
         // 2. Analytical color grading. Its master toggle bypasses only this
         //    stage; Film Look is evaluated separately below, regardless of
         //    that toggle and in both LUT-Only and Custom Pipeline modes.
@@ -1530,17 +1528,15 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // exists for the stage math, not for the passthrough - clamping here
     // would crush negative scRGB luma the file promises to pass through).
     // The same neutral contract extends to an all-stages-idle active
-
-    // Off operator (or zero Tone-Mapping Strength), color grading off, an
-    // idle Film Look (Off selection or zero strength), and an idle general
-    // LUT - or LUT-Only with both LUT stages idle - reproduce the stage input
-    // (each stage's internal
-    // bypass returns it unchanged), so the composite takes the region-0.0
-    // bypass form too: an artistic blend override without an active effect
-    // layer must never blend the untouched frame with itself (e.g.
-    // Difference -> black, Add -> double). The effect-specific diagnostic
-    // views 6-11 keep their tuning exemption (the stage math stays live
-    // under them).
+    // implementation: an Off operator (or zero Tone-Mapping Strength), color
+    // grading off, an idle Film Look (Off selection or zero strength) and an
+    // idle general LUT - or LUT-Only with both LUT stages idle - reproduce
+    // the stage input (each stage's internal bypass returns it unchanged), so
+    // the composite takes the region-0.0 bypass form too: an artistic blend
+    // override without an active effect layer must never blend the untouched
+    // frame with itself (e.g. Difference -> black, Add -> double). The
+    // effect-specific diagnostic views 6-11 keep their tuning exemption (the
+    // stage math stays live under them).
     const bool filmLookIdle = EFX_ColorTone_FilmLook == 0 || EFX_ColorTone_FilmLookStrength <= 0.0;
     const bool generalLUTIdle = EFX_ColorTone_LUTProfile == 0 || EFX_ColorTone_LUTStrength <= 0.0;
     const bool ctStagesIdle = (EFX_ColorTone_Implementation == 2)
@@ -1602,11 +1598,10 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     {
         if (EFX_ColorTone_OverrideDD)
         {
-
-        // Local DD is blended only into the effect's active contribution
-        // region. The scoped kernel returns the composite before sampler work
-        // when the region is zero; the Framework route remains full-screen.
-finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 12, saturate(region * colorTonePresence));
+            // Local DD is blended only into the effect's active contribution
+            // region. The scoped kernel returns the composite before sampler work
+            // when the region is zero; the Framework route remains full-screen.
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 12, saturate(region * colorTonePresence));
         }
         else if (debugMode >= 12 && debugMode <= 14)
         {

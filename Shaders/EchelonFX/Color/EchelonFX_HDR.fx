@@ -548,10 +548,10 @@ float EFX_HDR_AdaptationBlend(float rate)
 // Guided-analysis prepass (implementation 0). Half-resolution ring ladder:
 // each texel stores the unexposed neighborhood's weighted ring mean (rgb) and
 // the ring spread luma (a) that drives the edge-aware guided weight in the
-
-// half-resolution PixelSize is compensated by the halved multiplier), so the
-// analysis window is identical at every tier - only its evaluation density
-// changed. Neutral output while another implementation is selected.
+// composite. The step multiplier is halved to compensate the half-resolution
+// PixelSize, so the analysis window is identical at every tier - only its
+// evaluation density changed. Neutral output while another implementation is
+// selected.
 // ---------------------------------------------------------------------------
 float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
@@ -580,8 +580,7 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
     // Defog-domain consistency: while the composite's pre-conditioning is
     // active (Defog > 0 with the exposure stage enabled or Strength above
     // 0), the ring taps measure the SAME defogged domain the center carries
-
-    // neighborhood statistics. The subtraction is the composite's exact
+    // as neighborhood statistics. The subtraction is the composite's exact
     // display-domain form (x - Defog * FogColor; IEEE x - 0 = x keeps the
     // defog-off configuration bit-identical - no clamping is introduced).
     const float3 defogSub = EFX_HDR_DefogOffset();
@@ -613,12 +612,11 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
         float ring = (float)r + 1.0;
         float w = 1.0 / (1.0 + ring);
         float2 st = baseStep * ring;
-            // 8 taps per active ring: 4 axial + 4 diagonal. The dynamic
-            // quality-derived bound executes only selected rings without
-            // expanding their texture-sampling bodies into repeated code.
-            // Sample the same resolved working domain as the center and
-            // composite. PQ/HLG remain encoded in this compatibility path.
-
+        // 8 taps per active ring: 4 axial + 4 diagonal. The dynamic
+        // quality-derived bound executes only selected rings without
+        // expanding their texture-sampling bodies into repeated code.
+        // Sample the same resolved working domain as the center and
+        // composite. PQ/HLG remain encoded in this compatibility path.
         float3 t0 = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + float2( st.x,  0.0)).rgb - defogSub), 0.0);
         float3 t1 = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x,  0.0)).rgb - defogSub), 0.0);
         float3 t2 = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + float2( 0.0,  st.y)).rgb - defogSub), 0.0);
@@ -855,11 +853,9 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
     [loop]
     for (int y = 0; y < grid; ++y)
     {
-
         [loop]
         for (int x = 0; x < grid; ++x)
         {
-
             float2 sampleUV = (float2((float)x, (float)y) + 0.5) / float(grid);
             // Meter the resolved, defogged working domain used by reconstruction:
             // gamma-2.2 approximation for LDR, linear scRGB, and native encoded
@@ -885,9 +881,7 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
                 highlightKeySum += highlightTapW * tapKey;
                 highlightWeightSum += highlightTapW;
             }
-
         }
-
     }
     float meanLogLuma = logSum / max(weightSum, 1.0e-6);
     // Optional split metering averages the available shadow and highlight
@@ -920,9 +914,10 @@ float4 EFX_HDR_AdaptExposure(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // the Exposure Speed Up response; PupilResponse adds asymmetric
     // contraction and dilation rates around the two response speeds.
     float pupil = saturate(EFX_HDR_PupilResponse);
-    float rate = (stats.r < prev.r) ? EFX_HDR_ExposureSpeedUp : EFX_HDR_ExposureSpeedDown;
-    rate = (stats.r < prev.r) ? lerp(rate, 10.0, pupil)
-                              : lerp(rate, 0.4, pupil);
+    // Brighter scene: converge toward the faster Speed Up rate (up to 10 at
+    // full pupil response); darker scene: toward the slower dilation rate.
+    float rate = (stats.r < prev.r) ? lerp(EFX_HDR_ExposureSpeedUp, 10.0, pupil)
+                                    : lerp(EFX_HDR_ExposureSpeedDown, 0.4, pupil);
     // Freeze holds valid history; reset and first-frame paths still seed.
     float adapted;
     if (!valid)

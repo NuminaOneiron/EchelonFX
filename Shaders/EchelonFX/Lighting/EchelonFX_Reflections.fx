@@ -1688,20 +1688,6 @@ float3 EFX_SSR_FetchHitColor(float2 hitUV, float2 receiverUV, float pristineSour
     float3 sceneColor = (pristineSource > 0.5)
         ? tex2Dlod(EFX_FrameworkOriginalSampler, float4(EFX_ClampUV(hitUV), 0.0, 0.0)).rgb
         : EFX_SampleColor(hitUV).rgb;
-    if (EFX_SSR_ReflectionThreshold > 0.0)
-    {
-        float hitLuma = EFX_Luma(sceneColor);
-        if (hitLuma < EFX_SSR_ReflectionThreshold)
-            sceneColor *= saturate(hitLuma / max(EFX_SSR_ReflectionThreshold, 1.0e-4));
-    }
-    if (EFX_SSR_SourceClamp > 0.0)
-    {
-        float3 receiverColor = EFX_SampleColor(receiverUV).rgb;
-        float receiverLuma = max(EFX_Luma(receiverColor), 1.0e-3);
-        float hitLuma = max(EFX_Luma(sceneColor), 0.0);
-        float bound = receiverLuma * EFX_SSR_SourceClamp;
-        if (hitLuma > bound) sceneColor *= bound * rcp(max(hitLuma, 1.0e-4));
-    }
     float3 result = sceneColor;
     if (EFX_SSR_ConeTracing == 1 && EFX_RT_SceneMipsFresh((float)EFX_SSR_FrameCount))
     {
@@ -1715,6 +1701,22 @@ float3 EFX_SSR_FetchHitColor(float2 hitUV, float2 receiverUV, float pristineSour
         float coneLod = clamp(log2(max(hitScreenDist * rough2 * 4.0, 1.0)), 0.0, 5.0);
         if (coneLod > 0.0)
             result = tex2Dlod(EFX_RT_SceneMipsLinear, float4(EFX_ClampUV(hitUV), 0.0, coneLod)).rgb;
+    }
+    // Threshold and source clamp apply to the final hit color (cone-traced or
+    // not), so a blurred mip sample cannot bypass either gate.
+    if (EFX_SSR_ReflectionThreshold > 0.0)
+    {
+        float hitLuma = EFX_Luma(result);
+        if (hitLuma < EFX_SSR_ReflectionThreshold)
+            result *= saturate(hitLuma / max(EFX_SSR_ReflectionThreshold, 1.0e-4));
+    }
+    if (EFX_SSR_SourceClamp > 0.0)
+    {
+        float3 receiverColor = EFX_SampleColor(receiverUV).rgb;
+        float receiverLuma = max(EFX_Luma(receiverColor), 1.0e-3);
+        float hitLuma = max(EFX_Luma(result), 0.0);
+        float bound = receiverLuma * EFX_SSR_SourceClamp;
+        if (hitLuma > bound) result *= bound * rcp(max(hitLuma, 1.0e-4));
     }
     return result;
 }

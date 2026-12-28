@@ -360,11 +360,14 @@ uniform int EFX_Framework_JitterPattern <
     ui_label = "Jitter Pattern";
     ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0";
     ui_tooltip =
-        "Off (the default) disables temporal decorrelation and\n"
-        "keeps the phase frame-stable, matching the fixed-phase (no\n"
-        "frame-to-frame rotation) behavior of Off. Interleaved\n"
-        "Gradient uses the procedural IGN phase and enables\n"
-        "frame-to-frame golden-ratio decorrelation.\n"
+        "Temporal sample-position pattern for every jitter-sampling\n"
+        "ray-marching and ray-tracing implementation. Off keeps the\n"
+        "pattern fixed every frame (stable, but undersampling noise\n"
+        "does not average out). Interleaved Gradient and Blue Noise\n"
+        "both advance the pattern every frame with a golden-ratio\n"
+        "step so temporal accumulation converges; they differ in the\n"
+        "per-pixel base phase - the procedural IGN pattern or the\n"
+        "shared 64x64 blue-noise tile (spectrally cleaner noise).\n"
         "";
 > = 0;
 // ---------------------------------------------------------------------------
@@ -926,9 +929,8 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     else if (slot == 2)
         outColor = float4(float(EFX_Framework_Blend), EFX_Framework_Opacity, float(EFX_Framework_Quality), float(EFX_Framework_Debug));
     else if (slot == 3)
-        // CA lens parameters (red amplitude, blue amplitude, radial power) are
-        // now hardcoded sentinels (1.0, 1.0, 2.0); the .y/.z/.w channels are
-        // reserved and consumers fall back to EFX_KERNEL_CA_LENS for them.
+        // .x is the Split Screen A/B side; .y/.z/.w are reserved (consumers
+        // use the shared EFX_KERNEL_CA_LENS constants for the lens shape).
         outColor = float4(float(EFX_Framework_DebugSplit), 1.0, 1.0, 2.0);
     else if (slot == 4)
         outColor = float4(float(EFX_Framework_DebandMode), EFX_Framework_DebandStrength, EFX_Framework_DebandThreshold, float(EFX_Framework_DebandSampling));
@@ -1008,7 +1010,9 @@ float4 EFX_Framework_CAPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     int caMode = EFX_Framework_CA;
     float caStrength = EFX_Framework_CAStrength;
     float caSpread = EFX_Framework_CASpread;
-    float3 caLens = float3(1.0, 1.0, 2.0); // hardcoded defaults (lens params were removed)
+    // Shared Lens Profile shape constants (red amplitude, blue amplitude,
+    // radial power) - the same fallback every consumer uses.
+    float3 caLens = EFX_KERNEL_CA_LENS;
     // Bypass when None or strength <= 0.
     if (caMode <= 0 || caStrength <= 0.0)
         return src;
@@ -1449,13 +1453,8 @@ float2 EFX_Framework_MotionLumaSPixel(float4 pos : SV_Position, float2 uv : TEXC
     float4 b = tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + pxQ * float2(0.5, -0.5)), 0.0, 0.0));
     float4 c = tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + pxQ * float2(-0.5, 0.5)), 0.0, 0.0));
     float4 d = tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + pxQ * 0.5), 0.0, 0.0));
-    // Componentwise average: R = current luma, G = previous luma. The pair
-
-    // two-helper form (float2(sumR, 0) + float2(sumG, 0)) * 0.25 added both
-    // sums into R and left G at exactly 0, so the seed search compared the
-    // current luma against a constant zero - the previous frame never
-    // participated in the Coarse-to-Fine Pyramid's seed match (the seed
-    // degenerated to the darkest current-luma position in the window).
+    // Componentwise average: R = current luma, G = previous luma, so the
+    // seed search compares the two frames of the same blurred window.
     return 0.25 * float2(a.r + b.r + c.r + d.r, a.g + b.g + c.g + d.g);
 }
 
@@ -1483,8 +1482,7 @@ float4 EFX_Framework_MotionSeedSPixel(float4 pos : SV_Position, float2 uv : TEXC
     float2 bestOffset = 0.0.xx;
     // Direct dynamic loop bounds over the tier radius. The candidate set and
     // its evaluation order (dy ascending, then dx ascending) are identical to
-
-    // best-cost tie-breaking produces bit-identical results. The [loop] form
+    // the bounded-guard form, so tie-breaking is unchanged. The [loop] form
     // needs no unroller and the body contains no continue/break (the fxc loop
     // policy the fixed-bound guard form worked around does not apply), and
     // the guards' 121 per-pixel evaluations collapse to the tier's own
@@ -1717,14 +1715,11 @@ float4 EFX_Framework_MotionPublishPixel(float4 pos : SV_Position, float2 uv : TE
     // the user's Confidence Threshold: every estimator early-out writes
     // 0.0.xxxx (alpha 0), and every real estimate path returns through
     // EFX_Motion_Finish (alpha 1.0). A Confidence Threshold of 0 is a
-    // documented user setting ('disables the rejection'), and without this
+    // documented user setting ('disables the rejection'), so without this
     // bit the not-fresh-history early-out (first frame after load/reload, or
     // any frame where the estimator uniform-coherently skipped) would publish
-    // valid zero vectors for one frame, contradicting the Motion.fxh
-
-    // 'failing the threshold', which is false at threshold 0).
-    bool valid = EFX_Motion_Enable
-        && estimate.a > 0.5
+    // valid zero vectors for one frame.
+    bool valid = estimate.a > 0.5
         && finite
         && confidence >= EFX_Motion_ConfidenceThreshold
         && length(motion / max(ReShade::PixelSize, float2(EFX_EPSILON, EFX_EPSILON))) <= EFX_Motion_MaxDisplacement;
@@ -1747,11 +1742,11 @@ float4 EFX_Framework_MotionPublishPixel(float4 pos : SV_Position, float2 uv : TE
 float4 EFX_Framework_MotionMetaPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float status = EFX_Motion_Enable ? 1.0 : 0.0;
-    // All four estimators now evaluate the shared relative-depth penalty:
+    // All four estimators evaluate the shared relative-depth penalty:
     // full-resolution color matching uses it per candidate, while reduced-
     // resolution matching combines a center-depth comparison with each
     // candidate's luma cost. Publish the status bit for every implementation
-    // whenever the setting and Framework depth-presence verdict enable it.
+    // whenever the setting and the Framework depth-presence verdict enable it.
     if (EFX_Motion_Enable && EFX_Motion_DepthValid())
         status += 2.0;
     return float4(EFX_FrameTag(EFX_Motion_FrameCount), EFX_FrameEpoch(EFX_Motion_FrameCount), status, EFX_MOTION_INTERFACE_VERSION);

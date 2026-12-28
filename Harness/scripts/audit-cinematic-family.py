@@ -1078,7 +1078,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 bool(source_guard_body)
                 and source_loop >= 0
                 and "for (int i = 0; i < 8; ++i)" in source_guard_body[source_loop:]
-                and "acc += EFX_AL_AnSourceGate(texcoord + offsetPixels * ReShade::PixelSize);" in source_guard_body
+                and "acc += EFX_AL_AnSourceGate(texcoord + offsetPixels * ReShade::PixelSize) * daytimeAtten;" in source_guard_body
                 and "acc += (sourceRadiusPx > 0.0)" not in source_body,
                 "Adaptive Lens zero-radius source dilation must skip the complete 8-tap gather while preserving the nonzero tap path",
             )

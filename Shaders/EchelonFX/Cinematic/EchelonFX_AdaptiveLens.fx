@@ -1730,7 +1730,8 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
         settings.customFov = 90.0;
         settings.fovAxis = 0;
         const bool frameworkFovNeeded = settings.frameworkActive
-            && settings.highlightSurfaceResponse > 0.0;
+            && (settings.highlightSurfaceResponse > 0.0 || settings.anisotropy != 0.0
+                || settings.extinction > 0.0);
         const bool frameworkOcclusionNeeded = settings.frameworkActive
             && settings.occlusionThickness > 0.0;
         const float4 framework7 = (frameworkFovNeeded || frameworkOcclusionNeeded)
@@ -2092,7 +2093,7 @@ float EFX_AL_AnamorphicSpanPixels()
 float3 EFX_AL_GetDistortedFocusTex(float2 sample_center, float2 sample_vector, float3 distortion, float melt)
 {
     float3 result = 0.0.xxx;
-    const float2 final_vector = sample_center + sample_vector * max(max(distortion.r, distortion.g), distortion.b);
+    const float2 final_vector = sample_center + sample_vector * max(abs(distortion.r), max(abs(distortion.g), abs(distortion.b)));
     // Preserve the out-of-window reject before sampling the flare atlas.
     const bool outside = final_vector.x > 1.0 || final_vector.y > 1.0
                       || final_vector.x < -1.0 || final_vector.y < -1.0;
@@ -2273,7 +2274,7 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         {
             const float2 offsetPixels = sourceAxis * (sourceDirs[i].x * sourceMajorPx)
                                       + sourceNormal * (sourceDirs[i].y * sourceMinorPx);
-            acc += EFX_AL_AnSourceGate(texcoord + offsetPixels * ReShade::PixelSize);
+            acc += EFX_AL_AnSourceGate(texcoord + offsetPixels * ReShade::PixelSize) * daytimeAtten;
         }
     }
     // The optional near-depth floor suppresses close light sources without

@@ -5036,7 +5036,17 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_Motion_Implementation <= 1" not in _meta,
                   f"{eid}: motion publication metadata must report the depth-assisted path for all four estimators when enabled and usable")
             check("EFX_Kernel_Quality(EFX_Motion_Quality, true, EFX_Framework_Quality, EFX_KERNEL_QUALITY)" in src, f"{eid}: the provider's Global quality entry must inherit through the shared EFX_Kernel_Quality mechanism (the provider IS the framework effect; a private copy of the inheritance rule can drift)")
-            check("bool valid = EFX_Motion_Enable" in src and "confidence >= EFX_Motion_ConfidenceThreshold" in src and "EFX_Motion_MaxDisplacement" in src and "EFX_Motion_InvalidMode == 1" in src, f"{eid}: the publish boundary must enforce the enable state, confidence threshold, displacement clamp and invalid-vector handling for every implementation")
+            # The enable state is enforced by the publish boundary's uniform-
+            # coherent early-out (which also skips the dead estimate fetch);
+            # the remaining verdict terms apply to every implementation.
+            _publish = _motion_body("float4 EFX_Framework_MotionPublishPixel(")
+            check(bool(_publish)
+                  and _publish.find("if (!EFX_Motion_Enable)") >= 0
+                  and _publish.find("return 0.0.xxxx") > _publish.find("if (!EFX_Motion_Enable)")
+                  and "confidence >= EFX_Motion_ConfidenceThreshold" in _publish
+                  and "EFX_Motion_MaxDisplacement" in _publish
+                  and "EFX_Motion_InvalidMode == 1" in _publish,
+                  f"{eid}: the publish boundary must enforce the enable state (early-out), confidence threshold, displacement clamp and invalid-vector handling for every implementation")
             check("EFX_FrameTag(EFX_Motion_FrameCount)" in src and "EFX_MOTION_INTERFACE_VERSION" in src, f"{eid}: the meta record must be tagged with the publishing frame and the interface version")
             check("EFX_Motion_AmbiguityReject > 0.0" in src and "margin < EFX_Motion_AmbiguityReject" in src, f"{eid}: ambiguity rejection must gate on the best-vs-runner-up margin")
             # The pyramid seed pair stores current-frame luma in R and

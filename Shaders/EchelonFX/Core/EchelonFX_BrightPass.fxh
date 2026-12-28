@@ -46,10 +46,10 @@ float3 EFX_BrightPass(float3 c, float threshold, float knee, float ceiling)
     if (threshold > 0.0)
     {
         // Soft knee (quadratic below-threshold ramp over the knee width).
-        // The knee width is capped at the threshold: a wider knee made the
+        // The knee width is capped at the threshold: a wider knee makes the
         // quadratic non-zero at black (soft(0) = (kneeW - threshold)^2 /
-        // (4 kneeW), e.g. a 0.037 bloom floor at threshold 0.3 / knee 2), a
-        // hazy lift over every dark pixel. knee <= 1 is unchanged.
+        // (4 kneeW)), lifting a haze over every dark pixel. knee <= 1 is
+        // unchanged by the cap.
         float kneeW = clamp(threshold * knee, 1.0e-5, threshold);
         float br = max(expanded.r, max(expanded.g, expanded.b));
         float ramp = clamp(br - (threshold - kneeW), 0.0, kneeW * 2.0);

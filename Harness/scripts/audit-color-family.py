@@ -182,19 +182,10 @@ def audit(root):
    ck("region" in scope and presence.lower() in scope.lower(),f"{family}: DD scope must combine region and {presence}: {scope}")
    ck(scope not in ("1","1.0","1.0f"),f"{family}: local DD cannot be full-screen")
   composite_scopes=calls(cb,"EFX_CompositeScoping")
-  if family=="Diffusion":
-   # Diffusion predates the shared helper and keeps the mathematically
-   # equivalent region/grain resolver inline. Pin both branches explicitly.
-   compact_cb=re.sub(r"\s+","",cb)
-   ck(len(composite_scopes)==0,
-      "Diffusion: inline presence resolver must not be duplicated by the shared helper")
-   ck("effectiveRegion=(blendMode!=0)?region*diffusionPresence:region;" in compact_cb,
-      "Diffusion: artistic blend region must be gated by diffusion presence")
-   ck("constfloatgrainPresence=(blendMode!=0)?1.0:diffusionPresence;" in compact_cb,
-      "Diffusion: grain presence must avoid squared presence under artistic blends")
-  else:
-   ck(len(composite_scopes)==1,f"{family}: composite scoping must be resolved exactly once")
-   if len(composite_scopes)==1:
+  # Every Color-family composite resolves presence through the one shared
+  # helper; no effect keeps an inline copy of the region/grain rule.
+  ck(len(composite_scopes)==1,f"{family}: composite scoping must be resolved exactly once")
+  if len(composite_scopes)==1:
     scope_args=composite_scopes[0]
     ck(len(scope_args)==7 and presence.lower() in scope_args[3].lower(),
        f"{family}: composite presence must use {presence}")
@@ -754,8 +745,6 @@ def selftest():
  ok(len(scope_sample)==1 and len(scope_sample[0])==7 and scope_sample[0][3]=="bloomPresence" and scope_sample[0][6]=="grainPresence","composite presence/grain resolver parser")
  grain_sample=calls("EFX_Kernel_FilmGrainDelta(overrideGrain,state,pixelPos,rawColor,grainPresence,time,debugMode);","EFX_Kernel_FilmGrainDelta")
  ok(len(grain_sample)==1 and len(grain_sample[0])==7 and grain_sample[0][4]=="grainPresence","film-grain contribution scope parser")
- manual_scope=re.sub(r"\s+","", "float effectiveRegion = (blendMode != 0) ? region * diffusionPresence : region; const float grainPresence = (blendMode != 0) ? 1.0 : diffusionPresence;")
- ok("effectiveRegion=(blendMode!=0)?region*diffusionPresence:region;" in manual_scope and "constfloatgrainPresence=(blendMode!=0)?1.0:diffusionPresence;" in manual_scope,"Diffusion inline region/grain scope parser")
  def contribution_presence(source_value, result_value):
   delta=abs(result_value-source_value)
   return min(max(delta*4.0,0.0),1.0)

@@ -28,6 +28,7 @@ optional halation.
 ===============================================================================*/
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_Compositing.fxh"
 #include "../Core/EchelonFX_QualityScaling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_GatherKernels.fxh"
@@ -222,10 +223,8 @@ uniform float3 EFX_Diffusion_HalationTint < ui_category = "Diffusion"; ui_label 
 // centralized EchelonFX kernel contract with its own Override toggle
 // first; disabling an override inherits the framework globals, enabling it
 // uses the local values (stored local values are never destroyed by
-
-// The framework's full-screen CA covers the whole backbuffer, so a
-// per-effect fringe would double-apply; the composite's fringeDelta argument
-// is always zero now.
+// switching). The Framework's full-screen chromatic-aberration pass covers
+// the whole back buffer, so no per-effect fringe is composited here.
 // ---------------------------------------------------------------------------
 uniform bool EFX_Diffusion_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
@@ -419,10 +418,10 @@ float2 EFX_Diffusion_Spacing(float mul, int quality)
 // (no per-tap depth rejection - the shared composite Depth Buffer group
 // handles the regional gate).
 float3 EFX_Diffusion_RingGather(sampler2D src, float2 uv, float2 stepPx, int quality, float falloff,
-                                bool depthEdge, float centerDepth, float3 centerColor)
+                                float3 centerColor)
 {
     return EFX_RingGather(src, uv, stepPx, quality, falloff, EFX_Diffusion_EdgeProtection,
-                          depthEdge, centerDepth, centerColor);
+                          false, 0.0, centerColor);
 }
 
 // One framework depth-state resolution shared by every pass that needs it
@@ -480,7 +479,6 @@ float3 EFX_Diffusion_VeilGamma(float3 veil)
 // per-layer gamma. The final composite is a bounded screen blend.
 float3 EFX_Diffusion_SourceTap(float3 c)
 {
-
     return max(c, 0.0);
 }
 
@@ -626,16 +624,14 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
         [loop]
         for (int gatherIndex = 0; gatherIndex < gatherCount; ++gatherIndex)
         {
-
             const float gatherScale = (gatherIndex == 1) ? 0.5 : 1.0;
             const float3 gatherSample = EFX_Diffusion_RingGather(
                 EFX_Diffusion_SourceSampler, uv, spacing * gatherScale, quality,
-                gatherFalloff, false, 0.0, diffuseCenter);
+                gatherFalloff, diffuseCenter);
             if (gatherIndex == 0)
                 wide = gatherSample;
             else
                 softWash = gatherSample;
-
         }
         if (EFX_Diffusion_Implementation == 0)
         {
@@ -802,13 +798,12 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
         [loop]
         for (int channel = 0; channel < halationGatherCount; ++channel)
         {
-
             const float radiusScale = (channel == 0) ? 1.0
                 : (channel == 1) ? lerp(1.0, 0.78, spectral)
                                  : lerp(1.0, 0.6, spectral);
             const float3 channelGather = EFX_Diffusion_RingGather(
                 EFX_Diffusion_SourceSampler, uv, halSpacing * radiusScale,
-                quality, 1.0, false, 0.0, diffuseCenter);
+                quality, 1.0, diffuseCenter);
             if (spectral > 0.0)
             {
                 if (channel == 0) hal3.r = channelGather.r;
@@ -817,7 +812,6 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             }
             else
                 hal3 = channelGather;
-
         }
         // Flat and spectral paths share the same post-gather bright-mass ramp.
         hal3 *= smoothstep(0.0, max(EFX_Diffusion_Knee, 0.05), EFX_Luma(hal3));
@@ -843,23 +837,14 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // This keeps local overrides inactive where the veil is suppressed by
     // Strength/Intensity or by a source pixel already at display white.
     float diffusionPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);
-    // Composite scoping: the raw layer already carries the veil fade, so user
-    // opacity remains independent of presence. Under artistic blend modes,
-    // presence gates the composite region to keep an idle veil from blending
-    // the source with itself. Under Normal, the blend remains a direct
-    // interpolation and region is gated only by the resolved depth range.
-    float effectiveOpacity = opacity;
-    float effectiveRegion = (blendMode != 0) ? region * diffusionPresence : region;
-    // Grain presence: applied exactly once, keyed on the SAME condition the
-    // region term above uses. Under the artistic blend modes the region term
-    // carries the effect presence and EFX_CompositeMasked scales the grain
-    // delta by that region - pre-scaling the delta by the presence again
-    // would fade the grain quadratically (presence squared) at partial
-    // coverage. Under Normal the region carries no presence, so the delta
-    // keeps its own presence scale, so the grain follows only the veil's
-    // contribution. Separating region and delta presence avoids multiplying
-    // the factor twice in artistic modes or dropping it in Normal mode.
-    const float grainPresence = (blendMode != 0) ? 1.0 : diffusionPresence;
+    // Composite scoping (the shared suite-wide rule): the raw layer already
+    // carries the veil fade, so user opacity stays independent of presence;
+    // under artistic blend modes presence gates the composite region so an
+    // idle veil never blends the source with itself; grain presence follows
+    // the same condition so it is applied exactly once.
+    float effectiveOpacity, effectiveRegion, grainPresence;
+    EFX_CompositeScoping(blendMode, opacity, region, diffusionPresence,
+                         effectiveOpacity, effectiveRegion, grainPresence);
     float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Diffusion_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_Diffusion_Timer * 0.001, debugMode);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
 
@@ -870,11 +855,10 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     {
         if (EFX_Diffusion_OverrideDD)
         {
-
-        // Local DD is blended only into the effect's active contribution
-        // region. The scoped kernel returns the composite before sampler work
-        // when the region is zero; the Framework route remains full-screen.
-finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, saturate(region * diffusionPresence));
+            // Local DD is blended only into the effect's active contribution
+            // region. The scoped kernel returns the composite before sampler work
+            // when the region is zero; the Framework route remains full-screen.
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, saturate(region * diffusionPresence));
         }
         else if (debugMode >= 9 && debugMode <= 11)
         {

@@ -1957,6 +1957,7 @@ float EFX_VL_OcclusionMarch(
     // Dynamic-bound [loop]: the bound is uniform-coherent (the adaptive
     // budget), so the loop renders identically without dead trips (the
     // suite's no-dynamic-continue policy keeps positive if-guards inside).
+    float pathTransmittance = 1.0; // running extinction: a blocked step ends the path, an unblocked step attenuates it
     [loop] for (int s = 1; s <= steps; ++s)
     {
         // The step's sample fraction inside its stride: the midpoint offset
@@ -2002,7 +2003,8 @@ float EFX_VL_OcclusionMarch(
                 // unblocked steps, exactly like the shared march core).
 
                 const float stepT = exp2(-(opticalDepth * stepSpan) * 1.442695);
-                glow += EFX_SampleColor(sampleUV).rgb * (1.0 - blocked) * stepT * stepSpan;
+                glow += EFX_SampleColor(sampleUV).rgb * (1.0 - blocked) * stepSpan * pathTransmittance * sqrt(stepT);
+                pathTransmittance *= stepT * (1.0 - blocked);
             }
         }
     }
@@ -2794,7 +2796,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // control-texel fetches ever run while the override is off.
     const int   caMode      = EFX_VL_OverrideCA ? EFX_VL_CA : 0;
     const float caStrength  = EFX_VL_OverrideCA ? EFX_VL_CAStrength : 0.0;
-    const float caSpread    = saturate(EFX_VL_CASpread);
+    const float caSpread    = max(EFX_VL_CASpread, 0.0);
     // Per-light CA Visibility controls weight each light's contribution
     // to the local fringe. The effect enable and any-light-enabled state
     // remain the master activity gates.
@@ -3327,7 +3329,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
         // Local DD is blended only into the effect's active contribution
         // region. The scoped kernel returns the composite before sampler work
         // when the region is zero; the Framework route remains full-screen.
-finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 10, saturate(region * lightPresence));
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 10, saturate(region * lightPresence));
     }
     else if (debugMode >= 10 && debugMode <= 12)
     {

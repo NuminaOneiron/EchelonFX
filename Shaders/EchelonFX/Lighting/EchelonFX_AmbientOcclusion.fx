@@ -3093,7 +3093,7 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // (region == 0) — at Strength = 0 the estimate payload is already 0, so
     // filtering it costs 9 depth fetches + 8 temporal fetches to produce 0.
     float region = stored.g;
-    if (rtEnableResolved && EFX_AO_RTSpatialFilter > 0.0 && region > 0.0)
+    if (aoPayloadActive && rtEnableResolved && EFX_AO_RTSpatialFilter > 0.0 && region > 0.0)
     {
         float centerDepth = EFX_SampleDepth(uv);
         // Scale the bilateral tolerance with receiver depth: the relative
@@ -3158,7 +3158,7 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
         // Local DD is blended only into the effect's active contribution
         // region. The scoped kernel returns the composite before sampler work
         // when the region is zero; the Framework route remains full-screen.
-finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 8, saturate(region * aoPresence));
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 8, saturate(region * aoPresence));
         }
         else if (debugMode >= 8 && debugMode <= 10)
         {

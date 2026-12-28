@@ -129,8 +129,8 @@ uniform float EFX_Bloom_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; 
 uniform bool EFX_Bloom_SymmetricKernel < ui_category = "Bloom"; ui_label = "Symmetric Gaussian Sampling"; ui_tooltip =
         "Optional centered sampling for separable blur modes.\n"
         "On adds mirrored taps at each radius to remove the\n"
-        "directional bias of the legacy one-sided kernel. Off\n"
-        "preserves the previous tap path and its lower sample cost.\n"
+        "directional bias of the one-sided kernel. Off keeps the\n"
+        "one-sided tap path and its lower sample cost.\n"
         "Dual-Filter Bloom does not use this setting.\n"
         ""; > = false;
 
@@ -784,11 +784,9 @@ float4 EFX_Bloom_ExtractPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 // ---------------------------------------------------------------------------
 // Pass 6: composite. Implementation bloom recombination, one shared blending
 // pass, the shared depth gate (through its pre-sampled-depth form: the chain
-// gather and the gate share one depth fetch), the shared Debanding & Dithering
-
-// gathers moved to the dedicated EchelonFX_Diffusion.fx effect (order it
-// after this effect).
-//
+// gather and the gate share one depth fetch) and the shared Debanding &
+// Dithering stage. The wide diffusion glow and film halation live in the
+// dedicated EchelonFX_Diffusion.fx effect (order it after this effect).
 // ---------------------------------------------------------------------------
 float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
@@ -888,7 +886,8 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // over [0,1], so clamp the glow and source operands before applying
         // it. The original source remains untouched by this shaping, while
         // only a nonnegative glow delta is added to the extended-range frame.
-        float wideMix = saturate(0.35 + 0.3 * 1.0);
+        // The wide scale dominates the Orton mix (0.65) over the tight one.
+        const float wideMix = 0.65;
         float3 wide = lerp(bloomA, bloomB, wideMix);
         // Saturating the glow operand prevents the quadratic screen curve
         // from folding extended-range values back toward zero. Keeping the
@@ -911,7 +910,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // normalized sum finite for narrow spreads without an epsilon floor.
         // Bloom centers the mix at scale B (1.0); HDR Highlight Bloom uses
         // a highlight-biased center at 0.75.
-        float mean = (EFX_Bloom_Implementation == 3) ? max(1.0 - 0.25, 0.0) : 1.0;
+        const float mean = (EFX_Bloom_Implementation == 3) ? 0.75 : 1.0;
         float spread = EFX_Bloom_CurveSpread;
         float spreadSq = 2.0 * max(spread * spread, 1.0e-6);
         float d0 = mean * mean;
@@ -923,9 +922,8 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         float w2 = exp(-(d2 - dMin) / spreadSq);
         // Hoist the per-pixel uniform-derived Blur magnitude once: the ternary
         // test and the lerp weight both read it, and the FX compiler does not
-        // reliably CSE saturate(uniform) calls across a conditional branch.
-
-        // constant per draw).
+        // reliably CSE saturate(uniform) calls across a conditional branch
+        // (the value is constant per draw).
         const float blurAmount = EFX_Bloom_BlurAmount();
         float3 scale3 = (blurAmount > 0.0)
             ? lerp(bloomA, tex2Dlod(EFX_Bloom_Scale3Sampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb, blurAmount)
@@ -1019,11 +1017,10 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     {
         if (EFX_Bloom_OverrideDD)
         {
-
-        // Local DD is blended only into the effect's active contribution
-        // region. The scoped kernel returns the composite before sampler work
-        // when the region is zero; the Framework route remains full-screen.
-finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, saturate(region * bloomPresence));
+            // Local DD is blended only into the effect's active contribution
+            // region. The scoped kernel returns the composite before sampler work
+            // when the region is zero; the Framework route remains full-screen.
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, saturate(region * bloomPresence));
         }
         else if (debugMode >= 9 && debugMode <= 11)
         {
