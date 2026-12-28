@@ -1326,7 +1326,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "return lerp(0.99999, EFX_RT_SKY_Z, saturate(EFX_AO_IndoorOutdoor));"
                 in ao_sky_threshold
                 and "if (receiverDepth >= EFX_AO_SkyDepthThreshold()) return;" in ao_sky_estimate
-                and ao_sky_estimate.count("receiverDepth < EFX_AO_SkyDepthThreshold()") == 2
+                and ao_sky_estimate.count("(bentNormalPublished && all(abs(bentOut) > 1.5))") == 2
                 and "depth < EFX_AO_SkyDepthThreshold()" in ao_sky_normal
                 and "centerDepth >= EFX_AO_SkyDepthThreshold()" in ao_sky_resolve
                 and ao_sky_resolve.count("depth < EFX_AO_SkyDepthThreshold()") == 4

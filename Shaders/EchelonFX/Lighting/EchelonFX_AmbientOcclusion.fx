@@ -145,7 +145,7 @@ texture2D EFX_AO_BentNormalsQuarter < pooled = true; >
 sampler2D EFX_AO_BentNormalsQuarterPoint
 { Texture = EFX_AO_BentNormalsQuarter; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
 // The persistent history is the shared EchelonFX_AOHistory texture
-// declared once in EchelonFX_RayTracing.fxh (RG16F: R = accumulated
+// declared once in EchelonFX_RayTracingAOBus.fxh (RG16F: R = accumulated
 // occlusion, G = exact frame tag): sharing the declaration lets the
 // Lighting-family cross-effect buses use its every-frame store tag as the
 // AO-technique-ran-this-frame freshness probe (EFX_RT_AOBusFresh), the
@@ -153,7 +153,7 @@ sampler2D EFX_AO_BentNormalsQuarterPoint
 // uses. EFX_AO_HistoryPoint is spelled EFX_RT_AOHistoryPoint there.
 
 // Hi-Z min-depth pyramid (the stochastic AO lineage): the six shared
-// EchelonFX_HiZMip0..5 textures declared once in EchelonFX_RayTracing.fxh
+// EchelonFX_HiZMip0..5 textures declared once in EchelonFX_RayTracingHiZ.fxh
 // (each storing the minimum linearized depth over its 2^k block). The
 // Hi-Z Visibility Rays implementation (RT impl 4) marches a single cosine
 // ray through the pyramid with conservative-stepping leaps: at a step
@@ -994,6 +994,23 @@ float EFX_AO_FastACos(float inX)
 // per-frame constant: a consumer activating re-enables regeneration on
 // that same frame, and the prepasses run before the estimate pass in the
 // technique, so the estimate still reads same-frame fresh data).
+bool EFX_AO_EstimatorBypassed()
+{
+    bool bypassed = false;
+    // Keep reduced/full estimate passes alive when Shadow Casting is enabled.
+    if (!((EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0)
+        || (EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0
+            && EFX_AO_ShadowDistance > 0.0)))
+    {
+        const float4 fw0 = EFX_Kernel_Texel(0);
+        const float4 fw2 = EFX_Kernel_Texel(2);
+        const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
+        const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, frameworkActive, (int)fw2.a);
+        bypassed = debugMode != 6;
+    }
+    return bypassed;
+}
+
 bool EFX_AO_PyramidConsumed()
 {
     const float4 EFX_FW0 = EFX_Kernel_Texel(0);
@@ -1011,7 +1028,9 @@ bool EFX_AO_PyramidConsumed()
         consumed = true;
     else
         consumed = rtEnabled && (EFX_AO_RTImplementation == 4 || EFX_AO_RTImplementation == 6);
-    return consumed;
+    // The pyramid is read only by a running estimator; a bypassed estimator
+    // (no AO, no shadows, no raw-AO diagnostic) must not rebuild it.
+    return consumed && !EFX_AO_EstimatorBypassed();
 }
 float EFX_AO_ReduceHiZ(float2 uv, sampler2D prevMip, int prevLevel)
 {
@@ -1865,8 +1884,11 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
             // ---------------------------------------------------------------
             if (centerDepth < EFX_RT_SKY_Z)
             {
-                EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
-                cameraProjectionResolved = true;
+                if (!cameraProjectionResolved)
+                {
+                    EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
+                    cameraProjectionResolved = true;
+                }
                 // Aspect-correct view-space camera model resolved by the
                 // AO Camera Projection subgroup (Framework vertical FOV or
                 // the local custom FOV/axis pair).
@@ -2720,6 +2742,24 @@ int EFX_AO_ResolvedResolution()
     return EFX_Kernel_Resolution(EFX_AO_Resolution, frameworkActive, (int)fw8.y);
 }
 
+// True when the active estimator writes a real bent normal to the bent-normal
+// bus: the GTAO cores on the deterministic path, or any core under the
+// ray-traced estimator. Ring-gather and HBAO+ estimators publish the
+// octahedral no-data sentinel by contract, so a sentinel upsample is their
+// expected result, not evidence of a sky-contaminated footprint.
+bool EFX_AO_BentNormalPublished()
+{
+    if (EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8)
+        return true;
+    // Framework-inherited Ray Tracing master switch (texel 7.x), the same
+    // resolution EFX_AO_PyramidConsumed applies.
+    if (EFX_AO_OverrideRT)
+        return true;
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
+    return frameworkActive && EFX_Kernel_Texel(7).x > 0.5;
+}
+
 // Downsample full-resolution depth into a representative surface guide.
 // R = nearest depth, G/B = representative source-pixel offset from the coarse
 // center, A = min/max depth range across the source footprint. Integer source
@@ -2783,23 +2823,6 @@ float4 EFX_AO_BuildDepthGuideQuarter(float4 pos, float2 uv)
 // Coarse estimator wrappers publish both AO payload and octahedral bent
 // normals. The underlying estimator continues to read full-resolution depth,
 // Hi-Z and smoothed-normal guides at the representative receiver coordinate.
-bool EFX_AO_EstimatorBypassed()
-{
-    bool bypassed = false;
-    // Keep reduced/full estimate passes alive when Shadow Casting is enabled.
-    if (!((EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0)
-        || (EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0
-            && EFX_AO_ShadowDistance > 0.0)))
-    {
-        const float4 fw0 = EFX_Kernel_Texel(0);
-        const float4 fw2 = EFX_Kernel_Texel(2);
-        const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
-        const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, frameworkActive, (int)fw2.a);
-        bypassed = debugMode != 6;
-    }
-    return bypassed;
-}
-
 void EFX_AO_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                            out float4 guideOut : SV_Target0,
                            out float4 payloadOut : SV_Target1,
@@ -2946,6 +2969,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // that also covers sky. Keep that estimate off sky receiver pixels.
     if (receiverDepth >= EFX_AO_SkyDepthThreshold())
         return;
+    const bool bentNormalPublished = EFX_AO_BentNormalPublished();
     if (resolution == EFX_KERNEL_RESOLUTION_HALF)
     {
         const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2,
@@ -2958,7 +2982,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             coarseTexel, 0.02);
         // Keep thin silhouettes and disocclusions on the original estimator.
         if (payloadOut.a < 0.0
-            || (receiverDepth < EFX_AO_SkyDepthThreshold() && all(abs(bentOut) > 1.5)))
+            || (bentNormalPublished && all(abs(bentOut) > 1.5)))
         {
             EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);
         }
@@ -2973,7 +2997,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         EFX_AO_BentNormalsQuarterPoint, EFX_AO_QuarterDepthGuidePoint,
         coarseTexel, 0.02);
     if (payloadOut.a < 0.0
-        || (receiverDepth < EFX_AO_SkyDepthThreshold() && all(abs(bentOut) > 1.5)))
+        || (bentNormalPublished && all(abs(bentOut) > 1.5)))
     {
         EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);
     }
@@ -3118,7 +3142,7 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // 0 (the default) is bit-identical (no reduction).
     float lumaC = EFX_Luma(src.rgb);
     float lumExtreme = (2.0 * lumaC - 1.0) * (2.0 * lumaC - 1.0);
-    ao *= (1.0 - EFX_AO_LuminanceProtection * lumExtreme);
+    ao *= max(1.0 - EFX_AO_LuminanceProtection * lumExtreme, 0.0);
     // Source-ambient removal (the uber-RT bRemoveAmbient lineage):
     // increases the occlusion on bright pixels where the game's flat
     // ambient is strongest, so the AO replaces rather than stacks on

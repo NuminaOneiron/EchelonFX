@@ -2578,7 +2578,7 @@ def validate(root: Path) -> dict[str, Any]:
           and all(name in virtual_lights_source for name in ("fieldOut = 0.0.xxx;", "presenceOut = 0.0;", "visibilityOut = 1.0;", "glowOut = 0.0.xxx;"))
           and "[loop]\n    for (int lightIndex = 0; lightIndex < 3; ++lightIndex)" in virtual_lights_source
           and all(name in virtual_lights_source for name in ("light1Presence", "light2Presence", "light3Presence", "debugOcclusionSelected"))
-          and "float3 lightField = lightFieldAccum + light1Glow + light2Glow + light3Glow;" in virtual_lights_source
+          and "float3 lightField = lightFieldAccum;" in virtual_lights_source
           and "float totalPresence = saturate(totalPresenceAccum);" in virtual_lights_source
           and "lightField *= sceneLumaAdapt;" in virtual_lights_source
           and "totalPresence = saturate(totalPresence * sceneLumaAdapt);" in virtual_lights_source,
@@ -6392,7 +6392,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "return lerp(0.99999, EFX_RT_SKY_Z, saturate(EFX_AO_IndoorOutdoor));" in src
                 and "centerDepth < EFX_AO_SkyDepthThreshold()" in src
                 and "if (receiverDepth >= EFX_AO_SkyDepthThreshold())" in src
-                and src.count("receiverDepth < EFX_AO_SkyDepthThreshold()") == 2
+                and src.count("(bentNormalPublished && all(abs(bentOut) > 1.5))") == 2
                 and "if (depth > 0.0 && depth < EFX_AO_SkyDepthThreshold())" in src
                 and "&& useNormalValidation && depth > 0.0 && depth < EFX_AO_SkyDepthThreshold()" in src
                 and all(f"{side}Sample = 0.0.xxxx" in src
@@ -6477,7 +6477,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(re.search(r'uniform\s+float\s+EFX_AO_LuminanceProtection\s*<[^>]*>\s*=\s*0\.0\s*;', src) is not None,
                   f"{eid}: the Luminance Protection slider must be present and default to 0.0 (bit-identical at the default, opt-in for the extreme-luminance occlusion reduction)")
             check("float lumExtreme = (2.0 * lumaC - 1.0) * (2.0 * lumaC - 1.0);" in src
-                  and "ao *= (1.0 - EFX_AO_LuminanceProtection * lumExtreme);" in src,
+                  and "ao *= max(1.0 - EFX_AO_LuminanceProtection * lumExtreme, 0.0);" in src,
                   f"{eid}: the composite must reduce the occlusion term by the luminance-extreme factor (the dh_uber_rt lineage, midtone-correct: lumExtreme = (2*luma-1)^2, 0 at midtone 0.5 so the occlusion passes unchanged there as the tooltip promises - the former l^2+(1-l)^2 form still cut midtone AO by 50 percent at full protection -, 1 at pure black/white)")
             # GTAO-specific settings remain grouped with the shared kernel and
             # geometry controls; there are no singleton algorithm subgroups.

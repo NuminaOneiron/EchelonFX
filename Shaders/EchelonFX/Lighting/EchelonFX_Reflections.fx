@@ -316,7 +316,7 @@ uniform float EFX_SSR_Strength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
     ui_tooltip =
         "Reflection blend strength (the composite opacity on the\n"
-        "reflection layer). 0 = neutral (skips all work). 1 = the\n"
+        "reflection layer). 0 = neutral (skips all tracing). 1 = the\n"
         "default blend; up to 2 for more pronounced reflections.\n"
         "";
 > = 1.0;
@@ -541,9 +541,10 @@ uniform int EFX_SSR_JitterPattern <
 uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Stride Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
-        "Amplitude of the per-pixel march-phase jitter, as a\n"
-        "fraction of each implementation's own amplitude. 1\n"
-        "(default) is the full amplitude.\n"
+        "Amplitude of the per-pixel march-phase jitter for the\n"
+        "Stochastic and Adaptive Thickness marches (the other\n"
+        "implementations use fixed strides). 1 (default) is the full\n"
+        "amplitude.\n"
         "";
 > = 1.0;
 
@@ -557,8 +558,9 @@ uniform int EFX_SSR_RoughResolution <
     ui_items = "Full\0Half\0Quarter\0Global\0";
     ui_tooltip =
         "Resolution of the post-trace rough-reflection spatial filter.\n"
-        "Ray tracing, sharp detail, normals, hit UV metadata, Hi-Z and\n"
-        "all temporal histories remain full resolution. Half/Quarter\n"
+        "Ray tracing resolution is the separate Resolution control;\n"
+        "sharp detail, normals, hit UV metadata, Hi-Z and all temporal\n"
+        "histories remain full resolution. Half/Quarter\n"
         "reconstruct filtered radiance with depth/range/normal guidance.\n"
         "Global follows Framework Resolution; unsupported footprints\n"
         "use the full-resolution filter.\n";
@@ -1144,7 +1146,6 @@ static const float SSR_EXPONENTIAL_STEP_JITTER           = 0.05;   // + 0.05 * j
 static const float SSR_EXPONENTIAL_GRAZING_FLOOR         = 1e-3;   // rcp(1e-3 + saturate(...))
 static const float SSR_EXPONENTIAL_STEP_FLOOR            = 1e-7;
 static const float SSR_EXPONENTIAL_FADE_DIST             = 0.8;    // SSR_FADE_DIST: saturate(1 - depth / 0.8)
-static const float SSR_EXPONENTIAL_JITTER_NEUTRAL        = 0.1;    // the shared Roughness default the jitter amount compensates
 // ---- Glossy Blend SSR (the glossy-blend lineage) --------------------------
 static const float SSR_GLOSSY_STEP_SCALE               = 0.01;   // position.z * 0.01
 static const float SSR_GLOSSY_STEP_NOISE               = 1.0;    // STEPNOISE
@@ -1755,6 +1756,7 @@ struct EFX_SSR_TraceResult
 {
     float3 radiance;
     float  confidence;
+    float3 rayDir;         // the direction actually marched (0 = the setup's mirror direction)
     float2 hitUV;
     float  normalizedDistance;
     float  metricDistance;
@@ -1770,6 +1772,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceResultEmpty()
     result.radiance = 0.0.xxx;
     result.confidence = 0.0;
     result.hitUV = 0.0.xx;
+    result.rayDir = 0.0.xxx;
     result.normalizedDistance = 0.0;
     result.metricDistance = 0.0;
     result.edgeAttenuation = 0.0;
@@ -1871,6 +1874,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceStochastic(EFX_SSR_TraceSetup s, float2 noise)
         ? EFX_SSR_SampleGGXVNDF(vndfXi, s.viewDir, s.normal,
                                 saturate(s.roughness * s.scatterScale))
         : mirrorDir;
+    result.rayDir = rayDir;
     if (dot(rayDir, s.normal) <= 0.0) rayDir = mirrorDir;
 
     // REFERENCE: biasedOffset = RAY_ORIGIN_BIAS + (depth * RAY_ORIGIN_BIAS * 0.01);
@@ -2000,6 +2004,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceAdaptiveThickness(EFX_SSR_TraceSetup s, float2 
     // REFERENCE: EnableRayJitter -> blue-noise jitter of the reflection normal.
     float3 jitterN = normalize(s.normal + float3((noise * 2.0 - 1.0) * (s.roughness * s.scatterScale * SSR_ADAPTIVE_JITTER_SCALE), 0.0));
     float3 rayDir = reflect(-s.viewDir, jitterN);
+    result.rayDir = rayDir;
     if (dot(rayDir, s.normal) < 0.0) rayDir = mirrorDir;
 
     // REFERENCE: r.origin += r.direction * (0.0005 + (depth * 0.02)).
@@ -2224,7 +2229,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
                     }
                     hitColor = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource, s.normal);
                     // REFERENCE: hitColor.a = 1 - (i / 32) - the distance proxy.
-                    hitAlpha = 1.0 - (float(i) / SSR_LINEAR_STEP_COUNT);
+                    hitAlpha = 1.0 - (float)i / max((float)s.maxSteps, 1.0);
                     hitDistance = length(rayPos - s.startPos);
                     break;
                 }
@@ -2265,7 +2270,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceExponential(EFX_SSR_TraceSetup s, float2 noise)
     // default (compensated at the setup so the shipped state is exactly 0.25),
     // keeping the control functional for this core without shifting the
     // reference default.
-    float jitterAmt = SSR_EXPONENTIAL_JITTER_BASE + max(s.roughness - SSR_EXPONENTIAL_JITTER_NEUTRAL, 0.0) * SSR_EXPONENTIAL_JITTER_ROUGHNESS;
+    float jitterAmt = SSR_EXPONENTIAL_JITTER_BASE + s.roughness * SSR_EXPONENTIAL_JITTER_ROUGHNESS;
     // The shared temporal phase retains the reference's frame-stable per-pixel Bayer phase
     // (`jitter = bayer(vpos, 3) - 0.5`); the shared stratified phase replaces
     // the decorrelation source while the Bayer term keeps modulating the
@@ -2426,6 +2431,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceGlossyBlend(EFX_SSR_TraceSetup s, float4 noise)
     // proportionally shorter strides, concentrating rough-lobe samples near
     // the origin exactly as the reference's march does).
     float3 rayDir = lerp(mirrorDir, randomDir, saturate(blendWeight));
+    result.rayDir = rayDir;
 
     // REFERENCE: bias = -position.z * rcp(FAR_PLANE) - a normalized-depth form,
     // compared against a METRIC Check. Converting the whole band to normalized
@@ -2770,6 +2776,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
     float rayLen2 = dot(rayVec, rayVec);
     if (rayLen2 < SSR_MIRROR_VALID_EPSILON) return result;
     float3 rayDir = rayVec * rsqrt(rayLen2);
+    result.rayDir = rayDir;
 
     // The reference is a mirror tracer; Roughness adds the suite's bounded
     // lobe jitter (documented extension - the reference blurs rough
@@ -3051,7 +3058,7 @@ EFX_SSR_TraceResult EFX_SSR_ApplySkyFallback(EFX_SSR_TraceSetup s, EFX_SSR_Trace
             {
                 float3 fallbackColor = (EFX_SSR_SkyFallback == 2)
                     ? EFX_SSR_EnvironmentColor
-                    : EFX_SSR_FetchHitColor(fallbackUV, s.uv, 1.0, s.normal);
+                    : EFX_SSR_FetchHitColor(fallbackUV, s.uv, s.pristineSource, s.normal);
                 result.radiance = fallbackColor;
                 result.confidence = fallbackMask;
                 result.hitUV = fallbackUV;
@@ -3670,7 +3677,10 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
         else                                  traced = EFX_SSR_TraceHiZConservative(setup, noise);
 
         // Shared sky fallback (the adaptive-thickness reference's EnableRayFallback for every core).
-        traced = EFX_SSR_ApplySkyFallback(setup, traced, traceRayDir);
+        // The fallback tests the direction actually marched; cores that follow
+        // the setup's mirror direction publish no direction of their own.
+        float3 fallbackRayDir = (dot(traced.rayDir, traced.rayDir) > 0.5) ? traced.rayDir : traceRayDir;
+        traced = EFX_SSR_ApplySkyFallback(setup, traced, fallbackRayDir);
 
         // Confidence cull: drop the weak long-range / near-silhouette hits that carry
         // most of the visible noise. 0 keeps every hit the reference keeps.
@@ -3704,7 +3714,6 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
             }
         }
         payload = traced.radiance;
-        rtHitConfidence = traced.confidence;
         if (traced.hit > 0.0)
             ssrCurrentHitUV = traced.hitUV;
 
@@ -3719,6 +3728,7 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
             // full coverage; otherwise a miss would contribute nothing.
             traced.confidence = 1.0;
         }
+        rtHitConfidence = traced.confidence;
         // Publish composite coverage as depth-region times trace confidence.
         // The compositor uses this mask so misses remain neutral and dim,
         // valid reflections are not inferred from their radiance.

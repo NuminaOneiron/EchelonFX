@@ -2382,7 +2382,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "sourceMode == 2" in shaft_track_body
         and "EFX_AL_ShaftPivotHistSampler" in shaft_track_body
         and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_track_body
-        and "pivotOut = float4(pivot, sourceValid > 0.0 ? sourceDepth : 0.0, sourceValid);" in shaft_track_body
+        and "pivotOut = float4(pivot, sourceDepth, sourceValid);" in shaft_track_body
         and "EFX_Motion_" not in shaft_track_body
         and "historyMeta" not in shaft_track_body
         and "weightedPosition" not in shaft_track_body,

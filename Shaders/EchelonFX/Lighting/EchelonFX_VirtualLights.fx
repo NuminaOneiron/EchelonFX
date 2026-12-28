@@ -283,7 +283,7 @@ uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_la
         "Screen Space keeps a display-fixed base with 2D movement.\n"
         "Receiver-Tangent adds cursor parallax from a local normal\n"
         "reconstructed from ReShade depth; view-space stays dominant.\n"
-        "This is not a world-space camera transform; 0 skips movement."; > = 0;
+        "This is not a world-space camera transform."; > = 0;
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -376,7 +376,7 @@ uniform float  EFX_VL_Light1Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtua
         "THIS light's independent GLOW control: the energy\n"
         "multiplier on the bloom halo (the direct bloom read around\n"
         "the source), decoupled from the volumetric in-scatter that\n"
-        "Scattering Intensity also drives."; > = 0.0;
+        "Scattering Intensity also drives."; > = 1.0;
 
 uniform float  EFX_VL_Light1Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Strength of this light's scattered halo and volumetric\n"
@@ -406,7 +406,7 @@ uniform float  EFX_VL_Light1LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "response."; > = 1.0;
 
 uniform int EFX_VL_Light1LightingCurve < ui_category = "Virtual Light 1"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
-        "Linear uses the direct contrast transfer. Smooth S-Curve\n"
+        "Direct Contrast keeps the linear transfer. Smooth S-Curve\n"
         "uses a cubic transition; Rational S-Curve provides stronger\n"
         "midtone separation. Curve choice 0 keeps the direct transfer.\n"
         ""; > = 0;
@@ -711,7 +711,7 @@ uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_la
         "Screen Space keeps a display-fixed base with 2D movement.\n"
         "Receiver-Tangent adds cursor parallax from a local normal\n"
         "reconstructed from ReShade depth; view-space stays dominant.\n"
-        "This is not a world-space camera transform; 0 skips movement."; > = 0;
+        "This is not a world-space camera transform."; > = 0;
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -804,7 +804,7 @@ uniform float  EFX_VL_Light2Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtua
         "THIS light's independent GLOW control: the energy\n"
         "multiplier on the bloom halo (the direct bloom read around\n"
         "the source), decoupled from the volumetric in-scatter that\n"
-        "Scattering Intensity also drives."; > = 0.0;
+        "Scattering Intensity also drives."; > = 1.0;
 
 uniform float  EFX_VL_Light2Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Strength of this light's scattered halo and volumetric\n"
@@ -1143,7 +1143,7 @@ uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_la
         "Screen Space keeps a display-fixed base with 2D movement.\n"
         "Receiver-Tangent adds cursor parallax from a local normal\n"
         "reconstructed from ReShade depth; view-space stays dominant.\n"
-        "This is not a world-space camera transform; 0 skips movement."; > = 0;
+        "This is not a world-space camera transform."; > = 0;
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -1236,7 +1236,7 @@ uniform float  EFX_VL_Light3Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtua
         "THIS light's independent GLOW control: the energy\n"
         "multiplier on the bloom halo (the direct bloom read around\n"
         "the source), decoupled from the volumetric in-scatter that\n"
-        "Scattering Intensity also drives."; > = 0.0;
+        "Scattering Intensity also drives."; > = 1.0;
 
 uniform float  EFX_VL_Light3Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Strength of this light's scattered halo and volumetric\n"
@@ -1742,8 +1742,8 @@ uniform float EFX_VL_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 // ===========================================================================
 uniform bool EFX_VL_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
         "When enabled, this effect applies its local confidence\n"
-        "threshold to the published motion vectors used by World\n"
-        "Space light anchors. Otherwise, anchors inherit the\n"
+        "threshold to the published motion vectors used by tracked\n"
+        "light anchors. Otherwise, anchors inherit the\n"
         "Framework provider's valid/current-frame publication gate."; ui_category_closed = 1;> = false;
 uniform float EFX_VL_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Consumer-side acceptance threshold on the published\n"
@@ -1835,7 +1835,9 @@ uniform int EFX_VL_Debug <
         "contract (Normal, Split Screen A/B against the\n"
         "framework-captured pristine frame, Raw Effect, Absolute\n"
         "Difference, Signed Contribution and the Depth Buffer layer\n"
-        "view).";
+        "view). 6-9 show the Light Field, CA Fringe, Brightness Gate\n"
+        "and Occlusion; 10-12 preview the Debanding & Dithering\n"
+        "systems.";
  ui_category_closed = 1;> = 0;
 
 // Hidden source uniforms are declared by each effect; ReShade does not merge
@@ -2387,8 +2389,7 @@ void EFX_VL_EvaluateLight(
     // Occlusion: the unified march toward the light anchor. The march folds
     // out where the light's spatial footprint is provably negligible. The
     // halo is a Gaussian tail that never reaches exactly zero in float, so
-
-    // 1e-4 floor bounds the discarded contribution to 0.01% of the light's
+    // the 1e-4 floor bounds the discarded contribution to 0.01% of the light's
     // emission (far below one 8-bit step) while removing the up-to-steps
     // depth fetches + view-space projections for the large majority of
     // pixels outside the core/bloom footprint. The occlusion diagnostic
@@ -2421,7 +2422,7 @@ void EFX_VL_EvaluateLight(
     const float lightGate = EFX_VCore_AdvancedContrastResponse(
         EFX_VCore_BrightnessGate(sceneLuma, brightThreshold),
         lightingContrast, lightingCurve, contrastPivotOffset, 0.0, 0.0);
-    const float ambientBoost = 1.0 + lightGate * saturate(ambientResponse) * saturate(luminanceResponse);
+    const float ambientBoost = 1.0 + lightGate * saturate(ambientResponse) * max(luminanceResponse, 0.0);
     float lumResponse = lerp(1.0, lightGate, saturate(luminescence));
     lumResponse = EFX_VCore_HGLightResponse(sceneLuma, lumResponse, anisotropy);
 
@@ -2540,7 +2541,7 @@ void EFX_VL_EvaluateLight(
     // DominantChroma ring) and ride in here, so three per-light blends cost
     // the shared gathers; while no light carries a response the gathers are
     // skipped entirely in the main pass. At the neutral defaults (Color
-    // Adaptation 0, Ambient Color Response 0, Color Scattering 0.5,
+    // Adaptation 0, Ambient Color Response 0, Color Scattering 0,
     // Saturation 1.0, Surface Response 0) only the tint stage applies, as
     // the shared chain does at its defaults (bit-identical).
     float3 emission = fieldOut + glowOut;
@@ -2683,8 +2684,8 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     // EFX_Spatial_IntegrateMotionAnchor component in Core/EchelonFX_RayTracingSpatial.fxh
     // (the same bounded step every texture-integrated Motion-Weighted screen anchor in
     // the suite consumes: counter-shift by the sampled vector, the response
-    // applied once at integration time, the +-2 clamp - bit-identical to the
-
+    // applied once at integration time, the +-2 clamp - bit-identical to
+    // the former inline accumulator).
     float4 motion = 0.0.xxxx;
     bool motionTrusted = false;
     const bool motionNeeded = (space == 1 || space == 2 || space == 3);
@@ -2902,6 +2903,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // The per-light scene responses resolve inside each light's own
     // evaluation (THIS light's Brightness Threshold / Luminance Response /
     // Ambient Response / Anisotropy through the shared EFX_VCore_ cores -
+    // zero-cost at their neutral settings).
 
     // The shared ambient environment estimate for the per-light atmospheric
 
@@ -3068,9 +3070,6 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // helper tree three times. Each iteration selects the original parameter
     // set in Light 1 -> Light 3 order.
     float3 lightFieldAccum = 0.0.xxx;
-    float3 light1Glow = 0.0.xxx;
-    float3 light2Glow = 0.0.xxx;
-    float3 light3Glow = 0.0.xxx;
     float totalPresenceAccum = 0.0;
     float light1Presence = 0.0;
     float light2Presence = 0.0;
@@ -3191,17 +3190,14 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
         if (lightIndex == 0)
         {
             light1Presence = evaluatedPresence;
-            light1Glow = evaluatedGlow;
         }
         else if (lightIndex == 1)
         {
             light2Presence = evaluatedPresence;
-            light2Glow = evaluatedGlow;
         }
         else
         {
             light3Presence = evaluatedPresence;
-            light3Glow = evaluatedGlow;
         }
         if (!debugOcclusionSelected && selectedEnable
             && (selectedIntensity > 0.0 || selectedShaftIntensity > 0.0
@@ -3211,10 +3207,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             debugOcclusionSelected = true;
         }
     }
-    // Rebuild the original left-to-right expression: all three fields first,
-    // followed by Light 1, Light 2 and Light 3 glow. This retains its floating-
-    // point addition grouping while the helper itself remains a single call site.
-    float3 lightField = lightFieldAccum + light1Glow + light2Glow + light3Glow;
+    // The evaluate helper folds its volumetric glow into the field before
+    // returning, so the accumulated fields are the complete light field.
+    float3 lightField = lightFieldAccum;
     float totalPresence = saturate(totalPresenceAccum);
 
 

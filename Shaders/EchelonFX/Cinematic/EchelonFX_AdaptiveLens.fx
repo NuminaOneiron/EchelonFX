@@ -142,12 +142,10 @@ uniform float EFX_AL_DirtPresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "A
         "luminance."; > = 27.0;
 
 uniform float EFX_AL_FlarePresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Flare Presence Gain"; ui_min = 0.5; ui_max = 16.0; ui_step = 0.5; ui_tooltip =
-        "Sensitivity of the lens presence mask to the flare sprite:\n"
-        "the sprite's diffused luminance, amplified by this gain,\n"
-        "decides where the local Override systems (Chromatic\n"
-        "Aberration fringe, film grain, Debanding & Dithering, the\n"
-        "blend region) land around the flare and how quickly they\n"
-        "reach full strength."; > = 4.0;
+        "Gain on the flare sprite's diffused luminance for the\n"
+        "sprite visibility and the Sprite-mode shaft source. Higher\n"
+        "values bring the sprite and its shafts to full strength at\n"
+        "lower flare luminance."; > = 4.0;
 
 uniform float EFX_AL_VignettePresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Vignette Presence Gain"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales vignette contribution to the lens-presence mask\n"
@@ -263,8 +261,9 @@ uniform float3 EFX_AL_AmbientDirtTint < ui_category = "Lens Dirt"; ui_label = "D
 
 uniform float EFX_AL_AmbientDirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Blends the selected tint into the dirt color. Texture\n"
-        "preserves the source texture color; other modes blend\n"
-        "toward scene or palette colors."; > = 0.5;
+        "keeps the texture's own chromaticity (the response only\n"
+        "applies a gentle brightness lift); other modes blend toward\n"
+        "scene or palette colors."; > = 0.5;
 
 uniform float EFX_AL_AmbientDirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The AMBIENT layer's chroma adaptation: progressively\n"
@@ -380,7 +379,8 @@ uniform float3 EFX_AL_DirtTint < ui_category = "Lens Dirt"; ui_label = "Dirt Tin
 
 uniform float EFX_AL_DirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Blends the selected tint into the modulation layer's dirt\n"
-        "color. Texture preserves the source texture color; other\n"
+        "color. Texture keeps the texture's own chromaticity (the\n"
+        "response only applies a gentle brightness lift); other\n"
         "modes blend toward scene or palette colors."; > = 0.5;
 
 uniform float EFX_AL_DirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
@@ -411,7 +411,8 @@ uniform bool EFX_AL_UseFlareSprite < ui_category = "Lens Flare"; ui_label = "Ena
         "combined Ghost + Chapman field is multiplied by one shared\n"
         "adaptive sprite; off the flare fields pass unmasked. The\n"
         "Anamorphic Flares category keeps its own sprite collection\n"
-        "independently of this toggle."; > = true;
+        "independently of this toggle. Light shafts and the Sprite\n"
+        "CA Visibility fringe also require this toggle."; > = true;
 
 uniform int EFX_AL_FlareGeometry < ui_category = "Lens Flare"; ui_label = "Star Geometry"; ui_type = "combo"; ui_items = "Circular\0Hexagonal\0Pentagonal\0Octagonal\0Rectangular\0Cross +\0Cross x\0Star (Half)\0Star (Full)\0"; ui_tooltip =
         "The shared aperture geometry of the flare sprite: an\n"
@@ -450,8 +451,9 @@ uniform float3 EFX_AL_SpriteTint < ui_category = "Lens Flare"; ui_label = "Sprit
 uniform float EFX_AL_SpriteCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Sprite CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-feature chromatic-aberration visibility for the FLARE\n"
         "SPRITE ONLY (NOT the light shafts - decoupled from the\n"
-        "shaft composite). When 0 (the default) no displaced-source\n"
-        "CA fetch runs for the flare sprite."; > = 0.0;
+        "shaft composite). Requires Override Chromatic Aberration\n"
+        "and Enable Flare Sprite. When 0 (the default) no\n"
+        "displaced-source CA fetch runs for the flare sprite."; > = 0.0;
 
 uniform float EFX_AL_StarburstPulsation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Pulsation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Amplitude of the starburst brightness pulsation: the slow\n"
@@ -691,9 +693,9 @@ uniform float EFX_AL_GhostIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Len
 
 uniform float EFX_AL_GhostThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Ghost Flare Threshold"; ui_min = 0.6; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Minimum brightness an object must have to cast a ghost\n"
-        "(the subtractive gate max(0, luminance - threshold)\n"
-        "applied to every ghost sample). Higher = only the\n"
-        "brightest highlights generate ghosts."; > = 0.8;
+        "(a normalized ramp from the threshold to white applied\n"
+        "to every ghost sample). Higher = only the brightest\n"
+        "highlights generate ghosts."; > = 0.8;
 
 uniform float EFX_AL_GhostColorBoost < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Ghost Flare Color Boost"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Chroma lift for the ghost field: intensifies the ghosts'\n"
@@ -895,8 +897,9 @@ uniform float3 EFX_AL_AnamorphicTint < ui_category = "Lens Flare"; ui_label = "S
 
 uniform float EFX_AL_AnamorphicCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Anamorphic CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-feature chromatic-aberration visibility for the\n"
-        "anamorphic streak. When 0 (the default) no streak-axis CA\n"
-        "runs for the streak."; > = 0.0;
+        "anamorphic streak (streak-axis dispersion and the kernel's\n"
+        "chromatic ringing). Requires Override Chromatic Aberration.\n"
+        "When 0 (the default) no streak CA runs."; > = 0.0;
 
 uniform bool EFX_AL_AnamorphicDaytimeBypass < ui_category = "Lens Flare"; ui_label = "Daytime Bypass"; ui_tooltip =
         "When enabled, anamorphic flares are efficiently bypassed\n"
@@ -1052,7 +1055,9 @@ uniform int EFX_AL_VignetteModel < ui_category = "Lens Vignette"; ui_label = "Vi
         "Barrel): the barrel's physical occlusion of off-axis rays\n"
         "- a linear transmission ramp, 1 inside the inner radius,\n"
         "reaching its floor at the Radius, transition width set by\n"
-        "Softness."; > = 2;
+        "Softness. Sensor (Cosine-Fourth): the cosine-fourth law of\n"
+        "a bare sensor, a smooth falloff with no hard inner radius.\n"
+        "Combined: both models multiplied together."; > = 2;
 
 uniform float EFX_AL_VignetteStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Master vignette strength: how far the model's corner\n"
@@ -1137,7 +1142,8 @@ uniform float EFX_AL_VignetteFlareResponse < __UNIFORM_SLIDER_FLOAT1 ui_category
 
 uniform float EFX_AL_VignetteCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Vignette CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-feature chromatic-aberration visibility for the lens\n"
-        "vignette. When 0 (the default) no vignette CA runs."; > = 0.0;
+        "vignette. Requires Override Chromatic Aberration. When 0\n"
+        "(the default) no vignette CA runs."; > = 0.0;
 
 uniform int EFX_AL_VignetteAnimHeader < ui_type = "radio"; ui_category = "Lens Vignette"; ui_label = " "; ui_text = "\nLens Vignette : Animation"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -1369,7 +1375,9 @@ uniform int EFX_AL_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_ty
         "framework-captured pristine frame, Raw Effect, Absolute\n"
         "Difference, Signed Contribution, Depth Buffer). View 6\n"
         "shows the source mask (the modulation pathway's visibility\n"
-        "driver).";  ui_category_closed = 1;> = 0;
+        "driver); 7-9 show the Ambient Dirt Field, Flare Buffer and\n"
+        "Anamorphic Buffer; 10-13 preview the implementation\n"
+        "identifier and the Debanding & Dithering systems.";  ui_category_closed = 1;> = 0;
 
 // ===========================================================================
 // Shared helpers (the framework's functional architecture: ONE fetch and
@@ -1433,11 +1441,9 @@ float3 EFX_AL_BufferFetchCA(float2 uv, sampler2D s, int caMode, float caStrength
 // Texture option first (local index 0), so the six shared preset entries
 // follow at local indices 1-6 (the resolver's 0-5).
 // Texture (local mode 0) honors the Color Response slider too: 0 returns the
-// dirt texture's own RGB untouched (the default behavior); 1 returns a
-// gentle 1.5x luminance lift of the texture color (the chromaticity
-// preserved, the brightness raised without normalizing the texture's own
-
-// and produced exaggerated colors).
+// dirt texture's own RGB untouched; 1 returns a gentle 1.5x luminance lift
+// of the texture color (the chromaticity preserved, the brightness raised
+// without normalizing the texture's own colors, which exaggerated them).
 // Natural applies the warm lens-grime tone every dirt layer shares (the same
 // value the Dirt Tint controls default to); Chroma and Source consume the
 // caller's chroma/source colors (the ambient pathway couples Chroma to the
@@ -3515,7 +3521,9 @@ void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         pivot = previousPivot.xy;
         sourceDepth = previousPivot.z;
     }
-    pivotOut = float4(pivot, sourceValid > 0.0 ? sourceDepth : 0.0, sourceValid);
+    // The depth travels with the pivot: a source-less frame keeps the last
+    // valid depth so the next valid pivot is not damped toward the near plane.
+    pivotOut = float4(pivot, sourceDepth, sourceValid);
 }
 
 void EFX_AL_ShaftSavePivotPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 saveOut : SV_Target)
@@ -4004,8 +4012,8 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)
             || (EFX_AL_UseAnamorphic && EFX_AL_AnamorphicIntensity > 0.0)
             || debugMode == 8 || debugMode == 9);
-    // Light shafts are driven only by Ghost and Chapman flares; the
-    // anamorphic streak uses its separate diffraction path. The activity
+    // Light shafts are driven by the Ghost and Chapman flares plus the
+    // anamorphic core (the streak's diffraction path stays separate). The activity
     // predicate also excludes diagnostics that display the flare buffer
     // rather than the scene composite, avoiding shaft work that cannot appear.
     const bool ghostChapmanActive = EFX_AL_Enable
@@ -4144,7 +4152,8 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     {
         const float sourceConfidence = tex2Dlod(
             EFX_AL_ShaftPivotSampler, float4(0.5, 0.5, 0.0, 0.0)).w;
-        if (sourceConfidence > 0.0)
+        if (sourceConfidence > 0.0 && depthState.usable
+            && (depthState.layer > 0 || depthState.baseline > 0.0))
         {
             regionDepth = EFX_SampleDepth(uv);
             regionDepthFetched = true;
