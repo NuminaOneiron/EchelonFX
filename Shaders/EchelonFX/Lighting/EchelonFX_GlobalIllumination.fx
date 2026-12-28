@@ -1445,17 +1445,14 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     // HLSL's conditional operator evaluates both operands. Use an explicit
     // uniform branch so local/fallback routes skip the Framework texel read.
     float4 EFX_FW6AS = 0.0.xxxx;
-    [branch] if (!EFX_SSGI_OverrideAS && EFX_FWActive)
-    {
-        EFX_FW6AS = EFX_Kernel_Texel(6);
-    }
     float4 EFX_FW9AS = 0.0.xxxx;
     // Global Illumination also consumes texel 9.z as the shared color-tap
     // rejection threshold, independently of the sample-budget policy. Read
-    // it whenever the framework route is active; the local override selects
-    // only this effect's local threshold and budget controls.
-    if (!EFX_SSGI_OverrideAS && EFX_FWActive)
+    // both texels whenever the framework route is active; the local override
+    // selects only this effect's local threshold and budget controls.
+    [branch] if (!EFX_SSGI_OverrideAS && EFX_FWActive)
     {
+        EFX_FW6AS = EFX_Kernel_Texel(6);
         EFX_FW9AS = EFX_Kernel_Texel(9);
     }
     const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_SSGI_OverrideAS, EFX_SSGI_SamplingPolicy, EFX_SSGI_TargetFrameTimeMs, EFX_SSGI_MinimumBudgetRatio, EFX_SSGI_DepthRejectThreshold, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
@@ -1542,6 +1539,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     // every ray-traced implementation and SSIL all compile with one resolved
     // receiver-light adaptation factor.
     float giLightingAdaptation = 1.0;
+    // Set inside the estimator branches; the temporal resolves run after the
+    // complete current-frame field (primary + gains + SSIL) has been assembled.
+    bool rtBlendCandidate = false;
+    bool gatherBlendCandidate = false;
     float diagnosticWeightSum = 0.0;
     float diagnosticEdgeSum = 0.0;
     int diagnosticTaps = 0;
@@ -1562,6 +1563,19 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // only inside this branch, at the BrightnessAdaptive scaling and the
         // deterministic gather's centerLuma).
         float4 src = EFX_SampleColor(uv);
+        // Receiver-scene adaptation: applied before the temporal resolve so the
+        // history and the displayed estimate contain the same
+        // luminance-conditioned signal. This optional response does not alter
+        // depth or sample selection.
+        if (EFX_SSGI_GatherLightingAdaptation > 0.0)
+        {
+            const float receiverSceneLuma = saturate(EFX_Luma(max(src.rgb, 0.0)));
+            const float sceneLightResponse = lerp(
+                0.35, 1.0, smoothstep(0.015, 0.65, receiverSceneLuma));
+            giLightingAdaptation = lerp(
+                1.0, sceneLightResponse,
+                saturate(EFX_SSGI_GatherLightingAdaptation));
+        }
         // Temporal gather state is computed once before the sample footprint is
         // built, then reused by the post-gather radiance resolve.
         float2 gatherHistoryPreviousUV = uv;
@@ -2122,60 +2136,17 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             }
             rtHitFraction = hitCount / rtRayDenominator;
             rtMeanHitT = hitTAccum / max(hitCount, 1.0);
-            if (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4)
-            {
-                // Temporal Diffuse Rays, Glossy VNDF Rays and Two-Bounce Path Tracing: resolve the validated history
-                // through the shared motion-vector contract and blend it
-                // under the History Weight. A rejected or expired history
-                // (no publication, invalid vector, failed confidence,
-                // out-of-bounds reprojection, stale frame tag, disocclusion)
-                // degrades to the current-frame estimate - the noise floor
-                // of the base estimator, never a ghost. The helper returns
-                // the final feedback factor (History Weight scaled by the
-                // resample support and, when enabled, the adaptive-feedback
-                // and motion-decay modulations).
-                // History Weight is the only input that can make previous-
-                // frame data contribute. At zero, the temporal result is the
-                // current estimate regardless of blend color space, so skip
-                // motion sampling and history validation entirely.
-                // The active-region setup already resolved publication
-                // and fetched the vector once; reuse that validity here.
-                if (giTemporalMotionAvailable)
-                {
-                    float4 motion = giTemporalMotion;
-                    // The consumer-side confidence threshold applies only
-                    // while Override Motion Vectors is enabled; otherwise the
-                    // provider's publish-side gate governs (the -1 sentinel
-                    // selects the contract default inside the shared helper).
-                    float confidenceThreshold = EFX_SSGI_OverrideMotion ? EFX_SSGI_MotionConfidence : -1.0;
-                    float4 history = EFX_RT_TemporalHistory(uv, centerDepth, EFX_SSGI_HistoryPoint,
-                        motion, (float)EFX_SSGI_FrameCount, confidenceThreshold,
-                        false, false, indirect,
-                        EFX_TimeNormalizedHistoryWeight(EFX_SSGI_HistoryWeight, EFX_SSGI_FrameTimeMs),
-                        EFX_SSGI_AdaptiveFeedback, EFX_SSGI_MotionDecay, EFX_SSGI_CatmullRomHistory);
-                    temporalSupport = history.a;
-                    // Smoothness increases the response of validated history
-                    // without changing its motion/depth acceptance tests.
-                    const float historyFeedback = lerp(
-                        history.a,
-                        smoothstep(0.0, 0.70, history.a),
-                        saturate(EFX_SSGI_GatherSmoothness));
-                    // Oklab affects only a validated, nonzero history blend.
-                    // Saturation also keeps out-of-range preset values bounded.
-                    const float3 linearBlend = lerp(indirect, history.rgb, historyFeedback);
-                    const float oklabBlend = saturate(EFX_SSGI_OklabTemporal);
-                    if (oklabBlend > 0.0 && historyFeedback > 0.0)
-                        indirect = lerp(linearBlend,
-                            EFX_OklabLerp(indirect, history.rgb, historyFeedback), oklabBlend);
-                    else
-                        indirect = linearBlend;
-                }
-            }
-            // Indoor/outdoor RT gating: attenuate the RT estimate (the current
-            // frame accumulator and the temporal-resolved blend alike) in open
-            // areas so the ray-traced GI emphasizes enclosed spaces and fades
-            // in open outdoor scenes where rays escape to sky. At IndoorOutdoor
-            // = 0 rtEmphasis is 1.0 (bit-identical, no-op multiply).
+            rtBlendCandidate = true;
+            // Loop-external gains are applied to the current-frame estimate
+            // before the temporal resolve below (never after the blend: the
+            // store keeps the blended result, so a post-blend gain would sit
+            // inside the history feedback loop). Receiver-scene adaptation
+            // first, then indoor/outdoor RT gating, which attenuates the RT
+            // estimate in open areas so the ray-traced GI emphasizes enclosed
+            // spaces and fades in outdoor scenes where rays escape to sky. At
+            // IndoorOutdoor = 0 rtEmphasis is 1.0 (bit-identical, no-op
+            // multiply).
+            indirect *= giLightingAdaptation;
             indirect *= rtEmphasis;
         }
         else if (giEstimatorActive)
@@ -2528,34 +2499,11 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
         // Apply receiver-scene adaptation before temporal storage so history
         // and the displayed gather contain the same luminance-conditioned signal.
         // This optional response does not alter depth or sample selection.
-        if (EFX_SSGI_GatherLightingAdaptation > 0.0)
-        {
-            const float receiverSceneLuma = saturate(EFX_Luma(max(src.rgb, 0.0)));
-            const float sceneLightResponse = lerp(
-                0.35, 1.0, smoothstep(0.015, 0.65, receiverSceneLuma));
-            giLightingAdaptation = lerp(
-                1.0, sceneLightResponse,
-                saturate(EFX_SSGI_GatherLightingAdaptation));
-            indirect *= giLightingAdaptation;
-        }
-        // Per-radiance-tap frame tags continue to reduce history support at
-        // disocclusions; validated depth and motion remain the acceptance gate.
-        if (!rtEnableResolved && gatherHistoryValid > 0.5)
-        {
-            const float4 gatherHistory = EFX_SSGI_ResolveGatherRadiance(
-                gatherHistoryPreviousUV, gatherHistoryDepthWeights,
-                indirect, gatherHistoryFeedbackCeiling);
-            temporalSupport = gatherHistory.a;
-            const float3 linearGatherBlend = lerp(
-                indirect, gatherHistory.rgb, gatherHistory.a);
-            const float gatherOklabBlend = saturate(EFX_SSGI_OklabTemporal);
-            if (gatherOklabBlend > 0.0 && gatherHistory.a > 0.0)
-                indirect = lerp(linearGatherBlend,
-                    EFX_OklabLerp(indirect, gatherHistory.rgb, gatherHistory.a),
-                    gatherOklabBlend);
-            else
-                indirect = linearGatherBlend;
-        }
+        // Receiver-scene adaptation (resolved once before the estimator
+        // branches so the ray-traced estimate and the SSIL term see the same
+        // luminance-conditioned scale).
+        indirect *= giLightingAdaptation;
+        gatherBlendCandidate = true;
         }
     // Screen-Space Indirect Lighting (the SSIL lineage): a hemisphere ray
     // march that estimates one-bounce indirect light by tracing cosine-
@@ -2700,21 +2648,100 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
                 ssilHitCount += 1.0;
             }
         }
+        // The SSIL term joins the current-frame field before the temporal
+        // resolve, so the history carries primary + SSIL at the ratio the
+        // controls define (an additive term introduced after the blend would
+        // be integrated by the stored history to 1 / (1 - History Weight)
+        // times its value).
         if (ssilHitCount > 0.0)
-            // Design note: the SSIL contribution is added AFTER the temporal
-            // blend but BEFORE the payload store, so under the temporal
-            // implementations the history carries RT + SSIL while the
-            // current-frame payload handed to the resolve is RT-only. The
-            // adaptive-feedback divergence signal therefore sees a constant
-            // SSIL offset, and SSIL changes trail through the EMA for
-            // roughly 1/(1 - History Weight) frames - a documented
-            // interaction, not a corruption (the accumulated form is still
-            // the correct full indirect field).
             indirect += (ssilAccum / ssilHitCount) * EFX_SSGI_IndirectIntensity
                 * ssilEmphasis * giLightingAdaptation;
     }
     // Shared gain covers deterministic and ray-traced primary GI plus SSIL.
     indirect *= EFX_SSGI_DiffuseGain;
+
+    // Temporal resolves run on the complete current-frame field (primary
+    // estimate, receiver-scene adaptation, RT emphasis, SSIL and the shared
+    // gain) and the store keeps the blended result verbatim, so no loop-
+    // external term is re-amplified or integrated by the stored history.
+    if (rtBlendCandidate
+        && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4))
+    {
+        // Temporal Diffuse Rays, Glossy VNDF Rays and Two-Bounce Path Tracing: resolve the validated history
+        // through the shared motion-vector contract and blend it
+        // under the History Weight. A rejected or expired history
+        // (no publication, invalid vector, failed confidence,
+        // out-of-bounds reprojection, stale frame tag, disocclusion)
+        // degrades to the current-frame estimate - the noise floor
+        // of the base estimator, never a ghost. The helper returns
+        // the final feedback factor (History Weight scaled by the
+        // resample support and, when enabled, the adaptive-feedback
+        // and motion-decay modulations).
+        // History Weight is the only input that can make previous-
+        // frame data contribute. At zero, the temporal result is the
+        // current estimate regardless of blend color space, so skip
+        // motion sampling and history validation entirely.
+        // The active-region setup already resolved publication
+        // and fetched the vector once; reuse that validity here.
+        if (giTemporalMotionAvailable)
+        {
+            float4 motion = giTemporalMotion;
+            // The consumer-side confidence threshold applies only
+            // while Override Motion Vectors is enabled; otherwise the
+            // provider's publish-side gate governs (the -1 sentinel
+            // selects the contract default inside the shared helper).
+            float confidenceThreshold = EFX_SSGI_OverrideMotion ? EFX_SSGI_MotionConfidence : -1.0;
+            float4 history = EFX_RT_TemporalHistory(uv, centerDepth, EFX_SSGI_HistoryPoint,
+                motion, (float)EFX_SSGI_FrameCount, confidenceThreshold,
+                false, false, indirect,
+                min(EFX_TimeNormalizedHistoryWeight(EFX_SSGI_HistoryWeight, EFX_SSGI_FrameTimeMs), 0.95),
+                EFX_SSGI_AdaptiveFeedback, EFX_SSGI_MotionDecay, EFX_SSGI_CatmullRomHistory);
+            temporalSupport = history.a;
+            // Smoothness increases the response of validated history
+            // without changing its motion/depth acceptance tests. Its
+            // eased form reaches 1.0 for any validated weight of 0.70
+            // or more, so the 0.95 ceiling (the deterministic gather's
+            // limit) keeps the current estimate in the output and
+            // lighting changes still reach it.
+            const float historyFeedback = min(lerp(
+                history.a,
+                smoothstep(0.0, 0.70, history.a),
+                saturate(EFX_SSGI_GatherSmoothness)), 0.95);
+            // Oklab affects only a validated, nonzero history blend.
+            // Saturation also keeps out-of-range preset values bounded.
+            const float3 linearBlend = lerp(indirect, history.rgb, historyFeedback);
+            const float oklabBlend = saturate(EFX_SSGI_OklabTemporal);
+            if (oklabBlend > 0.0 && historyFeedback > 0.0)
+                indirect = lerp(linearBlend,
+                    EFX_OklabLerp(indirect, history.rgb, historyFeedback), oklabBlend);
+            else
+                indirect = linearBlend;
+            // An Oklab interpolation can land marginally out of gamut;
+            // indirect radiance is never negative.
+            indirect = max(indirect, 0.0.xxx);
+        }
+    }
+    if (gatherBlendCandidate && !rtEnableResolved && gatherHistoryValid > 0.5)
+    {
+        // Per-radiance-tap frame tags continue to reduce history support at
+        // disocclusions; validated depth and motion remain the acceptance gate.
+        const float4 gatherHistory = EFX_SSGI_ResolveGatherRadiance(
+            gatherHistoryPreviousUV, gatherHistoryDepthWeights,
+            indirect, gatherHistoryFeedbackCeiling);
+        temporalSupport = gatherHistory.a;
+        const float3 linearGatherBlend = lerp(
+            indirect, gatherHistory.rgb, gatherHistory.a);
+        const float gatherOklabBlend = saturate(EFX_SSGI_OklabTemporal);
+        if (gatherOklabBlend > 0.0 && gatherHistory.a > 0.0)
+            indirect = lerp(linearGatherBlend,
+                EFX_OklabLerp(indirect, gatherHistory.rgb, gatherHistory.a),
+                gatherOklabBlend);
+        else
+            indirect = linearGatherBlend;
+        // An Oklab interpolation can land marginally out of gamut; indirect
+        // radiance is never negative.
+        indirect = max(indirect, 0.0.xxx);
+    }
     }
     // Diagnostic handoff: the effect-specific view renders the estimator's
     // real intermediates through the payload slots (the composite pass
@@ -3153,7 +3180,8 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         && EFX_SSGI_CameraResponse > 0.0
         && EFX_SSGI_HistoryWeight > 0.0;
     const bool temporalHistoryActive = deterministicGatherHistory
-        || (rtEnableResolved && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4));
+        || (rtEnableResolved && EFX_SSGI_CameraResponse > 0.0
+            && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4));
     float3 storedPayload = stored.rgb;
     [branch]
     if (temporalHistoryActive && EFX_SSGI_HistoryWeight > 0.0

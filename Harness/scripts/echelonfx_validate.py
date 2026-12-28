@@ -6097,9 +6097,9 @@ def validate(root: Path) -> dict[str, Any]:
             if eid == "EchelonFX_GlobalIllumination":
                 normalized_temporal_src = re.sub(r"\s+", " ", src)
                 check("temporalSupport = history.a;" in src
-                      and "historyFeedback = lerp( history.a, smoothstep(0.0, 0.70, history.a), saturate(EFX_SSGI_GatherSmoothness))" in normalized_temporal_src
+                      and "historyFeedback = min(lerp( history.a, smoothstep(0.0, 0.70, history.a), saturate(EFX_SSGI_GatherSmoothness)), 0.95)" in normalized_temporal_src
                       and "lerp(indirect, history.rgb, historyFeedback)" in normalized_temporal_src,
-                      f"{eid}: Gather Smoothness must shape the shared resolve's final history support, while zero preserves the helper's history.a feedback exactly")
+                      f"{eid}: Gather Smoothness must shape the shared resolve's final history support (capped at 0.95 so the current estimate is never displaced entirely), while zero preserves the helper's history.a feedback exactly")
             else:
                 check(re.search(r"lerp\([^,]+,\s*history\.(?:rgb|r),\s*history\.a\)", src) is not None,
                       f"{eid}: the temporal blend must use the shared resolve's final feedback factor (History Weight scaled by the resample support and optional adaptive/motion modulation inside the shared helper)")
@@ -6589,7 +6589,7 @@ def validate(root: Path) -> dict[str, Any]:
                    and "EFX_CameraProjection_MotionWeightedFactor(" in src
                    and "float previousRadius = (positionSpace == 2)" in src
                    and "positionSpace >= 2" not in src
-                   and "if (!rtEnableResolved && gatherHistoryValid > 0.5)" in src
+                   and "if (gatherBlendCandidate && !rtEnableResolved && gatherHistoryValid > 0.5)" in src
                    and "motion, (float)EFX_SSGI_FrameCount" in src,
                    f"{eid}: Camera Movement Response must enable Screen-Space history while Motion-Weighted history receives confidence/speed attenuation")
             check("texture2D EFX_SSGI_EnvironmentState < pooled = true; >" in src
