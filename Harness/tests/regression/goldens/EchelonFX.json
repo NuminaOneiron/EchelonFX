@@ -1259,7 +1259,6 @@
     "EFX_SSGI_SkyColor",
     "EFX_SSGI_SkyZenithColor",
     "EFX_SSGI_SpecularOcclusion",
-    "EFX_SSGI_Spread",
     "EFX_SSGI_Strength",
     "EFX_SSGI_TargetFrameTimeMs",
     "EFX_SSGI_Timer",
@@ -8340,7 +8339,7 @@
     },
     {
       "n": "EFX_SSGI_IndirectIntensity",
-      "d": "1.0"
+      "d": "1.5"
     },
     {
       "n": "EFX_SSGI_IndirectRadius",
@@ -8528,10 +8527,6 @@
     },
     {
       "n": "EFX_SSGI_SpecularOcclusion",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_SSGI_Spread",
       "d": "0.0"
     },
     {
@@ -11031,7 +11026,7 @@
   "metrics": {
     "totalPasses": 154,
     "totalSamplesPerPixel": 1265,
-    "estimatedAluWeight": 21240,
+    "estimatedAluWeight": 21247,
     "maxTechniqueSamplesPerPixel": 342
   }
 }

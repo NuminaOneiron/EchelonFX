@@ -1,1 +1,0 @@
-Approved structural-only golden refresh for restored SSIL controls, unified Gather Spread/Scatter, and depth-aware gather smoothness on work/echelonfx. Preserve performance baselines; regenerate structural inventory only after source, resource, compile and performance gates pass.
