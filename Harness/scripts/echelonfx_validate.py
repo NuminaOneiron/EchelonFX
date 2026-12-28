@@ -2347,9 +2347,11 @@ def validate(root: Path) -> dict[str, Any]:
     check("sampleUV.x <= halfTexel.x" in shadow_body
           and "sampleUV.y <= halfTexel.y" in shadow_body,
           "AO UV shadow march must stop at viewport bounds instead of reusing clamped border depth")
-    check("ao = 1.0 - baseVisibility * shadowVisibility;" in ao_source
-          and "ao *= rtOcclusionGate * lerp(1.0, shadowTerm, rtEmphasis);" not in ao_source,
-          "AO and directional shadow visibility must combine through a visibility-complement union")
+    check("aoRTGate = (aoActive && rtEnableResolved) ? rtEmphasis : 1.0;" in ao_source
+          and "shadowVisibility = lerp(1.0, shadowTerm, rtEmphasis);" in ao_source
+          and "float4(payload, region, shadowVisibility, aoRTGate)" in ao_source
+          and "float4 raw = float4(src.rgb * (1.0 - ao) * shadowVisibility, src.a);" in ao_source,
+          "AO and Shadow Casting must publish and composite independent contribution channels")
     check("rtBentAccum += rayDir * rayVisibility;" in ao_source
           and "bentBus = EFX_RT_OctEncode(stableBent);" in ao_source,
           "AO ray-traced bent-normal bus must incorporate primary-hemisphere visibility directions")
@@ -6277,7 +6279,10 @@ def validate(root: Path) -> dict[str, Any]:
             # bypass composites the untouched source by construction, and the
             # effect-specific diagnostic (view 6) keeps the full estimator so
             # its readout stays faithful at Strength 0.
-            check("const bool aoActive = (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) || debugMode == 6;" in src, f"{eid}: Strength 0 OR Intensity 0 must bypass the estimator through a uniform-coherent branch while the effect-specific diagnostic (6) keeps the full path (at Intensity 0 the applied estimate is provably zero - the GI/SSR uniform bypass contract)")
+            check("const bool aoWorkActive = aoActive || shadowActive;" in src
+                  and "const bool shadowActive = EFX_AO_Shadows" in src
+                  and "EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0;" in src,
+                  f"{eid}: Shadow Casting must have an activation gate independent of AO Strength/Intensity")
             # Three-pass contract: the estimate pass stores the payload and the
             # resolved region factor (the uniform-coherent Strength/Debug half
             # of the activity folds into the gate's presence factor), and the
@@ -6285,22 +6290,25 @@ def validate(root: Path) -> dict[str, Any]:
             # form verbatim for non-temporal configurations) through the shared
             # compositor with the stored region - so the Strength-0 output is
             # the untouched source in EVERY blend mode.
-            check("float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0));" in src,
+            check("float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoWorkActive ? 1.0 : 0.0));" in src,
                   f"{eid}: the region gate must fold the uniform-coherent activity half into the presence factor so the stored region is zero wherever the effect cannot contribute, and must consume the pre-sampled centerDepth (the DepthGateD form - the estimate pass already holds the pixel depth, the uv form would re-fetch the same texel)")
             check("float4 raw = float4(src.rgb * (1.0 - ao), src.a);" in src,
                   f"{eid}: the composite must reconstruct the raw layer from the stored payload (a zero payload multiplies nothing - bit-exact neutral output)")
             check("float payload = ao;" in src,
                   f"{eid}: all RT implementations route through the temporal chain now, so the estimate always stores the pre-Strength occlusion (the composite applies Strength uniformly - bit-identical to the former temporal-only pre-Strength store + non-temporal Strength-scaled store at default)")
-            check("if (aoActive && region > 0.0)" in src,
+            check("if (aoWorkActive && region > 0.0)" in src,
                   f"{eid}: the estimator must be region-gated (the composite provably discards the estimate outside the live region)")
-            check("EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0 && centerDepth < EFX_AO_SkyDepthThreshold()" in src, f"{eid}: the shadow march must be bypassed when shadow strength or distance is zero (the term would resolve to fully unshadowed)")
+            check("if (shadowActive && centerDepth < EFX_AO_SkyDepthThreshold())" in src
+                  and "shadowEdgeComplexity" in src
+                  and "samplingPolicyResolved, shadowEdgeComplexity, EFX_AO_FrameTimeMs" in src,
+                  f"{eid}: the independent shadow march must use its own enable/strength/distance gate and implementation-independent adaptive budget")
             # Shadow Casting group (Lighting overhaul): the SSVS-lineage
             # directional visibility march keeps its own group under a UNIQUE
             # name across the suite (same-name categories merge in the
             # ReShade UI). The march itself is unchanged.
             check('ui_category = "Shadow Casting"' in src and 'ui_category = "Screen-Space Shadows"' not in src,
                   f"{eid}: the directional shadow group must be named 'Shadow Casting' (a unique category name - same-name categories merge in the ReShade UI)")
-            check("float3(saturate(payload), shadowTerm," in src and "temporalSupport)" in src,
+            check("float3(saturate(diagnosticOcclusion), shadowTerm," in src and "temporalSupport)" in src,
                   f"{eid}: the effect-specific diagnostic slot must carry the applied occlusion, the shadow term and the temporal resample support (all RT implementations route through the temporal machinery now) - real intermediates, not synthesized data")
             # All RT implementations route through the temporal chain now (the
             # old impl-2/impl-6-only RESOLVE/STORE gating was removed to
@@ -6326,9 +6334,9 @@ def validate(root: Path) -> dict[str, Any]:
             # visibility march applies in both the ray-traced and the
             # deterministic paths, so shadows render even while Override Ray
             # Tracing (and the framework's global RT switch) are both off.
-            check("EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0 && centerDepth < EFX_AO_SkyDepthThreshold()" in src
-                  and "rtEnableResolved && EFX_AO_Shadows" not in src
-                  and "rtState.enabled && EFX_AO_Shadows" not in src,
+            check("if (shadowActive && centerDepth < EFX_AO_SkyDepthThreshold())" in src
+                  and "rtEnableResolved && shadowActive" not in src
+                  and "rtState.enabled && shadowActive" not in src,
                   f"{eid}: the screen-space shadow march must run in BOTH the ray-traced and the non-traced paths (the march gate reads only the Shadow Casting group's own controls - never the resolved ray-tracing enable - so screen-space shadows apply even while Override Ray Tracing is disabled)")
             # The primary group carries the user-specified literal name (the
             # The exact parent category spelling is part of the public UI;
