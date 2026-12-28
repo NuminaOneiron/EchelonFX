@@ -233,17 +233,21 @@ uniform int EFX_SSGI_Resolution < ui_category = "Global Illumination"; ui_label 
 
 uniform float EFX_SSGI_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Blend strength of the indirect lighting layer (the\n"
-        "composite opacity multiplier). 0 renders the effect\n"
-        "neutral in every blend mode: the estimator is bypassed and\n"
-        "the composite reconstructs the source image untouched."; > = 1.0;
+        "composite opacity multiplier). While the primary estimator\n"
+        "is enabled it also scales the Screen-Space Indirect\n"
+        "Lighting composite. 0 disables the primary estimator; with\n"
+        "Screen-Space Indirect Lighting off the composite reconstructs\n"
+        "the source image untouched."; > = 1.0;
 
 uniform float EFX_SSGI_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
         "Multiplier on the accumulated indirect radiance added to\n"
-        "the image. 0 renders the effect neutral in every blend\n"
-        "mode: the estimator is bypassed, the stored payload is\n"
-        "zero and the composite reconstructs the source image\n"
-        "untouched (the effect-specific diagnostic view keeps the\n"
-        "estimator for tuning)."; > = 0.25;
+        "the image. While the primary estimator is enabled it is\n"
+        "the master gain of the combined payload, so it also scales\n"
+        "Screen-Space Indirect Lighting. 0 disables the primary\n"
+        "estimator: with Screen-Space Indirect Lighting off the\n"
+        "composite reconstructs the source image untouched (the\n"
+        "effect-specific diagnostic view keeps the estimator for\n"
+        "tuning)."; > = 0.25;
 
 // Camera projection is independent of the Ray Tracing enable switch: both the
 // deterministic gather and the optional ray-traced estimator share one
@@ -325,10 +329,9 @@ uniform float EFX_SSGI_ContributionLimit < __UNIFORM_SLIDER_FLOAT1 ui_category =
 
 uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Adapts deterministic gathers, ray-traced GI and SSIL to\n"
-        "scene enclosure. Sky receivers and sky gather taps are\n"
-        "excluded; reduced-resolution reconstruction rejects sky\n"
-        "pixels before lifting nearby geometry. The classifier and\n"
-        "SSIL response are fully applied at 1; 0 disables adaptation."; > = 0.0;
+        "scene enclosure: the classifier and the SSIL response are\n"
+        "fully applied at 1; 0 disables the adaptation. Sky receivers\n"
+        "and sky gather taps are excluded at every value."; > = 0.0;
 
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather & Response"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -454,11 +457,11 @@ uniform float EFX_SSGI_HDRChromaPreservation < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "and avoids per-channel hue shifts; 0 keeps legacy RGB mapping."; > = 0.0;
 
 uniform float EFX_SSGI_BrightnessAdaptive < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Brightness Adaptive"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Brightness-adaptive sample count: darker receiver pixels\n"
-        "get MORE gather samples (inverse-brightness scaling)\n"
-        "because dark areas have the lowest signal-to-noise ratio\n"
-        "and benefit most from extra taps; bright areas already\n"
-        "carry strong signal and get fewer."; > = 0.0;
+        "Brightness-adaptive sample count (inverse-brightness\n"
+        "scaling): bright receiver pixels, which already carry strong\n"
+        "signal, get fewer gather samples while darker pixels keep the\n"
+        "full budget. The count never drops below 4 and never exceeds\n"
+        "the Quality budget, so it has no effect at Performance."; > = 0.0;
 
 // Light-Source Emitter Gather cluster (implementation-exclusive settings stay
 // inside the primary group under an inert radio text header, the established
@@ -625,8 +628,10 @@ uniform int EFX_SSGI_RTImplementation < ui_category = "Ray Tracing"; ui_label = 
 uniform float EFX_SSGI_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Local override for the shared Ray Tracing reach multiplier.\n"
         "It scales both the primary and secondary segments of Two-Bounce\n"
-        "Path Tracing. Applies only while Override Ray Tracing is enabled;\n"
-        "otherwise the Framework's shared value is inherited."; > = 1.0;
+        "Path Tracing and the reach of Screen-Space Indirect Lighting.\n"
+        "Applies only while Override Ray Tracing is enabled (or the\n"
+        "Framework is off); otherwise the Framework's shared value is\n"
+        "inherited."; > = 1.0;
 
 uniform int EFX_SSGI_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
         "Off keeps primary and secondary path samples frame-stable.\n"
@@ -853,7 +858,9 @@ uniform int EFX_SSGI_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_
         "contract (Normal, Split Screen A/B against the\n"
         "framework-captured pristine frame, Raw Effect, Absolute\n"
         "Difference, Signed Contribution and the Depth Buffer layer\n"
-        "view).";  ui_category_closed = 1;> = 0;
+        "view); 6 shows the indirect radiance / gather weights, 7 the\n"
+        "Indoor/Outdoor classifier and 8-10 preview the Debanding &\n"
+        "Dithering systems.";  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------
 // Oklab encode/decode for the Oklab Distance Attenuation control is delegated
@@ -1231,11 +1238,8 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
                                 previousRadius *= 1.15;
 
                             // Match radiance history's frame-time-normalized History Weight response.
-                            const float frameTimeMs = (EFX_SSGI_FrameTimeMs > 0.0)
-                                ? EFX_SSGI_FrameTimeMs : 16.6667;
-                            const float frameScale = clamp(frameTimeMs / 16.6667, 0.25, 4.0);
                             const float historyWeight = min(
-                                pow(abs(saturate(EFX_SSGI_HistoryWeight)), frameScale), 0.95);
+                                EFX_TimeNormalizedHistoryWeight(saturate(EFX_SSGI_HistoryWeight), EFX_SSGI_FrameTimeMs), 0.95);
                             float feedbackCeiling = historyWeight * saturate(EFX_SSGI_CameraResponse);
                             if (positionSpace == 3)
                                 feedbackCeiling *= EFX_CameraProjection_MotionWeightedFactor(
@@ -1613,8 +1617,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // gather's Depth Falloff in open areas; at IndoorOutdoor = 0 they
         // are 1.0 (bit-identical, no-op).
         float giIndoor = EFX_IndoorFactor(centerDepth, float4(giDl, giDr, giDu, giDd));
-        const float4 opennessState = tex2Dlod(
-            EFX_SSGI_EnvironmentStatePoint, float4(0.5, 0.5, 0.0, 0.0));
+        float4 opennessState = 0.0.xxxx;
+        [branch] if (EFX_SSGI_IndoorOutdoor > 0.0)
+            opennessState = tex2Dlod(EFX_SSGI_EnvironmentStatePoint, float4(0.5, 0.5, 0.0, 0.0));
         const bool opennessFresh = opennessState.a > 0.5
             && abs(opennessState.g - EFX_FrameTag(EFX_SSGI_FrameCount)) < 0.25
             && abs(opennessState.b - EFX_FrameEpoch(EFX_SSGI_FrameCount)) < 0.25;
@@ -2565,6 +2570,12 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
     // accumulator is a sum of nonnegative products for real (non-negative)
     // backbuffer content, so the skipped add is exactly +0.0 and the payload
     // (and the diagnostic's readout of it) is bit-identical.
+    // The deterministic gather runs whenever the receiver region is live
+    // (Screen-Space Indirect Lighting keeps it alive for its shared ring), so
+    // an inactive primary estimator must not leak its radiance into the
+    // payload: zero it before the SSIL term is added. Debug view 6 keeps it.
+    if (!giEstimatorActive && debugMode != 6)
+        indirect = 0.0.xxx;
     if (ssilActive)
     {
         // Emphasis and hemisphere frame from the shared estimator geometry
@@ -2655,7 +2666,7 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
                 // to 1.0 there so every validated hit contributes at full
 
                 float normalWeight = 1.0;
-                if (quality >= 1)
+                if (quality >= 1 && EFX_SSGI_IndirectNormalInfluence > 0.0)
                 {
                     float2 hpx = ReShade::PixelSize;
                     float2 huv = EFX_ClampUV(march.uv);
@@ -3143,10 +3154,11 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         && EFX_SSGI_HistoryWeight > 0.0;
     const bool temporalHistoryActive = deterministicGatherHistory
         || (rtEnableResolved && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4));
-    float3 storedPayload = (temporalHistoryActive
-                            && EFX_SSGI_HistoryWeight > 0.0 && stored.a > 0.0 && debugMode != 6)
-        ? EFX_RT_TemporalStoreClamp(stored.rgb, uv, EFX_SSGI_TemporalPoint, EFX_SSGI_HistoryClamp)
-        : stored.rgb;
+    float3 storedPayload = stored.rgb;
+    [branch]
+    if (temporalHistoryActive && EFX_SSGI_HistoryWeight > 0.0
+        && stored.a > 0.0 && debugMode != 6)
+        storedPayload = EFX_RT_TemporalStoreClamp(stored.rgb, uv, EFX_SSGI_TemporalPoint, EFX_SSGI_HistoryClamp);
     float tag = EFX_FrameTag(EFX_SSGI_FrameCount);
     // Diagnostic frames invalidate the store: their payload slots carry the
     // view-6 intermediates, not the accumulation payload. The negative tag
