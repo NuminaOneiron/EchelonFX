@@ -471,22 +471,18 @@ uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "can also pass the threshold."; > = 0.3;
 
 
-// Indirect Lighting group (the linear-trace SSIL lineage): a depth-aware
-// color gather that estimates one-bounce indirect light from nearby surfaces.
-// Positioned directly below the Global Illumination group the
-// SSIL sub-stage is part of the same indirect pipeline and runs alongside the
-// main SSGI implementation (requires the main SSGI stage to be active:
-// Intensity > 0 or a GI diagnostic view). Off by default; when enabled the
-// contribution is added to the indirect layer.
+// Indirect Lighting group (the linear-trace SSIL lineage): an independent
+// depth-aware one-bounce color gather. It shares the GI camera, quality and
+// depth services, but does not require the primary GI estimator to be active
+// and is not dispatched by the GI Implementation selector.
 
 uniform bool EFX_SSGI_UseIndirectLighting < ui_category = "Indirect Lighting"; ui_label = "Enable Screen-Space Indirect Lighting"; ui_tooltip =
         "Toggle the screen-space indirect lighting sub-stage: a\n"
         "depth-aware color gather that estimates one-bounce\n"
-        "indirect lighting from nearby surfaces. When enabled, the\n"
-        "indirect lighting contribution is added to the indirect\n"
-        "layer alongside the main SSGI implementation (requires the\n"
-        "main SSGI Intensity above 0 or a GI diagnostic view to\n"
-        "activate the stage).";  ui_category_closed = 1;> = false;
+        "indirect lighting from nearby surfaces. It runs independently\n"
+        "of the primary GI Implementation and remains active when\n"
+        "primary GI Strength or Intensity is zero. It shares the GI\n"
+        "camera projection, depth range and Quality settings.";  ui_category_closed = 1;> = false;
 
 uniform float EFX_SSGI_IndirectIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Indirect Intensity"; ui_min = 0.0; ui_max = 5.0; ui_step = 0.05; ui_tooltip =
         "Strength of the indirect lighting contribution: how much\n"
@@ -1496,26 +1492,15 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     if (depthState.usable)
     {
     float centerDepth = EFX_SampleDepth(uv);
-    // Region-first gather gating: the composite fades the raw layer back
-    // toward the source by the stored region factor in every blend mode, so
-    // wherever the gate is zero (the sky far plane, pixels outside the
-    // selected depth range, or the uniform-coherent Intensity-0 bypass) the
-    // estimate is provably discarded and skipped. The gate consumes the
-    // receiver depth already sampled for the estimator through the
-    // bit-identical pre-sampled-depth form (EFX_Kernel_DepthGateD) instead of
-    // re-fetching the same texel inside the uv-form gate. The uniform half of
-    // the estimator activity (Intensity 0 without the diagnostic view) folds
-    // into the presence factor, so the stored region factor is exactly the
-    // factor the composite applies - zero whenever the effect cannot
-    // contribute, which keeps the composite neutral in every blend mode.
-    // Early-Bypass: present — Strength <= 0 (or Intensity <= 0) folds into
-    // giUniformActive = 0; the region factor becomes zero and the giActive
-    // branch below never enters, so the gather, the ray-traced estimator,
-    // the SSIL sub-stage and the backbuffer fetch are all skipped for those
-    // pixels (bit-identical fast path to the source through the composite's
-    // zero-region gate; debug 6 keeps the estimator alive through the
-    // exemption). The strength-zero gate is uniform-coherent (per draw).
-    const float giUniformActive = (EFX_SSGI_Intensity > 0.0 && EFX_SSGI_Strength > 0.0 || debugMode == 6) ? 1.0 : 0.0;
+    // Primary GI and SSIL have independent activation gates. The shared
+    // receiver region remains live whenever either feature can contribute,
+    // while the Implementation selector controls only the primary estimator.
+    // Diagnostic view 6 deliberately keeps the primary estimator available.
+    const bool giEstimatorActive =
+        (EFX_SSGI_Intensity > 0.0 && EFX_SSGI_Strength > 0.0) || debugMode == 6;
+    const bool ssilActive =
+        EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0;
+    const float giUniformActive = (giEstimatorActive || ssilActive) ? 1.0 : 0.0;
     // The shared RT contract treats depths at or beyond SKY_Z as background.
     // The old 0.99999 cutoff admitted near-far-plane sky pixels as receivers.
     const float geoPresence = (centerDepth < EFX_RT_SKY_Z) ? 1.0 : 0.0;
@@ -1528,7 +1513,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     // ray implementation. Keep the two availability flags separate so a
     // deterministic gather may move without reading GI history.
     const bool giSpatialFlowNeeded = positionSpace != 0;
-    const bool giTemporalFlowNeeded = rtEnableResolved
+    const bool giTemporalFlowNeeded = giEstimatorActive && rtEnableResolved
         && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3 || EFX_SSGI_RTImplementation == 4)
         && EFX_SSGI_HistoryWeight > 0.0;
     if (giActive && EFX_SSGI_CameraResponse > 0.0
@@ -1662,7 +1647,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // documented convergence exception).
         //
         int primaryRTWork = 0;
-        if (rtEnableResolved && centerDepth < EFX_RT_SKY_Z)
+        if (giEstimatorActive && rtEnableResolved && centerDepth < EFX_RT_SKY_Z)
         {
             // ---------------------------------------------------------------
             // Ray-traced indirect estimator (shared contract,
@@ -2188,7 +2173,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // = 0 rtEmphasis is 1.0 (bit-identical, no-op multiply).
             indirect *= rtEmphasis;
         }
-        else
+        else if (giEstimatorActive)
         {
         // Deterministic gather: the six deterministic implementations are technically
         // distinct parameterizations of one shared hemisphere-projected,
@@ -2569,12 +2554,9 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
         }
     // Screen-Space Indirect Lighting (the SSIL lineage): a hemisphere ray
     // march that estimates one-bounce indirect light by tracing cosine-
-    // distributed rays from the receiver and gathering the first-hit color
-    // along each ray. The linear-trace SSIL reference methodology: hemisphere
-    // rays with first-hit color gather, distance attenuation, and color bleed.
-    // Quality-scaled ray/step counts for practical real-time performance.
-    // Lives inside the giActive scope so it shares the hoisted estimator
-    // geometry (the SSIL gate re-derives as giActive here).
+    // distributed rays from the receiver and gathering the first-hit color.
+    // It shares receiver geometry with primary GI when both are enabled, but
+    // its independent gate also runs with the primary estimator disabled.
     // Neutral bypass (uniform-coherent): the SSIL contribution is multiplied
     // by EFX_SSGI_IndirectIntensity at the accumulation below, so at 0 the
     // entire 4-16 ray x 6-20 step march is dead work (the tooltip's "0 = no
@@ -2583,7 +2565,7 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
     // accumulator is a sum of nonnegative products for real (non-negative)
     // backbuffer content, so the skipped add is exactly +0.0 and the payload
     // (and the diagnostic's readout of it) is bit-identical.
-    if (EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0)
+    if (ssilActive)
     {
         // Emphasis and hemisphere frame from the shared estimator geometry
         // hoisted above (the SSIL reference reconstructs normals via cross
@@ -2828,9 +2810,10 @@ float4 EFX_SSGI_BuildDepthGuideQuarter(float4 pos, float2 uv)
 bool EFX_SSGI_EstimatorBypassed()
 {
     bool bypassed = false;
-    // Preserve the active path's no-control-fetch fast path. View 6 still
-    // keeps the neutral estimator visible for diagnostics.
-    if (!(EFX_SSGI_Strength > 0.0 && EFX_SSGI_Intensity > 0.0))
+    // Either feature keeps the shared estimate/reconstruction passes alive.
+    // When neither is active, resolve the Framework diagnostic exemption.
+    if (!((EFX_SSGI_Strength > 0.0 && EFX_SSGI_Intensity > 0.0)
+        || (EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0)))
     {
         const float4 fw0 = EFX_Kernel_Texel(0);
         const float4 fw2 = EFX_Kernel_Texel(2);
@@ -3058,16 +3041,21 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // the dark-to-mid transition, and is neutral when Gather Spread is zero.
     float spreadBoost = 1.0 + 1.2 * saturate(EFX_SSGI_GatherSpread) * (1.0 - smoothstep(0.2, 0.6, srcLuma));
     payload *= spreadBoost;
-    float4 raw = float4(src.rgb + albedoConf * payload * EFX_SSGI_Intensity, src.a);
-    // Shared compositing scopes artistic blend modes to GI presence and
-    // scales local grain once for Normal blending. User opacity remains
-    // unchanged; Strength is applied once to the composite opacity because
-    // the raw layer carries the full-strength indirect-light result.
-    float giPresence = saturate(EFX_Luma(payload) * EFX_SSGI_Intensity * 4.0);
+    // Primary GI Strength/Intensity remain the primary estimator's controls.
+    // When only SSIL is active, treat those parent controls as identity values
+    // so they cannot suppress the independently enabled Indirect Lighting.
+    const bool primaryGIEnabled =
+        EFX_SSGI_Strength > 0.0 && EFX_SSGI_Intensity > 0.0;
+    const float giIntensityScale = primaryGIEnabled ? EFX_SSGI_Intensity : 1.0;
+    const float giStrengthScale = primaryGIEnabled ? EFX_SSGI_Strength : 1.0;
+    float4 raw = float4(src.rgb + albedoConf * payload * giIntensityScale, src.a);
+    // Shared compositing still supplies blend mode and user opacity. Primary
+    // GI Strength/Intensity become identity factors for SSIL-only frames.
+    float giPresence = saturate(EFX_Luma(payload) * giIntensityScale * 4.0);
     float effectiveOpacity, effectiveRegion, grainPresence;
     EFX_CompositeScoping(blendMode, opacity, region, giPresence,
                          effectiveOpacity, effectiveRegion, grainPresence);
-    effectiveOpacity = saturate(effectiveOpacity * EFX_SSGI_Strength);
+    effectiveOpacity = saturate(effectiveOpacity * giStrengthScale);
     // Local film grain (Override Film Grain contract): when the override is
     // ON, the shared EFX_Grain_Apply family rides the GI output, so the
     // grain lands only where the indirect light actively contributes; the

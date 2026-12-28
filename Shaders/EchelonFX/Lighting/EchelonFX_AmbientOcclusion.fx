@@ -436,11 +436,11 @@ uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambie
 // scope note in the file header for why it is hosted here under a unique name).
 
 uniform bool EFX_AO_Shadows < ui_category = "Shadow Casting"; ui_label = "Enable Screen-Space Shadows"; ui_tooltip =
-        "Marches toward a screen-space light direction and darkens\n"
-        "pixels occluded in depth, like an inverted god-ray layer.\n"
-        "Depth-relative weighting and adjustable penumbra widen\n"
-        "occluder edges realistically; this sees only\n"
-        "depth-buffer-visible geometry and is not a shadow map.\n"
+        "Independent directional shadow pass; it runs when AO is\n"
+        "disabled and does not depend on the selected AO\n"
+        "Implementation. It uses visible depth only and is not a\n"
+        "shadow map. Quality and depth-range settings remain shared\n"
+        "with the Ambient Occlusion effect.\n"
         "";  ui_category_closed = 1;> = false;
 uniform float EFX_AO_ShadowDirectionX < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Light Direction X"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Horizontal component of the screen-space direction the\n"
@@ -464,9 +464,9 @@ uniform float EFX_AO_ShadowDistance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sha
         "marched distance.\n"
         ""; > = 0.05;
 uniform float EFX_AO_ShadowStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Shadow Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "How strongly occluded pixels darken. 0 bypasses the shadow\n"
-        "march entirely (the term resolves to fully unshadowed at\n"
-        "no sampling cost).\n"
+        "How strongly occluded pixels darken, independently of AO\n"
+        "Strength, Intensity and Implementation. 0 bypasses the\n"
+        "shadow march entirely (fully unshadowed, no sampling cost).\n"
         ""; > = 0.6;
 uniform float EFX_AO_Penumbra < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Penumbra Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Simulated penumbra: per-step march offsets widen\n"
@@ -1676,13 +1676,14 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         float2(0.2588190, 0.9659258), float2(-0.2588190, 0.9659258),
         float2(-0.9659258, -0.2588190), float2(0.9659258, -0.2588190)
     };
-    // Contribution is neutral when either Strength or Intensity is zero.
-    // In that state the estimate payload remains zero, the bent-normal bus
-    // publishes its no-data sentinel, and the composite's region factor
-    // suppresses all contribution without changing the source image.
-    // Diagnostic view 6 is the deliberate exception: it keeps the estimator
-    // active so intermediate AO data remains inspectable.
-    const bool aoActive = (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) || debugMode == 6;
+    // AO and directional shadows have independent activation gates. The
+    // shared receiver region remains live when either can contribute;
+    // diagnostic view 6 also keeps the AO estimator available for inspection.
+    const bool aoActive =
+        (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) || debugMode == 6;
+    const bool shadowActive = EFX_AO_Shadows
+        && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0;
+    const bool aoWorkActive = aoActive || shadowActive;
     // Bent-normal bus payload (the Lighting-family cross-effect bus): the
     // no-data sentinel by default; GTAO arc-integral estimators publish their
     // least-occluded arc direction, while ray-traced estimators publish a
@@ -1704,13 +1705,14 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     // uv form would (bit-identical - identical clamp and linearization -
     // one depth fetch saved per pixel in every non-collapsed configuration,
     // the same pattern the SSGI/VolumetricFog/DepthOfField estimates use).
-    float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0));
+    float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoWorkActive ? 1.0 : 0.0));
     // Non-View spaces consume Framework flow for spatial placement even
     // when the deterministic AO estimator has no temporal history. Reuse
     // the same vector if a ray-traced temporal consumer is also active.
     const bool aoSpatialFlowNeeded = positionSpace != 0;
-    const bool aoTemporalFlowNeeded = rtEnableResolved && EFX_AO_HistoryWeight > 0.0;
-    if (aoActive && region > 0.0 && EFX_AO_CameraResponse > 0.0
+    const bool aoTemporalFlowNeeded = aoActive && rtEnableResolved
+        && EFX_AO_HistoryWeight > 0.0;
+    if (aoWorkActive && region > 0.0 && EFX_AO_CameraResponse > 0.0
         && (aoSpatialFlowNeeded || aoTemporalFlowNeeded)
         && EFX_Motion_Published(EFX_AO_FrameCount))
     {
@@ -1723,13 +1725,15 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         && EFX_Motion_Confidence(aoTemporalMotion) >= aoMotionThreshold;
     float ao = 0.0;
     float shadowTerm = 1.0;
+    float shadowVisibility = 1.0;
+    float aoRTGate = 1.0;
     // Temporal resample support for the effect-specific diagnostic.
 
     float temporalSupport = 0.0;
     // Adaptive complexity is derived inside whichever estimator runs; the
     // shadow march below reuses it, so it lives at this scope.
     float edgeComplexity = 1.0;
-    if (aoActive && region > 0.0)
+    if (aoWorkActive && region > 0.0)
     {
 
         // Resolve projection lazily: the RT sky fast path does not need
@@ -1749,6 +1753,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         float2 px = ReShade::PixelSize;
         float dl = 0.0, dr = 0.0, du = 0.0, dd = 0.0;
         if (EFX_AO_IndoorOutdoor > 0.0 || rtEnableResolved || positionSpace == 1
+            || (shadowActive && (samplingPolicyResolved == 1 || samplingPolicyResolved == 3))
             || (EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8)
             || EFX_AO_Implementation == 9)
         {
@@ -1765,6 +1770,16 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                                            max(abs(centerDepth - du), abs(centerDepth - dd)));
                 edgeComplexity = saturate(hbaoDepthRange * 32.0);
             }
+        }
+        // Shadow Casting uses its own edge-complexity signal, independent
+        // of the selected AO Implementation's footprint and sample schedule.
+        float shadowEdgeComplexity = 1.0;
+        if (shadowActive && (samplingPolicyResolved == 1 || samplingPolicyResolved == 3))
+        {
+            const float shadowDepthRange = max(
+                max(abs(centerDepth - dl), abs(centerDepth - dr)),
+                max(abs(centerDepth - du), abs(centerDepth - dd)));
+            shadowEdgeComplexity = saturate(shadowDepthRange * 32.0);
         }
         // Camera Movement Response drives both camera movement and the
         // multi-baseline cursor-plane refinement. Receiver-Tangent obtains
@@ -1831,7 +1846,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
             indoor *= (1.0 - openness);
         }
         float rtEmphasis = lerp(1.0, indoor, EFX_AO_IndoorOutdoor);
-        if (rtEnableResolved)
+        if (aoActive && rtEnableResolved)
         {
             // ---------------------------------------------------------------
             // Ray-traced occlusion estimator (shared contract,
@@ -2274,7 +2289,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                 }
             }
         }
-        else
+        else if (aoActive)
         {
             // reference deterministic gather ladder: 4/8/12/16 samples (was 4/6/8/12).
             // The denser kernel at the higher tiers reduces per-pixel variance
@@ -2641,16 +2656,17 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         // both degenerate settings resolve to the fully-unshadowed 1.0 the
         // initialization already holds. Skipping keeps every configuration that
         // cannot darken bit-exact while removing the 4-16 march taps.
-        if (EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0 && centerDepth < EFX_AO_SkyDepthThreshold())
+        if (shadowActive && centerDepth < EFX_AO_SkyDepthThreshold())
         {
             // Shadow marching uses its own quality ladder (4/8/12/16), routes
             // through the shared adaptive policy, and stays clamped to 16 taps.
             int shadowRequested = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));
             int shadowCount = EFX_AdaptiveSampleCount(shadowRequested, min(4, shadowRequested),
-                samplingPolicyResolved, edgeComplexity, EFX_AO_FrameTimeMs,
+                samplingPolicyResolved, shadowEdgeComplexity, EFX_AO_FrameTimeMs,
                 asTargetMs, asMinRatio);
-            // The optional view-space core shares this estimator's quality
-            // ladder, adaptive-sampling policy and resolved Ray Length.
+            // The shadow budget uses its own fixed depth ring, so the selected
+            // AO Implementation cannot change the directional shadow samples.
+            // The optional view-space core still shares camera and RT settings.
             if (EFX_AO_ShadowMarchCore == 0)
                 shadowTerm = EFX_AO_ShadowTerm(aoSpatialUV, centerDepth, min(shadowCount, 16));
             else
@@ -2670,30 +2686,25 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         // A neutral shadowTerm of 1.0 leaves AO unchanged. Indoor/outdoor
         // adaptation independently attenuates RT AO and blends directional
         // shadow visibility back toward fully lit in open areas.
-        float rtOcclusionGate = rtEnableResolved ? rtEmphasis : 1.0;
-        float baseVisibility = 1.0 - saturate(ao * rtOcclusionGate);
-        float shadowVisibility = lerp(1.0, shadowTerm, rtEmphasis);
-        ao = 1.0 - baseVisibility * shadowVisibility;
+        aoRTGate = (aoActive && rtEnableResolved) ? rtEmphasis : 1.0;
+        shadowVisibility = lerp(1.0, shadowTerm, rtEmphasis);
     }
     // Every estimator publishes pre-Strength occlusion. The composite applies
     // Strength once, so temporal history remains independent of display strength.
     float payload = ao;
 
-    // View 6 stores real intermediate data: occlusion in R, directional
-    // shadow visibility in G and the actual temporal resample support in B.
-    // The extra channel is present in the RGBA16F handoff, not synthesized
-    // by the composite.
+    // View 6 reports combined visible occlusion in R, raw directional shadow
+    // visibility in G and actual temporal support in B.
+    const float diagnosticOcclusion = 1.0
+        - (1.0 - saturate(payload * aoRTGate)) * shadowVisibility;
     float3 diagnostic = (debugMode == 6)
-        ? float3(saturate(payload), shadowTerm, temporalSupport)
+        ? float3(saturate(diagnosticOcclusion), shadowTerm, temporalSupport)
         : saturate(payload).xxx;
-    // RGBA16F handoff layout: R stores occlusion and G stores the active
-    // region. Diagnostic frames store occlusion, shadow visibility and
-    // temporal support in RGB; the store pass invalidates diagnostic history.
-    // Keep these channels explicit so the composite never treats occlusion
-    // as the region mask.
+    // RGBA16F handoff: R = AO payload, G = active region,
+    // B = independent shadow visibility, A = RT-only AO emphasis.
     payloadOut = (debugMode == 6)
         ? float4(diagnostic, 0.0)
-        : float4(payload, region, 0.0, 0.0);
+        : float4(payload, region, shadowVisibility, aoRTGate);
     bentOut = bentBus;
 
 }
@@ -2776,7 +2787,10 @@ float4 EFX_AO_BuildDepthGuideQuarter(float4 pos, float2 uv)
 bool EFX_AO_EstimatorBypassed()
 {
     bool bypassed = false;
-    if (!(EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0))
+    // Keep reduced/full estimate passes alive when Shadow Casting is enabled.
+    if (!((EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0)
+        || (EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0
+            && EFX_AO_ShadowDistance > 0.0)))
     {
         const float4 fw0 = EFX_Kernel_Texel(0);
         const float4 fw2 = EFX_Kernel_Texel(2);
@@ -3063,6 +3077,10 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     }
     float2 stored = stored4.rg;
     float payload = stored.r;
+    // R/G retain temporal AO payload and region. B/A carry independent
+    // shadow visibility and RT-only AO emphasis for this output pixel.
+    const float shadowVisibility = saturate(stored4.b);
+    const float aoRTGate = saturate(stored4.a);
     // Spatial filter: smooth the raw RT estimate to reduce stochastic noise
     // The region factor the estimate pass resolved (depth range x presence x
     // the uniform-coherent Strength/Debug activity). Extracted before the
@@ -3085,7 +3103,7 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     }
     // Temporal and deterministic paths share a pre-Strength occlusion
     // payload. Apply Strength once here before the remaining response controls.
-    float ao = saturate(payload * EFX_AO_Strength);
+    float ao = saturate(payload * aoRTGate * EFX_AO_Strength);
     // Scene luminance protection (the uber-RT lineage): reduce the
     // occlusion term in extreme-luminance regions so AO does not over-darken
     // already-dark scenes (crushed blacks) or already-bright highlights
@@ -3112,14 +3130,12 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // At the default 1.0 this is bit-identical (no-op multiply). Applied after
     // the shaping passes so it scales the final occlusion magnitude.
     ao = saturate(ao * EFX_AO_Intensity);
-    // The bypass path composites the untouched source by construction (a
-    // zero payload multiplies nothing); the active path is src.rgb * (1 - ao)
-    // as before.
-    float4 raw = float4(src.rgb * (1.0 - ao), src.a);
-    // AO presence scopes artistic blend modes and local grain without
-    // changing user opacity. The shared compositing helper applies presence
-    // once to the blend region and scales grain only for Normal blending.
-    float aoPresence = saturate(ao * 4.0);
+    // AO Strength/Intensity shape only the AO payload. Shadow visibility is
+    // composited independently, so Shadow Casting still works with AO disabled.
+    float4 raw = float4(src.rgb * (1.0 - ao) * shadowVisibility, src.a);
+    // Either contribution can establish the active region for blending and
+    // local grain. AO and Shadow Casting remain independent source terms.
+    float aoPresence = saturate(max(ao * 4.0, (1.0 - shadowVisibility) * 4.0));
     float effectiveOpacity, effectiveRegion, grainPresence;
     EFX_CompositeScoping(blendMode, opacity, region, aoPresence,
                          effectiveOpacity, effectiveRegion, grainPresence);
