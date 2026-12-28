@@ -2351,6 +2351,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             < shaft_resolve_ps_body.find("EFX_SampleDepth(texcoord)")
         and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_resolve_ps_body
         and "const bool depthNeeded = EFX_AL_ShaftOcclusionThickness > 0.0" in shaft_resolve_ps_body
+        and "abs(EFX_AL_ShaftAnisotropy) > 1.0e-5" in shaft_resolve_ps_body
+        and "EFX_AL_ShaftExtinction > 0.0" in shaft_resolve_ps_body
+        and "abs(EFX_AL_ShaftAnisotropy) > 1.0e-5" in shaft_coarse_body
+        and "EFX_AL_ShaftExtinction > 0.0" in shaft_coarse_body
         and "if (depthNeeded)" in shaft_resolve_ps_body,
         "Half-resolution shaft resolve must bypass inactive shafts and fetch receiver depth only for active depth consumers",
     )

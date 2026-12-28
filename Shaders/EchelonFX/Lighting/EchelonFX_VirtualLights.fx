@@ -2461,8 +2461,12 @@ void EFX_VL_EvaluateLight(
                     shaftsBrightPass, shaftsThreshold, shaftsSoftKnee,
                     shaftTrackingStrength, shaftTrackingStability,
                     shaftTrackingRadius, shaftTrackingSmoothing, qualityLadder);
+            const float shaftSourceDepth =
+                (shaftSourceMode == 1
+                 && (abs(shaftsAnisotropy) > 1.0e-5 || shaftsExtinction > 0.0))
+                ? EFX_SampleDepth(shaftSourceUV) : lz;
             const float3 shaftRadiance = EFX_VL_LightShaftField(
-                uv, pixelDepth, shaftSourceUV, lz, color, shaftSource,
+                uv, pixelDepth, shaftSourceUV, shaftSourceDepth, color, shaftSource,
                 shaftsCurve, shaftsNearDepthFloor, shaftsAnisotropy,
                 shaftsExtinction, qualityLadder, frameworkActive,
                 frameworkFov, fovSource, customFov, fovAxis,

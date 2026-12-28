@@ -3439,7 +3439,9 @@ void EFX_AL_ShaftCoarsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD,
     float sourceDepth = 1.0;
     if (EFX_AL_ShaftOcclusionThickness > 0.0
         || EFX_AL_ShaftClarity > 0.0
-        || EFX_AL_ShaftHighlightBloom > 0.0)
+        || EFX_AL_ShaftHighlightBloom > 0.0
+        || abs(EFX_AL_ShaftAnisotropy) > 1.0e-5
+        || EFX_AL_ShaftExtinction > 0.0)
         sourceDepth = EFX_SampleDepth(texcoord);
     coarseOut = float4(sourceWeight, sourceDepth, sceneLuma, flareSignal);
 }
@@ -3550,7 +3552,9 @@ void EFX_AL_ShaftResolvePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD
     // Depth is needed only by shaft occlusion or the edge-highlight response.
     const bool depthNeeded = EFX_AL_ShaftOcclusionThickness > 0.0
         || EFX_AL_ShaftClarity > 0.0
-        || EFX_AL_ShaftHighlightBloom > 0.0;
+        || EFX_AL_ShaftHighlightBloom > 0.0
+        || abs(EFX_AL_ShaftAnisotropy) > 1.0e-5
+        || EFX_AL_ShaftExtinction > 0.0;
     float receiverDepth = 1.0;
     if (depthNeeded)
         receiverDepth = EFX_SampleDepth(texcoord);

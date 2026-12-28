@@ -1697,6 +1697,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "const float animationResponse = animInt / max(animationBaseIntensity, EFX_EPSILON);" in evaluate_body
                 and "spatial > 1.0e-4 || shaftsActive || highlightsActive" in evaluate_body
                 and "shaftRadiance * (shaftVisibility * shaftsIntensity * shaftTrackingStrength)" in evaluate_body
+                and "const float shaftSourceDepth" in evaluate_body
+                and "EFX_SampleDepth(shaftSourceUV)" in evaluate_body
                 and "EFX_VL_LightShaftField(" in evaluate_body
                 and "presenceOut = max(presenceOut, saturate(EFX_Luma(shaftContribution)));" in evaluate_body
                 and "const float3 independentHighlight = color" in evaluate_body
