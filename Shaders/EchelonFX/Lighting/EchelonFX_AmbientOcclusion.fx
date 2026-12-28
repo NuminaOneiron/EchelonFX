@@ -1730,8 +1730,8 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     // Temporal resample support for the effect-specific diagnostic.
 
     float temporalSupport = 0.0;
-    // Adaptive complexity is derived inside whichever estimator runs; the
-    // shadow march below reuses it, so it lives at this scope.
+    // AO estimators resolve their own edge-complexity measure. The separate
+    // Shadow Casting budget is derived from the fixed cardinal depth ring.
     float edgeComplexity = 1.0;
     if (aoWorkActive && region > 0.0)
     {
@@ -1752,10 +1752,11 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         // is active.
         float2 px = ReShade::PixelSize;
         float dl = 0.0, dr = 0.0, du = 0.0, dd = 0.0;
-        if (EFX_AO_IndoorOutdoor > 0.0 || rtEnableResolved || positionSpace == 1
+        if (EFX_AO_IndoorOutdoor > 0.0 || (aoActive && rtEnableResolved)
+            || positionSpace == 1
             || (shadowActive && (samplingPolicyResolved == 1 || samplingPolicyResolved == 3))
-            || (EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8)
-            || EFX_AO_Implementation == 9)
+            || (aoActive && ((EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8)
+                             || EFX_AO_Implementation == 9)))
         {
             dl = EFX_SampleDepth(uv - float2(px.x, 0));
             dr = EFX_SampleDepth(uv + float2(px.x, 0));
@@ -2680,12 +2681,10 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                                                         cameraTanV, cameraTanH, rtState.rayLength);
             }
         }
-        // Physical payload: AO is an occlusion signal, while shadowTerm is
-        // light visibility. Combine their visibility complements below,
-        // before the composite applies artistic Strength exactly once.
-        // A neutral shadowTerm of 1.0 leaves AO unchanged. Indoor/outdoor
-        // adaptation independently attenuates RT AO and blends directional
-        // shadow visibility back toward fully lit in open areas.
+        // AO temporal payload and directional shadow visibility stay separate:
+        // AO's RT emphasis is carried only in aoRTGate, while Shadow Casting
+        // applies the shared outdoor emphasis to its independent visibility.
+        // A neutral shadowTerm of 1.0 leaves the shadow contribution unchanged.
         aoRTGate = (aoActive && rtEnableResolved) ? rtEmphasis : 1.0;
         shadowVisibility = lerp(1.0, shadowTerm, rtEmphasis);
     }

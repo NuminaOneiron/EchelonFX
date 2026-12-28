@@ -6294,7 +6294,7 @@ def validate(root: Path) -> dict[str, Any]:
             # the untouched source in EVERY blend mode.
             check("float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoWorkActive ? 1.0 : 0.0));" in src,
                   f"{eid}: the region gate must fold the uniform-coherent activity half into the presence factor so the stored region is zero wherever the effect cannot contribute, and must consume the pre-sampled centerDepth (the DepthGateD form - the estimate pass already holds the pixel depth, the uv form would re-fetch the same texel)")
-            check("float4 raw = float4(src.rgb * (1.0 - ao), src.a);" in src,
+            check("float4 raw = float4(src.rgb * (1.0 - ao) * shadowVisibility, src.a);" in src,
                   f"{eid}: the composite must reconstruct the raw layer from the stored payload (a zero payload multiplies nothing - bit-exact neutral output)")
             check("float payload = ao;" in src,
                   f"{eid}: all RT implementations route through the temporal chain now, so the estimate always stores the pre-Strength occlusion (the composite applies Strength uniformly - bit-identical to the former temporal-only pre-Strength store + non-temporal Strength-scaled store at default)")
