@@ -339,8 +339,10 @@ uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Il
         "the same radius to a view-space ray reach at the receiver,\n"
         "scaled by its Ray Length setting."; > = 0.02;
 
-// Gather response modifiers. They alter attenuation or temporal blending,
-// never the current sample directions. Zero disables each modifier.
+// Gather controls are neutral at zero: Spread scales reach and dark-region
+// response; Scatter changes ray directions and secondary transfer; Smoothness
+// filters accepted radiance; Softness adjusts depth rejection; Lighting
+// Adaptation modulates receiver energy.
 uniform float EFX_SSGI_GatherSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Extends deterministic, RT and SSIL reach up to 1.75x.\n"
         "It also broadens distance attenuation and lifts dark-region\n"
@@ -1653,13 +1655,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // receiver depth, scaled by the Ray Length multiplier (the
             // documented mapping; the Radius control's gather meaning is
             // unchanged).
-            // Gather Spread geometry reach: scales
-            // the RT ray length so higher Gather Spread pushes indirect light further
-            // along the hemisphere rays (1.5 full-scale -> 1.75x reach) without
-            // touching the tap count or the Radius gather semantics. At Spread =
-            // 0 the factor is 1.0 (bit-identical). The magnitude lift rides the
-            // composite payload (spreadBoost below), not the estimator input, so
-            // the temporal history is not poisoned by the reach scaling.
+            // Gather Spread scales RT ray length without changing tap count or
+            // Radius semantics. Its 1.0 maximum gives 1.75x reach. The dark-region
+            // energy lift remains on the composite payload so this estimator input
+            // does not poison temporal history.
             float rayLen = EFX_SSGI_Radius * 2.0 * giTanV * max(centerDepth, 0.05)
                 * rtState.rayLength * (1.0 + 0.75 * saturate(EFX_SSGI_GatherSpread));
             // Bent-normal hemisphere centering (the shared Lighting-family
@@ -2160,11 +2159,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // the AO approach and giving the deterministic gather the same
         // depth-aware reach the RT path achieves through its view-space ray
         // length). The 0.02 floor prevents division by zero on the near plane.
-        // Gather Spread geometry reach: scales
-        // the deterministic gather's depth radius so higher Spread widens the
-        // neighbor reach (1.5 full-scale -> 1.75x radius) without changing the
-        // tap count or the Radius control's gather meaning. At Gather Spread = 0 the
-        // factor is 1.0 (bit-identical).
+        // Gather Spread scales deterministic gather depth radius without changing
+        // sample count or the Radius control's meaning. A value of 1.0 extends the
+        // footprint to 1.75x; zero preserves the base radius.
         // View Space and the Receiver-Tangent mode share the same receiver-depth scale to keep the
         // reconstructed view-space reach consistent. Screen Space omits that
         // correction so the sampling footprint remains fixed on the display.
@@ -2441,9 +2438,12 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 // pixels. A depth test on this tap cannot undo a sky/geometry
                 // mixture baked into that base texel, which caused the dark
                 // ring artifacts in every regular gather implementation.
-                // Match Emitter Gather's full-resolution primary source read;
-                // retain the mip pyramid only for the independent bounce/RT
-                // paths where a broad radiance footprint is intentional.
+                // Keep full-resolution primary taps for accurate depth gating:
+                // the scene pyramid starts at half resolution, so a depth test
+                // cannot undo a sky/geometry mixture already baked into LOD 0.
+                // After tap acceptance, Gather Smoothness optionally blends the
+                // sample toward depth/sky-aware higher mips; at zero it adds no
+                // texture read. The pyramid also serves emitter bounce and RT hits.
                 float3 neighbor = EFX_SSGI_ApplyHDRSourceCurve(EFX_SampleColor(sampleUV).rgb);
                 neighbor = EFX_SSGI_SmoothGatherRadiance(
                     neighbor, sampleUV, centerDepth, neighborDepth,
@@ -2576,10 +2576,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         ssilRays = min(ssilRays,
             (int)((float)remainingMarchBudget / (float)max(ssilSteps, 1)));
         // View-space ray length from the Indirect Radius control.
-        // Gather Spread geometry reach: scales
-        // the SSIL ray length so higher Gather Spread pushes the indirect-light rays
-        // further (1.5 full-scale -> 1.75x reach) without changing the ray/step
-        // counts. At Gather Spread = 0 the factor is 1.0 (bit-identical).
+        // Gather Spread scales SSIL ray length without changing ray/step counts.
+        // A value of 1.0 gives 1.75x reach; zero preserves Indirect Radius.
         float ssilRayLen = max(EFX_SSGI_IndirectRadius, 0.001) * 2.0
             * giTanV * max(centerDepth, 0.05) * rtState.rayLength
             * (1.0 + 0.75 * saturate(EFX_SSGI_GatherSpread));

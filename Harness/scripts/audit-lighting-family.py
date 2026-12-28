@@ -3485,6 +3485,7 @@ def self_test() -> int:
             return fullResolutionColor;
         }
         float3 EmitterTap(float3 neighbor) {
+            float neighborLuma = EFX_Luma(neighbor);
             float3 filteredNeighbor = EFX_SSGI_SmoothGatherRadiance(neighbor, emitterUV, centerDepth, neighborDepth, EFX_SSGI_GatherSmoothness);
             return EFX_SSGI_ApplyColorBleed(filteredNeighbor, EFX_SSGI_ColorBleed);
         }

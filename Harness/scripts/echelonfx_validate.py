@@ -6564,7 +6564,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must keep Implementation/Quality/Resolution, Camera Projection, Depth & Edge Protection, Gather & Response, and Scene Adaptation in order before shared-system groups")
             check(src.count('ui_category = "Global Illumination"') == 40,
-                  f"{eid}: the Global Illumination parent category must contain 42 declarations, including shared Spread and the four reviewed subgroups")
+                  f"{eid}: the Global Illumination parent category must contain 40 declarations after folding legacy Spread into Gather Spread and moving Indoor/Outdoor Adaptation to Indirect Lighting")
             check(
                 "EFX_SSGI_Spread" not in src and 'ui_label = "Spread & Scattering"' not in src,
                 f"{eid}: obsolete Spread & Scattering control must be removed",
