@@ -433,7 +433,7 @@ uniform int EFX_VL_Light1ShaftsHeader < ui_type = "radio"; ui_category = "Virtua
 uniform float EFX_VL_Light1ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
         "and bloom. 0 disables shaft sampling."; > = 0.0;
-uniform int EFX_VL_Light1ShaftsSourceMode < ui_category = "Virtual Light 1"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Light Position\\0Manual Screen Position\\0"; ui_tooltip =
+uniform int EFX_VL_Light1ShaftsSourceMode < ui_category = "Virtual Light 1"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Light Position\0Manual Screen Position\0"; ui_tooltip =
         "Use this light's animated anchor or a manual screen\n"
         "coordinate as the shaft source. The light core is unchanged."; > = 0;
 uniform float EFX_VL_Light1ShaftsManualX < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Manual Shaft Source X"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
@@ -861,7 +861,7 @@ uniform int EFX_VL_Light2ShaftsHeader < ui_type = "radio"; ui_category = "Virtua
 uniform float EFX_VL_Light2ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
         "and bloom. 0 disables shaft sampling."; > = 0.0;
-uniform int EFX_VL_Light2ShaftsSourceMode < ui_category = "Virtual Light 2"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Light Position\\0Manual Screen Position\\0"; ui_tooltip =
+uniform int EFX_VL_Light2ShaftsSourceMode < ui_category = "Virtual Light 2"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Light Position\0Manual Screen Position\0"; ui_tooltip =
         "Use this light's animated anchor or a manual screen\n"
         "coordinate as the shaft source. The light core is unchanged."; > = 0;
 uniform float EFX_VL_Light2ShaftsManualX < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Manual Shaft Source X"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
@@ -1293,7 +1293,7 @@ uniform int EFX_VL_Light3ShaftsHeader < ui_type = "radio"; ui_category = "Virtua
 uniform float EFX_VL_Light3ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
         "and bloom. 0 disables shaft sampling."; > = 0.0;
-uniform int EFX_VL_Light3ShaftsSourceMode < ui_category = "Virtual Light 3"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Light Position\\0Manual Screen Position\\0"; ui_tooltip =
+uniform int EFX_VL_Light3ShaftsSourceMode < ui_category = "Virtual Light 3"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Light Position\0Manual Screen Position\0"; ui_tooltip =
         "Use this light's animated anchor or a manual screen\n"
         "coordinate as the shaft source. The light core is unchanged."; > = 0;
 uniform float EFX_VL_Light3ShaftsManualX < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Manual Shaft Source X"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =

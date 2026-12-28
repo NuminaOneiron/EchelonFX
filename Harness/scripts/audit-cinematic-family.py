@@ -2406,6 +2406,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Adaptive Lens must retain shaft tint and expose the shared anisotropy/extinction controls",
     )
     check(
+        selector_items(lens, "EFX_AL_ShaftSourceMode")
+        == ["Associated Bright Source", "Brightest Scene Source", "Manual Screen Position"],
+        "Adaptive Lens shaft source mode must expose associated, brightest and manual source selection",
+    )
+    check(
         all(name in lens for name in (
             "EFX_AL_ShaftSourceMode", "EFX_AL_ShaftManualX", "EFX_AL_ShaftManualY",
             "EFX_AL_ShaftSourceThreshold", "EFX_AL_ShaftSourceKnee",

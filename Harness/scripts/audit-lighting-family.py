@@ -1615,6 +1615,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     f"uniform int EFX_VL_Light{light_index}HighlightsHeader")
                 check(shafts_header >= 0 and highlights_header > shafts_header,
                       f"Virtual Lights: Light {light_index} Light Shafts must precede Highlights")
+                check(
+                    selector_items(code, f"EFX_VL_Light{light_index}ShaftsSourceMode")
+                    == ["Light Position", "Manual Screen Position"],
+                    f"Virtual Lights: Light {light_index} shaft source mode must expose Light Position and Manual Screen Position",
+                )
                 required_controls = (
                     "ShaftsIntensity", "ShaftsSourceMode", "ShaftsManualX",
                     "ShaftsManualY", "ShaftsTrackingStrength",
