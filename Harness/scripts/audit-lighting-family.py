@@ -1329,7 +1329,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and ao_sky_estimate.count("receiverDepth < EFX_AO_SkyDepthThreshold()") == 2
                 and "depth < EFX_AO_SkyDepthThreshold()" in ao_sky_normal
                 and "centerDepth >= EFX_AO_SkyDepthThreshold()" in ao_sky_resolve
-                and "depth < EFX_AO_SkyDepthThreshold()" in ao_sky_resolve,
+                and ao_sky_resolve.count("depth < EFX_AO_SkyDepthThreshold()") == 4
+                and all(f"{side}Sample = 0.0.xxxx" in ao_sky_resolve
+                        for side in ("left", "right", "up", "down")),
                 f"{effect_id}: full adaptation must exclude sky in the receiver gate, reduced-resolution lift and USRR paths while zero preserves the legacy cutoff",
             )
             check(
@@ -2940,7 +2942,9 @@ def self_test() -> int:
     neutral_ao_sample = r"""
         bool EFX_AO_EstimatorBypassed() {
             bool bypassed = false;
-            if (!(EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0)) {
+            if (!((EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0)
+                || (EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0
+                    && EFX_AO_ShadowDistance > 0.0))) {
                 const float4 fw0 = EFX_Kernel_Texel(0);
                 const float4 fw2 = EFX_Kernel_Texel(2);
                 const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
@@ -2987,8 +2991,10 @@ def self_test() -> int:
     # Remove the neutral-only guard. Framework reads then become reachable
     # even when active contribution is present and must fail the contract.
     broken_neutral_order, removed_active_guard = re.subn(
-        r"if\s*\(\s*!\(\s*EFX_AO_Strength\s*>\s*0\.0\s*&&\s*"
-        r"EFX_AO_Intensity\s*>\s*0\.0\s*\)\s*\)",
+        r"if\s*\(\s*!\(\s*\(\s*EFX_AO_Strength\s*>\s*0\.0\s*&&\s*"
+        r"EFX_AO_Intensity\s*>\s*0\.0\s*\)\s*\|\|\s*"
+        r"\(\s*EFX_AO_Shadows\s*&&\s*EFX_AO_ShadowStrength\s*>\s*0\.0\s*&&\s*"
+        r"EFX_AO_ShadowDistance\s*>\s*0\.0\s*\)\s*\)\s*\)",
         "if (true)",
         neutral_ao_sample,
         count=1,
@@ -2998,6 +3004,14 @@ def self_test() -> int:
     expect(broken_neutral_order != neutral_ao_sample
            and bool(neutral_estimator_bypass_issues(broken_neutral_order, "AO")),
            "AO neutral bypass audit catches Framework reads without the active-path guard")
+
+    broken_shadow_gate = neutral_ao_sample.replace(
+        "EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0",
+        "false",
+        1,
+    )
+    expect(bool(neutral_estimator_bypass_issues(broken_shadow_gate, "AO")),
+           "AO neutral bypass audit protects the independent Shadow Casting work gate")
 
     neutral_gi_sample = r"""
         bool EFX_SSGI_EstimatorBypassed() {

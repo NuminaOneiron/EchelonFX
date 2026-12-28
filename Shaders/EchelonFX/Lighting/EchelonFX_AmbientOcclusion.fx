@@ -3387,9 +3387,19 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             leftSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(leftUV, 0.0, 0.0));
             if (leftSample.a > 0.0)
             {
-                leftDepth = EFX_SampleDepth(leftUV);
-                if (useNormalValidation)
-                    leftNormal = EFX_AO_USRRNormalAt(leftUV);
+                const float depth = EFX_SampleDepth(leftUV);
+                leftDepth = depth;
+                if (depth < EFX_AO_SkyDepthThreshold())
+                {
+                    if (useNormalValidation)
+                        leftNormal = EFX_AO_USRRNormalAt(leftUV);
+                }
+                else
+                {
+                    // Sky is not a reusable geometric reservoir candidate.
+                    leftSample = 0.0.xxxx;
+                    leftDepth = 1.0;
+                }
             }
         }
         const float2 rightUV = uv + float2(radiusUV.x, 0.0);
@@ -3399,9 +3409,19 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             rightSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(rightUV, 0.0, 0.0));
             if (rightSample.a > 0.0)
             {
-                rightDepth = EFX_SampleDepth(rightUV);
-                if (useNormalValidation)
-                    rightNormal = EFX_AO_USRRNormalAt(rightUV);
+                const float depth = EFX_SampleDepth(rightUV);
+                rightDepth = depth;
+                if (depth < EFX_AO_SkyDepthThreshold())
+                {
+                    if (useNormalValidation)
+                        rightNormal = EFX_AO_USRRNormalAt(rightUV);
+                }
+                else
+                {
+                    // Sky is not a reusable geometric reservoir candidate.
+                    rightSample = 0.0.xxxx;
+                    rightDepth = 1.0;
+                }
             }
         }
         const float2 upUV = uv - float2(0.0, radiusUV.y);
@@ -3411,9 +3431,19 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             upSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(upUV, 0.0, 0.0));
             if (upSample.a > 0.0)
             {
-                upDepth = EFX_SampleDepth(upUV);
-                if (useNormalValidation)
-                    upNormal = EFX_AO_USRRNormalAt(upUV);
+                const float depth = EFX_SampleDepth(upUV);
+                upDepth = depth;
+                if (depth < EFX_AO_SkyDepthThreshold())
+                {
+                    if (useNormalValidation)
+                        upNormal = EFX_AO_USRRNormalAt(upUV);
+                }
+                else
+                {
+                    // Sky is not a reusable geometric reservoir candidate.
+                    upSample = 0.0.xxxx;
+                    upDepth = 1.0;
+                }
             }
         }
         const float2 downUV = uv + float2(0.0, radiusUV.y);
@@ -3423,9 +3453,19 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             downSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(downUV, 0.0, 0.0));
             if (downSample.a > 0.0)
             {
-                downDepth = EFX_SampleDepth(downUV);
-                if (useNormalValidation)
-                    downNormal = EFX_AO_USRRNormalAt(downUV);
+                const float depth = EFX_SampleDepth(downUV);
+                downDepth = depth;
+                if (depth < EFX_AO_SkyDepthThreshold())
+                {
+                    if (useNormalValidation)
+                        downNormal = EFX_AO_USRRNormalAt(downUV);
+                }
+                else
+                {
+                    // Sky is not a reusable geometric reservoir candidate.
+                    downSample = 0.0.xxxx;
+                    downDepth = 1.0;
+                }
             }
         }
     }

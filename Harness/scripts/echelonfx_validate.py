@@ -715,7 +715,7 @@ def _function_body_text(source: str, function_name: str) -> str | None:
                   lambda match: re.sub(r"[^\n]", " ", match.group(0)),
                   source, flags=re.S)
     signature = re.search(
-        r"\b[A-Za-z_]\w*\s+" + re.escape(function_name) + r"\s*\([^;]*\)\s*(?::\s*[A-Za-z_]\w*)?\s*\{",
+        r"\b[A-Za-z_]\w*\s+" + re.escape(function_name) + r"\s*\([^;{}]*\)\s*(?::\s*[A-Za-z_]\w*)?\s*\{",
         code, re.S)
     if signature is None:
         return None
@@ -916,6 +916,15 @@ for (int i = 0; i < 4; ++i) {
         failures.append("initialized shader result local was not recognized")
     if _function_return_count(early_return, "Sample") != 2:
         failures.append("multi-return shader helper regression was not detected")
+    nested_entrypoint = """
+float4 Estimate(float x) : SV_Target {
+    if (x > 0.0) { return 1.0.xxxx; }
+    return 0.0.xxxx;
+}
+"""
+    nested_body = " ".join((_function_body_text(nested_entrypoint, "Estimate") or "").split())
+    if nested_body.count("return") != 2 or "return 0.0.xxxx;" not in nested_body:
+        failures.append("function body parser stopped at the first nested if block")
     return failures
 
 class ValidationError(ValueError):
@@ -5671,7 +5680,7 @@ def validate(root: Path) -> dict[str, Any]:
             ),
             "EchelonFX_AmbientOcclusion": (
                 "EFX_AO_",
-                "EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0))",
+                "EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoWorkActive ? 1.0 : 0.0))",
                 "saturate(region * aoPresence)",
                 "confidenceThreshold = EFX_AO_OverrideMotion ? EFX_AO_MotionConfidence : -1.0",
             ),
@@ -6416,7 +6425,7 @@ def validate(root: Path) -> dict[str, Any]:
                 (_function_body_text(src, "EFX_SSGI_EstimatePS") or "").split()
             )
             check(
-                "if (receiverDepth >= EFX_RT_SKY_Z) return 0.0.xxxx;" in gi_sky_estimate_body,
+                re.search(r"if\s*\(\s*receiverDepth\s*>=\s*EFX_RT_SKY_Z\s*\)\s*return\s+0\.0\.xxxx\s*;", gi_sky_estimate_body) is not None,
                 f"{eid}: Half/Quarter reconstruction must reject sky receivers before lifting coarse GI",
             )
             check("EFX_SSGI_ResolvedResolution()" in src
@@ -6724,7 +6733,10 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_SSGI_CrossEffectBounce > 0.0" in src
                   and "EFX_SSGI_MultiBounce" not in src.split("if (EFX_SSGI_CrossEffectBounce > 0.0", 1)[1].split("\n                    }", 1)[0],
                   f"{eid}: Cross-Effect Bounce must not depend on the Multi-Bounce switch")
-            check("EFX_SSGI_SoftSourceWeight" in src
+            gi_color_bleed_body = " ".join((_function_body_text(src, "EFX_SSGI_ApplyColorBleed") or "").split())
+            check("float3 EFX_SSGI_ApplyColorBleed(float3 radiance, float amount)" in src
+                  and "return lerp(luminance.xxx, nonnegative, saturate(amount));" in gi_color_bleed_body
+                  and "EFX_SSGI_SoftSourceWeight" in src
                   and "EFX_SSGI_DiffuseGain" in src
                   and "EFX_SSGI_DiffuseBounce" in src
                   and "EFX_SSGI_ApplyDiffuseBounce" in src
@@ -6732,7 +6744,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "indirect *= EFX_SSGI_DiffuseGain;" in src
                   and "emitterBaseLod" not in src
                   and "emitterMipConfidence" not in src
-                  and "float diffuseBounceLodBias = saturate(EFX_SSGI_DiffuseBounce)" in src
+                  and "const float diffuseBounceLodBias = saturate(EFX_SSGI_DiffuseBounce / 1.5)" in src
                   and "EFX_SSGI_ApplyColorBleed" in src,
                   f"{eid}: emitter threshold needs a soft knee and independent gain; Color Bleed must share a luminance-preserving helper")
             check("combinedMarchBudget" in src and "primaryRTWork" in src
