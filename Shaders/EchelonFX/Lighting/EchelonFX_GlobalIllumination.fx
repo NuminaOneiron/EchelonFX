@@ -332,10 +332,10 @@ uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Gl
 
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather & Response"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
-        "below shape gather reach, response, edge scattering,\n"
-        "temporal smoothness, local depth rejection and receiver-scene\n"
-        "lighting adaptation. These are optional gather modifiers;\n"
-        "their zero defaults preserve the baseline response.\n"
+        "below shape gather reach, scattering, radiance filtering,\n"
+        "depth rejection, color bleed and diffuse indirect energy.\n"
+        "Zero bypasses optional filters and bounce transfer; neutral\n"
+        "gain leaves the estimator's energy calibration unchanged.\n"
         "This header is inert and has no effect on the image."; > = 0;
 
 uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
@@ -1389,7 +1389,7 @@ float3 EFX_SSGI_ApplyDiffuseBounce(float3 radiance,
                                   float sampleDepth,
                                   float bounce)
 {
-    const float strength = saturate(bounce);
+    const float strength = saturate(bounce / 1.5);
     if (strength > 0.0)
     {
         const float skyConfidence = saturate(
@@ -1865,7 +1865,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // (coneSpread 0, bit-identical to the shipped behavior).
                     float coneSpread = (EFX_SSGI_RTImplementation == 3) ? EFX_SSGI_RTRoughness : 0.0;
                     float coneLodTerm = coneSpread * hitScreenDist * 0.5;
-                    const float diffuseBounceLodBias = saturate(EFX_SSGI_DiffuseBounce)
+                    const float diffuseBounceLodBias = saturate(EFX_SSGI_DiffuseBounce / 1.5)
                         * ((EFX_SSGI_RTImplementation == 3)
                             ? saturate(EFX_SSGI_RTRoughness) : 1.0);
                     float hitLod = clamp(
