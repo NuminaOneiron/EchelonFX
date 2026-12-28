@@ -74,7 +74,7 @@ EFFECTS = {
             "EFX_AO_Resolution": ["Full", "Half", "Quarter", "Global"],
         },
         "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "Motion", "DD"],
-        "depth_region": "EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0))",
+        "depth_region": "EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoWorkActive ? 1.0 : 0.0))",
         "dd_region": "saturate(region * aoPresence)",
         "motion_contract": "confidenceThreshold = EFX_AO_OverrideMotion ? EFX_AO_MotionConfidence : -1.0",
         "scoping": "EFX_CompositeScoping(blendMode, opacity, region, aoPresence",
@@ -936,16 +936,23 @@ def neutral_estimator_bypass_issues(source: str, prefix: str) -> list[str]:
     helper_name = f"EFX_{effect}_EstimatorBypassed"
     helper = re.sub(r"\s+", " ", shader_function_body(source, helper_name))
     issues: list[str] = []
+    control_read_pos = helper.find("EFX_Kernel_Texel(")
+    if effect == "AO":
+        guarded_neutral = (
+            "if (!((EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) "
+            "|| (EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0 "
+            "&& EFX_AO_ShadowDistance > 0.0)))"
+        )
+    else:
+        guarded_neutral = (
+            "if (!((EFX_SSGI_Strength > 0.0 && EFX_SSGI_Intensity > 0.0) "
+            "|| (EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0)))"
+        )
     fast_active = (
         f"if ({uniform_prefix}_Strength > 0.0 && "
         f"{uniform_prefix}_Intensity > 0.0) return false;"
     )
     fast_pos = helper.find(fast_active)
-    control_read_pos = helper.find("EFX_Kernel_Texel(")
-    guarded_neutral = (
-        f"if (!({uniform_prefix}_Strength > 0.0 && "
-        f"{uniform_prefix}_Intensity > 0.0))"
-    )
     guarded_pos = helper.find(guarded_neutral)
     if fast_pos >= 0:
         if control_read_pos < 0 or fast_pos >= control_read_pos:
@@ -1291,6 +1298,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             smoothing_issues = ao_smoothed_normal_contract_issues(source)
             check(not smoothing_issues,
                   f"{effect_id}: smoothed-normal endpoint positions must match their sampled UVs: {smoothing_issues[:8]!r}")
+            ao_separation_code = re.sub(r"\s+", " ", strip_comments(source))
+            check(
+                "const bool shadowActive = EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0;"
+                in ao_separation_code
+                and "const bool aoWorkActive = aoActive || shadowActive;" in ao_separation_code
+                and "float4(payload, region, shadowVisibility, aoRTGate)" in ao_separation_code
+                and "float4 raw = float4(src.rgb * (1.0 - ao) * shadowVisibility, src.a);" in ao_separation_code
+                and "ao = saturate(payload * aoRTGate * EFX_AO_Strength);" in ao_separation_code,
+                f"{effect_id}: Shadow Casting activation and compositing must be independent of AO Strength, Intensity and Implementation",
+            )
             ao_sky_threshold = re.sub(
                 r"\s+", " ", shader_function_body(source, "EFX_AO_SkyDepthThreshold")
             )
@@ -1320,7 +1337,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     re.S,
                 ) is not None
                 and "float3 diagnostic = (debugMode == 6)" in code
-                and "float3(saturate(payload), shadowTerm, temporalSupport)" in code
+                and "float3(saturate(diagnosticOcclusion), shadowTerm, temporalSupport)" in code
                 and "float4(diagnostic, 0.0)" in code,
                 f"{effect_id}: diagnostic handoff must store occlusion, shadow visibility and real temporal support in RGBA16F RGB",
             )
@@ -1334,6 +1351,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 "if (receiverDepth >= EFX_RT_SKY_Z) return 0.0.xxxx;" in gi_sky_estimate,
                 f"{effect_id}: reduced-resolution reconstruction must not lift nearby geometry onto sky receivers",
+            )
+            gi_separation_code = re.sub(r"\s+", " ", strip_comments(source))
+            check(
+                "const bool giEstimatorActive = (EFX_SSGI_Intensity > 0.0 && EFX_SSGI_Strength > 0.0) || debugMode == 6;"
+                in gi_separation_code
+                and "const bool ssilActive = EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0;"
+                in gi_separation_code
+                and "if (giEstimatorActive && rtEnableResolved && centerDepth < EFX_RT_SKY_Z)" in gi_separation_code
+                and "else if (giEstimatorActive)" in gi_separation_code
+                and "if (ssilActive)" in gi_separation_code
+                and "giIntensityScale" in gi_separation_code
+                and "giStrengthScale" in gi_separation_code,
+                f"{effect_id}: Indirect Lighting must run independently of the primary GI Implementation, Strength and Intensity",
             )
             # Gather Spread owns the former reach/dark-region response.
             gi_code = re.sub(r"\s+", " ", strip_comments(source))
@@ -1558,8 +1588,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   f"{effect_id}: neutral Strength/Intensity must bypass both reduced guides and full-resolution lifting outside diagnostic view 6: {neutral_issues[:6]!r}")
             motion_scope_issues = regional_motion_fetch_contract_issues(
                 source, "EFX_AO_EstimateCore",
-                "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0));",
-                "if (aoActive && region > 0.0 && EFX_AO_CameraResponse > 0.0 && (aoSpatialFlowNeeded || aoTemporalFlowNeeded) && EFX_Motion_Published(EFX_AO_FrameCount))",
+                "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoWorkActive ? 1.0 : 0.0));",
+                "if (aoWorkActive && region > 0.0 && EFX_AO_CameraResponse > 0.0 && (aoSpatialFlowNeeded || aoTemporalFlowNeeded) && EFX_Motion_Published(EFX_AO_FrameCount))",
                 "aoTemporalMotion", "aoTemporalMotionAvailable", "aoTemporalMotionAvailable",
             )
             check(not motion_scope_issues,
