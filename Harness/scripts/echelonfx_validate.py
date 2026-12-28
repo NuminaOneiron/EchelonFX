@@ -1705,6 +1705,13 @@ def validate(root: Path) -> dict[str, Any]:
     gi_source_for_selectors = (group / "Lighting" / "EchelonFX_GlobalIllumination.fx").read_text(encoding="utf-8")
     framework_source_for_selectors = (group / "Core" / "EchelonFX_Framework.fx").read_text(encoding="utf-8")
     hdr_source_for_selectors = (group / "Color" / "EchelonFX_HDR.fx").read_text(encoding="utf-8")
+    vl_source_for_selectors = (group / "Lighting" / "EchelonFX_VirtualLights.fx").read_text(encoding="utf-8")
+    dof_source_for_selectors = (group / "Cinematic" / "EchelonFX_DepthOfField.fx").read_text(encoding="utf-8")
+    fog_source_for_selectors = (group / "Cinematic" / "EchelonFX_VolumetricFog.fx").read_text(encoding="utf-8")
+    dust_source_for_selectors = (group / "Cinematic" / "EchelonFX_VolumetricDust.fx").read_text(encoding="utf-8")
+    bloom_source_for_selectors = (group / "Color" / "EchelonFX_Bloom.fx").read_text(encoding="utf-8")
+    diffusion_source_for_selectors = (group / "Color" / "EchelonFX_Diffusion.fx").read_text(encoding="utf-8")
+    color_tone_source_for_selectors = (group / "Color" / "EchelonFX_ColorTone.fx").read_text(encoding="utf-8")
     effect_catalog_doc = (group / "EFFECT_CATALOG.md").read_text(encoding="utf-8")
 
     quality_items = ["Performance", "Balanced", "Quality", "Ultra", "Global"]
@@ -1740,6 +1747,25 @@ def validate(root: Path) -> dict[str, Any]:
         check(selector_items(selector_source, selector_name) == grain_items,
               f"{effect_label}: local Film Grain selector must match the shared Framework option order")
     hdr_items = ["Highlight Expansion", "Adaptive Normalization", "Guided Range Recovery"]
+    dof_items = [
+        "Fast Defocus", "Foreground/Background Separated", "Soft Circle of Confusion",
+        "Polygonal Bokeh", "Anamorphic Bokeh", "Physically-based Bokeh",
+    ]
+    vl_rt_items = [
+        "Binary Occlusion Rays", "Standard Ray Tracing (Light-Shaft Occlusion)",
+        "Volumetric Raymarching",
+    ]
+    fog_items = ["Distance Fog", "Homogeneous Fog", "Depth Band Fog", "Scattered Fog"]
+    fog_rt_items = [
+        "Screen-Space Path March", "Exponential-Stride Path March", "Long-Range Scatter Rays",
+        "Hybrid Screen-Space + Volumetric", "Volumetric Path Tracing",
+    ]
+    dust_items = ["Dust Haze", "Dust Motes", "Haze + Motes (Composite)"]
+    bloom_items = ["Dual-Filter Bloom", "Multi-Scale Bloom", "Orton Glow", "HDR Highlight Bloom"]
+    diffusion_items = [
+        "Black Pro-Mist", "Pro-Mist / Soft FX", "Vintage Film Halation", "Optical Printing Glow",
+    ]
+    color_tone_items = ["Off", "LUT-Only", "Custom Pipeline"]
     check(selector_items(gi_source_for_selectors, "EFX_SSGI_Implementation") == gi_items,
           "Global Illumination implementations must progress from the compact neighborhood baseline to the emitter gather")
     check(selector_items(gi_source_for_selectors, "EFX_SSGI_RTImplementation") == gi_rt_items,
@@ -1787,6 +1813,67 @@ def validate(root: Path) -> dict[str, Any]:
     check(stable_mapping(hdr_source_for_selectors, "EFX_HDR_Implementation_Stable") ==
           {0: 1, 1: 2, 2: 0},
           "HDR's three live UI choices must map to the intended stable internal implementation identifiers")
+
+    # Validate the complete user-facing implementation ladder. Some effects
+    # retain legacy internal enum IDs, so their ranked UI indices must pass
+    # through an explicit compatibility adapter before dispatch.
+    check(selector_items(dof_source_for_selectors, "EFX_DOF_Implementation") == dof_items,
+          "Depth of Field implementations must progress from fast defocus to physically based bokeh")
+    check(selector_items(vl_source_for_selectors, "EFX_VL_RTImplementation") == vl_rt_items,
+          "Virtual Lights ray implementations must progress from binary visibility to volumetric raymarching")
+    check(selector_items(fog_source_for_selectors, "EFX_Fog_Implementation") == fog_items,
+          "Volumetric Fog implementations must retain their increasing-complexity order")
+    check(selector_items(fog_source_for_selectors, "EFX_Fog_RTImplementation") == fog_rt_items,
+          "Volumetric Fog ray implementations must progress from screen-space marching to volumetric path tracing")
+    check(selector_items(dust_source_for_selectors, "EFX_Dust_Implementation") == dust_items,
+          "Volumetric Dust implementations must retain haze, motes, then composite order")
+    check(selector_items(dust_source_for_selectors, "EFX_Dust_RTImplementation") == fog_rt_items,
+          "Volumetric Dust ray implementations must match the shared Fog ray-estimator order")
+    check(selector_items(bloom_source_for_selectors, "EFX_Bloom_Implementation") == bloom_items,
+          "Bloom implementations must progress from dual-filter to HDR highlight bloom")
+    check(selector_items(diffusion_source_for_selectors, "EFX_Diffusion_Implementation") == diffusion_items,
+          "Diffusion implementations must retain the optical-effect progression")
+    check(selector_items(color_tone_source_for_selectors, "EFX_ColorTone_Implementation") == color_tone_items,
+          "Color Tone must order Off, LUT-only, then the custom pipeline")
+
+    quality_selector_sources = [
+        ("Ambient Occlusion", ao_source_for_selectors, "EFX_AO_Quality"),
+        ("Global Illumination", gi_source_for_selectors, "EFX_SSGI_Quality"),
+        ("Reflections", reflection_source if "reflection_source" in locals() else (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8"), "EFX_SSR_Quality"),
+        ("Virtual Lights", vl_source_for_selectors, "EFX_VL_Quality"),
+        ("Depth of Field", dof_source_for_selectors, "EFX_DOF_Quality"),
+        ("Adaptive Lens", (group / "Cinematic" / "EchelonFX_AdaptiveLens.fx").read_text(encoding="utf-8"), "EFX_AL_Quality"),
+        ("Volumetric Fog", fog_source_for_selectors, "EFX_Fog_Quality"),
+        ("Volumetric Dust", dust_source_for_selectors, "EFX_Dust_Quality"),
+        ("Bloom", bloom_source_for_selectors, "EFX_Bloom_Quality"),
+        ("Diffusion", diffusion_source_for_selectors, "EFX_Diffusion_Quality"),
+        ("HDR", hdr_source_for_selectors, "EFX_HDR_Quality"),
+        ("Color Tone", color_tone_source_for_selectors, "EFX_ColorTone_Quality"),
+    ]
+    for quality_label, quality_source, quality_selector in quality_selector_sources:
+        check(selector_items(quality_source, quality_selector) == quality_items,
+              f"{quality_label}: Quality selector must retain Performance/Balanced/Quality/Ultra/Global order")
+
+    check(stable_mapping(fog_source_for_selectors, "EFX_Fog_RTImplementation_Stable") ==
+          {0: 0, 1: 1, 2: 2, 3: 4, 4: 3}
+          and "#define EFX_Fog_RTImplementation EFX_Fog_RTImplementation_Stable()" in fog_source_for_selectors,
+          "Volumetric Fog ranked ray choices must map to the intended legacy estimator IDs")
+    check(stable_mapping(dust_source_for_selectors, "EFX_Dust_RTImplementation_Stable") ==
+          {0: 0, 1: 1, 2: 2, 3: 4, 4: 3}
+          and "#define EFX_Dust_RTImplementation EFX_Dust_RTImplementation_Stable()" in dust_source_for_selectors,
+          "Volumetric Dust ranked ray choices must map to the intended legacy estimator IDs")
+    check(stable_mapping(bloom_source_for_selectors, "EFX_Bloom_Implementation_Stable") ==
+          {0: 1, 1: 0, 2: 2, 3: 3}
+          and "#define EFX_Bloom_Implementation EFX_Bloom_Implementation_Stable()" in bloom_source_for_selectors,
+          "Bloom ranked choices must map to the intended legacy implementation IDs")
+    check(stable_mapping(diffusion_source_for_selectors, "EFX_Diffusion_Implementation_Stable") ==
+          {0: 1, 1: 0, 2: 2, 3: 3}
+          and "#define EFX_Diffusion_Implementation EFX_Diffusion_Implementation_Stable()" in diffusion_source_for_selectors,
+          "Diffusion ranked choices must map to the intended legacy implementation IDs")
+    check(stable_mapping(color_tone_source_for_selectors, "EFX_ColorTone_Implementation_Stable") ==
+          {0: 0, 1: 2, 2: 1}
+          and "#define EFX_ColorTone_Implementation EFX_ColorTone_Implementation_Stable()" in color_tone_source_for_selectors,
+          "Color Tone ranked choices must map to the intended legacy implementation IDs")
 
     ao_doc = effect_catalog_doc.split("## EchelonFX_AmbientOcclusion", 1)[-1].split("\n## ", 1)[0]
     hdr_doc = effect_catalog_doc.split("## EchelonFX_HDR", 1)[-1].split("\n## ", 1)[0]
