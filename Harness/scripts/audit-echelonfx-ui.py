@@ -446,7 +446,8 @@ def _audit_virtual_light_shafts(source: str, relative_path: str) -> list[str]:
 
         gate = (
             f"EFX_VL_Light{slot}Enable && "
-            f"EFX_VL_Light{slot}ShaftsIntensity > 0.0"
+            f"EFX_VL_Light{slot}ShaftsIntensity > 0.0 && "
+            f"EFX_VL_Light{slot}ShaftsTrackingStrength > 0.0"
         )
         coarse_body = re.sub(
             r"\s+", " ", _function_body(source, "EFX_VL_CoarseShaftsAllowed")
@@ -462,7 +463,7 @@ def _audit_virtual_light_shafts(source: str, relative_path: str) -> list[str]:
     # value defined on every path.
     shaft_gate = re.search(
         r"float3\s+result\s*=\s*0\.0\.xxx\s*;[\s\S]*?"
-        r"if\s*\(\s*enable\s*&&\s*shaftsIntensity\s*>\s*0\.0\s*\)"
+        r"if\s*\(\s*enable\s*&&\s*shaftsIntensity\s*>\s*0\.0\s*&&\s*trackingStrength\s*>\s*0\.0\s*\)"
         r"[\s\S]*?result\s*=\s*EFX_VL_LightShaftSource\s*\(",
         shaft_source,
     )
@@ -470,8 +471,8 @@ def _audit_virtual_light_shafts(source: str, relative_path: str) -> list[str]:
         issues.append(f"{relative_path}: shaft source must initialize to zero and sample only when enabled with positive Shaft Intensity")
     if "basePosition, 1.0" not in shaft_source:
         issues.append(f"{relative_path}: shaft animation must use normalized amplitude independent of main Intensity")
-    if "const bool shaftsActive = shaftsIntensity > 0.0;" not in source:
-        issues.append(f"{relative_path}: Shaft Intensity must be the sole per-light shaft activation condition")
+    if "const bool shaftsActive = shaftsIntensity > 0.0 && shaftTrackingStrength > 0.0;" not in source:
+        issues.append(f"{relative_path}: Shaft Intensity and independent Tracking Strength must both be positive for shaft activation")
     if re.search(r"\bshaftsEnable\b", source):
         issues.append(f"{relative_path}: EvaluateLight or a call site still accepts a separate shaft-enable argument")
     if "bool shaftsEnable" in source:
@@ -561,25 +562,28 @@ def _self_test() -> int:
         uniform float EFX_VL_Light1ShaftsIntensity < ui_min = 0.0; > = 0.0;
         uniform float EFX_VL_Light2ShaftsIntensity < ui_min = 0.0; > = 0.0;
         uniform float EFX_VL_Light3ShaftsIntensity < ui_min = 0.0; > = 0.0;
+        uniform float EFX_VL_Light1ShaftsTrackingStrength = 1.0;
+        uniform float EFX_VL_Light2ShaftsTrackingStrength = 1.0;
+        uniform float EFX_VL_Light3ShaftsTrackingStrength = 1.0;
         bool EFX_VL_Light1Enable = true, EFX_VL_Light2Enable = true, EFX_VL_Light3Enable = true;
         float EFX_VL_Light1Intensity = 0.0, EFX_VL_Light2Intensity = 0.0, EFX_VL_Light3Intensity = 0.0;
         float3 basePosition = 0.0.xxx;
         bool EFX_VL_CoarseShaftsAllowed() {
-            return (EFX_VL_Light1Enable && EFX_VL_Light1ShaftsIntensity > 0.0)
-                || (EFX_VL_Light2Enable && EFX_VL_Light2ShaftsIntensity > 0.0)
-                || (EFX_VL_Light3Enable && EFX_VL_Light3ShaftsIntensity > 0.0);
+            return (EFX_VL_Light1Enable && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1ShaftsTrackingStrength > 0.0)
+                || (EFX_VL_Light2Enable && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2ShaftsTrackingStrength > 0.0)
+                || (EFX_VL_Light3Enable && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3ShaftsTrackingStrength > 0.0);
         }
         void EFX_VL_AnimateLight(float3 position, float intensity) {}
         float3 EFX_VL_SampleShaftSourceForLight(bool enable, float shaftsIntensity) {
             float3 result = 0.0.xxx;
-            if (enable && shaftsIntensity > 0.0) {
+            if (enable && shaftsIntensity > 0.0 && trackingStrength > 0.0) {
                 EFX_VL_AnimateLight(basePosition, 1.0);
                 result = EFX_VL_LightShaftSource(uv, lightUV, color, haloRadius, reach, true, threshold, softKnee, qualityLadder);
             }
             return result;
         }
         void EFX_VL_EvaluateLight(float shaftsIntensity) {
-            const bool shaftsActive = shaftsIntensity > 0.0;
+            const bool shaftsActive = shaftsIntensity > 0.0 && trackingStrength > 0.0;
         }
     '''
     shaft_issues = _audit_virtual_light_shafts(shaft_sample, "VirtualLightsSelfTest.fx")

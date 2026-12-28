@@ -392,7 +392,7 @@ def hybrid_anchor_contract_issues(source: str) -> list[str]:
     code = " ".join(body.split())
     required = (
         "space = clamp(space, 0, 3);",
-        "const bool lightContributionActive = intensity > 0.0 || shaftsIntensity > 0.0",
+        "const bool lightContributionActive = intensity > 0.0 || (shaftsIntensity > 0.0 && shaftTrackingStrength > 0.0 && shaftSourceMode == 0)",
         "|| highlights > 0.0 || highlightBloom > 0.0;",
         "if (!EFX_VL_Enable || !enabled || !lightContributionActive || response <= 0.0)",
         "anchorHistoryFresh",
@@ -421,7 +421,7 @@ def virtual_light_camera_offset_contract_issues(source: str) -> list[str]:
     checks = (
         ("anchor selector safely clamps to View Space", "space = clamp(space, 0, 3);" in anchor),
         ("inactive main/shaft/highlight systems or zero camera response bypass anchor work",
-         "const bool lightContributionActive = intensity > 0.0 || shaftsIntensity > 0.0" in anchor
+         "const bool lightContributionActive = intensity > 0.0 || (shaftsIntensity > 0.0 && shaftTrackingStrength > 0.0 && shaftSourceMode == 0)" in anchor
          and "|| highlights > 0.0 || highlightBloom > 0.0;" in anchor
          and "if (!EFX_VL_Enable || !enabled || !lightContributionActive || response <= 0.0)" in anchor),
         ("View Space consumes cursor-plane projection",
@@ -442,7 +442,7 @@ def virtual_light_camera_offset_contract_issues(source: str) -> list[str]:
          "space, animPos, anchorOffset, tanV, tanH, pixelDepth" in evaluate),
         ("shaft source sanitizes the selector and consumes the stored offset",
          "const int space = clamp(" in shaft_source
-         and "const float2 anchorOffset = (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3);" in shaft_source
+         and "const float2 anchorOffset = lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3;" in shaft_source
          and "space, animatedPosition, anchorOffset, tanV, tanH, receiverDepth" in shaft_source),
     )
     issues = [label for label, passed in checks if not passed]
@@ -450,7 +450,7 @@ def virtual_light_camera_offset_contract_issues(source: str) -> list[str]:
     main_response_gate = (
         "const bool anyCameraOffset = EFX_VL_Enable" in composite
         and all(
-            f"EFX_VL_Light{slot}Intensity > 0.0 || EFX_VL_Light{slot}ShaftsIntensity > 0.0 || EFX_VL_Light{slot}Highlights > 0.0 || EFX_VL_Light{slot}HighlightBloom > 0.0" in composite
+            f"EFX_VL_Light{slot}Intensity > 0.0 || (EFX_VL_Light{slot}ShaftsIntensity > 0.0 && EFX_VL_Light{slot}ShaftsTrackingStrength > 0.0 && EFX_VL_Light{slot}ShaftsSourceMode == 0) || EFX_VL_Light{slot}Highlights > 0.0 || EFX_VL_Light{slot}HighlightBloom > 0.0" in composite
             and f"EFX_VL_Light{slot}CameraResponse > 0.0" in composite
             for slot in (1, 2, 3)
         )
@@ -461,7 +461,7 @@ def virtual_light_camera_offset_contract_issues(source: str) -> list[str]:
     shaft_response_gate = (
         "const bool anyShaftCameraOffset = EFX_VL_Enable" in shaft_estimate
         and all(
-            f"EFX_VL_Light{slot}ShaftsIntensity > 0.0 && EFX_VL_Light{slot}CameraResponse > 0.0" in shaft_estimate
+            f"EFX_VL_Light{slot}ShaftsIntensity > 0.0 && EFX_VL_Light{slot}ShaftsTrackingStrength > 0.0 && EFX_VL_Light{slot}ShaftsSourceMode == 0 && EFX_VL_Light{slot}CameraResponse > 0.0" in shaft_estimate
             for slot in (1, 2, 3)
         )
         and "if (anyShaftCameraOffset)" in shaft_estimate
