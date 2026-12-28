@@ -6579,12 +6579,16 @@ def validate(root: Path) -> dict[str, Any]:
                 ) is not None
                 for name, default in ssil_defaults
             )
+            ssil_independent_body = " ".join(
+                (_function_body_text(src, "EFX_SSGI_EstimatorBypassed") or "").split()
+            )
             check(
                 all(pos >= 0 for pos in ssil_positions)
                 and ssil_positions == sorted(ssil_positions)
                 and all(declaration_categories.get(name) == "Indirect Lighting"
                         for name in ssil_control_names)
                 and declaration_categories.get("EFX_SSGI_IndoorOutdoor") == "Global Illumination"
+                and "EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0" in ssil_independent_body
                 and ssil_defaults_ok
                 and "float ssilEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);" in src,
                 f"{eid}: Indirect Lighting must expose SSIL-only response controls and consume the shared Global Illumination indoor/outdoor adaptation",
@@ -6650,8 +6654,12 @@ def validate(root: Path) -> dict[str, Any]:
             # stays faithful at Intensity 0.
             gate_pos = src.find("const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * giUniformActive * vegConf);")
             bypass_pos = src.find("const bool giActive = region > 0.0;")
-            check(gate_pos >= 0 and bypass_pos > gate_pos, f"{eid}: the region gate must resolve before the estimator through the pre-sampled-depth form (bit-identical, no duplicated depth fetch), with the uniform-coherent Intensity/Debug activity folded into the presence factor so the stored region is zero wherever the effect cannot contribute")
-            check(bypass_pos >= 0, f"{eid}: the estimator must be gated by the resolved region (uniform-coherent Intensity half + dynamic depth-range/sky halves) while the effect-specific diagnostic (6) keeps the full path inside the live region")
+            check(gate_pos >= 0 and bypass_pos > gate_pos, f"{eid}: the shared receiver region must resolve before the estimator and remain active for either primary GI or SSIL")
+            check(bypass_pos >= 0
+                  and "if (giEstimatorActive && rtEnableResolved" in src
+                  and "else if (giEstimatorActive)" in src
+                  and "if (ssilActive)" in src,
+                  f"{eid}: only primary GI may depend on the GI Implementation dispatch; SSIL must have its own activation gate")
             # Albedo modulation: the composite now carries the opt-in albedo modulation
             # (the Zenteon TurboGI Albedont lineage): the GI payload is scaled
             # by the albedo confidence before the Intensity multiply. At
@@ -6665,7 +6673,8 @@ def validate(root: Path) -> dict[str, Any]:
             check("float albedoConf = 1.0;" in src
                   and "if (EFX_SSGI_AlbedoExtraction > 0.0 && region > 0.0)" in src
                   and "albedoConf = lerp(1.0, EFX_AlbedoConfidence(src.rgb, uv), EFX_SSGI_AlbedoExtraction);" in src
-                  and "float4 raw = float4(src.rgb + albedoConf * payload * EFX_SSGI_Intensity, src.a);" in src,
+                  and "float4 raw = float4(src.rgb + albedoConf * payload * giIntensityScale, src.a);" in src
+                  and "effectiveOpacity = saturate(effectiveOpacity * giStrengthScale);" in src,
                   f"{eid}: the composite must reconstruct the raw layer with the opt-in albedo modulation (albedoConf * payload x Intensity - the Zenteon TurboGI Albedont lineage; at AlbedoExtraction=0 the albedoConf=1, bit-identical to the historical form) with the confidence fetch region-gated (the stored payload is exactly zero where the region gate closed)")
             # Unbiased gather pattern: the outer ring must complete the
             # antipodal pairs of the 12-direction table so the pattern's first
