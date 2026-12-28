@@ -1822,6 +1822,16 @@ def validate(root: Path) -> dict[str, Any]:
           "Depth of Field implementations must progress from fast defocus to physically based bokeh")
     check(selector_items(vl_source_for_selectors, "EFX_VL_RTImplementation") == vl_rt_items,
           "Virtual Lights ray implementations must progress from binary visibility to volumetric raymarching")
+    vl_march_body = _function_body_text(vl_source_for_selectors, "EFX_VL_OcclusionMarch") or ""
+    check(
+        "rtState.enabled ? EFX_VL_RTImplementation : 0" in vl_source_for_selectors
+        and "if (impl == 0)" in vl_march_body
+        and "blocked = binary ? 1.0 : 0.0;" in vl_march_body
+        and "blocked = binary ? 1.0 : shell;" in vl_march_body
+        and "if (impl == 2 && blocked < 1.0)" in vl_march_body
+        and "glow += EFX_SampleColor(sampleUV).rgb" in vl_march_body,
+        "Virtual Lights ray choices must map to binary occlusion, shell-aware tracing, then volumetric in-scattering",
+    )
     check(selector_items(fog_source_for_selectors, "EFX_Fog_Implementation") == fog_items,
           "Volumetric Fog implementations must retain their increasing-complexity order")
     check(selector_items(fog_source_for_selectors, "EFX_Fog_RTImplementation") == fog_rt_items,
@@ -1854,6 +1864,10 @@ def validate(root: Path) -> dict[str, Any]:
     for quality_label, quality_source, quality_selector in quality_selector_sources:
         check(selector_items(quality_source, quality_selector) == quality_items,
               f"{quality_label}: Quality selector must retain Performance/Balanced/Quality/Ultra/Global order")
+        check(
+            re.search(r"EFX_Kernel_Quality\\s*\\(\\s*" + re.escape(quality_selector) + r"\\b", quality_source) is not None,
+            f"{quality_label}: Quality selector must resolve through the shared Framework quality-tier mapping",
+        )
 
     check(stable_mapping(fog_source_for_selectors, "EFX_Fog_RTImplementation_Stable") ==
           {0: 0, 1: 1, 2: 2, 3: 4, 4: 3}
@@ -6369,7 +6383,8 @@ def validate(root: Path) -> dict[str, Any]:
                 and "centerDepth < EFX_AO_SkyDepthThreshold()" in src
                 and "if (receiverDepth >= EFX_AO_SkyDepthThreshold())" in src
                 and src.count("receiverDepth < EFX_AO_SkyDepthThreshold()") == 2
-                and src.count("depth < EFX_AO_SkyDepthThreshold()") == 6
+                and "if (depth > 0.0 && depth < EFX_AO_SkyDepthThreshold())" in src
+                and "&& useNormalValidation && depth > 0.0 && depth < EFX_AO_SkyDepthThreshold()" in src
                 and all(f"{side}Sample = 0.0.xxxx" in src
                         for side in ("left", "right", "up", "down"))
                 and "centerDepth >= EFX_AO_SkyDepthThreshold()" in src,
