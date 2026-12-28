@@ -671,10 +671,6 @@ uniform float EFX_VL_Light1Gusts <
         "Strength.";
 > = 0.3;
 
-// --- Virtual Light 1: Positioning ---
-
-// --- Virtual Light 1: Lighting ---
-
 // Light Response lists source geometry before scene-lighting response.
 
 // Shared color-atmosphere controls use the same order as Volumetric Fog and Dust.
@@ -1098,10 +1094,6 @@ uniform float EFX_VL_Light2Gusts <
         "Turbulence + Gusts animation modes; scaled by its Motion\n"
         "Strength.";
 > = 0.3;
-
-// --- Virtual Light 2: Positioning ---
-
-// --- Virtual Light 2: Lighting ---
 
 // Shared lighting controls use the same order as Volumetric Fog and Dust.
 
@@ -1531,10 +1523,6 @@ uniform float EFX_VL_Light3Gusts <
         "Strength.";
 > = 0.3;
 
-// --- Virtual Light 3: Positioning ---
-
-// --- Virtual Light 3: Lighting ---
-
 // Shared lighting controls use the same order as Volumetric Fog and Dust.
 
 // Per-light geometry, direct intensity, glow and depth-response extensions.
@@ -1550,7 +1538,7 @@ uniform float EFX_VL_Light3Gusts <
 // lighting, color-atmosphere and animation controls. Highlights defaults to zero.
 
 // ===========================================================================
-// 6. Blending (centralized EchelonFX blending + standardized local override)
+// 5. Blending (centralized EchelonFX blending + standardized local override)
 // ===========================================================================
 uniform bool  EFX_VL_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
@@ -1565,7 +1553,7 @@ uniform float EFX_VL_Opacity       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blen
         "virtual lights result."; > = 1.0;
 
 // ===========================================================================
-// 7. Film Grain (centralized EchelonFX grain + standardized local override)
+// 6. Film Grain (centralized EchelonFX grain + standardized local override)
 // ===========================================================================
 uniform bool EFX_VL_OverrideGrain <
     ui_category = "Film Grain";
@@ -1623,7 +1611,7 @@ uniform float EFX_VL_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
 > = 1.0;
 
 // ===========================================================================
-// 8. Depth Buffer (centralized EchelonFX depth system + local override)
+// 7. Depth Buffer (centralized EchelonFX depth system + local override)
 // ===========================================================================
 uniform bool  EFX_VL_OverrideDepth  < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
@@ -1649,7 +1637,7 @@ uniform float EFX_VL_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dep
         "boundaries so the gate never shows as a visible edge."; > = 0.02;
 
 // ===========================================================================
-// 11. Ray Tracing (local override group: the occlusion implementations and
+// 8. Ray Tracing (local override group: the occlusion implementations and
 //    the shared ray/step contract)
 // ===========================================================================
 uniform bool EFX_VL_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
@@ -1707,7 +1695,7 @@ uniform float EFX_VL_RTOcclusionDensity < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "travel farther)."; > = 1.0;
 
 // ===========================================================================
-// 12. Adaptive Sampling (local override group: the shared budget policy)
+// 9. Adaptive Sampling (local override group: the shared budget policy)
 // ===========================================================================
 uniform bool EFX_VL_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
         "When enabled, this effect uses its own Sampling Policy\n"
@@ -1738,7 +1726,7 @@ uniform float EFX_VL_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "this slider is inert."; > = 0.5;
 
 // ===========================================================================
-// 13. Motion Vectors (consumer-side acceptance for motion-anchor offset updates)
+// 10. Motion Vectors (consumer-side acceptance for motion-anchor offset updates)
 // ===========================================================================
 uniform bool EFX_VL_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
         "When enabled, this effect applies its local confidence\n"
@@ -1753,7 +1741,7 @@ uniform float EFX_VL_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "M
         "drift at the cost of fewer motion-assisted updates."; > = 0.5;
 
 // ===========================================================================
-// 14. Chromatic Aberration (the CA framework integration)
+// 11. Chromatic Aberration (the CA framework integration)
 // ===========================================================================
 uniform bool  EFX_VL_OverrideCA     < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip =
         "Adds local chromatic aberration within this effect's\n"
@@ -1779,7 +1767,7 @@ uniform float EFX_VL_CASpread       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chr
         "added."; > = 1.0;
 
 // ===========================================================================
-// 15. Debanding & Dithering (centralized EchelonFX DD + local override)
+// 12. Debanding & Dithering (centralized EchelonFX DD + local override)
 // ===========================================================================
 uniform bool  EFX_VL_OverrideDD        < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "Adds local debanding and dithering within this effect's\n"
@@ -1824,7 +1812,7 @@ uniform int   EFX_VL_OutputBitDepth   < ui_category = "Debanding & Dithering"; u
         "Dithering' is enabled."; > = 0;
 
 // ===========================================================================
-// 16. Debug (centralized EchelonFX debug routing)
+// 13. Debug (centralized EchelonFX debug routing)
 // ===========================================================================
 uniform int EFX_VL_Debug <
     ui_category = "Debug";
