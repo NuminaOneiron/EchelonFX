@@ -245,12 +245,6 @@ uniform float EFX_SSGI_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global
         "untouched (the effect-specific diagnostic view keeps the\n"
         "estimator for tuning)."; > = 0.25;
 
-uniform float EFX_SSGI_Spread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Spread & Scattering"; ui_min = 0.0; ui_max = 1.5; ui_step = 0.05; ui_tooltip =
-        "Widens gather and ray reach across deterministic, ray-traced\n"
-        "and SSIL estimators. It also adds a bounded boost in dark\n"
-        "receiver regions; midtones and highlights taper to neutral.\n"
-        "0 disables both spread adjustments."; > = 0.0;
-
 // Camera projection is independent of the Ray Tracing enable switch: both the
 // deterministic gather and the optional ray-traced estimator share one
 // aspect-correct projection. The View Space path can use depth-validated temporal
@@ -329,12 +323,6 @@ uniform float EFX_SSGI_ContributionLimit < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "ray-traced estimator against the hit pixel's, the\n"
         "Light-Source Emitter Gather against the emitter's)."; > = 0.0;
 
-uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
-        "predominantly near depth (foreground surfaces, nearby\n"
-        "geometry) and outdoor scenes have extended/far depth\n"
-        "(distant terrain, horizon, sky)."; > = 0.0;
-
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather & Response"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below shape gather reach, response, edge scattering,\n"
@@ -354,21 +342,26 @@ uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Il
 // Gather response modifiers. They alter attenuation or temporal blending,
 // never the current sample directions. Zero disables each modifier.
 uniform float EFX_SSGI_GatherSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls how strongly light survives distance inside Radius.\n"
-        "Higher values broaden deterministic gathers and extend both\n"
-        "primary and secondary ray lengths in the RT/SSIL paths."; > = 0.0;
+        "Extends deterministic, RT and SSIL reach up to 1.75x.\n"
+        "It also broadens distance attenuation and lifts dark-region\n"
+        "indirect energy, fading to neutral through midtones. It does\n"
+        "not increase sample counts. 0 preserves the base response."; > = 0.0;
 uniform float EFX_SSGI_GatherScatter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Scatter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Broadens diffuse RT/SSIL ray directions toward a uniform\n"
-        "hemisphere and widens the glossy VNDF lobe. It also softens\n"
-        "secondary-hit transfer. 0 preserves each path's base sampling."; > = 0.0;
+        "Broadens diffuse RT/SSIL directions toward a uniform\n"
+        "hemisphere, widens the glossy VNDF lobe and softens\n"
+        "secondary-hit and emitter transfer. 0 preserves each\n"
+        "implementation's base direction and transfer response."; > = 0.0;
 uniform float EFX_SSGI_GatherSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Smoothness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Broadens RT/SSIL hit-radiance reconstruction and increases\n"
-        "validated temporal feedback. It also eases deterministic\n"
-        "gather-radius/history transitions and emitter bounce filtering."; > = 0.0;
+        "Blends gather radiance toward progressively softer scene\n"
+        "mips. Higher values visibly blur deterministic gathers and\n"
+        "emitter bounce while also softening RT/SSIL hit color and\n"
+        "easing validated temporal feedback. 0 keeps sharp source\n"
+        "samples and adds no gather-filter texture reads."; > = 0.0;
 uniform float EFX_SSGI_GatherSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Softens bilateral depth rejection and widens RT/SSIL march\n"
-        "hit thickness for more tolerant intersections. Sky escapes\n"
-        "remain explicitly rejected as geometry hits."; > = 0.0;
+        "Softens local bilateral depth rejection and widens RT/SSIL\n"
+        "march hit thickness. Higher values accept small depth\n"
+        "differences more readily; Gather Smoothness controls\n"
+        "radiance blur. Sky escapes remain rejected as geometry."; > = 0.0;
 uniform float EFX_SSGI_GatherLightingAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Lighting Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Adapts deterministic, ray-traced and SSIL indirect energy to\n"
         "the receiver's scene luminance. Dark regions receive a gentler\n"
@@ -490,7 +483,7 @@ uniform float EFX_SSGI_IndirectIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "Strength of the indirect lighting contribution: how much\n"
         "of the gathered one-bounce indirect light is added to the\n"
         "image. 1.0 = the neutral intensity; values above 1.0\n"
-        "over-brighten the bounce; 0 = no indirect lighting."; > = 1.0;
+        "over-brighten the bounce; 0 = no indirect lighting."; > = 1.5;
 
 uniform float EFX_SSGI_IndirectRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Indirect Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
         "Gather radius for the indirect lighting in normalized\n"
@@ -502,6 +495,13 @@ uniform float EFX_SSGI_IndirectColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "light: 0 = achromatic indirect lighting (white bounce); 1\n"
         "= full color bleeding (the neighbor\\'s hue carries\n"
         "through)."; > = 0.5;
+
+uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Depth-aware indoor/outdoor adaptation for ray-traced GI and\n"
+        "SSIL. Near geometry keeps more indirect energy; open scenes,\n"
+        "distant surfaces and visible sky reduce rays that escape the\n"
+        "scene. It also adapts gather depth rejection. 0 disables the\n"
+        "classifier; 1 applies its full response."; > = 0.0;
 
 
 
@@ -1209,7 +1209,7 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
                             float previousRadius = (positionSpace == 2)
                                 ? currentRadius
                                 : (EFX_SSGI_Radius
-                                    * (1.0 + EFX_SSGI_Spread * 0.5)
+                                    * (1.0 + 0.75 * saturate(EFX_SSGI_GatherSpread))
                                     / max(previousDepth, 0.02));
                             if (EFX_SSGI_Implementation == 2 && positionSpace != 2)
                                 previousRadius *= 1.15;
@@ -1328,6 +1328,33 @@ float4 EFX_SSGI_ResolveGatherRadiance(float2 previousUV,
         }
     }
     return result;
+}
+
+// Optional depth-aware gather-radiance reconstruction. The shared scene
+// pyramid is HDR-conditioned by SSGI_SceneCopy, so filtered samples remain
+// in the same radiance domain as the full-resolution source. Confidence fades
+// suppress sky mixing and strong depth discontinuities. At zero smoothness
+// the original source is returned without an additional fetch.
+float3 EFX_SSGI_SmoothGatherRadiance(float3 fullResolutionColor,
+                                     float2 sampleUV,
+                                     float receiverDepth,
+                                     float sampleDepth,
+                                     float smoothness)
+{
+    const float strength = saturate(smoothness);
+    if (strength > 0.0)
+    {
+        const float skyConfidence = saturate(
+            (EFX_RT_SKY_Z - max(receiverDepth, sampleDepth)) * 12.5);
+        const float depthConfidence = saturate(
+            1.0 - abs(receiverDepth - sampleDepth) * 16.0);
+        const float filterWeight = strength * skyConfidence * depthConfidence;
+        const float mipLevel = 2.0 * strength;
+        const float3 mipRadiance = tex2Dlod(
+            EFX_RT_SceneMipsLinear, float4(sampleUV, 0.0, mipLevel)).rgb;
+        return lerp(fullResolutionColor, mipRadiance, filterWeight);
+    }
+    return fullResolutionColor;
 }
 
 // Estimate pass: computes the current-frame indirect estimate (deterministic
@@ -1626,16 +1653,15 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // receiver depth, scaled by the Ray Length multiplier (the
             // documented mapping; the Radius control's gather meaning is
             // unchanged).
-            // Spread geometry reach (the linear-trace BounceSpread lineage): scales
-            // the RT ray length so higher Spread pushes indirect light further
+            // Gather Spread geometry reach: scales
+            // the RT ray length so higher Gather Spread pushes indirect light further
             // along the hemisphere rays (1.5 full-scale -> 1.75x reach) without
             // touching the tap count or the Radius gather semantics. At Spread =
             // 0 the factor is 1.0 (bit-identical). The magnitude lift rides the
             // composite payload (spreadBoost below), not the estimator input, so
             // the temporal history is not poisoned by the reach scaling.
             float rayLen = EFX_SSGI_Radius * 2.0 * giTanV * max(centerDepth, 0.05)
-                * rtState.rayLength * (1.0 + EFX_SSGI_Spread * 0.5)
-                * (1.0 + 0.5 * saturate(EFX_SSGI_GatherSpread));
+                * rtState.rayLength * (1.0 + 0.75 * saturate(EFX_SSGI_GatherSpread));
             // Bent-normal hemisphere centering (the shared Lighting-family
             // bent-normal bus): recenter the diffuse/glossy hemisphere on
             // the least-occluded direction behind the guidance slider. The
@@ -2134,16 +2160,16 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // the AO approach and giving the deterministic gather the same
         // depth-aware reach the RT path achieves through its view-space ray
         // length). The 0.02 floor prevents division by zero on the near plane.
-        // Spread geometry reach (the linear-trace BounceSpread lineage): scales
+        // Gather Spread geometry reach: scales
         // the deterministic gather's depth radius so higher Spread widens the
         // neighbor reach (1.5 full-scale -> 1.75x radius) without changing the
-        // tap count or the Radius control's gather meaning. At Spread = 0 the
+        // tap count or the Radius control's gather meaning. At Gather Spread = 0 the
         // factor is 1.0 (bit-identical).
         // View Space and the Receiver-Tangent mode share the same receiver-depth scale to keep the
         // reconstructed view-space reach consistent. Screen Space omits that
         // correction so the sampling footprint remains fixed on the display.
         float depthScale = (positionSpace == 2) ? 1.0 : rcp(max(centerDepth, 0.02));
-        float depthRadius = EFX_SSGI_Radius * depthScale * (1.0 + EFX_SSGI_Spread * 0.5);
+        float depthRadius = EFX_SSGI_Radius * depthScale * (1.0 + 0.75 * saturate(EFX_SSGI_GatherSpread));
         // Implementation 2 (Diffuse Color Bleed) widens the gather radius
         // slightly for a broader color-bleed reach — its distinct character
 
@@ -2280,6 +2306,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // threshold before the emitter gather ever sees them.
                     float3 neighbor = EFX_SSGI_ApplyHDRSourceCurve(EFX_SampleColor(emitterUV).rgb);
                     float neighborLuma = EFX_Luma(neighbor);
+                    float3 filteredNeighbor = EFX_SSGI_SmoothGatherRadiance(
+                        neighbor, emitterUV, centerDepth, neighborDepth,
+                        EFX_SSGI_GatherSmoothness);
                     // Gather-confidence diagnostics (view 6): the depth weights
                     // that actually applied, over accepted taps (the shared
                     // green-channel readout semantics). Uniform-coherent gate:
@@ -2317,7 +2346,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // outgoing light. Do not multiply it by luminance again:
                     // color*luma squared source brightness and suppressed normal emitters.
                     float3 radiance = EFX_SSGI_ApplyColorBleed(
-                        neighbor, EFX_SSGI_ColorBleed) * EFX_SSGI_EmitterGain;
+                        filteredNeighbor, EFX_SSGI_ColorBleed) * EFX_SSGI_EmitterGain;
                     // Approximate a second diffuse bounce with the next broader
                     // scene-mip neighborhood. It is depth-safe and fades out
                     // near the far plane where color mips mix distant geometry and sky.
@@ -2416,6 +2445,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 // retain the mip pyramid only for the independent bounce/RT
                 // paths where a broad radiance footprint is intentional.
                 float3 neighbor = EFX_SSGI_ApplyHDRSourceCurve(EFX_SampleColor(sampleUV).rgb);
+                neighbor = EFX_SSGI_SmoothGatherRadiance(
+                    neighbor, sampleUV, centerDepth, neighborDepth,
+                    EFX_SSGI_GatherSmoothness);
                 float neighborLuma = EFX_Luma(neighbor);
                 float lumaDifference = abs(neighborLuma - centerLuma);
                 float lumaEdgeWeight = rcp(1.0 + lumaDifference * EFX_SSGI_EdgeProtection);
@@ -2544,14 +2576,13 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         ssilRays = min(ssilRays,
             (int)((float)remainingMarchBudget / (float)max(ssilSteps, 1)));
         // View-space ray length from the Indirect Radius control.
-        // Spread geometry reach (the linear-trace BounceSpread lineage): scales
-        // the SSIL ray length so higher Spread pushes the indirect-light rays
+        // Gather Spread geometry reach: scales
+        // the SSIL ray length so higher Gather Spread pushes the indirect-light rays
         // further (1.5 full-scale -> 1.75x reach) without changing the ray/step
-        // counts. At Spread = 0 the factor is 1.0 (bit-identical).
+        // counts. At Gather Spread = 0 the factor is 1.0 (bit-identical).
         float ssilRayLen = max(EFX_SSGI_IndirectRadius, 0.001) * 2.0
             * giTanV * max(centerDepth, 0.05) * rtState.rayLength
-            * (1.0 + EFX_SSGI_Spread * 0.5)
-            * (1.0 + 0.5 * saturate(EFX_SSGI_GatherSpread));
+            * (1.0 + 0.75 * saturate(EFX_SSGI_GatherSpread));
         float ssilThicknessZ = max(ssilRayLen / (float)ssilSteps * 1.25
             * (1.0 + 2.0 * saturate(EFX_SSGI_GatherSoftness)), 1.0e-3);
         float3 ssilAccum = 0.0;
@@ -2950,7 +2981,7 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     if (EFX_SSGI_AlbedoExtraction > 0.0 && region > 0.0)
         albedoConf = lerp(1.0, EFX_AlbedoConfidence(src.rgb, uv), EFX_SSGI_AlbedoExtraction);
     // Reuse the receiver luminance for both brightness protection and
-    // Spread & Scattering rather than recomputing it.
+    // Gather Spread rather than recomputing it.
     const float srcLuma = EFX_Luma(src.rgb);
     // Brightness protection (the uber-RT brightness-scatter lineage): prevents
     // the GI from brightening already-bright areas, so lit surfaces don't
@@ -2958,10 +2989,10 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // slider; 0 (the default) is bit-identical (no gate applied).
     float brightnessGate = 1.0 - saturate((srcLuma - 0.5) * 2.0 * EFX_SSGI_BrightnessProtection);
     payload *= brightnessGate;
-    // Spread & Scattering applies a bounded, luminance-dependent boost after
+    // Gather Spread applies a bounded, luminance-dependent boost after
     // Brightness Protection. It is strongest in dark regions, fades through
-    // the dark-to-mid transition, and is neutral when Spread is zero.
-    float spreadBoost = 1.0 + EFX_SSGI_Spread * 0.8 * (1.0 - smoothstep(0.2, 0.6, srcLuma));
+    // the dark-to-mid transition, and is neutral when Gather Spread is zero.
+    float spreadBoost = 1.0 + 1.2 * saturate(EFX_SSGI_GatherSpread) * (1.0 - smoothstep(0.2, 0.6, srcLuma));
     payload *= spreadBoost;
     float4 raw = float4(src.rgb + albedoConf * payload * EFX_SSGI_Intensity, src.a);
     // Shared compositing scopes artistic blend modes to GI presence and

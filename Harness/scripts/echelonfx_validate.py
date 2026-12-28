@@ -6506,14 +6506,13 @@ def validate(root: Path) -> dict[str, Any]:
                 ("int", "EFX_SSGI_Implementation"), ("int", "EFX_SSGI_Quality"),
                 ("int", "EFX_SSGI_Resolution"),
                 ("float", "EFX_SSGI_Strength"), ("float", "EFX_SSGI_Intensity"),
-                ("float", "EFX_SSGI_Spread"),
                 ("int", "EFX_SSGI_CameraProjectionHeader"),
                 ("int", "EFX_SSGI_PositioningSpace"), ("int", "EFX_SSGI_FOVSource"),
                 ("float", "EFX_SSGI_FieldOfView"), ("int", "EFX_SSGI_FieldOfViewAxis"),
                 ("float", "EFX_SSGI_CameraResponse"),
                 ("int", "EFX_SSGI_RejectionHeader"), ("float", "EFX_SSGI_DepthFalloff"),
                 ("float", "EFX_SSGI_DepthBias"), ("float", "EFX_SSGI_EdgeProtection"),
-                ("float", "EFX_SSGI_ContributionLimit"), ("float", "EFX_SSGI_IndoorOutdoor"),
+                ("float", "EFX_SSGI_ContributionLimit"),
                 ("int", "EFX_SSGI_ResponseHeader"), ("float", "EFX_SSGI_Radius"),
                 ("float", "EFX_SSGI_GatherSpread"), ("float", "EFX_SSGI_GatherScatter"),
                 ("float", "EFX_SSGI_GatherSmoothness"), ("float", "EFX_SSGI_GatherSoftness"),
@@ -6526,21 +6525,55 @@ def validate(root: Path) -> dict[str, Any]:
                 ("float", "EFX_SSGI_HDRChromaPreservation"), ("float", "EFX_SSGI_BrightnessAdaptive"),
                 ("float", "EFX_SSGI_EmitterThreshold"), ("float", "EFX_SSGI_EmitterSoftKnee"),
                 ("float", "EFX_SSGI_EmitterGain"), ("float", "EFX_SSGI_EmitterBounce"))]
+            ssil_control_names = (
+                "EFX_SSGI_UseIndirectLighting", "EFX_SSGI_IndirectIntensity",
+                "EFX_SSGI_IndirectRadius", "EFX_SSGI_IndirectColorBleed",
+                "EFX_SSGI_IndoorOutdoor",
+            )
+            ssil_control_types = ("bool", "float", "float", "float", "float")
+            ssil_positions = [
+                _uniform_decl_pos(src, kind, name)
+                for kind, name in zip(ssil_control_types, ssil_control_names)
+            ]
+            ssil_defaults = (
+                ("EFX_SSGI_UseIndirectLighting", "false"),
+                ("EFX_SSGI_IndirectIntensity", "1.5"),
+                ("EFX_SSGI_IndirectRadius", "0.02"),
+                ("EFX_SSGI_IndirectColorBleed", "0.5"),
+                ("EFX_SSGI_IndoorOutdoor", "0.0"),
+            )
+            ssil_defaults_ok = all(
+                re.search(
+                    r"\buniform\s+\w+\s+" + re.escape(name)
+                    + r"\s*<[^>]*>\s*=\s*" + re.escape(default) + r"\s*;",
+                    src, re.S,
+                ) is not None
+                for name, default in ssil_defaults
+            )
+            check(
+                all(pos >= 0 for pos in ssil_positions)
+                and ssil_positions == sorted(ssil_positions)
+                and all(declaration_categories.get(name) == "Indirect Lighting"
+                        for name in ssil_control_names)
+                and ssil_defaults_ok
+                and "float ssilEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);" in src,
+                f"{eid}: Indirect Lighting must restore the main-branch SSIL controls, defaults and Indoor/Outdoor adaptation",
+            )
             ssgi_sampling_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_SamplingPolicy")
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must keep Implementation/Quality/Resolution, Camera Projection, Depth & Edge Protection, Gather & Response, and Scene Adaptation in order before shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 42,
+            check(src.count('ui_category = "Global Illumination"') == 40,
                   f"{eid}: the Global Illumination parent category must contain 42 declarations, including shared Spread and the four reviewed subgroups")
-            spread_decl = re.search(
-                r"\buniform\s+float\s+EFX_SSGI_Spread\s*<(?P<meta>[^>]*)>\s*=\s*(?P<default>[^;]+);",
-                src, re.S,
+            check(
+                "EFX_SSGI_Spread" not in src and 'ui_label = "Spread & Scattering"' not in src,
+                f"{eid}: obsolete Spread & Scattering control must be removed",
             )
             check(
-                spread_decl is not None
-                and 'ui_category = "Global Illumination"' in spread_decl.group("meta")
-                and spread_decl.group("default").strip() == "0.0",
-                f"{eid}: shared Spread must remain a zero-default primary GI control",
+                "float depthRadius = EFX_SSGI_Radius * depthScale * (1.0 + 0.75 * saturate(EFX_SSGI_GatherSpread));" in src
+                and "float spreadBoost = 1.0 + 1.2 * saturate(EFX_SSGI_GatherSpread)" in src
+                and "float localDepthSoftness = saturate(EFX_SSGI_GatherSoftness)" in src,
+                f"{eid}: Gather Spread must own legacy reach/dark-region response while Gather Softness remains depth rejection",
             )
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
             gather_zero_controls = ("GatherSpread", "GatherScatter", "GatherSmoothness", "GatherSoftness", "GatherLightingAdaptation")
@@ -6549,11 +6582,13 @@ def validate(root: Path) -> dict[str, Any]:
                       f"{eid}: {control} must remain a 0-1 optional control with a neutral zero default")
             check("lerp(1.0, 0.35, saturate(EFX_SSGI_GatherSpread))" in src
                   and "lerp(1.0, 0.20, saturate(EFX_SSGI_GatherScatter))" in src
-                  and "saturate(EFX_SSGI_GatherSmoothness)" in src
-                  and "float localDepthSoftness = saturate(EFX_SSGI_GatherSoftness)" in src
+                  and "float3 EFX_SSGI_SmoothGatherRadiance(" in src
+                  and "const float filterWeight = strength * skyConfidence * depthConfidence;" in src
+                  and "const float mipLevel = 2.0 * strength;" in src
+                  and "return lerp(fullResolutionColor, mipRadiance, filterWeight);" in src
                   and "float giLightingAdaptation = 1.0;" in src
                   and "if (EFX_SSGI_GatherLightingAdaptation > 0.0)" in src,
-                  f"{eid}: zero-valued Gather modifiers must preserve base distance, distribution, temporal, depth and lighting responses")
+                  f"{eid}: Gather modifiers must remain optional and Gather Smoothness must blur accepted radiance monotonically")
             check("float4 EFX_FW6AS = 0.0.xxxx;" in src
                   and "[branch] if (!EFX_SSGI_OverrideAS && EFX_FWActive)" in src
                   and "EFX_FW6AS = EFX_Kernel_Texel(6);" in src

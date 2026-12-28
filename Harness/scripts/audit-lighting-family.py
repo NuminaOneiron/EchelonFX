@@ -1117,6 +1117,35 @@ def reflections_depth_guide_contract_issues(source: str) -> list[str]:
     return issues
 
 
+def gi_gather_smoothness_contract_issues(source: str) -> list[str]:
+    """Require monotonic, depth/sky-aware filtering on both deterministic gathers."""
+    code = strip_comments(source)
+    body = shader_function_body(code, "EFX_SSGI_SmoothGatherRadiance")
+    issues: list[str] = []
+    required = (
+        "const float strength = saturate(smoothness);",
+        "if (strength > 0.0)",
+        "const float filterWeight = strength * skyConfidence * depthConfidence;",
+        "const float mipLevel = 2.0 * strength;",
+        "tex2Dlod(EFX_RT_SceneMipsLinear",
+        "return lerp(fullResolutionColor, mipRadiance, filterWeight);",
+        "return fullResolutionColor;",
+    )
+    if not body or any(fragment not in body for fragment in required):
+        issues.append("smoothness must increase mip level and radiance filter weight, with a zero-strength exact bypass")
+    calls = re.findall(
+        r"EFX_SSGI_SmoothGatherRadiance\s*\(\s*neighbor\s*,\s*(emitterUV|sampleUV)",
+        code,
+    )
+    if sorted(calls) != ["emitterUV", "sampleUV"]:
+        issues.append("both emitter and standard deterministic gather taps must use the smooth radiance filter")
+    if "float neighborLuma = EFX_Luma(neighbor);" not in code:
+        issues.append("emitter thresholding must retain unfiltered full-resolution source luminance")
+    if "filteredNeighbor, EFX_SSGI_ColorBleed" not in code:
+        issues.append("emitter radiance must consume the filtered sample after source classification")
+    return issues
+
+
 def run_audit(root: Path) -> tuple[int, list[str]]:
     errors: list[str] = []
     checks = 0
@@ -1274,29 +1303,56 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             openness_issues = gi_openness_probe_contract_issues(source)
             check(not openness_issues,
                   f"{effect_id}: scene-level openness probes must be lazy unless adaptation or its diagnostic needs them: {openness_issues[:8]!r}")
-            # Spread affects every GI estimator, not only optional SSIL. Keep
-            # the setting in the primary category and protect all consumers.
+            # Gather Spread owns the former reach/dark-region response.
             gi_code = re.sub(r"\s+", " ", strip_comments(source))
-            spread_meta = uniform_meta(source, "EFX_SSGI_Spread", "float")
+            legacy_spread_meta = uniform_meta(source, "EFX_SSGI_Spread", "float")
+            gather_spread_meta = uniform_meta(source, "EFX_SSGI_GatherSpread", "float")
+            gather_scatter_meta = uniform_meta(source, "EFX_SSGI_GatherScatter", "float")
             spread_consumers = (
-                "float depthRadius = EFX_SSGI_Radius * depthScale * (1.0 + EFX_SSGI_Spread * 0.5);",
-                "float rayLen = EFX_SSGI_Radius * 2.0 * giTanV * max(centerDepth, 0.05) * rtState.rayLength * (1.0 + EFX_SSGI_Spread * 0.5)",
-                "float ssilRayLen = max(EFX_SSGI_IndirectRadius, 0.001) * 2.0 * giTanV * max(centerDepth, 0.05) * rtState.rayLength * (1.0 + EFX_SSGI_Spread * 0.5)",
-                "float spreadBoost = 1.0 + EFX_SSGI_Spread * 0.8",
+                "float depthRadius = EFX_SSGI_Radius * depthScale * (1.0 + 0.75 * saturate(EFX_SSGI_GatherSpread));",
+                "float rayLen = EFX_SSGI_Radius * 2.0 * giTanV * max(centerDepth, 0.05) * rtState.rayLength * (1.0 + 0.75 * saturate(EFX_SSGI_GatherSpread));",
+                "float ssilRayLen = max(EFX_SSGI_IndirectRadius, 0.001) * 2.0 * giTanV * max(centerDepth, 0.05) * rtState.rayLength * (1.0 + 0.75 * saturate(EFX_SSGI_GatherSpread));",
+                "float spreadBoost = 1.0 + 1.2 * saturate(EFX_SSGI_GatherSpread)",
             )
             check(
-                spread_meta is not None
-                and uniform_ui_category(source, "EFX_SSGI_Spread") == "Global Illumination"
+                legacy_spread_meta is None
+                and "EFX_SSGI_Spread" not in gi_code
+                and 'ui_label = "Spread & Scattering"' not in source
+                and gather_spread_meta is not None and gather_spread_meta[1] == "0.0"
+                and uniform_ui_category(source, "EFX_SSGI_GatherSpread") == "Global Illumination"
+                and gather_scatter_meta is not None and gather_scatter_meta[1] == "0.0"
                 and all(fragment in gi_code for fragment in spread_consumers),
-                "Global Illumination Spread must be categorized with GI and drive deterministic, RT, SSIL and dark-region response",
+                "legacy Spread & Scattering must be removed and its reach/dark-region response folded into zero-default Gather Spread",
+            )
+            ssil_expected = {
+                "EFX_SSGI_UseIndirectLighting": ("bool", "false"),
+                "EFX_SSGI_IndirectIntensity": ("float", "1.5"),
+                "EFX_SSGI_IndirectRadius": ("float", "0.02"),
+                "EFX_SSGI_IndirectColorBleed": ("float", "0.5"),
+                "EFX_SSGI_IndoorOutdoor": ("float", "0.0"),
+            }
+            ssil_ok = all(
+                uniform_meta(source, name, kind) is not None
+                and uniform_meta(source, name, kind)[1] == default
+                and uniform_ui_category(source, name) == "Indirect Lighting"
+                for name, (kind, default) in ssil_expected.items()
+            )
+            check(
+                ssil_ok
+                and uniform_declarations_ordered(source, list(ssil_expected))
+                and "float ssilEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);" in gi_code,
+                "Indirect Lighting must restore the main-branch SSIL controls/defaults and Indoor/Outdoor response in group order",
+            )
+            smoothness_issues = gi_gather_smoothness_contract_issues(source)
+            check(
+                not smoothness_issues,
+                f"Gather Smoothness must blur deterministic and emitter radiance monotonically: {smoothness_issues!r}",
             )
             ssil_intensity = uniform_meta(source, "EFX_SSGI_IndirectIntensity", "float")
-            check(
-                ssil_intensity is not None and ssil_intensity[1] == "1.0",
-                "SSIL intensity must default to its documented neutral value of 1.0",
-            )
+            check(ssil_intensity is not None and ssil_intensity[1] == "1.5",
+                  "SSIL intensity must retain the main-branch default of 1.5")
         if effect_id == "EchelonFX_GlobalIllumination":
-            for tooltip_name in ("EFX_SSGI_OklabTemporal", "EFX_SSGI_MotionDecay", "EFX_SSGI_HistoryWeight", "EFX_SSGI_Spread"):
+            for tooltip_name in ("EFX_SSGI_OklabTemporal", "EFX_SSGI_MotionDecay", "EFX_SSGI_HistoryWeight", "EFX_SSGI_GatherSpread", "EFX_SSGI_GatherSmoothness", "EFX_SSGI_IndoorOutdoor"):
                 tooltip_lines = uniform_tooltip_text(source, tooltip_name).splitlines()
                 check(bool(tooltip_lines) and all(len(line) <= 68 for line in tooltip_lines),
                       f"{effect_id}/{tooltip_name}: tooltip lines must stay within 68 characters")
@@ -3409,6 +3465,39 @@ def self_test() -> int:
     """
     expect(bool(gi_ssil_budget_contract_issues(forced_minimum_sample)),
            "GI rejects a forced one-ray minimum when the residual budget is zero")
+    smooth_gather_sample = """
+        float3 EFX_SSGI_SmoothGatherRadiance(float3 fullResolutionColor,
+                                             float2 sampleUV,
+                                             float receiverDepth,
+                                             float sampleDepth,
+                                             float smoothness)
+        {
+            const float strength = saturate(smoothness);
+            if (strength > 0.0)
+            {
+                const float skyConfidence = saturate((EFX_RT_SKY_Z - max(receiverDepth, sampleDepth)) * 12.5);
+                const float depthConfidence = saturate(1.0 - abs(receiverDepth - sampleDepth) * 16.0);
+                const float filterWeight = strength * skyConfidence * depthConfidence;
+                const float mipLevel = 2.0 * strength;
+                const float3 mipRadiance = tex2Dlod(EFX_RT_SceneMipsLinear, float4(sampleUV, 0.0, mipLevel)).rgb;
+                return lerp(fullResolutionColor, mipRadiance, filterWeight);
+            }
+            return fullResolutionColor;
+        }
+        float3 EmitterTap(float3 neighbor) {
+            float3 filteredNeighbor = EFX_SSGI_SmoothGatherRadiance(neighbor, emitterUV, centerDepth, neighborDepth, EFX_SSGI_GatherSmoothness);
+            return EFX_SSGI_ApplyColorBleed(filteredNeighbor, EFX_SSGI_ColorBleed);
+        }
+        float3 GatherTap(float3 neighbor) {
+            neighbor = EFX_SSGI_SmoothGatherRadiance(neighbor, sampleUV, centerDepth, neighborDepth, EFX_SSGI_GatherSmoothness);
+            return neighbor;
+        }
+    """
+    expect(not gi_gather_smoothness_contract_issues(smooth_gather_sample),
+           "gather smoothness progressively blurs both deterministic gather implementations")
+    expect(bool(gi_gather_smoothness_contract_issues(
+        smooth_gather_sample.replace("const float mipLevel = 2.0 * strength;", "const float mipLevel = 0.0;")
+    )), "smoothness contract rejects a non-increasing blur radius")
     expect(profile_metrics_are_monotonic({
         "Performance": {"samples": 2}, "Balanced": {"samples": 4},
         "Quality": {"samples": 8}, "Ultra": {"samples": 16},

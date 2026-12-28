@@ -381,8 +381,7 @@
           "Quality",
           "Resolution",
           "Strength",
-          "Intensity",
-          "Spread & Scattering"
+          "Intensity"
         ]
       },
       "groups": {
@@ -392,8 +391,7 @@
             "Quality",
             "Resolution",
             "Strength",
-            "Intensity",
-            "Spread & Scattering"
+            "Intensity"
           ],
           "sections": [
             {
@@ -412,8 +410,7 @@
                 "Depth Falloff",
                 "Depth Bias",
                 "Edge Protection",
-                "Contribution Limit",
-                "Indoor/Outdoor Adaptation"
+                "Contribution Limit"
               ]
             },
             {
@@ -455,7 +452,8 @@
             "Enable Screen-Space Indirect Lighting",
             "Indirect Intensity",
             "Indirect Radius",
-            "Color Bleeding"
+            "Color Bleeding",
+            "Indoor/Outdoor Adaptation"
           ],
           "sections": []
         },
