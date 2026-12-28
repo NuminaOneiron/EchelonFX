@@ -1127,11 +1127,14 @@ def gi_gather_smoothness_contract_issues(source: str) -> list[str]:
         "if (strength > 0.0)",
         "const float filterWeight = strength * skyConfidence * depthConfidence;",
         "const float mipLevel = 2.0 * strength;",
-        "tex2Dlod(EFX_RT_SceneMipsLinear",
         "return lerp(fullResolutionColor, mipRadiance, filterWeight);",
         "return fullResolutionColor;",
     )
-    if not body or any(fragment not in body for fragment in required):
+    if (
+        not body
+        or any(fragment not in body for fragment in required)
+        or not re.search(r"tex2Dlod\\s*\\(\\s*EFX_RT_SceneMipsLinear\\b", body)
+    ):
         issues.append("smoothness must increase mip level and radiance filter weight, with a zero-strength exact bypass")
     calls = re.findall(
         r"EFX_SSGI_SmoothGatherRadiance\s*\(\s*neighbor\s*,\s*(emitterUV|sampleUV)",
