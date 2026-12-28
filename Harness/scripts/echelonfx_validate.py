@@ -1865,7 +1865,7 @@ def validate(root: Path) -> dict[str, Any]:
         check(selector_items(quality_source, quality_selector) == quality_items,
               f"{quality_label}: Quality selector must retain Performance/Balanced/Quality/Ultra/Global order")
         check(
-            re.search(r"EFX_Kernel_Quality\\s*\\(\\s*" + re.escape(quality_selector) + r"\\b", quality_source) is not None,
+            re.search(r"EFX_Kernel_Quality\s*\(\s*" + re.escape(quality_selector) + r"\b", quality_source) is not None,
             f"{quality_label}: Quality selector must resolve through the shared Framework quality-tier mapping",
         )
 
