@@ -323,11 +323,11 @@ uniform float EFX_DOF_FocusDepth < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus 
         "held instead). Check the Depth Buffer debug view before\n"
         "tuning."; > = 0.35;
 uniform float EFX_DOF_FocusRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Focal Range"; ui_min = 0.005; ui_max = 0.5; ui_step = 0.005; ui_tooltip =
-        "Depth span around the focus plane that stays sharp; beyond\n"
-        "it the circle of confusion ramps toward the maximum\n"
-        "radius. Halving the value doubles the defocus slope. Near\n"
-        "Focal Range and Far Focal Range below override each side\n"
-        "when they are above 0."; > = 0.12;
+        "Ramp half-width: the circle of confusion grows linearly\n"
+        "from zero at the focus plane to the maximum radius at this\n"
+        "distance (the Intensity-scaled ramp). Halving the value\n"
+        "doubles the defocus slope. Near Focal Range and Far Focal\n"
+        "Range below override each side when they are above 0."; > = 0.12;
 uniform float EFX_DOF_NearRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Near Focal Range"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.005; ui_tooltip =
         "Depth span on the camera side of the focus plane that\n"
         "stays sharp (real lenses defocus asymmetrically: the near\n"
@@ -357,9 +357,8 @@ uniform int EFX_DOF_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; u
         "modes apply the selected blend operation."; > = 0;
 uniform float EFX_DOF_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Final mix between the game image and the composited depth\n"
-        "of field. While Override Blending Mode is on it is scaled\n"
-        "by the defocus presence, so it never leaks into sharp\n"
-        "pixels."; > = 1.0;
+        "of field. It applies as-is: the raw layer already carries\n"
+        "the defocus presence, so sharp pixels are never touched."; > = 1.0;
 
 // Film Grain group. The Framework grain pass remains full-screen; this
 // toggle adds a local grain stage only within the defocus contribution region.
@@ -560,8 +559,6 @@ uniform int EFX_DOF_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_l
         "scRGB); the manual entries override the detection. Applies\n"
         "only while 'Override Debanding & Dithering' is enabled."; > = 0;
 
-#if EFX_FAST_SAMPLING_AVAILABLE
-#endif
 uniform int EFX_DOF_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Circle of Confusion / Depth\0Near Layer\0Far Layer\0Near/Far Classification\0Focus Target & Depth\0Banding Detection\0Debanding Contribution\0Dithering Signal"; ui_tooltip =
         "Selects diagnostic views for depth, circle of confusion,\n"
         "near and far layers, focus targeting, and shared debanding\n"
@@ -1338,7 +1335,8 @@ float4 EFX_DOF_CoCTilePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // early-out it feeds would blank those diagnostic views). No debug view
     // consumes the tile itself, so outside the exemption it can always skip.
     const int debugMode = EFX_Kernel_Debug(EFX_DOF_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    if (EFX_DOF_Strength <= 0.0 && !(debugMode >= 7 && debugMode <= 8))
+    if ((EFX_DOF_Strength <= 0.0 || EFX_DOF_Aperture <= 0.0 || EFX_DOF_MaxRadius <= 0.0)
+        && !(debugMode >= 7 && debugMode <= 8))
         return 0.0;
     float focus = tex2Dlod(EFX_DOF_FocusSampler, float4(0.5, 0.5, 0.0, 0.0)).r;
     return float4(EFX_DOF_CoCRamp(EFX_SampleDepth(uv), focus), 0.0, 0.0, 1.0);
@@ -1498,6 +1496,11 @@ float4 EFX_DOF_FocusSolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
         {
             float2 target = EFX_DOF_MouseFocus ? EFX_DOF_MouseUV() : saturate(EFX_DOF_AutofocusTarget);
             rawTarget = EFX_DOF_AutofocusDepth(target);
+            // Off-window, the runtime reports (-1,-1) and the clamped UV would
+            // rack focus to the top-left texel. Hold the last valid target
+            // (store.b) instead, or the autofocus target before one exists.
+            [branch] if (EFX_DOF_MouseFocus && all(EFX_DOF_MousePoint < 0.0))
+                rawTarget = (store.b > 0.0) ? store.b : EFX_DOF_AutofocusDepth(saturate(EFX_DOF_AutofocusTarget));
         }
     }
     else
@@ -1763,8 +1766,13 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // confusion gate in sync with the layer passes.
     float nearW = EFX_DOF_NearGate(signedCoC);
     float cocGate = smoothstep(0.01, 0.20, coc);
-    float4 nearLayer = tex2Dlod(EFX_DOF_NearLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    float4 farLayer = tex2Dlod(EFX_DOF_FarLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    float4 nearLayer = 0.0.xxxx;
+    float4 farLayer = 0.0.xxxx;
+    [branch] if (cocGate > 0.0 || (debugMode >= 7 && debugMode <= 9))
+    {
+        nearLayer = tex2Dlod(EFX_DOF_NearLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
+        farLayer = tex2Dlod(EFX_DOF_FarLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    }
 
     // Effect-specific diagnostics 7-10 return right after their dependencies
     // (the layer textures, the near/far classification, the focus and depth)
@@ -1906,7 +1914,6 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // The CA always scales with the CoC (more defocus = more fringe).
     float implCaMult = 1.0;
     if (EFX_DOF_Implementation == 0) implCaMult = 0.5;
-    else if (EFX_DOF_Implementation == 1) implCaMult = 1.0; // far-field-only: no near-field boost
     // Polygonal Bokeh uses a 1.2x baseline and ramps the Blade Edge Gain
     // with CoC, concentrating additional fringe toward the aperture edge.
     else if (EFX_DOF_Implementation == 3) implCaMult = 1.2 * lerp(1.0, 1.0 + EFX_DOF_CABladeEdgeGain, saturate(coc));
