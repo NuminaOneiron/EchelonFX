@@ -2413,8 +2413,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "settings.extinction = EFX_AL_ShaftExtinction;" in shaft_adapter,
         "Adaptive Lens must retain shaft tint and expose the shared anisotropy/extinction controls",
     )
+    shaft_source_mode_uniform = re.search(
+        r'uniform\s+int\s+EFX_AL_ShaftSourceMode\s*<(?P<meta>[^>]*)>',
+        lens,
+        re.S,
+    )
     check(
-        selector_items(lens, "EFX_AL_ShaftSourceMode")
+        shaft_source_mode_uniform is not None
+        and selector_items(shaft_source_mode_uniform.group("meta"))
         == ["Associated Bright Source", "Brightest Scene Source", "Manual Screen Position"],
         "Adaptive Lens shaft source mode must expose associated, brightest and manual source selection",
     )

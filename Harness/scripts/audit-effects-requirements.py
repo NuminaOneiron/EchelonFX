@@ -717,19 +717,24 @@ def audit_virtual_light_shafts(root: Path, errors: list[str]) -> None:
     match = re.search(r"const\s+bool\s+anyShafts\s*=\s*([\s\S]*?);", source)
     if not match or not re.search(r"ShaftsIntensity\s*>\s*0\.0", match.group(1)):
         errors.append(f"{rel}: shaft work is not gated by Shaft Intensity > 0")
+    elif not all(
+        f"EFX_VL_Light{slot}ShaftsTrackingStrength > 0.0" in match.group(1)
+        for slot in (1, 2, 3)
+    ):
+        errors.append(f"{rel}: shaft work must also bypass when independent Tracking Strength is zero")
     elif any(f"EFX_VL_Light{slot}Intensity" in match.group(1) for slot in (1, 2, 3)):
         errors.append(f"{rel}: shaft activation must not depend on the main per-light Intensity")
     shaft_source_start = source.find("float3 EFX_VL_SampleShaftSourceForLight(")
     shaft_source_end = source.find("\n}", shaft_source_start)
     shaft_source = source[shaft_source_start:shaft_source_end] if shaft_source_start >= 0 and shaft_source_end > shaft_source_start else ""
     if ("float3 result = 0.0.xxx;" not in shaft_source
-            or "if (enable && shaftsIntensity > 0.0)" not in shaft_source
+            or "if (enable && shaftsIntensity > 0.0 && trackingStrength > 0.0)" not in shaft_source
             or "result = EFX_VL_LightShaftSource(" not in shaft_source
             or "basePosition, 1.0" not in shaft_source
             or "EFX_VL_Light1Intensity" in shaft_source
             or "EFX_VL_Light2Intensity" in shaft_source
             or "EFX_VL_Light3Intensity" in shaft_source):
-        errors.append(f"{rel}: shaft source must initialize to zero and remain gated only by Enable and Shaft Intensity")
+        errors.append(f"{rel}: shaft source must initialize to zero and sample only when enabled with positive Shaft Intensity and Tracking Strength")
 
 
 

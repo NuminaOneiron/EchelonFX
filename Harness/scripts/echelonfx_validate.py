@@ -2456,7 +2456,7 @@ def validate(root: Path) -> dict[str, Any]:
     vl_enable_tooltip = get_uniform_tooltip_text(virtual_lights_source, "EFX_VL_Enable")
     check(len(vl_enable_tooltip.splitlines()) <= 4 and "********" not in vl_enable_tooltip and "EchelonFX | Virtual Lights" not in vl_enable_tooltip,
           "Virtual Lights master-enable tooltip must be concise and describe the effect rather than use a banner")
-    check(virtual_lights_source.count("        EFX_VL_EvaluateLight(\n            selectedEnable,") == 1
+    check(virtual_lights_source.count("        EFX_VL_EvaluateLight(\n            lightIndex, selectedEnable,") == 1
           and "void EFX_VL_EvaluateLight(" in virtual_lights_source
           and "out float3 fieldOut, out float presenceOut," in virtual_lights_source
           and "out float visibilityOut, out float3 glowOut)" in virtual_lights_source
@@ -3783,18 +3783,19 @@ def validate(root: Path) -> dict[str, Any]:
             vl_coarse_shafts = _function_body_text(src, "EFX_VL_CoarseShaftsAllowed") or ""
             check(
                 "const bool mainLightActive = intensity > 0.0;" in vl_evaluator
-                and "const bool shaftsActive = shaftsIntensity > 0.0;" in vl_evaluator
+                and "const bool shaftsActive = shaftsIntensity > 0.0 && shaftTrackingStrength > 0.0;" in vl_evaluator
                 and "const bool highlightsActive = (highlights > 0.0 || highlightBloom > 0.0);" in vl_evaluator
                 and "if (!enable || (!mainLightActive && !shaftsActive && !highlightsActive))" in vl_evaluator
                 and "const float weight = mainLightActive" in vl_evaluator
-                and "shaftRadiance * (shaftVisibility * shaftsIntensity)" in vl_evaluator
+                and "shaftRadiance * (shaftVisibility * shaftsIntensity * shaftTrackingStrength)" in vl_evaluator
                 and "fieldOut += independentHighlight;" in vl_evaluator
                 and "float3 result = 0.0.xxx;" in vl_shaft_source
-                and "if (enable && shaftsIntensity > 0.0)" in vl_shaft_source
+                and "if (enable && shaftsIntensity > 0.0 && trackingStrength > 0.0)" in vl_shaft_source
                 and "result = EFX_VL_LightShaftSource(" in vl_shaft_source
                 and "basePosition, 1.0" in vl_shaft_source
                 and all(
                     f"EFX_VL_Light{slot}ShaftsIntensity > 0.0" in vl_coarse_shafts
+                    and f"EFX_VL_Light{slot}ShaftsTrackingStrength > 0.0" in vl_coarse_shafts
                     and f"EFX_VL_Light{slot}Intensity > 0.0" not in vl_coarse_shafts
                     for slot in (1, 2, 3)
                 ),
@@ -5763,7 +5764,7 @@ def validate(root: Path) -> dict[str, Any]:
             shaft_estimate_body = _function_body_text(src, "EFX_VL_ShaftEstimatePS") or ""
             check(
                 "space = clamp(space, 0, 3);" in anchor_body
-                and "const bool lightContributionActive = intensity > 0.0 || shaftsIntensity > 0.0" in anchor_body
+                and "const bool lightContributionActive = intensity > 0.0 || (shaftsIntensity > 0.0 && shaftTrackingStrength > 0.0 && shaftSourceMode == 0)" in anchor_body
                 and "|| highlights > 0.0 || highlightBloom > 0.0;" in anchor_body
                 and "if (!EFX_VL_Enable || !enabled || !lightContributionActive || response <= 0.0)" in anchor_body
                 and "if (space == 0)" in anchor_body
@@ -5775,20 +5776,23 @@ def validate(root: Path) -> dict[str, Any]:
                 and "return baseUV + anchorOffset;" in light_anchor_body
                 and "space, animPos, anchorOffset, tanV, tanH, pixelDepth" in evaluator_body
                 and "const int space = clamp(" in shaft_source_body
-                and "const float2 anchorOffset = (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3);" in " ".join(shaft_source_body.split())
+                and "const float2 anchorOffset = lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3;" in " ".join(shaft_source_body.split())
                 and "space, animatedPosition, anchorOffset, tanV, tanH, receiverDepth" in shaft_source_body,
                 f"{eid}: all four positioning spaces must consume the per-light cursor/flow offset, with invalid selectors falling back to View Space",
             )
             check(
                 "const bool anyCameraOffset = EFX_VL_Enable" in vl_body
                 and "EFX_VL_Light1CameraResponse > 0.0" in vl_body
+                and "EFX_VL_Light1ShaftsTrackingStrength > 0.0 && EFX_VL_Light1ShaftsSourceMode == 0" in vl_body
                 and "EFX_VL_Light2CameraResponse > 0.0" in vl_body
+                and "EFX_VL_Light2ShaftsTrackingStrength > 0.0 && EFX_VL_Light2ShaftsSourceMode == 0" in vl_body
                 and "EFX_VL_Light3CameraResponse > 0.0" in vl_body
+                and "EFX_VL_Light3ShaftsTrackingStrength > 0.0 && EFX_VL_Light3ShaftsSourceMode == 0" in vl_body
                 and "if (anyCameraOffset)" in vl_body
                 and "const bool anyShaftCameraOffset = EFX_VL_Enable" in shaft_estimate_body
-                and "EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0" in shaft_estimate_body
-                and "EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0" in shaft_estimate_body
-                and "EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0" in shaft_estimate_body
+                and "EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1ShaftsTrackingStrength > 0.0 && EFX_VL_Light1ShaftsSourceMode == 0 && EFX_VL_Light1CameraResponse > 0.0" in shaft_estimate_body
+                and "EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2ShaftsTrackingStrength > 0.0 && EFX_VL_Light2ShaftsSourceMode == 0 && EFX_VL_Light2CameraResponse > 0.0" in shaft_estimate_body
+                and "EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3ShaftsTrackingStrength > 0.0 && EFX_VL_Light3ShaftsSourceMode == 0 && EFX_VL_Light3CameraResponse > 0.0" in shaft_estimate_body
                 and "if (anyShaftCameraOffset)" in shaft_estimate_body,
                 f"{eid}: camera-offset history reads must be skipped when no contributing direct/shaft light can consume them",
             )
