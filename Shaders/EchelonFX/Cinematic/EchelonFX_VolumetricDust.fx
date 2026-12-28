@@ -246,6 +246,8 @@ uniform float EFX_Dust_Haze_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category
         "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
         "Tangent combines flow with a local depth-derived normal. 0\n"
         "bypasses movement, refinement and mouse/motion sampling.\n"
+        "0 also suspends radiance-reservoir temporal reuse for this\n"
+        "element (the history is still stored).\n"
         ""; > = 1.0;
 
 uniform int EFX_Dust_Haze_NoiseHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Noise Field"; ui_tooltip =
@@ -311,7 +313,7 @@ uniform float EFX_Dust_Haze_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "new curve and pivot affect radiance only.\n"
         ""; > = 1.0;
 uniform int EFX_Dust_Haze_LightingCurve < ui_category = "Dust Haze"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
-        "Linear uses the direct contrast transfer. Smooth S-Curve\n"
+        "Direct Contrast keeps the linear transfer. Smooth S-Curve\n"
         "uses a cubic transition; Rational S-Curve provides stronger\n"
         "midtone separation. Curve choice 0 keeps the direct transfer.\n"
         ""; > = 0;
@@ -450,6 +452,8 @@ uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category
         "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
         "Tangent combines flow with a local depth-derived normal. 0\n"
         "bypasses movement, refinement and mouse/motion sampling.\n"
+        "0 also suspends radiance-reservoir temporal reuse for this\n"
+        "element (the history is still stored).\n"
         ""; > = 1.0;
 
 uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
@@ -1980,7 +1984,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const float glintBoost = 1.0 + moteGlint * EFX_Dust_Mote_GlintStrength;
     // Glints shift the neutral mote emission toward the warm-white tint as
     // the glint response increases.
-    const float3 moteGlintColor = lerp(1.0.xxx, EFX_DUST_GLINT_TINT, moteGlint * EFX_DUST_GLINT_TINT_AMOUNT);
+    const float3 moteGlintColor = lerp(1.0.xxx, EFX_DUST_GLINT_TINT, moteGlint * EFX_DUST_GLINT_TINT_AMOUNT * saturate(EFX_Dust_Mote_GlintStrength));
     const float moteLightEmission = max(EFX_Dust_Mote_LightEmission, 0.0);
 
     // A static blue-noise phase distributes residual depth-integration error
@@ -2363,13 +2367,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     if (debugMode >= 6 && debugMode <= 11)
         return float4(diagnostic, 1.0);
 
-    // Effective strength — max of the two elements (preserves whichever is
-    // active when only one is deployed).
-    const float effectiveStrength = max(hazeStrength, moteStrength);
     // Apply extinction to the source once, then add the haze/mote and
-    // path-traced radiance. Strength blends the complete volume contribution
-    // from the unchanged source to the fully evaluated dust result.
-    float3 rawDust = lerp(src.rgb, dustResult + src.rgb * (1.0 - dustAmount), saturate(effectiveStrength));
+    // path-traced radiance. Each element's Strength already scales its
+    // extinction and radiance inside the march, so the composite adds the
+    // evaluated volume directly (a second blend here squared the response).
+    float3 rawDust = dustResult + src.rgb * (1.0 - dustAmount);
     float4 raw = float4(rawDust, src.a);
     float region = EFX_Kernel_DepthGateD(dustDepth, depthState, 1.0);
     // Presence-scaling override pattern: when the Override settings are

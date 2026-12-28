@@ -190,6 +190,8 @@ uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Vo
         "weighted flow; Screen Space uses a 2D display-plane shift;\n"
         "Receiver-Tangent combines flow with a depth-derived local normal.\n"
         "0 bypasses movement, refinement and mouse/motion sampling.\n"
+        "0 also suspends radiance-reservoir temporal reuse for this\n"
+        "element (the history is still stored).\n"
         ""; > = 1.0;
 
 uniform int EFX_Fog_StructureHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Structure"; ui_tooltip =
@@ -210,7 +212,8 @@ uniform float EFX_Fog_Density < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetri
         "extinction exponent from thin (steep) to thick (shallow).\n"
         "Depth Band: interior fill level. Path-Traced layer: the\n"
         "optical depth the screen-space path rays absorb through. 0\n"
-        "disables the fog in every implementation (neutral bypass).\n"
+        "disables the fog in every implementation while Humidity is\n"
+        "also 0 (neutral bypass).\n"
         ""; > = 1.0;
 
 uniform float EFX_Fog_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Radius"; ui_min = 2.0; ui_max = 64.0; ui_step = 1.0; ui_tooltip =
@@ -322,7 +325,7 @@ uniform float EFX_Fog_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "contribute more strongly and dim regions less.\n"
         ""; > = 1.0;
 uniform int EFX_Fog_LightingCurve < ui_category = "Volumetric Fog"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
-        "Linear uses the direct contrast transfer. Smooth S-Curve\n"
+        "Direct Contrast keeps the linear transfer. Smooth S-Curve\n"
         "uses a cubic transition; Rational S-Curve provides stronger\n"
         "midtone separation. Curve choice 0 keeps the direct transfer.\n"
         ""; > = 0;
@@ -345,17 +348,16 @@ uniform float EFX_Fog_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volume
 //    Fog" group)
 // ===========================================================================
 uniform float EFX_Fog_GlowGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Glow Gain"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Output gain of the additive glow terms - the two most\n"
-        "visible light additions of the effect: the Scattered\n"
-        "model's diffused scene light (bright sources glowing\n"
-        "through the haze) and the path-traced layer's collected\n"
-        "radiance.\n"
+        "Output gain of the Scattered model's diffused scene light\n"
+        "(bright sources glowing through the haze). The path-traced\n"
+        "layer's radiance is scaled by its own Lighting Strength.\n"
         ""; > = 0.0;
 
 uniform float EFX_Fog_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Visibility"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Gain on the light gathered by Scattered Fog and by the\n"
-        "path-traced layer (Ray Tracing group): higher values make\n"
-        "the gathered glow brighter, 0 removes it. Optical depth\n"
+        "Gain on the light gathered by Scattered Fog: higher values\n"
+        "make the gathered glow brighter, 0 removes it (the\n"
+        "path-traced layer has its own Lighting Strength). Optical\n"
+        "depth\n"
         "and the extinction body are unchanged; Distance,\n"
         "Homogeneous and Depth Band Fog ignore this control.\n"
         ""; > = 0.0;
@@ -826,7 +828,9 @@ uniform int EFX_Fog_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_t
         "Contribution, Depth Buffer). View 6 shows the computed fog\n"
         "amount. View 7 shows the final fog color including the\n"
         "ambient coloration, the scattering tint and the animation\n"
-        "light.\n"
+        "light; 8 the animation signal, 9 the motion field and 13 the\n"
+        "path-traced light; 10-12 preview the Debanding & Dithering\n"
+        "systems.\n"
         "";  ui_category_closed = 1;> = 0;
 
 // ===========================================================================
@@ -1826,7 +1830,12 @@ bool EFX_Fog_CoarsePathAllowed()
 {
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
+    const float4 fw1 = EFX_Kernel_Texel(1);
     const float4 fw2 = EFX_Kernel_Texel(2);
+    // Without usable depth the coarse estimator would build depth guides and
+    // enter the composite only to return at the depth gate.
+    const bool depthUsable = (frameworkActive || EFX_Fog_DepthAvailable)
+        && EFX_Kernel_DepthValid(fw1, frameworkActive);
     const int debugMode = EFX_Kernel_Debug(EFX_Fog_Debug, frameworkActive, (int)fw2.a);
     const int blendMode = EFX_Kernel_PickI(EFX_Fog_OverrideBlend, EFX_Fog_Blend,
                                             frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
@@ -1840,7 +1849,7 @@ bool EFX_Fog_CoarsePathAllowed()
         && ((EFX_Fog_DebandMode > 0 && EFX_Fog_DebandStrength > 0.0)
             || (EFX_Fog_DitherMode > 0 && EFX_Fog_DitherStrength > 0.0));
     return debugMode == 0 && blendMode == 0
-        && !localGrainActive && !localDDActive
+        && !localGrainActive && !localDDActive && depthUsable
         && EFX_Fog_Strength > 0.0
         && (EFX_Fog_Density > 0.0 || EFX_Fog_Humidity > 0.0);
 }
