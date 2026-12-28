@@ -1332,7 +1332,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_SSGI_IndirectIntensity": ("float", "1.5"),
                 "EFX_SSGI_IndirectRadius": ("float", "0.02"),
                 "EFX_SSGI_IndirectColorBleed": ("float", "0.5"),
-                "EFX_SSGI_IndoorOutdoor": ("float", "0.0"),
+                "EFX_SSGI_IndirectFalloff": ("float", "1.0"),
+                "EFX_SSGI_IndirectThickness": ("float", "1.0"),
+                "EFX_SSGI_IndirectNormalInfluence": ("float", "1.0"),
+                "EFX_SSGI_IndirectSampleDensity": ("float", "1.0"),
             }
             ssil_ok = all(
                 uniform_meta(source, name, kind) is not None
@@ -1343,6 +1346,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 ssil_ok
                 and uniform_declarations_ordered(source, list(ssil_expected))
+                and uniform_meta(source, "EFX_SSGI_IndoorOutdoor", "float") is not None
+                and uniform_meta(source, "EFX_SSGI_IndoorOutdoor", "float")[1] == "0.0"
+                and uniform_ui_category(source, "EFX_SSGI_IndoorOutdoor") == "Global Illumination"
                 and "float ssilEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);" in gi_code,
                 "Indirect Lighting must restore the main-branch SSIL controls/defaults and Indoor/Outdoor response in group order",
             )
@@ -1366,7 +1372,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(ssil_intensity is not None and ssil_intensity[1] == "1.5",
                   "SSIL intensity must retain the main-branch default of 1.5")
         if effect_id == "EchelonFX_GlobalIllumination":
-            for tooltip_name in ("EFX_SSGI_OklabTemporal", "EFX_SSGI_MotionDecay", "EFX_SSGI_HistoryWeight", "EFX_SSGI_GatherSpread", "EFX_SSGI_GatherSmoothness", "EFX_SSGI_IndoorOutdoor"):
+            for tooltip_name in ("EFX_SSGI_OklabTemporal", "EFX_SSGI_MotionDecay", "EFX_SSGI_HistoryWeight", "EFX_SSGI_GatherSpread", "EFX_SSGI_GatherSmoothness", "EFX_SSGI_IndoorOutdoor", "EFX_SSGI_SoftKnee", "EFX_SSGI_DiffuseGain", "EFX_SSGI_DiffuseBounce", "EFX_SSGI_IndirectFalloff", "EFX_SSGI_IndirectThickness", "EFX_SSGI_IndirectNormalInfluence", "EFX_SSGI_IndirectSampleDensity"):
                 tooltip_lines = uniform_tooltip_text(source, tooltip_name).splitlines()
                 check(bool(tooltip_lines) and all(len(line) <= 68 for line in tooltip_lines),
                       f"{effect_id}/{tooltip_name}: tooltip lines must stay within 68 characters")

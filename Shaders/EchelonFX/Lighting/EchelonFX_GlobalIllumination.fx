@@ -323,6 +323,13 @@ uniform float EFX_SSGI_ContributionLimit < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "ray-traced estimator against the hit pixel's, the\n"
         "Light-Source Emitter Gather against the emitter's)."; > = 0.0;
 
+uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Adapts deterministic gathers, ray-traced GI and SSIL to\n"
+        "scene enclosure. Enclosed regions retain more indirect light;\n"
+        "open areas reduce escaped-ray energy and soften depth rejection.\n"
+        "The same classifier modulates the SSIL contribution. 0 disables\n"
+        "adaptation; 1 applies its full response."; > = 0.0;
+
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather & Response"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below shape gather reach, response, edge scattering,\n"
@@ -373,6 +380,19 @@ uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Globa
         "Controls chroma only: 0 converts indirect radiance to\n"
         "its luminance, while 1 preserves the source hue and\n"
         "saturation. It no longer changes source energy."; > = 0.35;
+
+uniform float EFX_SSGI_SoftKnee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Soft Knee"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
+        "Softens the bright-source threshold transition. 0 uses a\n"
+        "hard threshold; larger values reduce abrupt changes when\n"
+        "source brightness varies slightly between frames."; > = 0.08;
+uniform float EFX_SSGI_DiffuseGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Diffuse Gain"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Scales diffuse indirect radiance across gather and ray paths.\n"
+        "1.0 preserves the established response; 0 disables the\n"
+        "diffuse contribution from every supported implementation."; > = 1.0;
+uniform float EFX_SSGI_DiffuseBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Diffuse Bounce"; ui_min = 0.0; ui_max = 1.5; ui_step = 0.05; ui_tooltip =
+        "Blends accepted gather radiance toward a broader scene-mip\n"
+        "neighborhood to diffuse visible source energy and approximate\n"
+        "a broader bounce. 0 bypasses the extra scene-color fetch."; > = 0.35;
 
 uniform int EFX_SSGI_AdaptationHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Scene Adaptation & Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -450,19 +470,6 @@ uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "not an emissive-material mask; bright diffuse surfaces\n"
         "can also pass the threshold."; > = 0.3;
 
-uniform float EFX_SSGI_EmitterSoftKnee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Emitter Soft Knee"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
-        "Softens the bright-source threshold transition. 0 uses a\n"
-        "hard threshold; larger values reduce abrupt changes when\n"
-        "source brightness varies slightly between frames."; > = 0.08;
-uniform float EFX_SSGI_EmitterGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Emitter Gain"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Scales visible bright-source radiance after the source gate.\n"
-        "Higher gain makes sparse screen-space emitters contribute\n"
-        "noticeable diffuse illumination."; > = 1.5;
-uniform float EFX_SSGI_EmitterBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Emitter Bounce"; ui_min = 0.0; ui_max = 1.5; ui_step = 0.05; ui_tooltip =
-        "Adds a second, broader screen-space source-neighborhood\n"
-        "contribution from the next scene-mip level. This approximates\n"
-        "additional diffuse bounce without tracing another ray."; > = 0.35;
-
 
 // Indirect Lighting group (the linear-trace SSIL lineage): a depth-aware
 // color gather that estimates one-bounce indirect light from nearby surfaces.
@@ -498,12 +505,23 @@ uniform float EFX_SSGI_IndirectColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "= full color bleeding (the neighbor\\'s hue carries\n"
         "through)."; > = 0.5;
 
-uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Depth-aware indoor/outdoor adaptation for ray-traced GI and\n"
-        "SSIL. Near geometry keeps more indirect energy; open scenes,\n"
-        "distant surfaces and visible sky reduce rays that escape the\n"
-        "scene. It also adapts gather depth rejection. 0 disables the\n"
-        "classifier; 1 applies its full response."; > = 0.0;
+uniform float EFX_SSGI_IndirectFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Distance Falloff"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
+        "Shapes the distance fade for accepted SSIL hits. 1 keeps\n"
+        "the current smoothstep curve; values above 1 favor nearer\n"
+        "hits, while 0 removes distance attenuation."; > = 1.0;
+uniform float EFX_SSGI_IndirectThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Hit Thickness"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Scales the depth thickness used to accept SSIL march hits.\n"
+        "1 preserves the current tolerance; 0 uses the minimum safe\n"
+        "thickness and rejects more ambiguous intersections."; > = 1.0;
+uniform float EFX_SSGI_IndirectNormalInfluence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Normal Influence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Blends the receiver/hit normal agreement weight toward 1.\n"
+        "1 retains current normal rejection; 0 disables that weight."; > = 1.0;
+uniform float EFX_SSGI_IndirectSampleDensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Sample Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Scales the quality-based SSIL ray count before the shared\n"
+        "residual march-budget clamp. 1 preserves the current count;\n"
+        "0 disables SSIL rays without affecting other GI estimators."; > = 1.0;
+
+
 
 
 
@@ -978,7 +996,7 @@ float3 EFX_SSGI_ScatteredCosineDirection(float2 xi, float3 normal,
     return result;
 }
 
-float EFX_SSGI_SoftEmitterWeight(float luminance, float threshold, float softKnee)
+float EFX_SSGI_SoftSourceWeight(float luminance, float threshold, float softKnee)
 {
     const float knee = max(softKnee, 0.0);
     const float hardWeight = step(threshold, luminance);
@@ -1357,6 +1375,39 @@ float3 EFX_SSGI_SmoothGatherRadiance(float3 fullResolutionColor,
         return lerp(fullResolutionColor, mipRadiance, filterWeight);
     }
     return fullResolutionColor;
+}
+
+// Optional diffuse transfer shared by the six deterministic gather
+// implementations. It samples the scene-color mip pyramid written by
+// SSGISceneCopy; no ray march, hardware RT query or RT enable is required.
+// Depth/sky confidence prevents broad mips from blending across discontinuities.
+// Zero bounce returns before the additional texture fetch.
+float3 EFX_SSGI_ApplyDiffuseBounce(float3 radiance,
+                                  float2 sampleUV,
+                                  float2 receiverUV,
+                                  float receiverDepth,
+                                  float sampleDepth,
+                                  float bounce)
+{
+    const float strength = saturate(bounce);
+    if (strength > 0.0)
+    {
+        const float skyConfidence = saturate(
+            (EFX_RT_SKY_Z - max(receiverDepth, sampleDepth)) * 12.5);
+        const float depthConfidence = saturate(
+            1.0 - abs(receiverDepth - sampleDepth) * 16.0);
+        const float sampleScreenDist = length(sampleUV - receiverUV)
+            * max(BUFFER_WIDTH, BUFFER_HEIGHT);
+        const float bounceLod = clamp(
+            log2(max(sampleScreenDist / 2.0, 1.0)) + 1.0 + 2.0 * strength,
+            0.0, 5.0);
+        const float3 broadRadiance = EFX_SSGI_ApplyColorBleed(
+            tex2Dlod(EFX_RT_SceneMipsLinear, float4(sampleUV, 0.0, bounceLod)).rgb,
+            EFX_SSGI_ColorBleed);
+        const float bounceWeight = strength * skyConfidence * depthConfidence;
+        return lerp(radiance, broadRadiance, bounceWeight);
+    }
+    return radiance;
 }
 
 // Estimate pass: computes the current-frame indirect estimate (deterministic
@@ -1814,9 +1865,13 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // (coneSpread 0, bit-identical to the shipped behavior).
                     float coneSpread = (EFX_SSGI_RTImplementation == 3) ? EFX_SSGI_RTRoughness : 0.0;
                     float coneLodTerm = coneSpread * hitScreenDist * 0.5;
+                    const float diffuseBounceLodBias = saturate(EFX_SSGI_DiffuseBounce)
+                        * ((EFX_SSGI_RTImplementation == 3)
+                            ? saturate(EFX_SSGI_RTRoughness) : 1.0);
                     float hitLod = clamp(
                         log2(max((hitScreenDist + coneLodTerm) / 2.0, 1.0))
-                        + 1.5 * saturate(EFX_SSGI_GatherSmoothness), 0.0, 5.0);
+                        + 1.5 * saturate(EFX_SSGI_GatherSmoothness)
+                        + diffuseBounceLodBias, 0.0, 5.0);
                     float3 hitColor = tex2Dlod(EFX_RT_SceneMipsLinear, float4(march.uv, 0.0, hitLod)).rgb;
                     float hitDepth = 1.0;
                     float hitNormalValid = 0.0;
@@ -2319,8 +2374,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // The emitter gate: only neighbors brighter than the
                     // threshold radiate. An arithmetic select keeps the loop
                     // branch-free per tap.
-                    float emitterGate = EFX_SSGI_SoftEmitterWeight(
-                        neighborLuma, EFX_SSGI_EmitterThreshold, EFX_SSGI_EmitterSoftKnee);
+                    float emitterGate = EFX_SSGI_SoftSourceWeight(
+                        neighborLuma, EFX_SSGI_EmitterThreshold, EFX_SSGI_SoftKnee);
                     const float scatterSourceGate = saturate(
                         neighborLuma / max(EFX_SSGI_EmitterThreshold, 1.0e-3));
                     emitterGate = lerp(
@@ -2343,19 +2398,12 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // outgoing light. Do not multiply it by luminance again:
                     // color*luma squared source brightness and suppressed normal emitters.
                     float3 radiance = EFX_SSGI_ApplyColorBleed(
-                        filteredNeighbor, EFX_SSGI_ColorBleed) * EFX_SSGI_EmitterGain;
-                    // Approximate a second diffuse bounce with the next broader
-                    // scene-mip neighborhood. It is depth-safe and fades out
-                    // near the far plane where color mips mix distant geometry and sky.
-                    if (EFX_SSGI_EmitterBounce > 0.0 && emitterMipConfidence > 0.25)
-                    {
-                        const float bounceLod = min(emitterLod + emitterMipConfidence, 5.0);
-                        const float3 bounceColor = tex2Dlod(
-                            EFX_RT_SceneMipsLinear, float4(emitterUV, 0.0, bounceLod)).rgb;
-                        radiance += EFX_SSGI_ApplyColorBleed(
-                            bounceColor, EFX_SSGI_ColorBleed)
-                            * EFX_SSGI_EmitterGain * EFX_SSGI_EmitterBounce;
-                    }
+                        filteredNeighbor, EFX_SSGI_ColorBleed) * 1.5;
+// Preserve the former emitter source calibration; Diffuse Gain is applied once
+// to the completed indirect field so all GI estimators share one multiplier.
+radiance = EFX_SSGI_ApplyDiffuseBounce(
+                        radiance, emitterUV, uv, centerDepth, neighborDepth,
+                        EFX_SSGI_DiffuseBounce);
                     // The contribution cap bounds primary and secondary source
                     // energy when the user opts into it.
                     radiance = (EFX_SSGI_ContributionLimit > 0.0)
@@ -2472,6 +2520,12 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 // Color Bleed blends from achromatic luminance to full chroma.
                 float3 radiance = EFX_SSGI_ApplyColorBleed(
                     neighbor, EFX_SSGI_ColorBleed);
+                // Deterministic gather diffusion: blend each accepted sample
+                // toward a broad, depth-safe mip neighborhood. This is a
+                // screen-space color filter, not a ray-traced operation.
+                radiance = EFX_SSGI_ApplyDiffuseBounce(
+                    radiance, sampleUV, uv, centerDepth, neighborDepth,
+                    EFX_SSGI_DiffuseBounce);
                 radiance = lerp(radiance, min(radiance, max(neighborLuma, 0.0).xxx * 1.25), edgeAware);
                 // Opt-in firefly clamp: bounds each accepted sample's radiance to
                 // ContributionLimit times the nonnegative neighbor luminance. 0
@@ -2559,6 +2613,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // R2 stratification of EFX_RT_SampleXi well-stratified at every level.
         int ssilRays = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));
         int ssilSteps = (quality == 0) ? 6 : ((quality == 1) ? 10 : ((quality == 2) ? 14 : 20));
+        // SSIL density is rounded to a whole-ray count before adaptive
+        // step and residual-work clamps; 1.0 preserves the quality ladder.
+        ssilRays = (int)floor((float)ssilRays
+            * max(EFX_SSGI_IndirectSampleDensity, 0.0) + 0.5);
         // The SSIL step budget follows the shared adaptive-sampling policy
         // (the Sampling Policy contract's "estimator's step budget"; the ray
         // count follows the Quality ladder like the RT estimator's).
@@ -2582,7 +2640,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             * giTanV * max(centerDepth, 0.05) * rtState.rayLength
             * (1.0 + 0.75 * saturate(EFX_SSGI_GatherSpread));
         float ssilThicknessZ = max(ssilRayLen / (float)ssilSteps * 1.25
-            * (1.0 + 2.0 * saturate(EFX_SSGI_GatherSoftness)), 1.0e-3);
+            * (1.0 + 2.0 * saturate(EFX_SSGI_GatherSoftness))
+            * max(EFX_SSGI_IndirectThickness, 0.0), 1.0e-3);
         float3 ssilAccum = 0.0;
         float ssilHitCount = 0.0;
         [loop] for (int r = 0; r < ssilRays; ++r)
@@ -2605,7 +2664,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 // full strength longer through the near field (where the bounce
                 // light is most accurate) and rolls off more gently into the far
                 // field, matching the lineage's `1 - smoothstep(0, 1, step/16)`.
-                float attenuation = 1.0 - smoothstep(0.0, 1.0, march.t);
+                float attenuationBase = max(1.0 - smoothstep(0.0, 1.0, march.t), 1.0e-4);
+                float attenuation = pow(attenuationBase,
+                    max(EFX_SSGI_IndirectFalloff, 0.0));
                 // Normal-agreement bilateral weight (the SSIL lineage's
                 // normalWeight = max(0, dot(receiverNormal, hitNormal))^2):
                 // favors hits on similarly-oriented surfaces so bounce light
@@ -2636,6 +2697,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     normalWeight = max(0.0, dot(giNormal, hitNormal));
                     normalWeight *= normalWeight;
                 }
+                normalWeight = lerp(1.0, normalWeight,
+                    saturate(EFX_SSGI_IndirectNormalInfluence));
                 // Restore main-branch SSIL response: weight first-hit radiance
                 // by hit luminance, then blend from achromatic luminance to color.
                 // Reuse hitLuma for the optional contribution clamp.
@@ -2663,6 +2726,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             indirect += (ssilAccum / ssilHitCount) * EFX_SSGI_IndirectIntensity
                 * ssilEmphasis * giLightingAdaptation;
     }
+    // Shared gain covers deterministic and ray-traced primary GI plus SSIL.
+    indirect *= EFX_SSGI_DiffuseGain;
     }
     // Diagnostic handoff: the effect-specific view renders the estimator's
     // real intermediates through the payload slots (the composite pass

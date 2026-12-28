@@ -410,7 +410,8 @@
                 "Depth Falloff",
                 "Depth Bias",
                 "Edge Protection",
-                "Contribution Limit"
+                "Contribution Limit",
+                "Indoor/Outdoor Adaptation"
               ]
             },
             {
@@ -422,7 +423,10 @@
                 "Gather Smoothness",
                 "Gather Softness",
                 "Gather Lighting Adaptation",
-                "Color Bleed"
+                "Color Bleed",
+                "Soft Knee",
+                "Diffuse Gain",
+                "Diffuse Bounce"
               ]
             },
             {
@@ -439,10 +443,7 @@
                 "HDR Curve Gamma",
                 "HDR Chroma Preservation",
                 "Brightness Adaptive",
-                "Bright Source Threshold",
-                "Emitter Soft Knee",
-                "Emitter Gain",
-                "Emitter Bounce"
+                "Bright Source Threshold"
               ]
             }
           ]
@@ -453,7 +454,10 @@
             "Indirect Intensity",
             "Indirect Radius",
             "Color Bleeding",
-            "Indoor/Outdoor Adaptation"
+            "Distance Falloff",
+            "Hit Thickness",
+            "Normal Influence",
+            "Sample Density"
           ],
           "sections": []
         },

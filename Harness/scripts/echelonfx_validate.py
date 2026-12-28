@@ -6512,25 +6512,27 @@ def validate(root: Path) -> dict[str, Any]:
                 ("float", "EFX_SSGI_CameraResponse"),
                 ("int", "EFX_SSGI_RejectionHeader"), ("float", "EFX_SSGI_DepthFalloff"),
                 ("float", "EFX_SSGI_DepthBias"), ("float", "EFX_SSGI_EdgeProtection"),
-                ("float", "EFX_SSGI_ContributionLimit"),
+                ("float", "EFX_SSGI_ContributionLimit"), ("float", "EFX_SSGI_IndoorOutdoor"),
                 ("int", "EFX_SSGI_ResponseHeader"), ("float", "EFX_SSGI_Radius"),
                 ("float", "EFX_SSGI_GatherSpread"), ("float", "EFX_SSGI_GatherScatter"),
                 ("float", "EFX_SSGI_GatherSmoothness"), ("float", "EFX_SSGI_GatherSoftness"),
                 ("float", "EFX_SSGI_GatherLightingAdaptation"), ("float", "EFX_SSGI_ColorBleed"),
+                ("float", "EFX_SSGI_SoftKnee"), ("float", "EFX_SSGI_DiffuseGain"),
+                ("float", "EFX_SSGI_DiffuseBounce"),
                 ("int", "EFX_SSGI_AdaptationHeader"), ("float", "EFX_SSGI_AlbedoExtraction"),
                 ("float", "EFX_SSGI_VegetationProtection"), ("float", "EFX_SSGI_BrightnessProtection"),
                 ("float", "EFX_SSGI_HDRLightmap"), ("int", "EFX_SSGI_HDRCurve"),
                 ("float", "EFX_SSGI_HDRExposure"), ("float", "EFX_SSGI_HDRWhitePoint"),
                 ("float", "EFX_SSGI_HDRCurveStrength"), ("float", "EFX_SSGI_HDRGamma"),
                 ("float", "EFX_SSGI_HDRChromaPreservation"), ("float", "EFX_SSGI_BrightnessAdaptive"),
-                ("float", "EFX_SSGI_EmitterThreshold"), ("float", "EFX_SSGI_EmitterSoftKnee"),
-                ("float", "EFX_SSGI_EmitterGain"), ("float", "EFX_SSGI_EmitterBounce"))]
+                ("float", "EFX_SSGI_EmitterThreshold"))]
             ssil_control_names = (
                 "EFX_SSGI_UseIndirectLighting", "EFX_SSGI_IndirectIntensity",
                 "EFX_SSGI_IndirectRadius", "EFX_SSGI_IndirectColorBleed",
-                "EFX_SSGI_IndoorOutdoor",
+                "EFX_SSGI_IndirectFalloff", "EFX_SSGI_IndirectThickness",
+                "EFX_SSGI_IndirectNormalInfluence", "EFX_SSGI_IndirectSampleDensity",
             )
-            ssil_control_types = ("bool", "float", "float", "float", "float")
+            ssil_control_types = ("bool", "float", "float", "float", "float", "float", "float", "float")
             ssil_positions = [
                 _uniform_decl_pos(src, kind, name)
                 for kind, name in zip(ssil_control_types, ssil_control_names)
@@ -6540,7 +6542,10 @@ def validate(root: Path) -> dict[str, Any]:
                 ("EFX_SSGI_IndirectIntensity", "1.5"),
                 ("EFX_SSGI_IndirectRadius", "0.02"),
                 ("EFX_SSGI_IndirectColorBleed", "0.5"),
-                ("EFX_SSGI_IndoorOutdoor", "0.0"),
+                ("EFX_SSGI_IndirectFalloff", "1.0"),
+                ("EFX_SSGI_IndirectThickness", "1.0"),
+                ("EFX_SSGI_IndirectNormalInfluence", "1.0"),
+                ("EFX_SSGI_IndirectSampleDensity", "1.0"),
             )
             ssil_defaults_ok = all(
                 re.search(
@@ -6555,6 +6560,7 @@ def validate(root: Path) -> dict[str, Any]:
                 and ssil_positions == sorted(ssil_positions)
                 and all(declaration_categories.get(name) == "Indirect Lighting"
                         for name in ssil_control_names)
+                and declaration_categories.get("EFX_SSGI_IndoorOutdoor") == "Global Illumination"
                 and ssil_defaults_ok
                 and "float ssilEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);" in src,
                 f"{eid}: Indirect Lighting must restore the main-branch SSIL controls, defaults and Indoor/Outdoor adaptation",
@@ -6570,8 +6576,8 @@ def validate(root: Path) -> dict[str, Any]:
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must keep Implementation/Quality/Resolution, Camera Projection, Depth & Edge Protection, Gather & Response, and Scene Adaptation in order before shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 40,
-                  f"{eid}: the Global Illumination parent category must contain 40 declarations after folding legacy Spread into Gather Spread and moving Indoor/Outdoor Adaptation to Indirect Lighting")
+            check(src.count('ui_category = "Global Illumination"') == 41,
+                  f"{eid}: the Global Illumination parent category must contain 41 declarations after folding legacy Spread into Gather Spread and placing Indoor/Outdoor Adaptation within Depth & Edge Protection")
             check(
                 "EFX_SSGI_Spread" not in src and 'ui_label = "Spread & Scattering"' not in src,
                 f"{eid}: obsolete Spread & Scattering control must be removed",
@@ -6683,8 +6689,13 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_SSGI_CrossEffectBounce > 0.0" in src
                   and "EFX_SSGI_MultiBounce" not in src.split("if (EFX_SSGI_CrossEffectBounce > 0.0", 1)[1].split("\n                    }", 1)[0],
                   f"{eid}: Cross-Effect Bounce must not depend on the Multi-Bounce switch")
-            check("EFX_SSGI_SoftEmitterWeight" in src
-                  and "EFX_SSGI_EmitterGain" in src
+            check("EFX_SSGI_SoftSourceWeight" in src
+                  and "EFX_SSGI_DiffuseGain" in src
+                  and "EFX_SSGI_DiffuseBounce" in src
+                  and "EFX_SSGI_ApplyDiffuseBounce" in src
+                  and "radiance = EFX_SSGI_ApplyDiffuseBounce(" in src
+                  and "indirect *= EFX_SSGI_DiffuseGain;" in src
+                  and "float diffuseBounceLodBias = saturate(EFX_SSGI_DiffuseBounce)" in src
                   and "EFX_SSGI_ApplyColorBleed" in src,
                   f"{eid}: emitter threshold needs a soft knee and independent gain; Color Bleed must share a luminance-preserving helper")
             check("combinedMarchBudget" in src and "primaryRTWork" in src
