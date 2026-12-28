@@ -5758,13 +5758,14 @@ def validate(root: Path) -> dict[str, Any]:
                   and "not a world-space camera transform" in position_space_tooltips[0].lower(),
                   f"{eid}: all three Positioning Space tooltips must be concise, consistent and explain the depth-derived receiver normal and screen-space limitation")
             anchor_body = _function_body_text(src, "EFX_VL_AnchorPS") or ""
+            anchor_body_normalized = " ".join(anchor_body.split())
             light_anchor_body = _function_body_text(src, "EFX_VL_LightAnchor") or ""
             evaluator_body = _function_body_text(src, "EFX_VL_EvaluateLight") or ""
             shaft_source_body = _function_body_text(src, "EFX_VL_SampleShaftSourceForLight") or ""
             shaft_estimate_body = _function_body_text(src, "EFX_VL_ShaftEstimatePS") or ""
             check(
                 "space = clamp(space, 0, 3);" in anchor_body
-                and "const bool lightContributionActive = intensity > 0.0 || (shaftsIntensity > 0.0 && shaftTrackingStrength > 0.0 && shaftSourceMode == 0)" in anchor_body
+                and "const bool lightContributionActive = intensity > 0.0 || (shaftsIntensity > 0.0 && shaftTrackingStrength > 0.0 && shaftSourceMode == 0)" in anchor_body_normalized
                 and "|| highlights > 0.0 || highlightBloom > 0.0;" in anchor_body
                 and "if (!EFX_VL_Enable || !enabled || !lightContributionActive || response <= 0.0)" in anchor_body
                 and "if (space == 0)" in anchor_body

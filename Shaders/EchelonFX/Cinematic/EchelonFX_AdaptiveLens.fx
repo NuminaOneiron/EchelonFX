@@ -1607,9 +1607,9 @@ float3 EFX_AL_SpriteMask(float2 uv, int cellBase, float3 field)
 // the combined field magnitude is the source-size proxy), the granular
 // starburst animation (each component driven directly by its own slider:
 // Pulsation, Flickering, Range, Rotation - no centralized animation gate),
-// and Light Shafts: the tracking-reference methodology - a 16x16 coarse luminance
-// reduction finds the frame's brightest coarse cell, then applies the
-// 1x1 pivot history's frame-time smoothing before a quality-scaled zoom-blur
+// and Light Shafts: a 16x16 coarse source reduction chooses the strongest
+// current-frame source; the 1x1 pivot record optionally smooths its coordinates
+// before the quality-scaled zoom-blur
 // of the BACK
 // BUFFER (the SCENE itself, not the flare field; the reference's 13-tap
 // count at Balanced, 9/17/21 at Performance/Quality/Ultra) contracts each
@@ -3396,18 +3396,15 @@ void EFX_AL_MotionHistoryPS(float4 vpos : SV_Position, float2 texcoord : TEXCOOR
 }
 
 // ===========================================================================
-// Light-shaft pivot tracker (the tracking-reference methodology)
+// Light-shaft source tracking
 // ===========================================================================
-// The Flare Sprite subgroup's Shaft Intensity/Scale/Curve drive a
-// tracking-reference-methodology zoom-blur whose pivot is the frame's brightest
-// source. A 16x16 coarse luminance reduction (CoarsePS) feeds a 1x1 scan
-// (TrackPS) that selects the brightest cell and delay-smooths its location
-// against the previous frame's pivot (SavePivotPS), faithfully following
-// the reference's coarse/pivot/history texture chain.
+// The 16x16 coarse source field feeds a 1x1 strongest-cell selector. The pivot
+// record stores source coordinates, depth and current-frame validity; optional
+// smoothing affects only the pivot coordinates, never the shaft image.
+// No motion-vector reprojection or per-pixel shaft-image history is used.
 
-// Coarse pass: downsample the backbuffer luminance to the 16x16 reduction
-// (the reference's coarse reduction pass). One sample per cell; the brightness comparison
-// only needs the relative ordering, so the luminance suffices.
+// The coarse pass writes thresholded HDR source energy and fetches depth only
+// when enabled optical, occlusion or highlight controls require it.
 void EFX_AL_ShaftCoarsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 coarseOut : SV_Target)
 {
     coarseOut = 0.0.xxxx;
