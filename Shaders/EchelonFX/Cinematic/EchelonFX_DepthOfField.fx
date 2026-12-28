@@ -1497,10 +1497,10 @@ float4 EFX_DOF_FocusSolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
             float2 target = EFX_DOF_MouseFocus ? EFX_DOF_MouseUV() : saturate(EFX_DOF_AutofocusTarget);
             rawTarget = EFX_DOF_AutofocusDepth(target);
             // Off-window, the runtime reports (-1,-1) and the clamped UV would
-            // rack focus to the top-left texel. Hold the last valid target
+            // rack focus to the top-left texel. Hold the last validated target
             // (store.b) instead, or the autofocus target before one exists.
             [branch] if (EFX_DOF_MouseFocus && all(EFX_DOF_MousePoint < 0.0))
-                rawTarget = (store.b > 0.0) ? store.b : EFX_DOF_AutofocusDepth(saturate(EFX_DOF_AutofocusTarget));
+                rawTarget = (hasHistory && store.b > 0.0) ? store.b : EFX_DOF_AutofocusDepth(saturate(EFX_DOF_AutofocusTarget));
         }
     }
     else
