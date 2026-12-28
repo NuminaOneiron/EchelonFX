@@ -1705,6 +1705,7 @@ def validate(root: Path) -> dict[str, Any]:
     gi_source_for_selectors = (group / "Lighting" / "EchelonFX_GlobalIllumination.fx").read_text(encoding="utf-8")
     framework_source_for_selectors = (group / "Core" / "EchelonFX_Framework.fx").read_text(encoding="utf-8")
     hdr_source_for_selectors = (group / "Color" / "EchelonFX_HDR.fx").read_text(encoding="utf-8")
+    reflection_source_for_selectors = (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8")
     vl_source_for_selectors = (group / "Lighting" / "EchelonFX_VirtualLights.fx").read_text(encoding="utf-8")
     dof_source_for_selectors = (group / "Cinematic" / "EchelonFX_DepthOfField.fx").read_text(encoding="utf-8")
     fog_source_for_selectors = (group / "Cinematic" / "EchelonFX_VolumetricFog.fx").read_text(encoding="utf-8")
@@ -1839,7 +1840,7 @@ def validate(root: Path) -> dict[str, Any]:
     quality_selector_sources = [
         ("Ambient Occlusion", ao_source_for_selectors, "EFX_AO_Quality"),
         ("Global Illumination", gi_source_for_selectors, "EFX_SSGI_Quality"),
-        ("Reflections", reflection_source if "reflection_source" in locals() else (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8"), "EFX_SSR_Quality"),
+        ("Reflections", reflection_source_for_selectors, "EFX_SSR_Quality"),
         ("Virtual Lights", vl_source_for_selectors, "EFX_VL_Quality"),
         ("Depth of Field", dof_source_for_selectors, "EFX_DOF_Quality"),
         ("Adaptive Lens", (group / "Cinematic" / "EchelonFX_AdaptiveLens.fx").read_text(encoding="utf-8"), "EFX_AL_Quality"),
@@ -1912,7 +1913,7 @@ def validate(root: Path) -> dict[str, Any]:
         "Reflections : Hit Confidence & Edge Validation",
         "Reflections : Fresnel & Composite Response",
     ]
-    reflection_source = (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8")
+    reflection_source = reflection_source_for_selectors
     reflection_actual = re.findall(r'ui_text\s*=\s*"\\n([^"]+)"', reflection_source)
     reflection_doc = effect_catalog_doc.split("## EchelonFX_Reflections", 1)[-1]
     check(all(name in reflection_actual and "### " + name in reflection_doc for name in reflection_headers),
@@ -6368,7 +6369,9 @@ def validate(root: Path) -> dict[str, Any]:
                 and "centerDepth < EFX_AO_SkyDepthThreshold()" in src
                 and "if (receiverDepth >= EFX_AO_SkyDepthThreshold())" in src
                 and src.count("receiverDepth < EFX_AO_SkyDepthThreshold()") == 2
-                and src.count("depth < EFX_AO_SkyDepthThreshold()") == 2
+                and src.count("depth < EFX_AO_SkyDepthThreshold()") == 6
+                and all(f"{side}Sample = 0.0.xxxx" in src
+                        for side in ("left", "right", "up", "down"))
                 and "centerDepth >= EFX_AO_SkyDepthThreshold()" in src,
                 f"{eid}: Indoor/Outdoor Adaptation must progressively tighten the sky receiver cutoff and apply it to reduced-resolution, USRR normal and resolve paths",
             )
