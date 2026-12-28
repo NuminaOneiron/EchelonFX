@@ -2372,18 +2372,22 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     )
     check(
         "if (score > bestScore)" in shaft_track_body
-        and "pivot = cellUV;" in shaft_track_body
-        and "sourceDepth = cell.g;" in shaft_track_body
+        and "seedCell = int2(x, y);" in shaft_track_body
+        and "const int2 cellCoord = seedCell + int2(x, y);" in shaft_track_body
+        and "const float spatialWeight = exp2(-0.5 * (float)(x * x + y * y));" in shaft_track_body
+        and "weightedPosition / totalWeight" in shaft_track_body
+        and "weightedDepth / totalWeight" in shaft_track_body
+        and "sourceConfidence = saturate(peakWeight * 0.75 + totalWeight * 0.08);" in shaft_track_body
         and "EFX_LightShaft_TrackingPriorWeight(" in shaft_track_body
         and "EFX_LightShaft_SmoothPivot(" in shaft_track_body
         and "EFX_AL_ShaftManualX" in shaft_track_body
         and "EFX_AL_ShaftManualY" in shaft_track_body
         and "EFX_AL_ShaftPivotHistSampler" in shaft_track_body
-        and "sourceValid > 0.0 ? sourceDepth : 0.0" in shaft_track_body
         and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_track_body
         and "EFX_Motion_" not in shaft_track_body
-        and "weightedPosition" not in shaft_track_body,
-        "Shaft tracking must support coarse source selection, manual pivoting and optional 1x1 smoothing without motion-vector reprojection",
+        and "historyMeta" not in shaft_track_body
+        and "weightedPosition" in shaft_track_body,
+        "Shaft tracking must refine the selected coarse emitter with a bounded weighted centroid and 1x1 pivot smoothing, without motion reprojection",
     )
     shaft_path_start = shaft_core.find("float EFX_LightShaft_PathOcclusion(")
     shaft_path_body = braced_body(shaft_core, shaft_path_start) if shaft_path_start >= 0 else ""
@@ -2725,13 +2729,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     shaft_track_start = lens.find("void EFX_AL_ShaftTrackPS(")
     shaft_track_body = braced_body(lens, shaft_track_start) if shaft_track_start >= 0 else ""
     check(
-        "if (cell.r > brightest)" in shaft_track_body
-        and "pivot = cellUV;" in shaft_track_body
-        and "const float blend = saturate(EFX_AL_FrameTime / 150.0);" in shaft_track_body
+        "if (score > bestScore)" in shaft_track_body
+        and "seedCell = int2(x, y);" in shaft_track_body
+        and "const int2 cellCoord = seedCell + int2(x, y);" in shaft_track_body
+        and "weightedPosition / totalWeight" in shaft_track_body
+        and "EFX_LightShaft_SmoothPivot(" in shaft_track_body
         and "EFX_AL_ShaftPivotHistSampler" in shaft_track_body
-        and "weightedPosition" not in shaft_track_body
-        and "EFX_Motion_" not in shaft_track_body,
-        "Adaptive Lens shaft pivot must follow the original brightest-cell and fixed-delay smoothing method",
+        and "EFX_Motion_" not in shaft_track_body
+        and "historyMeta" not in shaft_track_body,
+        "Adaptive Lens shaft pivot must refine a bright coarse source without reprojected history",
     )
 
     check(
