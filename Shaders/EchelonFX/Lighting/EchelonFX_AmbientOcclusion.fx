@@ -3078,9 +3078,15 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     float2 stored = stored4.rg;
     float payload = stored.r;
     // R/G retain temporal AO payload and region. B/A carry independent
-    // shadow visibility and RT-only AO emphasis for this output pixel.
-    const float shadowVisibility = saturate(stored4.b);
-    const float aoRTGate = saturate(stored4.a);
+    // shadow visibility and RT-only AO emphasis. Neutral bypass payloads
+    // clear RGBA, so restore identity values whenever a feature is inactive.
+    const bool aoPayloadActive =
+        EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0;
+    const bool shadowContributionActive = EFX_AO_Shadows
+        && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0;
+    const float shadowVisibility = shadowContributionActive
+        ? saturate(stored4.b) : 1.0;
+    const float aoRTGate = aoPayloadActive ? saturate(stored4.a) : 1.0;
     // Spatial filter: smooth the raw RT estimate to reduce stochastic noise
     // The region factor the estimate pass resolved (depth range x presence x
     // the uniform-coherent Strength/Debug activity). Extracted before the

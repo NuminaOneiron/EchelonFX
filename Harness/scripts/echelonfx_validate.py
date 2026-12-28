@@ -2350,6 +2350,8 @@ def validate(root: Path) -> dict[str, Any]:
     check("aoRTGate = (aoActive && rtEnableResolved) ? rtEmphasis : 1.0;" in ao_source
           and "shadowVisibility = lerp(1.0, shadowTerm, rtEmphasis);" in ao_source
           and "float4(payload, region, shadowVisibility, aoRTGate)" in ao_source
+          and "shadowContributionActive" in ao_source
+          and "aoPayloadActive" in ao_source
           and "float4 raw = float4(src.rgb * (1.0 - ao) * shadowVisibility, src.a);" in ao_source,
           "AO and Shadow Casting must publish and composite independent contribution channels")
     check("rtBentAccum += rayDir * rayVisibility;" in ao_source

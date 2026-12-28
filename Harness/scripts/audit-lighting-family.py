@@ -1304,6 +1304,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 in ao_separation_code
                 and "const bool aoWorkActive = aoActive || shadowActive;" in ao_separation_code
                 and "float4(payload, region, shadowVisibility, aoRTGate)" in ao_separation_code
+                and "shadowContributionActive ? saturate(stored4.b) : 1.0" in ao_separation_code
+                and "aoPayloadActive ? saturate(stored4.a) : 1.0" in ao_separation_code
                 and "float4 raw = float4(src.rgb * (1.0 - ao) * shadowVisibility, src.a);" in ao_separation_code
                 and "ao = saturate(payload * aoRTGate * EFX_AO_Strength);" in ao_separation_code,
                 f"{effect_id}: Shadow Casting activation and compositing must be independent of AO Strength, Intensity and Implementation",
