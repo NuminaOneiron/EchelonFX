@@ -6563,7 +6563,7 @@ def validate(root: Path) -> dict[str, Any]:
                 and declaration_categories.get("EFX_SSGI_IndoorOutdoor") == "Global Illumination"
                 and ssil_defaults_ok
                 and "float ssilEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);" in src,
-                f"{eid}: Indirect Lighting must restore the main-branch SSIL controls, defaults and Indoor/Outdoor adaptation",
+                f"{eid}: Indirect Lighting must expose SSIL-only response controls and consume the shared Global Illumination indoor/outdoor adaptation",
             )
             ssil_response_code = re.sub(r"\s+", " ", src)
             check(
@@ -6695,6 +6695,8 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_SSGI_ApplyDiffuseBounce" in src
                   and "radiance = EFX_SSGI_ApplyDiffuseBounce(" in src
                   and "indirect *= EFX_SSGI_DiffuseGain;" in src
+                  and "emitterBaseLod" not in src
+                  and "emitterMipConfidence" not in src
                   and "float diffuseBounceLodBias = saturate(EFX_SSGI_DiffuseBounce)" in src
                   and "EFX_SSGI_ApplyColorBleed" in src,
                   f"{eid}: emitter threshold needs a soft knee and independent gain; Color Bleed must share a luminance-preserving helper")

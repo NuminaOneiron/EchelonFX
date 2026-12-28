@@ -2342,16 +2342,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 // compile passes). Bit-identical: the guarded body is the same code.
                 if (neighborDepth < EFX_RT_SKY_Z && depthWeight >= depthRejectResolved)
                 {
-                    float emitterScreenDist = length(emitterUV - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
-                    float emitterBaseLod = clamp(log2(max(emitterScreenDist / 2.0, 1.0)), 0.0, 5.0);
-                    // The scene pyramid is color-only. Near the far plane its
-                    // coarse texels can mix distant geometry with sky; taper
-                    // mip use to zero as the receiver or source nears SKY_Z.
-                    float emitterMipConfidence = saturate(
-                        (EFX_RT_SKY_Z - max(centerDepth, neighborDepth)) * 12.5);
-                    float emitterLod = clamp(
-                        (emitterBaseLod + saturate(EFX_SSGI_GatherSmoothness))
-                        * emitterMipConfidence, 0.0, 5.0);
+                    // The source gate uses the full-resolution texel so small bright
+                    // emitters are not averaged below threshold before classification.
+                    // Accepted radiance is softened afterward by the shared, depth-safe
+                    // scene-mip diffusion helper.
                     // Evaluate the source gate and primary emitted radiance
                     // from the full-resolution backbuffer. The half-resolution
                     // color pyramid can average small bright sources below the

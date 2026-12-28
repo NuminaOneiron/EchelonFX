@@ -1350,7 +1350,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and uniform_meta(source, "EFX_SSGI_IndoorOutdoor", "float")[1] == "0.0"
                 and uniform_ui_category(source, "EFX_SSGI_IndoorOutdoor") == "Global Illumination"
                 and "float ssilEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);" in gi_code,
-                "Indirect Lighting must restore the main-branch SSIL controls/defaults and Indoor/Outdoor response in group order",
+                "Indirect Lighting must expose SSIL-specific controls and consume the shared Global Illumination Indoor/Outdoor adaptation",
             )
             ssil_response_code = re.sub(r"\s+", " ", strip_comments(source))
             ssil_response_fragments = (
