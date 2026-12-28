@@ -326,10 +326,11 @@ uniform float EFX_AO_NormalSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Am
 
 uniform float EFX_AO_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Adapts Depth Falloff and Depth Bias to scene enclosure,\n"
-        "and attenuates ray-traced occlusion and directional\n"
-        "shadows in open outdoor areas. 0 disables the adaptation\n"
-        "and its classifier/probe work (identity response).\n"
-        ""; > = 0.0;
+        "and attenuates ray-traced occlusion and directional shadows\n"
+        "in open outdoor areas. The receiver cutoff tightens toward\n"
+        "the shared sky boundary; 1 excludes sky from AO, including\n"
+        "reduced-resolution reconstruction and temporal reuse. 0\n"
+        "preserves the original far-plane cutoff and skips the probe."; > = 0.0;
 
 
 uniform int EFX_AO_KernelHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Radius & Kernel Geometry"; ui_tooltip =
@@ -1573,6 +1574,13 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
 // form, which the composite uses verbatim - bit-exact with the single-pass
 // result). The diagnostic view 6 renders the stored slots directly.
 // ---------------------------------------------------------------------------
+// Preserve the historical far-geometry cutoff at zero while progressively
+// moving the receiver boundary to the shared sky threshold at full adaptation.
+float EFX_AO_SkyDepthThreshold()
+{
+    return lerp(0.99999, EFX_RT_SKY_Z, saturate(EFX_AO_IndoorOutdoor));
+}
+
 void EFX_AO_EstimateCore(float4 pos, float2 uv,
                              out float4 payloadOut, out float2 bentOut)
 {
@@ -1686,16 +1694,10 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     // into bentBus at the branch exit).
     float3 gtaoBentNormal = float3(0.0, 0.0, 1.0);
     float centerDepth = EFX_SampleDepth(uv);
-    // Region sky gate at 0.99999 (this effect's lineage): the last sliver of
-    // the depth range is excluded from the region entirely. Deliberately
-    // distinct from the shared marcher sky constant EFX_RT_SKY_Z = 0.999:
-    // the RT estimators treat [0.999, 0.99999) receivers as live region
-    // whose rays sky-escape (an unoccluded miss, the correct occlusion
-    // answer for a receiver facing open sky), while the deterministic
-    // estimators keep computing there (their far-geometry neighbors are
-    // real data until the true far plane). Unifying the two thresholds
-    // would silently remove occlusion from genuinely far geometry.
-    float geoPresence = (centerDepth < 0.99999) ? 1.0 : 0.0;
+    // At zero adaptation, preserve the deterministic estimator's historical
+    // far-plane cutoff. Full adaptation uses the same sky boundary as the
+    // shared ray marchers, excluding the far/sky receiver band entirely.
+    float geoPresence = (centerDepth < EFX_AO_SkyDepthThreshold()) ? 1.0 : 0.0;
     // Pre-sampled-depth gate form: the estimate pass already holds the
     // pixel's linearized depth (sampled above for the geo-presence probe),
     // so the D-form consumes it instead of re-fetching the same texel the
@@ -2639,7 +2641,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         // both degenerate settings resolve to the fully-unshadowed 1.0 the
         // initialization already holds. Skipping keeps every configuration that
         // cannot darken bit-exact while removing the 4-16 march taps.
-        if (EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0 && centerDepth < 0.99999)
+        if (EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0 && centerDepth < EFX_AO_SkyDepthThreshold())
         {
             // Shadow marching uses its own quality ladder (4/8/12/16), routes
             // through the shared adaptive policy, and stays clamped to 16 taps.
@@ -2927,6 +2929,10 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         return;
     }
     const float receiverDepth = EFX_SampleDepth(uv);
+    // A coarse AO estimate can contain nearby geometry within a footprint
+    // that also covers sky. Keep that estimate off sky receiver pixels.
+    if (receiverDepth >= EFX_AO_SkyDepthThreshold())
+        return;
     if (resolution == EFX_KERNEL_RESOLUTION_HALF)
     {
         const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2,
@@ -2939,7 +2945,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             coarseTexel, 0.02);
         // Keep thin silhouettes and disocclusions on the original estimator.
         if (payloadOut.a < 0.0
-            || (receiverDepth < 0.99999 && all(abs(bentOut) > 1.5)))
+            || (receiverDepth < EFX_AO_SkyDepthThreshold() && all(abs(bentOut) > 1.5)))
         {
             EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);
         }
@@ -2954,7 +2960,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         EFX_AO_BentNormalsQuarterPoint, EFX_AO_QuarterDepthGuidePoint,
         coarseTexel, 0.02);
     if (payloadOut.a < 0.0
-        || (receiverDepth < 0.99999 && all(abs(bentOut) > 1.5)))
+        || (receiverDepth < EFX_AO_SkyDepthThreshold() && all(abs(bentOut) > 1.5)))
     {
         EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);
     }
@@ -3258,7 +3264,7 @@ void EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             && (settings0.y > 0.0 || settings0.z > 0.0))
         {
             const float depth = EFX_SampleDepth(uv);
-            if (depth > 0.0 && depth < 0.99999)
+            if (depth > 0.0 && depth < EFX_AO_SkyDepthThreshold())
             {
                 const float4 fw7 = (frameworkActive && EFX_AO_FOVSource == 0)
                     ? EFX_Kernel_Texel(7) : 0.0.xxxx;
@@ -3310,7 +3316,7 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     }
 
     const float centerDepth = EFX_SampleDepth(uv);
-    if (centerDepth >= 0.99999)
+    if (centerDepth >= EFX_AO_SkyDepthThreshold())
     {
         reservoirState = float4(current.rgb, 1.0);
         weightSum = 1.0;

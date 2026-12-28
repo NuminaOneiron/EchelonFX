@@ -1291,6 +1291,27 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             smoothing_issues = ao_smoothed_normal_contract_issues(source)
             check(not smoothing_issues,
                   f"{effect_id}: smoothed-normal endpoint positions must match their sampled UVs: {smoothing_issues[:8]!r}")
+            ao_sky_threshold = re.sub(
+                r"\s+", " ", shader_function_body(source, "EFX_AO_SkyDepthThreshold")
+            )
+            ao_sky_estimate = re.sub(
+                r"\s+", " ", shader_function_body(source, "EFX_AO_EstimatePS")
+            )
+            ao_sky_normal = re.sub(
+                r"\s+", " ", shader_function_body(source, "EFX_AO_USRRLayerPS")
+            )
+            ao_sky_resolve = re.sub(
+                r"\s+", " ", shader_function_body(source, "EFX_AO_USRRResolvePS")
+            )
+            check(
+                "return lerp(0.99999, EFX_RT_SKY_Z, saturate(EFX_AO_IndoorOutdoor));"
+                in ao_sky_threshold
+                and "if (receiverDepth >= EFX_AO_SkyDepthThreshold()) return;" in ao_sky_estimate
+                and ao_sky_estimate.count("receiverDepth < EFX_AO_SkyDepthThreshold()") == 2
+                and "depth < EFX_AO_SkyDepthThreshold()" in ao_sky_normal
+                and "centerDepth >= EFX_AO_SkyDepthThreshold()" in ao_sky_resolve,
+                f"{effect_id}: full adaptation must exclude sky in the receiver gate, reduced-resolution lift and USRR paths while zero preserves the legacy cutoff",
+            )
             check(
                 re.search(
                     r"\btexture2D\s+EFX_AO_Temporal\s*<[^>]*>\s*\{[^}]*\bFormat\s*=\s*RGBA16F\s*;",
@@ -1306,6 +1327,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             openness_issues = gi_openness_probe_contract_issues(source)
             check(not openness_issues,
                   f"{effect_id}: scene-level openness probes must be lazy unless adaptation or its diagnostic needs them: {openness_issues[:8]!r}")
+            gi_sky_estimate = re.sub(
+                r"\s+", " ", shader_function_body(source, "EFX_SSGI_EstimatePS")
+            )
+            check(
+                "if (receiverDepth >= EFX_RT_SKY_Z) return 0.0.xxxx;" in gi_sky_estimate,
+                f"{effect_id}: reduced-resolution reconstruction must not lift nearby geometry onto sky receivers",
+            )
             # Gather Spread owns the former reach/dark-region response.
             gi_code = re.sub(r"\s+", " ", strip_comments(source))
             legacy_spread_meta = uniform_meta(source, "EFX_SSGI_Spread", "float")

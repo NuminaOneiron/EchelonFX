@@ -325,10 +325,10 @@ uniform float EFX_SSGI_ContributionLimit < __UNIFORM_SLIDER_FLOAT1 ui_category =
 
 uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Adapts deterministic gathers, ray-traced GI and SSIL to\n"
-        "scene enclosure. Enclosed regions retain more indirect light;\n"
-        "open areas reduce escaped-ray energy and soften depth rejection.\n"
-        "The same classifier modulates the SSIL contribution. 0 disables\n"
-        "adaptation; 1 applies its full response."; > = 0.0;
+        "scene enclosure. Sky receivers and sky gather taps are\n"
+        "excluded; reduced-resolution reconstruction rejects sky\n"
+        "pixels before lifting nearby geometry. The classifier and\n"
+        "SSIL response are fully applied at 1; 0 disables adaptation."; > = 0.0;
 
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather & Response"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -2905,6 +2905,10 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         return EFX_SSGI_EstimateCore(pos, uv);
 
     const float receiverDepth = EFX_SampleDepth(uv);
+    // A valid coarse estimate can cover nearby geometry and sky in the same
+    // footprint. Never lift that geometry's radiance onto a sky receiver.
+    if (receiverDepth >= EFX_RT_SKY_Z)
+        return 0.0.xxxx;
     if (resolution == EFX_KERNEL_RESOLUTION_HALF)
     {
         const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2,

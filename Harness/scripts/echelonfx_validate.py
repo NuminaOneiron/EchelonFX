@@ -6263,6 +6263,15 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_AO_SamplingPolicy" in src and "depthRange * 32.0" in src, f"{eid}: depth/edge adaptive policy must be based on cached local depth variation")
             check("EFX_AO_Radius / max(centerDepth, 0.02)" in src, f"{eid}: occlusion radius must be view-relative (depth-proportional screen footprint) so enlarging it cannot inflate artificial shadows around near geometry")
             check("EFX_AO_ShadowTerm" in src and "EFX_AO_Penumbra" in src, f"{eid}: optional screen-space shadows with penumbra control are required")
+            check(
+                "return lerp(0.99999, EFX_RT_SKY_Z, saturate(EFX_AO_IndoorOutdoor));" in src
+                and "centerDepth < EFX_AO_SkyDepthThreshold()" in src
+                and "if (receiverDepth >= EFX_AO_SkyDepthThreshold())" in src
+                and src.count("receiverDepth < EFX_AO_SkyDepthThreshold()") == 2
+                and "depth < EFX_AO_SkyDepthThreshold()" in src
+                and "centerDepth >= EFX_AO_SkyDepthThreshold()" in src,
+                f"{eid}: Indoor/Outdoor Adaptation must progressively tighten the sky receiver cutoff and apply it to reduced-resolution, USRR normal and resolve paths",
+            )
             # Neutral bypass contract (zero-strength / degenerate-configuration
             # early-outs): the estimator is uniform-coherently skippable, the
             # bypass composites the untouched source by construction, and the
@@ -6284,7 +6293,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: all RT implementations route through the temporal chain now, so the estimate always stores the pre-Strength occlusion (the composite applies Strength uniformly - bit-identical to the former temporal-only pre-Strength store + non-temporal Strength-scaled store at default)")
             check("if (aoActive && region > 0.0)" in src,
                   f"{eid}: the estimator must be region-gated (the composite provably discards the estimate outside the live region)")
-            check("EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0 && centerDepth < 0.99999" in src, f"{eid}: the shadow march must be bypassed when shadow strength or distance is zero (the term would resolve to fully unshadowed)")
+            check("EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0 && centerDepth < EFX_AO_SkyDepthThreshold()" in src, f"{eid}: the shadow march must be bypassed when shadow strength or distance is zero (the term would resolve to fully unshadowed)")
             # Shadow Casting group (Lighting overhaul): the SSVS-lineage
             # directional visibility march keeps its own group under a UNIQUE
             # name across the suite (same-name categories merge in the
@@ -6317,7 +6326,7 @@ def validate(root: Path) -> dict[str, Any]:
             # visibility march applies in both the ray-traced and the
             # deterministic paths, so shadows render even while Override Ray
             # Tracing (and the framework's global RT switch) are both off.
-            check("EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0 && centerDepth < 0.99999" in src
+            check("EFX_AO_Shadows && EFX_AO_ShadowStrength > 0.0 && EFX_AO_ShadowDistance > 0.0 && centerDepth < EFX_AO_SkyDepthThreshold()" in src
                   and "rtEnableResolved && EFX_AO_Shadows" not in src
                   and "rtState.enabled && EFX_AO_Shadows" not in src,
                   f"{eid}: the screen-space shadow march must run in BOTH the ray-traced and the non-traced paths (the march gate reads only the Shadow Casting group's own controls - never the resolved ray-tracing enable - so screen-space shadows apply even while Override Ray Tracing is disabled)")
@@ -6393,6 +6402,13 @@ def validate(root: Path) -> dict[str, Any]:
                   and "texture2D EFX_SSGI_History < pooled = false; >" in src
                   and "texture2D EchelonFX_SSGI_USRR_History < pooled = false; >" in src,
                   f"{eid}: reconstructed GI handoff and persistent temporal/USRR histories must remain full-resolution")
+            const giSkyEstimateBody = " ".join(
+                (_function_body_text(src, "EFX_SSGI_EstimatePS") or "").split()
+            )
+            check(
+                "if (receiverDepth >= EFX_RT_SKY_Z) return 0.0.xxxx;" in giSkyEstimateBody,
+                f"{eid}: Half/Quarter reconstruction must reject sky receivers before lifting coarse GI",
+            )
             check("EFX_SSGI_ResolvedResolution()" in src
                   and "EFX_Kernel_Resolution(EFX_SSGI_Resolution, frameworkActive, (int)fw8.y)" in src
                   and "const float4 reconstructed = EFX_BilateralUpsampleRGBA(" in src
