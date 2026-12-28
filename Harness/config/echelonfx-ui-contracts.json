@@ -674,6 +674,7 @@
               "title": "Reflections : Hit Confidence & Edge Validation",
               "controls": [
                 "Confidence Threshold",
+                "Hit-Distance Confidence Fade",
                 "Geometry Edge Masking",
                 "Reflection Motion Fade"
               ]

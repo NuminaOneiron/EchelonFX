@@ -694,6 +694,16 @@ uniform float EFX_SSR_ConfidenceThreshold < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.0;
 
+uniform float EFX_SSR_HitDistanceFade < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Hit-Distance Confidence Fade"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Fades reflection coverage with the screen distance between a\n"
+        "receiver and its hit: far-traveled hits are the least reliable\n"
+        "(thin geometry, disocclusion, screen edges). 0 (the default)\n"
+        "keeps every hit's confidence; 1 fades linearly to zero across\n"
+        "the screen width.";
+> = 0.0;
+
 uniform float EFX_SSR_GeometryEdgeMask < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Geometry Edge Masking"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
@@ -3681,6 +3691,17 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
         // the setup's mirror direction publish no direction of their own.
         float3 fallbackRayDir = (dot(traced.rayDir, traced.rayDir) > 0.5) ? traced.rayDir : traceRayDir;
         traced = EFX_SSR_ApplySkyFallback(setup, traced, fallbackRayDir);
+
+        // Hit-distance confidence fade (opt-in): coverage decreases with the
+        // screen distance between receiver and hit. 0 keeps every confidence
+        // (the branch is uniform-coherent and skipped entirely at the default).
+        const float hitDistanceFade = saturate(EFX_SSR_HitDistanceFade);
+        if (hitDistanceFade > 0.0 && traced.hit > 0.0)
+        {
+            float2 travelPx = (traced.hitUV - setup.uv) * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+            float screenTravel = saturate(length(travelPx) / max((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT));
+            traced.confidence *= 1.0 - hitDistanceFade * screenTravel;
+        }
 
         // Confidence cull: drop the weak long-range / near-silhouette hits that carry
         // most of the visible noise. 0 keeps every hit the reference keeps.

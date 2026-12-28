@@ -2000,7 +2000,7 @@ def validate(root: Path) -> dict[str, Any]:
             "EFX_SSR_BentNormalBias", "EFX_SSR_SpecularOcclusion",
         ],
         "Reflections : Hit Confidence & Edge Validation": [
-            "EFX_SSR_ConfidenceThreshold", "EFX_SSR_GeometryEdgeMask", "EFX_SSR_MotionFade",
+            "EFX_SSR_ConfidenceThreshold", "EFX_SSR_HitDistanceFade", "EFX_SSR_GeometryEdgeMask", "EFX_SSR_MotionFade",
         ],
         "Reflections : Fresnel & Composite Response": [
             "EFX_SSR_FresnelExponent", "EFX_SSR_F0",
@@ -4683,7 +4683,7 @@ def validate(root: Path) -> dict[str, Any]:
                       "Specular Occlusion"],
                   f"{eid}: reconstruction/filtering must own detail, normals, cone sampling and surface guidance")
             check(reflection_map.get("Reflections : Hit Confidence & Edge Validation") == [
-                      "Confidence Threshold", "Geometry Edge Masking", "Reflection Motion Fade"],
+                      "Confidence Threshold", "Hit-Distance Confidence Fade", "Geometry Edge Masking", "Reflection Motion Fade"],
                   f"{eid}: hit validation must contain confidence, edge rejection and movement stability controls")
             check(reflection_map.get("Reflections : Fresnel & Composite Response") == [
                       "Reflection Exponent", "Base Reflectivity (F0)"],
