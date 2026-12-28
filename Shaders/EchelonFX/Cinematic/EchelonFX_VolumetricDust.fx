@@ -134,11 +134,12 @@ uniform float EFX_Dust_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_categ
         ""; > = 0.0;
 
 uniform float EFX_Dust_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Scene Luminance Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How strongly both elements adapt to the scene's\n"
-        "tone-mapped brightness: dark scenes have less visible\n"
-        "dust, bright scenes more (the dust quiets in the dark\n"
-        "instead of glowing artificially). 0 disables the\n"
-        "adaptation.\n"
+        "How strongly the haze adapts to the scene's tone-mapped\n"
+        "brightness: dark scenes have less visible haze, bright\n"
+        "scenes more (the haze quiets in the dark instead of\n"
+        "glowing artificially). Motes keep their geometric\n"
+        "occupancy regardless of scene brightness. 0 disables\n"
+        "the adaptation.\n"
         ""; > = 0.0;
 
 // Shared camera projection for the haze and mote elements.
@@ -945,9 +946,9 @@ int EFX_Dust_RTImplementation_Stable()
 uniform float EFX_Dust_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Shared ray march reach multiplier of the path-traced dust\n"
         "layer. Scales the rays' optical-depth integration reach\n"
-        "(how much dust volume each ray absorbs through) and, with\n"
-        "the Long-Range Scatter Rays implementation, the\n"
-        "screen-space gather reach on top of the Gather Radius.\n"
+        "(how much dust volume each ray absorbs through). The\n"
+        "screen-space gather disk itself is set by Gather Radius\n"
+        "for every implementation.\n"
         ""; > = 1.0;
 uniform int EFX_Dust_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
         "Off disables temporal decorrelation and keeps the phase\n"
@@ -1605,7 +1606,12 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         // readout.
         if (debugMode >= 6 && debugMode <= 11)
             return float4(0.0.xxx, 1.0);
-        return EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
+        // The shared Debanding & Dithering previews need no depth, so they
+        // render here exactly as on the strength/density bypass below.
+        float4 ddPreview = src;
+        if (debugMode >= 12 && debugMode <= 14)
+            ddPreview = EFX_Kernel_DebandDither(ddPreview, uv, pos.xy, ddState, debugMode, 12);
+        return EFX_DebugOutput(src, src, ddPreview, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
     }
@@ -1704,8 +1710,8 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // Per-element max distance — the march uses the larger of the two so both
     // elements fit inside a single view ray. Each element's distance is gated
     // by its own activity so an inactive element does not extend the march.
-    const float hazeMaxDistance = (enableHaze && hazeStrength > 0.0) ? max(EFX_Dust_Haze_MaxDistance, 0.01) : 0.0;
-    const float moteMaxDistance = (enableMote && moteStrength > 0.0) ? max(EFX_Dust_Mote_MaxDistance, 0.01) : 0.0;
+    const float hazeMaxDistance = hazeConfiguredEnabled ? max(EFX_Dust_Haze_MaxDistance, 0.01) : 0.0;
+    const float moteMaxDistance = moteEvalEnabled ? max(EFX_Dust_Mote_MaxDistance, 0.01) : 0.0;
     const float maxDistance = max(hazeMaxDistance, moteMaxDistance);
     const float marchDistance = min(saturate(dustDepth) * maxDistance, maxDistance);
 

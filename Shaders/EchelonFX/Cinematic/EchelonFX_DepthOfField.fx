@@ -329,15 +329,18 @@ uniform float EFX_DOF_FocusRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus 
         "doubles the defocus slope. Near Focal Range and Far Focal\n"
         "Range below override each side when they are above 0."; > = 0.12;
 uniform float EFX_DOF_NearRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Near Focal Range"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.005; ui_tooltip =
-        "Depth span on the camera side of the focus plane that\n"
-        "stays sharp (real lenses defocus asymmetrically: the near\n"
-        "field usually falls off faster than the far field). 0 (the\n"
-        "default) follows the shared Focal Range; a positive value\n"
-        "overrides the near side only."; > = 0.0;
+        "Ramp half-width on the camera side of the focus plane: the\n"
+        "circle of confusion grows linearly from zero at the plane to\n"
+        "the maximum radius at this distance (real lenses defocus\n"
+        "asymmetrically: the near field usually falls off faster than\n"
+        "the far field). 0 (the default) follows the shared Focal\n"
+        "Range; a positive value overrides the near side only."; > = 0.0;
 uniform float EFX_DOF_FarRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Far Focal Range"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.005; ui_tooltip =
-        "Depth span on the far side of the focus plane that stays\n"
-        "sharp. 0 (the default) follows the shared Focal Range; a\n"
-        "positive value overrides the far side only."; > = 0.0;
+        "Ramp half-width on the far side of the focus plane: the\n"
+        "circle of confusion grows linearly from zero at the plane to\n"
+        "the maximum radius at this distance. 0 (the default) follows\n"
+        "the shared Focal Range; a positive value overrides the far\n"
+        "side only."; > = 0.0;
 
 // ---------------------------------------------------------------------------
 // Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->
@@ -721,9 +724,10 @@ void EFX_DOF_Accumulate(float2 uv, float spatial, EFX_DOF_LayerCtx ctx, inout fl
     {
         // The Bokeh Tint applies ONLY to the shaped bokeh
         // discs (the highlight taps), gated by the tap's highlight excess, so
-        // the general defocus blur is untouched. Bit-identical at the default
-        // (Bokeh Tint Mode Source): the resolved tint is exactly 1.0, so the
-        // excess-gated lerp is a no-op and every tap keeps its own color.
+        // the general defocus blur is untouched. Bit-identical in Source
+        // mode: the resolved tint is exactly 1.0, so the excess-gated lerp
+        // is a no-op and every tap keeps its own color (the shipped Natural
+        // default applies its warm-neutral cast).
         // Highlight detection runs on the untinted source color so the tint
         // never changes which taps read as bokeh highlights.
         float excess = EFX_DOF_BokehExcess(tapColor);
@@ -759,8 +763,8 @@ void EFX_DOF_AccumulateCenter(float3 tapColor, float tapDepth, EFX_DOF_LayerCtx 
     {
         // Same bokeh-disc-only tint and sharpness gating as EFX_DOF_Accumulate:
         // the center tap's own highlight excess drives both, so the center
-        // contribution matches the ring taps (bit-identical at the defaults -
-        // the resolved Source tint is exactly 1.0).
+        // contribution matches the ring taps (bit-identical in Source mode -
+        // the resolved tint is exactly 1.0).
         float excess = EFX_DOF_BokehExcess(tapColor);
         w *= 1.0 + max(EFX_DOF_BokehIntensity, 0.0) * excess * 4.0;
         float3 discColor = lerp(tapColor, tapColor * ctx.bokehTint, excess);
@@ -1204,9 +1208,9 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // luminance-normalized estimate - no neighborhood fetch, so a bright
     // source elsewhere on screen cannot tint these discs (the ring ghost);
     // Source resolves to the neutral 1.0 multiplier - each tap keeps its own
-    // scene color (the shipped Source Color behavior, bit-identical:
-    // lerp(tap, tap * 1, excess) = tap); the two hybrid modes derive their
-    // chroma and luminance from source color and the Bokeh Tint control;
+    // scene color (lerp(tap, tap * 1, excess) = tap, bit-identical in that
+    // mode); the two hybrid modes derive their chroma and luminance from the
+    // center texel's source color and the Bokeh Tint control;
     // Custom multiplies the discs by the Bokeh Tint color. Resolved once here
     // instead of per tap: the excess-gated lerp in
     // the accumulation consumes the same value for every tap of the pixel.
@@ -1215,8 +1219,11 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     {
         const float3 bokehChroma = (EFX_DOF_BokehTintMode == EFX_PRESET_CHROMA)
             ? EFX_VCore_LocalChroma(src.rgb) : 1.0.xxx;
+        // The two hybrid modes derive their chromaticity / luminance from the
+        // center texel's own color (a constant white source would collapse
+        // Chromaticity Luma to flat grey and Luminance Hue to Custom).
         ctx.bokehTint = EFX_ResolveColorPreset(EFX_DOF_BokehTintMode, float3(1.0, 0.96, 0.90),
-                                               EFX_DOF_BokehTint, 1.0.xxx, bokehChroma);
+                                               EFX_DOF_BokehTint, max(src.rgb, 0.0.xxx), bokehChroma);
     }
     ctx.colorScale = 1.0;
 
@@ -1253,8 +1260,15 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
         // not stretch^2, so the smear's total energy stays governed by the
         // coverage normalizer).
         float2 anamorphicPx = px * float2(effectiveStretch, rsqrt(effectiveStretch));
-        float angle = atan2(d.y, d.x);
-        float sa, ca; sincos(angle * EFX_DOF_AnamorphicAlignment, sa, ca);
+        float sa = 0.0, ca = 1.0;
+        // atan2(0, 0) at the exact screen centre (odd buffer sizes) has an
+        // implementation-defined result; the direction is irrelevant there,
+        // so keep the neutral axis.
+        [branch] if (dot(d, d) > 0.0)
+        {
+            float angle = atan2(d.y, d.x);
+            sincos(angle * EFX_DOF_AnamorphicAlignment, sa, ca);
+        }
         // True-ellipse sweep the dedicated AnamorphicLadder sweeps
         // taps around a real ellipse per ring (cos(theta) * sx, sin(theta) * sy)
         // instead of the axial/diagonal diamond-square pattern of EFX_DOF_Ladder,
@@ -1335,7 +1349,8 @@ float4 EFX_DOF_CoCTilePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // early-out it feeds would blank those diagnostic views). No debug view
     // consumes the tile itself, so outside the exemption it can always skip.
     const int debugMode = EFX_Kernel_Debug(EFX_DOF_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    if ((EFX_DOF_Strength <= 0.0 || EFX_DOF_Aperture <= 0.0 || EFX_DOF_MaxRadius <= 0.0)
+    if ((EFX_DOF_Strength <= 0.0 || EFX_DOF_Aperture <= 0.0 || EFX_DOF_MaxRadius <= 0.0
+         || (EFX_DOF_NearBlur <= 0.0 && EFX_DOF_FarBlur <= 0.0))
         && !(debugMode >= 7 && debugMode <= 8))
         return 0.0;
     float focus = tex2Dlod(EFX_DOF_FocusSampler, float4(0.5, 0.5, 0.0, 0.0)).r;
@@ -1772,6 +1787,19 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     {
         nearLayer = tex2Dlod(EFX_DOF_NearLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
         farLayer = tex2Dlod(EFX_DOF_FarLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    }
+    // A field pass whose multiplier is 0 (the far layer also without a
+    // requested hole fill) writes (0,0,0,0). Substitute the sharp source there
+    // so the soft pick fades toward the live layer instead of toward black,
+    // which darkened the near/far feather band. The layer debug views keep
+    // the raw pass output.
+    if (debugMode < 7 || debugMode > 9)
+    {
+        if (EFX_DOF_NearBlur <= 0.0)
+            nearLayer = float4(src.rgb, 0.0);
+        if (EFX_DOF_FarBlur <= 0.0
+            && !(EFX_DOF_Implementation != 0 && EFX_DOF_ForegroundHoleFill > 0.0 && EFX_DOF_NearBlur > 0.0))
+            farLayer = float4(src.rgb, 0.0);
     }
 
     // Effect-specific diagnostics 7-10 return right after their dependencies

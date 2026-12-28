@@ -217,11 +217,13 @@ uniform float EFX_Fog_Density < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetri
         ""; > = 1.0;
 
 uniform float EFX_Fog_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Radius"; ui_min = 2.0; ui_max = 64.0; ui_step = 1.0; ui_tooltip =
-        "The shared radius, in screen pixels, used by every fog\n"
-        "implementation. Scattered Fog: the radius of the spiral\n"
-        "gather disk around each pixel (larger radii diffuse light\n"
-        "from farther sources into the fog at a proportionally\n"
-        "higher sample cost).\n"
+        "The shared radius, in screen pixels. Scattered Fog: the\n"
+        "radius of the spiral gather disk around each pixel (larger\n"
+        "radii diffuse light from farther sources into the fog at a\n"
+        "proportionally higher sample cost). Path-traced layer: the\n"
+        "anchor disk radius. Every implementation: the neighborhood\n"
+        "scale of the Ambient Color Response ring (while that\n"
+        "response is above 0).\n"
         ""; > = 24.0;
 
 uniform float EFX_Fog_FogStart < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Start"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.005; ui_tooltip =
@@ -434,7 +436,8 @@ uniform int EFX_Fog_WindBehavior < ui_category = "Volumetric Fog"; ui_label = "M
         "field (the base behavior, always active). Turbulence:\n"
         "domain-warps the motion field through decorrelated noise\n"
         "octaves, adding swirling dispersion so fog curls instead\n"
-        "of sliding.\n"
+        "of sliding. Gusts: periodic temporal density pulses\n"
+        "traveling through the depth-anchored phase.\n"
         ""; > = 0;
 uniform float EFX_Fog_WindSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Motion Speed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Temporal velocity of the motion field (and of the gust\n"
@@ -667,9 +670,9 @@ int EFX_Fog_RTImplementation_Stable()
 uniform float EFX_Fog_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Shared ray march reach multiplier of the path-traced fog\n"
         "layer. Scales the rays' optical-depth integration reach\n"
-        "(how much fog each ray absorbs through) and, with the\n"
-        "Long-Range Scatter Rays implementation, the screen-space\n"
-        "gather reach on top of the shared Fog Radius.\n"
+        "(how much fog each ray absorbs through). The screen-space\n"
+        "gather disk itself is set by Fog Radius for every\n"
+        "implementation.\n"
         ""; > = 1.0;
 uniform int EFX_Fog_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
         "Off disables temporal decorrelation and keeps the phase\n"
@@ -990,7 +993,12 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         // equivalent PT view both document this contract.
         if ((debugMode >= 7 && debugMode <= 9) || debugMode == 13)
             return float4(0.0.xxx, 1.0);
-        return EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
+        // The shared Debanding & Dithering previews need no depth, so they
+        // render here exactly as on the strength/density bypass below.
+        float4 ddPreview = src;
+        if (debugMode >= 10 && debugMode <= 12)
+            ddPreview = EFX_Kernel_DebandDither(ddPreview, uv, pos.xy, ddState, debugMode, 10);
+        return EFX_DebugOutput(src, src, ddPreview, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
     }
