@@ -6402,11 +6402,11 @@ def validate(root: Path) -> dict[str, Any]:
                   and "texture2D EFX_SSGI_History < pooled = false; >" in src
                   and "texture2D EchelonFX_SSGI_USRR_History < pooled = false; >" in src,
                   f"{eid}: reconstructed GI handoff and persistent temporal/USRR histories must remain full-resolution")
-            const giSkyEstimateBody = " ".join(
+            gi_sky_estimate_body = " ".join(
                 (_function_body_text(src, "EFX_SSGI_EstimatePS") or "").split()
             )
             check(
-                "if (receiverDepth >= EFX_RT_SKY_Z) return 0.0.xxxx;" in giSkyEstimateBody,
+                "if (receiverDepth >= EFX_RT_SKY_Z) return 0.0.xxxx;" in gi_sky_estimate_body,
                 f"{eid}: Half/Quarter reconstruction must reject sky receivers before lifting coarse GI",
             )
             check("EFX_SSGI_ResolvedResolution()" in src
