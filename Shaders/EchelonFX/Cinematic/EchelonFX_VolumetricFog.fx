@@ -2286,6 +2286,7 @@ technique EchelonFX_VolumetricFog <
     ui_label = "EchelonFX | Volumetric Fog";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                  EchelonFX | Volumetric Fog                  *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

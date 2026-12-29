@@ -576,6 +576,7 @@ technique EchelonFX_SpatialAA <
     ui_label = "EchelonFX | Spatial Anti-Aliasing";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*              EchelonFX | Spatial Anti-Aliasing               *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

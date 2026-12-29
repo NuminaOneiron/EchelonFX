@@ -907,6 +907,7 @@ technique EchelonFX_Diffusion <
     ui_label = "EchelonFX | Diffusion";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                    EchelonFX | Diffusion                     *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

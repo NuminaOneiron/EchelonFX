@@ -1074,6 +1074,7 @@ technique EchelonFX_Bloom <
     ui_label = "EchelonFX | Bloom";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                      EchelonFX | Bloom                       *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

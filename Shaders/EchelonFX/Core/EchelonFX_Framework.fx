@@ -1778,6 +1778,7 @@ technique EchelonFX_Framework <
     ui_label = "EchelonFX | Framework";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                    EchelonFX | Framework                     *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

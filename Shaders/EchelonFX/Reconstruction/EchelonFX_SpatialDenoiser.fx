@@ -516,6 +516,7 @@ technique EchelonFX_SpatialDenoiser <
     ui_label = "EchelonFX | Spatial Denoiser";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                 EchelonFX | Spatial Denoiser                 *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

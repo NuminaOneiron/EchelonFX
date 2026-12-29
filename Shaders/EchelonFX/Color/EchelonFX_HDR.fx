@@ -1509,6 +1509,7 @@ technique EchelonFX_HDR <
     ui_label = "EchelonFX | HDR";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                       EchelonFX | HDR                        *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

@@ -1214,6 +1214,7 @@ technique EchelonFX_Sharpening <
     ui_label = "EchelonFX | Sharpening";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                    EchelonFX | Sharpening                    *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

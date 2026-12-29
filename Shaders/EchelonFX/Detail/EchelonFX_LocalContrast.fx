@@ -1011,6 +1011,7 @@ technique EchelonFX_LocalContrast <
     ui_label = "EchelonFX | Local Contrast";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                  EchelonFX | Local Contrast                  *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

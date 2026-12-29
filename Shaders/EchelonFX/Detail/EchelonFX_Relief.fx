@@ -934,6 +934,7 @@ technique EchelonFX_Relief <
     ui_label = "EchelonFX | Relief";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                      EchelonFX | Relief                      *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

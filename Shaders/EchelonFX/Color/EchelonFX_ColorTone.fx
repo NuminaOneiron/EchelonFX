@@ -1675,6 +1675,7 @@ technique EchelonFX_ColorTone <
     ui_label = "EchelonFX | Color Tone";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                    EchelonFX | Color Tone                    *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

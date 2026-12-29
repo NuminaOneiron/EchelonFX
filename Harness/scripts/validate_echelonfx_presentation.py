@@ -138,7 +138,9 @@ def validate_tooltip(path: Path, source: str) -> list[str]:
             errors.append(issue(path, f"tooltip line {index} is missing its side borders"))
         if "\t" in line:
             errors.append(issue(path, f"tooltip line {index} contains a tab"))
-    if len(lines) > 1 and lines[1][1:-1] != label.center(INNER_WIDTH):
+    if len(lines) > 2 and lines[1] != "*" + " " * INNER_WIDTH + "*":
+        errors.append(issue(path, "tooltip banner is missing its top interior spacer"))
+    if len(lines) > 2 and lines[2][1:-1] != label.center(INNER_WIDTH):
         errors.append(issue(path, "tooltip title is not horizontally centered"))
     if not any(line.startswith("* Description:") for line in lines):
         errors.append(issue(path, "tooltip is missing the Description section"))
@@ -150,16 +152,18 @@ def validate_tooltip(path: Path, source: str) -> list[str]:
     return errors
 
 def self_test() -> int:
-    good = ["*" * 64, "*" + "EchelonFX | Test".center(62) + "*",
-            "*" + " Description:".ljust(62) + "*",
-            "*" + " Implementations:".ljust(62) + "*", "*" * 64]
+    good = ["*" * 64, "*" + " " * INNER_WIDTH + "*",
+            "*" + "EchelonFX | Test".center(INNER_WIDTH) + "*",
+            "*" + " Description:".ljust(INNER_WIDTH) + "*",
+            "*" + " Implementations:".ljust(INNER_WIDTH) + "*", "*" * 64]
     assert all(len(line) == TOOLTIP_WIDTH for line in good)
-    assert good[1][1:-1] == "EchelonFX | Test".center(INNER_WIDTH)
+    assert good[1] == "*" + " " * INNER_WIDTH + "*"
+    assert good[2][1:-1] == "EchelonFX | Test".center(INNER_WIDTH)
     assert good[0] == good[-1]
     malformed = list(good); malformed[-1] = "*" * 63
     assert malformed[0] != malformed[-1]
-    malformed_title = list(good); malformed_title[1] = "* EchelonFX | Test".ljust(63) + "*"
-    assert malformed_title[1][1:-1] != "EchelonFX | Test".center(INNER_WIDTH)
+    malformed_title = list(good); malformed_title[2] = "* EchelonFX | Test".ljust(63) + "*"
+    assert malformed_title[2][1:-1] != "EchelonFX | Test".center(INNER_WIDTH)
     print("EchelonFX presentation validator self-test passed")
     return 0
 

@@ -680,6 +680,7 @@ technique EchelonFX_Clarity <
     ui_label = "EchelonFX | Clarity";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                     EchelonFX | Clarity                      *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

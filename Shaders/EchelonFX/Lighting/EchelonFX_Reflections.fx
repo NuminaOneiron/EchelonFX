@@ -4884,6 +4884,7 @@ technique EchelonFX_Reflections <
     ui_label = "EchelonFX | Reflections";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                   EchelonFX | Reflections                    *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

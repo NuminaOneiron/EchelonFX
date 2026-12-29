@@ -3661,6 +3661,7 @@ technique EchelonFX_GlobalIllumination <
     ui_label = "EchelonFX | Global Illumination";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*               EchelonFX | Global Illumination                *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

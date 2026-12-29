@@ -4441,6 +4441,7 @@ technique EchelonFX_AdaptiveLens <
     ui_label = "EchelonFX | Adaptive Lens";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                  EchelonFX | Adaptive Lens                   *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

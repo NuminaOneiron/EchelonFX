@@ -1073,6 +1073,7 @@ technique EchelonFX_TemporalStabilization <
     ui_label = "EchelonFX | Temporal Stabilization";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*              EchelonFX | Temporal Stabilization              *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

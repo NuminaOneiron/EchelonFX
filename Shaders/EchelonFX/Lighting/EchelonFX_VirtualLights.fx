@@ -3687,6 +3687,7 @@ technique EchelonFX_VirtualLights <
     ui_label = "EchelonFX | Virtual Lights";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                  EchelonFX | Virtual Lights                  *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

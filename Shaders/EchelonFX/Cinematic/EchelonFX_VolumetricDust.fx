@@ -2884,6 +2884,7 @@ technique EchelonFX_VolumetricDust <
     ui_label = "EchelonFX | Volumetric Dust";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                 EchelonFX | Volumetric Dust                  *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

@@ -3700,6 +3700,7 @@ technique EchelonFX_AmbientOcclusion <
     ui_label = "EchelonFX | Ambient Occlusion";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                EchelonFX | Ambient Occlusion                 *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

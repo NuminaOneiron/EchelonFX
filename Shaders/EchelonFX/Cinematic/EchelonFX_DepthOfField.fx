@@ -2125,6 +2125,7 @@ technique EchelonFX_DepthOfField <
     ui_label = "EchelonFX | Depth of Field";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*                  EchelonFX | Depth of Field                  *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"

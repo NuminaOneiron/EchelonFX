@@ -588,6 +588,7 @@ technique EchelonFX_AtrousDenoiser <
     ui_label = "EchelonFX | Multi-Pass Atrous Denoiser";
     ui_tooltip =
         "****************************************************************\n"
+        "*                                                              *\n"
         "*            EchelonFX | Multi-Pass Atrous Denoiser            *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
