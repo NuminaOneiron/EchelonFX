@@ -266,7 +266,7 @@ uniform float EFX_Fog_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Vo
         "same-surface taps scatter, silhouettes stay clean). Depth\n"
         "Band: softness of the band boundaries (high = wide\n"
         "feather). Homogeneous: highlight protection (bright pixels\n"
-        "resist fogging).\n"
+        "resist fogging). Distance Fog ignores this control.\n"
         ""; > = 0.5;
 
 // Hidden source uniforms are declared by each effect; ReShade does not merge
@@ -363,8 +363,7 @@ uniform float EFX_Fog_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volume
         "Gain on the light gathered by Scattered Fog: higher values\n"
         "make the gathered glow brighter, 0 removes it (the\n"
         "path-traced layer has its own Lighting Strength). Optical\n"
-        "depth\n"
-        "and the extinction body are unchanged; Distance,\n"
+        "depth and the extinction body are unchanged; Distance,\n"
         "Homogeneous and Depth Band Fog ignore this control.\n"
         ""; > = 0.0;
 
