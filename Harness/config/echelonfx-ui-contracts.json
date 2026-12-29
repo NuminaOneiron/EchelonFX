@@ -519,7 +519,8 @@
                 "Oklab Distance Attenuation",
                 "Sky Horizon Color",
                 "Sky Zenith Color",
-                "Multi-Bounce"
+                "Multi-Bounce",
+                "Hit Form Factor"
               ]
             }
           ]

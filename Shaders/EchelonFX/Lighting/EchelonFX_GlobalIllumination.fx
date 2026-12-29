@@ -740,6 +740,14 @@ uniform float EFX_SSGI_MultiBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray 
         "Motion, depth, frame and normal checks reject uncertain history.\n"
         "This temporal screen-space reuse is distinct from the explicit\n"
         "second ray segment in Two-Bounce Diffuse Path Tracing."; > = 0.0;
+uniform float EFX_SSGI_HitFormFactor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Hit Form Factor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Weights each ray-traced hit by the cosine geometry term\n"
+        "between the hit surface and the receiver (the form factor):\n"
+        "hits seen from behind or lying behind the receiver's own\n"
+        "surface stop leaking light. 0 keeps the distance-only\n"
+        "falloff (the default); 1 applies the full form factor.\n"
+        "Costs the hit-normal reconstruction while above 0.\n"
+        ""; > = 0.0;
 
 uniform bool EFX_SSGI_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
         "When enabled, this effect uses its own Sampling Policy\n"
@@ -1944,6 +1952,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     float hitNormalValid = 0.0;
                     float3 hitNormal = 0.0.xxx;
                     if (EFX_SSGI_MultiBounce > 0.0
+                        || EFX_SSGI_HitFormFactor > 0.0
                         || (EFX_SSGI_RTImplementation == 1 && EFX_SSGI_HitBounceStrength > 0.0)
                         || (rtPathMode && EFX_SSGI_PathBounceStrength > 0.0))
                     {
@@ -1996,6 +2005,18 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     }
                     else
                         radiance = hitColor * (1.0 - march.t);
+                    // Hit Form Factor (opt-in): the geometry term between the hit
+                    // surface and the receiver. A hit seen from behind, or one
+                    // behind the receiver's own surface plane, contributes nothing.
+                    // 0 keeps the distance-only falloff bit-identically (scale 1).
+                    if (EFX_SSGI_HitFormFactor > 0.0 && hitNormalValid > 0.5)
+                    {
+                        const float cosHit = saturate(dot(hitNormal, -rayDir));
+                        const float cosRecv = saturate(dot(giNormal, rayDir));
+                        const float formFactor = cosHit * cosRecv * rcp(1.0 + march.t * march.t * 4.0);
+                        radiance *= lerp(1.0, formFactor / max(1.0 - march.t, 1.0e-3),
+                                         saturate(EFX_SSGI_HitFormFactor));
+                    }
                     radiance = EFX_SSGI_ApplyColorBleed(radiance, EFX_SSGI_ColorBleed);
                     if (EFX_SSGI_RTImplementation == 1
                         && EFX_SSGI_HitBounceStrength > 0.0

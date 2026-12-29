@@ -5801,7 +5801,7 @@ def validate(root: Path) -> dict[str, Any]:
                 ["(stepScale != 1.0) ? pow", "EFX_RT_ShellBlocker(samplePos.z, sceneDepth, thickness)", "if (impl == 2)", "opticalDepth * stepSpan"],
             ),
             "EchelonFX_GlobalIllumination": (
-                ["EFX_SSGI_HitBounceStrength", "EFX_SSGI_RTRoughness", "EFX_SSGI_BentNormalGuidance", "EFX_SSGI_SpecularOcclusion", "EFX_SSGI_BNStratification", "EFX_SSGI_CrossEffectBounce", "EFX_SSGI_RTSpatialFilter", "EFX_SSGI_OklabDistance", "EFX_SSGI_SkyColor", "EFX_SSGI_SkyZenithColor", "EFX_SSGI_MultiBounce"],
+                ["EFX_SSGI_HitBounceStrength", "EFX_SSGI_RTRoughness", "EFX_SSGI_BentNormalGuidance", "EFX_SSGI_SpecularOcclusion", "EFX_SSGI_BNStratification", "EFX_SSGI_CrossEffectBounce", "EFX_SSGI_RTSpatialFilter", "EFX_SSGI_OklabDistance", "EFX_SSGI_SkyColor", "EFX_SSGI_SkyZenithColor", "EFX_SSGI_MultiBounce", "EFX_SSGI_HitFormFactor"],
                 ["EFX_SSGI_HitBounceStrength > 0.0", "EFX_SSGI_RTImplementation == 3", "EFX_SSGI_BentNormalGuidance > 0.0", "EFX_SSGI_SpecularOcclusion > 0.0", "if (EFX_SSGI_BNStratification)", "EFX_SSGI_CrossEffectBounce > 0.0", "EFX_SSGI_RTSpatialFilter > 0.0", "EFX_SSGI_OklabDistance > 0.0", "any(EFX_SSGI_SkyColor > 0.0)", "any(EFX_SSGI_SkyZenithColor > 0.0)", "EFX_SSGI_MultiBounce > 0.0"],
             ),
             "EchelonFX_AmbientOcclusion": (

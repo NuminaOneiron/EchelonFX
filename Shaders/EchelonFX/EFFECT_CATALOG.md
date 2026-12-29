@@ -1657,6 +1657,7 @@ The effect provides two distinct estimator families. Ray-traced options are scre
 - **EFX_SSGI_RTSpatialFilter** *(float/slider)* — **Spatial Filter**: Applies depth-aware filtering to the RT payload in the composite stage.
 - **EFX_SSGI_OklabDistance** *(float/slider)* — **Oklab Distance Attenuation**: Replaces linear RGB distance falloff with an Oklab lightness response for RT hit radiance.
 - **EFX_SSGI_SkyColor** and **EFX_SSGI_SkyZenithColor** *(color)* — **Sky Ambient Gradient**: Interpolate horizon and zenith colours according to ray elevation; black for both disables sky fill.
+- **EFX_SSGI_HitFormFactor** *(float/slider)* — **Hit Form Factor**: Weights each ray-traced hit by the cosine geometry term between the hit surface and the receiver (hits seen from behind or lying behind the receiver's surface plane stop leaking light); 0 keeps the distance-only falloff (default), 1 applies the full form factor. Range 0–1, step 0.05.
 
 ### Adaptive Sampling
 
