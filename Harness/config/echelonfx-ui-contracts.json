@@ -1726,7 +1726,8 @@
               "controls": [
                 "Edge-Aware Layer Lift",
                 "Lift Depth Threshold",
-                "Foreground Hole Fill"
+                "Foreground Hole Fill",
+                "Ring Tap Jitter"
               ]
             }
           ]

@@ -281,6 +281,13 @@ uniform float EFX_DOF_ForegroundHoleFill < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "taps behind blurred foreground silhouettes. The fill is\n"
         "composited beneath the near layer to reduce edge shrinkage.\n"
         "0 disables the additional gather."; > = 0.0;
+uniform float EFX_DOF_TapJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Ring Tap Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Scatters each ring tap by a per-pixel, per-tap hash offset\n"
+        "bounded to half the ring spacing, so the few-tap rings of\n"
+        "the lower quality tiers read as a smooth disc instead of\n"
+        "a visible ring structure. 0 (the default) keeps the fixed\n"
+        "ring lattice; 1 uses the full jitter range.\n"
+        ""; > = 0.0;
 
 // Tier 2 opt-in composite lift (the shared EchelonFX_Common.fxh bilateral
 // upsample core): the half-resolution near/far layers lift edge-aware
@@ -835,6 +842,18 @@ void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, ino
                 else
                     direction = float2(0.0, -1.0) * axialScale;
 
+                // Opt-in ring-tap jitter: every tap draws its own hash offset
+                // (bounded to half the base ring spacing), so the few-tap
+                // rings scatter into a disc while staying centered on average.
+                [branch] if (EFX_DOF_TapJitter > 0.0)
+                {
+                    float2 jitterPixel = uv * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+                    float2 tapSalt = float2((float)ring * 4.0 + (float)tap,
+                                            (float)ring * 7.0 - (float)tap * 3.0) * 17.0;
+                    direction += (float2(EFX_Deband_Hash12(jitterPixel + tapSalt),
+                                         EFX_Deband_Hash12(jitterPixel + tapSalt + 53.1)) - 0.5)
+                                 * saturate(EFX_DOF_TapJitter);
+                }
                 EFX_DOF_Accumulate(uv + px * direction, spatial, ctx, accum, weightSum);
             }
         }

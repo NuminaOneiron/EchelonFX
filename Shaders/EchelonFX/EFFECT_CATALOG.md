@@ -304,6 +304,7 @@ The former Separable Gaussian DoF implementation (impl 6) was removed; the six k
 - **`EFX_DOF_PhysicalBokehHeader`** *(int/radio)* — *(inert section label "Depth of Field: Physically-based Bokeh")*: settings below apply to the Physically-based Bokeh implementation only; the shared Depth of Field: Bokeh settings above apply to it as well.
 - **`EFX_DOF_FocalLength`** *(float)* — **Focal Length (100mm units)**: Physically-based Bokeh only — lens focal length in hundreds of millimeters (1.0 = 100mm).
 - **`EFX_DOF_FNumber`** *(float)* — **F Number (f-stops)**: Physically-based Bokeh only — lens f-number (aperture ratio); lower = wider aperture = larger CoC.
+- **`EFX_DOF_TapJitter`** *(float/slider)* — **Ring Tap Jitter**: scatters each ring tap by a per-pixel, per-tap hash offset bounded to half the ring spacing, so the few-tap rings of the lower quality tiers read as a smooth disc instead of a visible ring structure; 0 keeps the fixed ring lattice (default), 1 uses the full jitter range. Range 0–1.
 
 ### Focus System
 - **`EFX_DOF_Autofocus`** *(bool)* — **Autofocus**: Continuously resolve the focus plane from the scene depth instead of the Focus distance slider; 9-point near-biased depth ring.
