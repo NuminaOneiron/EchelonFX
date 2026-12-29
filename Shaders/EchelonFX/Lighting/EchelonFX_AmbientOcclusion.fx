@@ -1648,8 +1648,15 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     // carries the framework's global Adaptive Sampling master switch. Without
     // the local override, a framework switch that is off resolves the policy
     // to Fixed Quality (0); without the framework the local selection applies.
-    float4 EFX_FW6AS = EFX_Kernel_Texel(6);
+    // HLSL's conditional operator evaluates both operands. Use an explicit
+    // uniform branch so the local-override and framework-off routes skip the
+    // Framework texel read.
+    float4 EFX_FW6AS = 0.0.xxxx;
     float4 EFX_FW9AS = 0.0.xxxx;
+    [branch] if (!EFX_AO_OverrideAS && EFX_FWActive)
+    {
+        EFX_FW6AS = EFX_Kernel_Texel(6);
+    }
     // The minimum-budget channel (texel 9.y) is consumed only by
     // Frame-Time Guard and Hybrid Adaptive (policy 2/3). Fixed Quality
     // returns the requested count, and Depth/Edge Adaptive uses only its

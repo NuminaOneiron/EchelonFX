@@ -1989,11 +1989,14 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // luminance and uniforms only) and the mote emission floor are resolved
     // once before the march instead of on every accepted step.
     const float stepLen = marchDistance / float(stepCount);
-    // Normalize each step's radiance by 12 / stepCount. Without this factor,
-    // higher quality tiers would accumulate proportionally more glow simply
-    // because they evaluate more steps. The 12-step Balanced tier remains the
-    // reference, while Performance/Quality/Ultra keep comparable total energy.
-    const float radianceStepWeight = 12.0 / float(stepCount);
+    // Per-step radiance weight: the Riemann step length, normalized so the
+    // 12-step Balanced tier at full march distance keeps the reference energy
+    // (higher tiers evaluate more, shorter steps and sum to the same total).
+    // Because stepLen / maxDistance is saturate(dustDepth) / stepCount, this
+    // equals the former 12 / stepCount at full depth and now scales the
+    // in-scattered radiance with the march distance exactly like the
+    // extinction term does, so the volume stays uniform with depth.
+    const float radianceStepWeight = (stepLen / max(maxDistance, EFX_EPSILON)) * 12.0;
     const float moteGlint = smoothstep(EFX_Dust_Mote_GlintThreshold, EFX_Dust_Mote_GlintThreshold + 0.25, lumaC);
     const float glintBoost = 1.0 + moteGlint * EFX_Dust_Mote_GlintStrength;
     // Glints shift the neutral mote emission toward the warm-white tint as
