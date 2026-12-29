@@ -6683,6 +6683,7 @@ def validate(root: Path) -> dict[str, Any]:
                 ("float", "EFX_SSGI_ContributionLimit"), ("float", "EFX_SSGI_IndoorOutdoor"),
                 ("int", "EFX_SSGI_ResponseHeader"), ("float", "EFX_SSGI_Radius"),
                 ("float", "EFX_SSGI_GatherSpread"), ("float", "EFX_SSGI_GatherScatter"),
+                ("float", "EFX_SSGI_GatherJitter"),
                 ("float", "EFX_SSGI_GatherSmoothness"), ("float", "EFX_SSGI_GatherSoftness"),
                 ("float", "EFX_SSGI_GatherLightingAdaptation"), ("float", "EFX_SSGI_ColorBleed"),
                 ("float", "EFX_SSGI_SoftKnee"), ("float", "EFX_SSGI_DiffuseGain"),
@@ -6748,8 +6749,8 @@ def validate(root: Path) -> dict[str, Any]:
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must keep Implementation/Quality/Resolution, Camera Projection, Depth & Edge Protection, Gather & Response, and Scene Adaptation in order before shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 41,
-                  f"{eid}: the Global Illumination parent category must contain 41 declarations after folding legacy Spread into Gather Spread and placing Indoor/Outdoor Adaptation within Depth & Edge Protection")
+            check(src.count('ui_category = "Global Illumination"') == 42,
+                  f"{eid}: the Global Illumination parent category must contain 42 declarations after folding legacy Spread into Gather Spread and placing Indoor/Outdoor Adaptation within Depth & Edge Protection")
             check(
                 "EFX_SSGI_Spread" not in src and 'ui_label = "Spread & Scattering"' not in src,
                 f"{eid}: obsolete Spread & Scattering control must be removed",

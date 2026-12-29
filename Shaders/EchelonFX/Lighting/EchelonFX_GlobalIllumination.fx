@@ -366,6 +366,14 @@ uniform float EFX_SSGI_GatherScatter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Gl
         "hemisphere, widens the glossy VNDF lobe and softens\n"
         "secondary-hit and emitter transfer. 0 preserves each\n"
         "implementation's base direction and transfer response."; > = 0.0;
+uniform float EFX_SSGI_GatherJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Temporal Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Rotates the deterministic gather's outer taps by a per-pixel\n"
+        "phase that advances every frame, so the motion-validated\n"
+        "history accumulates differently rotated rings and the\n"
+        "fixed ring pattern no longer bands. The four cardinal\n"
+        "taps keep their positions. 0 (the default) keeps the\n"
+        "fixed ring; 1 uses the full rotation range.\n"
+        ""; > = 0.0;
 uniform float EFX_SSGI_GatherSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Smoothness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Blends gather radiance toward progressively softer scene\n"
         "mips. Higher values visibly blur deterministic gathers and\n"
@@ -2388,16 +2396,33 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
         else
         {
         float centerLuma = EFX_Luma(EFX_SSGI_ApplyHDRSourceCurve(src.rgb));
+        // Opt-in per-frame gather rotation: an interleaved-gradient per-pixel
+        // phase advanced by the golden ratio each frame rotates the outer
+        // taps (the cardinal taps keep their cached axial depths), and the
+        // motion-validated history accumulates the rotated rings into a
+        // supersampled gather. A shared rotation keeps antipodal pairs equal.
+        float2 gatherJitterCS = float2(1.0, 0.0);
+        [branch] if (EFX_SSGI_GatherJitter > 0.0)
+        {
+            float jitterPhase = frac(EFX_RT_IGN(pos.xy)
+                + (float)((uint)EFX_SSGI_FrameCount % 64u) * 0.61803398875);
+            float jitterAngle = jitterPhase * 6.28318530718 * saturate(EFX_SSGI_GatherJitter);
+            gatherJitterCS = float2(cos(jitterAngle), sin(jitterAngle));
+        }
         [loop] for (int i = 0; i < count; ++i)
         {
             float extendedSample = useExtendedRadius * step(4.0, (float)i);
             float scale = lerp(1.0, 1.75, extendedSample);
             if (multiScaleMode > 0.5)
                 scale = (i < 4) ? 0.75 : ((i < 8) ? 1.65 : 2.5);
+            float2 gatherDir = EFX_SSGI_Dirs[i];
+            if (i >= 4)
+                gatherDir = float2(gatherDir.x * gatherJitterCS.x - gatherDir.y * gatherJitterCS.y,
+                                   gatherDir.x * gatherJitterCS.y + gatherDir.y * gatherJitterCS.x);
             float sampleFootprint = (positionSpace == 1)
-                ? EFX_CameraProjection_TangentFootprintScale(giNormal, EFX_SSGI_Dirs[i]) : 1.0;
+                ? EFX_CameraProjection_TangentFootprintScale(giNormal, gatherDir) : 1.0;
             float2 sampleUV = EFX_ClampUV(
-                giSpatialUV + EFX_SSGI_Dirs[i] * depthRadius * scale * sampleFootprint);
+                giSpatialUV + gatherDir * depthRadius * scale * sampleFootprint);
             float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i) : EFX_SampleDepth(sampleUV);
             // View-space hemisphere projection (the HBAO/GTAO lineage):
             // weight by the cosine of the angle between the receiver normal

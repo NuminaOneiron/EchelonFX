@@ -421,6 +421,7 @@
                 "Gather Radius",
                 "Gather Spread",
                 "Gather Scatter",
+                "Gather Temporal Jitter",
                 "Gather Smoothness",
                 "Gather Softness",
                 "Gather Lighting Adaptation",
