@@ -75,9 +75,25 @@ run_chain() {
   local -a nonblack_passes=()
   case "$effect" in
     EchelonFX_AmbientOcclusion.fx)
-      # pass 8 is the AO estimate; pass 9 is its current-frame composite layer.
+      # Exercise a high-signal GTAO + directional-shadow configuration so
+      # the synthetic depth fixture produces a measurable current-frame delta.
       nonblack_passes+=(--require-nonblack-pass 8 --require-nonblack-pass 9)
-      uniform_args+=(--uniform "EFX_AO_DepthAvailable=true")
+      uniform_args+=(
+        --uniform "EFX_AO_DepthAvailable=true"
+        --uniform "EFX_AO_Implementation=5"
+        --uniform "EFX_AO_Quality=3"
+        --uniform "EFX_AO_Resolution=0"
+        --uniform "EFX_AO_Strength=2.0"
+        --uniform "EFX_AO_Intensity=2.0"
+        --uniform "EFX_AO_Radius=0.12"
+        --uniform "EFX_AO_GTAORadiusFalloff=1.0"
+        --uniform "EFX_AO_Shadows=true"
+        --uniform "EFX_AO_ShadowStrength=1.0"
+        --uniform "EFX_AO_ShadowDistance=0.2"
+        --uniform "EFX_AO_ShadowDirectionX=1.0"
+        --uniform "EFX_AO_ShadowDirectionY=0.0"
+        --uniform "EFX_AO_Penumbra=0.0"
+      )
       ;;
     EchelonFX_GlobalIllumination.fx)
       # pass 4 is the GI estimate; pass 6 is the current-frame composite layer.
@@ -94,8 +110,19 @@ run_chain() {
       uniform_args+=(--uniform "EFX_Fog_DepthAvailable=true")
       ;;
     EchelonFX_VolumetricDust.fx)
+      # Push haze extinction/density high enough to clear the GPU verifier's
+      # non-black floor while retaining a depth-aware volume march.
       nonblack_passes+=(--require-nonblack-pass 2)
-      uniform_args+=(--uniform "EFX_Dust_DepthAvailable=true")
+      uniform_args+=(
+        --uniform "EFX_Dust_DepthAvailable=true"
+        --uniform "EFX_Dust_Implementation=0"
+        --uniform "EFX_Dust_Quality=3"
+        --uniform "EFX_Dust_Haze_Strength=1.0"
+        --uniform "EFX_Dust_Haze_Density=2.0"
+        --uniform "EFX_Dust_Haze_Extinction=2.0"
+        --uniform "EFX_Dust_Haze_Humidity=1.0"
+        --uniform "EFX_Dust_Haze_MaxDistance=128.0"
+      )
       ;;
     EchelonFX_VirtualLights.fx)
       nonblack_passes+=(--require-nonblack-pass 4)
