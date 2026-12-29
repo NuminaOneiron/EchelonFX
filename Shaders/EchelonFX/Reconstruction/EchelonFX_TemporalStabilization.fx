@@ -182,6 +182,14 @@ uniform float EFX_TAA_ClampPadding < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temp
         "neighborhood min/max box widens by this amount per side\n"
         "before the history is clamped into it - the core\n"
         "ghost-versus-shimmer tradeoff of the resolve."; > = 0.02;
+uniform bool EFX_TAA_YCoCgResolveClamp < ui_category = "Temporal Stabilization"; ui_label = "YCoCg Resolve Clamp"; ui_tooltip =
+        "Clamps the history's chroma (Co/Cg) tightly into the\n"
+        "neighborhood's own chroma range while its luma keeps the\n"
+        "padded clamp box, so colored ghosts (the ones an RGB box\n"
+        "admits because each channel individually fits) are\n"
+        "rejected as fast as gray ones. The resolve-time sibling\n"
+        "of the Motion Vectors group's store-time History Clamp.\n"
+        "Off (the default) keeps the plain RGB box clamp."; > = false;
 // Motion Vectors group (consumer-side temporal refinement controls). The
 // shared provider always owns publication and base validity. The optional
 // confidence threshold adds consumer-side rejection to history and blur
@@ -466,6 +474,11 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         clampSeed = EFX_SampleColor(clampCenter).rgb;
     float3 historyMin = clampSeed;
     float3 historyMax = clampSeed;
+    // YCoCg neighborhood box (opt-in, same taps as the RGB box): the resolve
+    // clamp below uses its chroma range to reject colored ghosts. Only read
+    // while YCoCg Resolve Clamp is enabled; the folds are uniform-gated.
+    float3 yccMin = 0.0.xxx;
+    float3 yccMax = 0.0.xxx;
     float2 px = ReShade::PixelSize;
     float3 n = EFX_SampleColor(clampCenter - float2(0.0, px.y)).rgb;
     float3 s = EFX_SampleColor(clampCenter + float2(0.0, px.y)).rgb;
@@ -473,6 +486,16 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     float3 w = EFX_SampleColor(clampCenter - float2(px.x, 0.0)).rgb;
     historyMin = min(historyMin, min(min(n, s), min(e, w)));
     historyMax = max(historyMax, max(max(n, s), max(e, w)));
+    if (EFX_TAA_YCoCgResolveClamp)
+    {
+        yccMin = yccMax = EFX_RT_RGBtoYCoCg(clampSeed);
+        float3 yccN = EFX_RT_RGBtoYCoCg(n);
+        float3 yccS = EFX_RT_RGBtoYCoCg(s);
+        float3 yccE = EFX_RT_RGBtoYCoCg(e);
+        float3 yccW = EFX_RT_RGBtoYCoCg(w);
+        yccMin = min(yccMin, min(min(yccN, yccS), min(yccE, yccW)));
+        yccMax = max(yccMax, max(max(yccN, yccS), max(yccE, yccW)));
+    }
     // Quality ladder: every tier widens the validation neighborhood by one
     // tap ring (5/9/13/17 taps for Performance/Balanced/Quality/Ultra), so
     // each tier buys a strictly better ghost/shimmer evidence set instead of
@@ -487,6 +510,15 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         float3 sw = EFX_SampleColor(clampCenter + float2(-px.x,  px.y)).rgb;
         historyMin = min(historyMin, min(min(ne, nw), min(se, sw)));
         historyMax = max(historyMax, max(max(ne, nw), max(se, sw)));
+        if (EFX_TAA_YCoCgResolveClamp)
+        {
+            float3 a = EFX_RT_RGBtoYCoCg(ne);
+            float3 b = EFX_RT_RGBtoYCoCg(nw);
+            float3 c = EFX_RT_RGBtoYCoCg(se);
+            float3 d = EFX_RT_RGBtoYCoCg(sw);
+            yccMin = min(yccMin, min(min(a, b), min(c, d)));
+            yccMax = max(yccMax, max(max(a, b), max(c, d)));
+        }
     }
     if (quality >= 2)
     {
@@ -497,6 +529,15 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         float3 w2 = EFX_SampleColor(clampCenter - float2(px2.x, 0.0)).rgb;
         historyMin = min(historyMin, min(min(n2, s2), min(e2, w2)));
         historyMax = max(historyMax, max(max(n2, s2), max(e2, w2)));
+        if (EFX_TAA_YCoCgResolveClamp)
+        {
+            float3 a = EFX_RT_RGBtoYCoCg(n2);
+            float3 b = EFX_RT_RGBtoYCoCg(s2);
+            float3 c = EFX_RT_RGBtoYCoCg(e2);
+            float3 d = EFX_RT_RGBtoYCoCg(w2);
+            yccMin = min(yccMin, min(min(a, b), min(c, d)));
+            yccMax = max(yccMax, max(max(a, b), max(c, d)));
+        }
     }
     if (quality >= 3)
     {
@@ -507,6 +548,15 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         float3 sw2 = EFX_SampleColor(clampCenter + float2(-px2.x,  px2.y)).rgb;
         historyMin = min(historyMin, min(min(ne2, nw2), min(se2, sw2)));
         historyMax = max(historyMax, max(max(ne2, nw2), max(se2, sw2)));
+        if (EFX_TAA_YCoCgResolveClamp)
+        {
+            float3 a = EFX_RT_RGBtoYCoCg(ne2);
+            float3 b = EFX_RT_RGBtoYCoCg(nw2);
+            float3 c = EFX_RT_RGBtoYCoCg(se2);
+            float3 d = EFX_RT_RGBtoYCoCg(sw2);
+            yccMin = min(yccMin, min(min(a, b), min(c, d)));
+            yccMax = max(yccMax, max(max(a, b), max(c, d)));
+        }
     }
     // Optional variance clamp: intersect the quality-ladder bounds with a
     // 3x3 moments box (mean +/- gamma*sigma plus a relaxed mean term). A zero
@@ -538,6 +588,17 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // more history through partial-coverage frames - calmer image, slower
     // ghost rejection).
     float3 historyClamped = clamp(previousHistory.rgb, historyMin - EFX_TAA_ClampPadding, historyMax + EFX_TAA_ClampPadding);
+    // Opt-in chroma-tight clamp (bit-identical at the default false): luma
+    // keeps the padded RGB-box result above; chroma is bounded by the
+    // neighborhood's own YCoCg chroma range (no padding - colored ghosts
+    // are the RGB box's blind spot, since each channel can individually fit
+    // while the hue is wrong). The round trip is exact (integer transform).
+    if (EFX_TAA_YCoCgResolveClamp)
+    {
+        float3 yccHistory = EFX_RT_RGBtoYCoCg(historyClamped);
+        yccHistory.yz = clamp(yccHistory.yz, yccMin.yz, yccMax.yz);
+        historyClamped = EFX_RT_YCoCgtoRGB(float3(yccHistory.x, yccHistory.yz));
+    }
 
     float colorDelta = max(abs(src.r - historyClamped.r), max(abs(src.g - historyClamped.g), abs(src.b - historyClamped.b)));
     float colorAgreement = saturate(1.0 - colorDelta * EFX_TAA_ColorReject);

@@ -3518,7 +3518,8 @@
                 "History Weighting",
                 "Depth Change Rejection",
                 "Variance Clamp",
-                "History Clamp Padding"
+                "History Clamp Padding",
+                "YCoCg Resolve Clamp"
               ]
             }
           ]
