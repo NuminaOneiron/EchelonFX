@@ -1,6 +1,7 @@
 /**
- * Backup tool: archives the complete codebase — Shaders/ + Textures/ + the
- * Harness/ tree itself + the version-N marker file — into a versioned zip so
+ * Backup tool: archives the complete source snapshot — Shaders/ + Textures/
+ * + Harness/ + .github/ workflows + selected root repository metadata and the
+ * version-N marker — into a versioned ZIP so work is recoverable as one tree.
  * work is never lost when the environment reverts the filesystem to an
  * earlier point in time.
  *
@@ -8,14 +9,15 @@
  *   N          — the current version-marker number (see version.ts)
  *   yyyymmdd-hhmmss — local-time timestamp of the archive's creation
  *
- * Archive layout (mirrors the codebase root):
+ * Archive layout (mirrors the relevant codebase root):
  *   Shaders/**, Textures/**   — production shaders and all runtime textures.
- *   Harness/**                — the harness source state (tools, config, docs,
- *                               fixtures, tests, ci, scripts and durable
- *                               performance baselines; generated reports,
- *                               scratch data and optional GPU tools are omitted
- *                               by default (see backup exclusion lists).
- *   version-N                 — the 0-byte version marker itself
+ *   Harness/**                — harness tools/config/docs/fixtures/tests/CI,
+ *                               active goldens and durable performance baselines;
+ *                               generated reports, scratch data and build outputs
+ *                               are excluded (see the backup exclusion lists).
+ *   .github/**                — repository workflows and GitHub configuration.
+ *   root metadata             — .gitattributes, .gitignore, LICENSE and README.md.
+ *   version-N                 — the 0-byte version marker itself.
  *
  * Group-scoped backups (harness backup <group>) archive only Shaders/<Group>,
  * Textures/<Group> (when present), Harness/ and the marker, under a distinct
@@ -72,6 +74,16 @@ export const BACKUP_NAME_RE = /^reshade-shaders-v(\d+)-(\d{8})-(\d{6})\.zip$/;
  *  so group ids containing '-v<digits>-' remain unambiguous. */
 export const BACKUP_GROUP_NAME_RE = /^reshade-shaders-(.+)-v(\d+)-(\d{8})-(\d{6})\.zip$/;
 export const DEFAULT_KEEP_MAX = 10;
+
+/** Root-level repository files that belong in a source snapshot. Keep this
+ *  allowlist narrow: transient local settings, credentials and arbitrary
+ *  untracked files must never be swept into a Harness backup. */
+export const REPOSITORY_ROOT_BACKUP_FILES = new Set([
+  '.gitattributes',
+  '.gitignore',
+  'LICENSE',
+  'README.md',
+]);
 
 export interface BackupInfo {
   file: string;
@@ -488,11 +500,40 @@ export function harnessBackupEntries(
     });
 }
 
+/** Root repository source entries retained by a full backup. This
+ *  deliberately includes the tracked GitHub workflow tree and a small
+ *  allowlist of user-facing root metadata, never the .git object database or
+ *  arbitrary workspace files. */
+export function repositoryBackupEntries(codebaseRoot: string): ZipEntryInput[] {
+  const entries: ZipEntryInput[] = [];
+  for (const relative of REPOSITORY_ROOT_BACKUP_FILES) {
+    const absolute = path.join(codebaseRoot, relative);
+    if (!isFile(absolute)) continue;
+    entries.push({
+      path: relative,
+      sourcePath: absolute,
+      mode: fs.statSync(absolute).mode & 0o777,
+    });
+  }
+
+  const githubRoot = path.join(codebaseRoot, '.github');
+  for (const absolute of walkFiles(githubRoot)) {
+    entries.push({
+      path: '.github/' + normalizeSlashes(path.relative(githubRoot, absolute)),
+      sourcePath: absolute,
+      mode: fs.statSync(absolute).mode & 0o777,
+    });
+  }
+  return entries.sort((a, b) => a.path.localeCompare(b.path));
+}
+
 export interface BackupCounts {
   shaders: number;
   /** All texture files are ordinary, independently restorable ZIP entries. */
   textures: number;
   harness: number;
+  /** .github workflows plus the allowlisted root repository metadata files. */
+  repository: number;
   markers: number;
 }
 
@@ -528,8 +569,9 @@ function zipEntryOf(abs: string, base: string, prefix: string): ZipEntryInput {
 }
 
 /**
- * Create a backup archive of Shaders/ + Textures/ + Harness/ + the version
- * marker, named after the current version-marker number. When no marker
+ * Create a full source snapshot containing Shaders/, Textures/, Harness/,
+ * .github/ and allowlisted root metadata, plus the version marker, named
+ * after the current version-marker number. When no marker
  * exists yet (no harness run has been recorded), the backup creation itself
  * is recorded as version-1. Enforces the retention cap afterwards.
  */
@@ -574,16 +616,20 @@ export async function createBackup(
   const allTextureFiles = filterEchelonFxFiles(walkFiles(cfg.texturesRoot), cfg.texturesRoot);
   const textureEntries = allTextureFiles.map((f) => zipEntryOf(f, cfg.texturesRoot, 'Textures/'));
   const harnessEntries = harnessBackupEntries(harnessRoot, { includeGpuRuntime: opts.includeGpuRuntime });
+  const repositoryEntries = repositoryBackupEntries(cfg.codebaseRoot);
   const markerEntries = getVersionMarkerState(cfg.codebaseRoot).files.map((f) => ({
     path: path.basename(f),
     sourcePath: f,
     mode: fs.statSync(f).mode & 0o777,
   }));
-  const entries: ZipEntryInput[] = [...shaderEntries, ...textureEntries, ...harnessEntries, ...markerEntries];
+  const entries: ZipEntryInput[] = [
+    ...shaderEntries, ...textureEntries, ...harnessEntries, ...repositoryEntries, ...markerEntries,
+  ];
   const counts: BackupCounts = {
     shaders: shaderEntries.length,
     textures: textureEntries.length,
     harness: harnessEntries.length,
+    repository: repositoryEntries.length,
     markers: markerEntries.length,
   };
   if (entries.length === 0) throw new Error('nothing to back up: Shaders/, Textures/ and Harness/ contain no files');
@@ -712,6 +758,7 @@ export async function createGroupBackup(
     shaders: shaderEntries.length,
     textures: textureEntries.length,
     harness: harnessEntries.length,
+    repository: 0,
     markers: markerEntries.length,
   };
   if (shaderEntries.length === 0) {
@@ -806,10 +853,16 @@ export interface RestoreResult {
   markerVersion: number;
 }
 
-/** Entry paths a backup archive may contain: the production trees, the
- *  harness tree and the version marker at the archive root. */
+/** Entry paths a full backup archive may contain. The repository root
+ *  allowlist and .github subtree restore workflow/source metadata without
+ *  admitting arbitrary files or the .git object database. */
 export function isAllowedBackupEntry(p: string): boolean {
-  return p.startsWith('Shaders/') || p.startsWith('Textures/') || p.startsWith('Harness/') || VERSION_MARKER_RE.test(p);
+  return p.startsWith('Shaders/')
+    || p.startsWith('Textures/')
+    || p.startsWith('Harness/')
+    || p.startsWith('.github/')
+    || REPOSITORY_ROOT_BACKUP_FILES.has(p)
+    || VERSION_MARKER_RE.test(p);
 }
 
 /**

@@ -1322,9 +1322,21 @@ technique T { pass { PixelShader = PS; } }
       fs.writeFileSync(path.join(root, 'Shaders', 'Group', 'A.fx'), fxBytes);
       fs.writeFileSync(path.join(root, 'Textures', 't.png'), texBytes);
 
-      // A minimal harness tree: source state is archived, transient run
-      // outputs (sandbox working areas, artifacts, report history) are not.
+      // A minimal source tree: production content, selected repository
+      // metadata and Harness source are archived; generated run outputs are not.
       const H = (...segs: string[]) => path.join(root, 'Harness', ...segs);
+      const rootFiles = new Map([
+        ['.gitattributes', 'text=auto\\n'],
+        ['.gitignore', 'Backups/\\n'],
+        ['LICENSE', 'license fixture\\n'],
+        ['README.md', '# EchelonFX fixture\\n'],
+        ['.github/workflows/shader-harness.yml', 'name: shader-harness\\n'],
+      ]);
+      for (const [relative, content] of rootFiles) {
+        const absolute = path.join(root, relative);
+        fs.mkdirSync(path.dirname(absolute), { recursive: true });
+        fs.writeFileSync(absolute, content);
+      }
       const harnessBytes = Buffer.from('export {}; // harness source', 'utf8');
       fs.mkdirSync(H('tools', 'harness', 'src'), { recursive: true });
       fs.writeFileSync(H('tools', 'harness', 'src', 'backup.ts'), harnessBytes);
@@ -1371,10 +1383,11 @@ technique T { pass { PixelShader = PS; } }
       assert(b1.fileName === 'reshade-shaders-v1-20250102-030405.zip', `archive named marker+timestamp (got ${b1.fileName})`);
       assert(b1.version === 1 && b1.removedOldest.length === 0, 'first backup archives the codebase');
       assert(
-        b1.counts.shaders === 1 && b1.counts.textures === 1 && b1.counts.harness === 3 && b1.counts.markers === 1,
+        b1.counts.shaders === 1 && b1.counts.textures === 1
+          && b1.counts.harness === 3 && b1.counts.repository === rootFiles.size && b1.counts.markers === 1,
         `archive counts breakdown (got ${JSON.stringify(b1.counts)})`,
       );
-      assert(b1.entries === 6, `first backup archives Shaders+Textures+Harness+marker (got ${b1.entries})`);
+      assert(b1.entries === 11, `first backup includes production trees, Harness, repository metadata and marker (got ${b1.entries})`);
       const roundTrip = zipRead(fs.readFileSync(b1.zipPath));
       const byPath = new Map(roundTrip.map((e) => [e.path, e]));
       const afx = byPath.get('Shaders/Group/A.fx');
@@ -1385,6 +1398,9 @@ technique T { pass { PixelShader = PS; } }
       assert(hsrc !== undefined && hsrc.data.equals(harnessBytes), 'harness source bytes preserved in archive');
       if (process.platform !== 'win32') assert(hsrc?.mode === 0o755, `executable mode preserved in backup (${hsrc?.mode?.toString(8)})`);
       assert(byPath.has('Harness/.gitignore') && byPath.has('Harness/config/harness.config.json') && !byPath.has('Harness/reports/latest/G.json'), 'harness source/config retained while regenerable latest reports are omitted');
+      for (const relative of rootFiles.keys()) {
+        assert(byPath.has(relative), `full backup retains repository source entry: ${relative}`);
+      }
       assert(!byPath.has('Harness/sandbox/working/run.json'), 'transient sandbox working area excluded');
       assert(!byPath.has('Harness/artifacts/logs/run.log'), 'transient artifacts/logs excluded');
       assert(!byPath.has('Harness/reports/history/old.json'), 'transient reports/history excluded');
@@ -1417,13 +1433,17 @@ technique T { pass { PixelShader = PS; } }
       // restore the latest archive over them.
       fs.writeFileSync(path.join(root, 'Shaders', 'Group', 'A.fx'), 'corrupted');
       fs.rmSync(path.join(root, 'Textures', 't.png'));
+      fs.writeFileSync(path.join(root, 'README.md'), 'corrupted root metadata');
+      fs.rmSync(path.join(root, '.github', 'workflows', 'shader-harness.yml'));
       if (process.platform !== 'win32') fs.chmodSync(H('tools', 'harness', 'src', 'backup.ts'), 0o644);
       fs.writeFileSync(H('tools', 'harness', 'src', 'backup.ts'), 'corrupted');
       fs.rmSync(path.join(root, 'version-1'));
       const r = await restoreLatestBackup(cfg2);
-      assert(r.filesRestored === 6, `restore rewrites every archived file (got ${r.filesRestored})`);
+      assert(r.filesRestored === 11, `restore rewrites all production, Harness, repository and marker entries (got ${r.filesRestored})`);
       assert(fs.readFileSync(path.join(root, 'Shaders', 'Group', 'A.fx')).equals(fxBytes), 'corrupted shader restored byte-identical');
       assert(fs.readFileSync(path.join(root, 'Textures', 't.png')).equals(texBytes), 'deleted texture restored');
+      assert(fs.readFileSync(path.join(root, 'README.md'), 'utf8') === rootFiles.get('README.md'), 'corrupted root README restored');
+      assert(fs.readFileSync(path.join(root, '.github', 'workflows', 'shader-harness.yml'), 'utf8') === rootFiles.get('.github/workflows/shader-harness.yml'), 'deleted GitHub Actions workflow restored');
       assert(fs.readFileSync(H('tools', 'harness', 'src', 'backup.ts')).equals(harnessBytes), 'corrupted harness source restored byte-identical');
       if (process.platform !== 'win32') assert((fs.statSync(H('tools', 'harness', 'src', 'backup.ts')).mode & 0o777) === 0o755, 'restore reapplies executable mode');
       let ms = getVersionMarkerState(root);

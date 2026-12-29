@@ -16,7 +16,7 @@ Full archives use `reshade-shaders-vN-yyyymmdd-hhmmss.zip`. Group archives inclu
 
 ## Contents and exclusions
 
-Backups retain shader sources, all runtime textures, Harness source/config/docs/CI/scripts/tests, active regression goldens, performance baselines, required compiler/catalog tools, native rebuild sources and version markers. Optional GPU runtime binaries are omitted by default; `--with-gpu` includes them. Native sources and build scripts remain in either profile.
+Full backups retain shader sources, all runtime textures, Harness source/config/docs/CI/scripts/tests, active regression goldens, performance baselines, required compiler/catalog tools, native rebuild sources, the `.github/**` workflow/configuration tree, and the allowlisted root files `.gitattributes`, `.gitignore`, `LICENSE` and `README.md`, plus version markers. The Git object database, arbitrary untracked root files and local credentials are not included. Optional GPU runtime binaries are omitted by default; `--with-gpu` includes them. Native sources and build scripts remain in either profile.
 
 `Textures/EchelonFX/` is the canonical asset tree. Every file is stored as a normal `Textures/` ZIP entry. Manual extraction and `harness backup restore` both recreate the tree. The catalog generator reads those files in place and reports missing asset directories; restore the project from a backup if they are deleted. ZIP entries are compressed independently, so a package-free archive can be slightly larger than the former single-container snapshot; this avoids a second asset format and keeps each runtime file directly accessible.
 
@@ -30,7 +30,7 @@ The vault is selected in this order: configured `backup.dir`; writable sibling `
 
 ## Restore and freshness
 
-`harness backup restore` overlays the latest full archive and syncs the version marker. `harness backup restore <group>` restores that group's shader/texture snapshot; it does not restore Harness files or move the marker. A group archive is not a standalone source tree because shared root includes live outside the group.
+`harness backup restore` overlays the latest full archive (including the GitHub workflow tree and selected root metadata) and syncs the version marker. `harness backup restore <group>` restores that group's shader/texture snapshot; it does not restore Harness files or move the marker. A group archive is not a standalone source tree because shared root includes live outside the group.
 
 Before sandbox work or production promotion, the freshness guard requires the marker to be at least as new as the latest full archive. Restore a stale tree before continuing. `harness version sync` is manual recovery and never lowers the marker.
 

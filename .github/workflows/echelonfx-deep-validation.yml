@@ -341,6 +341,56 @@ jobs:
           path: Harness/reports/baselines/EchelonFX.json
           key: echelonfx-perf-baseline-v4-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+      # Use the Harness backup implementation for the distributable source
+      # archive. It includes production assets, Harness source, .github workflows
+      # and allowlisted root metadata, while excluding generated run output.
+      - name: Create full repository source backup with Harness
+        if: success() && github.ref == 'refs/heads/work/echelonfx'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun Harness/tools/harness/bin/harness.ts backup
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          archives = sorted(Path("Backups").glob("reshade-shaders-v*.zip"))
+          if not archives:
+              raise SystemExit("Harness backup did not create a full source ZIP")
+          archive = archives[-1]
+          with ZipFile(archive) as package:
+              names = set(package.namelist())
+              required = {
+                  "Shaders/EchelonFX/Core/EchelonFX_Framework.fx",
+                  "Harness/tools/harness/src/backup.ts",
+                  ".github/workflows/echelonfx-deep-validation.yml",
+                  ".github/workflows/shader-harness.yml",
+                  ".gitignore",
+                  "LICENSE",
+                  "README.md",
+              }
+              missing = sorted(required - names)
+              if missing:
+                  raise SystemExit(f"source ZIP is missing required paths: {missing}")
+              corrupt = package.testzip()
+              if corrupt is not None:
+                  raise SystemExit(f"source ZIP CRC check failed at {corrupt}")
+              if not any(name.startswith("Textures/") for name in names):
+                  raise SystemExit("source ZIP is missing the runtime Textures/ tree")
+              if not any(name.startswith("version-") for name in names):
+                  raise SystemExit("source ZIP is missing the Harness version marker")
+          print(f"Verified Harness repository source backup: {archive} ({archive.stat().st_size} bytes)")
+          PY
+
+      - name: Upload Harness repository source ZIP
+        if: success() && github.ref == 'refs/heads/work/echelonfx'
+        uses: actions/upload-artifact@v7
+        with:
+          name: echelonfx-source-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: Backups/reshade-shaders-v*.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload EchelonFX reports, compile timings and baseline
         if: always()
         uses: actions/upload-artifact@v7

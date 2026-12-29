@@ -1840,7 +1840,7 @@ export async function cmdPromote(cfg: ResolvedConfig, logger: Logger, group: Gro
     // backup archive (Shaders/ + Textures/ + Harness/ + the marker) so the
     // patched state can be restored if the environment reverts the filesystem.
     const backup = await createBackup(cfg);
-    logger.info(`Backup created: ${backup.fileName} (v${backup.version}, ${backup.entries} ZIP entries — Shaders ${backup.counts.shaders}, Textures ${backup.counts.textures}, Harness ${backup.counts.harness}, marker ${backup.counts.markers}; ${humanBytes(backup.bytes)}) -> ${path.dirname(backup.zipPath)}`);
+    logger.info(`Backup created: ${backup.fileName} (v${backup.version}, ${backup.entries} ZIP entries — Shaders ${backup.counts.shaders}, Textures ${backup.counts.textures}, Harness ${backup.counts.harness}, repository metadata ${backup.counts.repository}, marker ${backup.counts.markers}; ${humanBytes(backup.bytes)}) -> ${path.dirname(backup.zipPath)}`);
     if (backup.removedOldest.length > 0) {
       logger.info(`  retention cap: removed ${backup.removedOldest.length} oldest backup(s): ${backup.removedOldest.map((f) => path.basename(f)).join(', ')}`);
     }
@@ -1971,7 +1971,7 @@ export async function cmdBackup(
     const r = await createGroupBackup(cfg, group, { includeGpuRuntime });
     logger.info(`Group backup created: ${r.fileName} (v${r.version}, group '${group.name}'; optional GPU runtime ${includeGpuRuntime ? 'included' : 'omitted'})`);
     logger.info(
-      `  ${r.entries} ZIP entries — Shaders/${group.name} ${r.counts.shaders}, Textures ${r.counts.textures}, Harness ${r.counts.harness}, marker ${r.counts.markers}; ${humanBytes(r.bytes)} -> ${path.dirname(r.zipPath)}`,
+      `  ${r.entries} ZIP entries — Shaders/${group.name} ${r.counts.shaders}, Textures ${r.counts.textures}, Harness ${r.counts.harness}, repository metadata ${r.counts.repository}, marker ${r.counts.markers}; ${humanBytes(r.bytes)} -> ${path.dirname(r.zipPath)}`,
     );
     if (r.removedOldest.length > 0) {
       logger.info(
@@ -1983,7 +1983,7 @@ export async function cmdBackup(
   const r = await createBackup(cfg, { includeGpuRuntime });
   logger.info(`Backup created: ${r.fileName} (v${r.version}; optional GPU runtime ${includeGpuRuntime ? 'included' : 'omitted'})`);
   logger.info(
-    `  ${r.entries} ZIP entries — Shaders ${r.counts.shaders}, Textures ${r.counts.textures}, Harness ${r.counts.harness}, marker ${r.counts.markers}; ${humanBytes(r.bytes)} -> ${path.dirname(r.zipPath)}`,
+    `  ${r.entries} ZIP entries — Shaders ${r.counts.shaders}, Textures ${r.counts.textures}, Harness ${r.counts.harness}, repository metadata ${r.counts.repository}, marker ${r.counts.markers}; ${humanBytes(r.bytes)} -> ${path.dirname(r.zipPath)}`,
   );
   if (r.removedOldest.length > 0) {
     logger.info(
