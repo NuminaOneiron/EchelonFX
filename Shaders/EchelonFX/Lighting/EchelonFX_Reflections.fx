@@ -147,8 +147,6 @@ sampler2D EFX_SSR_USRR_HistoryNormalPoint
     MagFilter = POINT; MinFilter = POINT;
 };
 
-
-
 // ---------------------------------------------------------------------------
 // Resources.
 //   EFX_SSR_Temporal      : current-frame radiance/region handoff.
@@ -204,7 +202,6 @@ texture2D EFX_SSR_QuarterDepthGuide < pooled = true; >
 { Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
 sampler2D EFX_SSR_QuarterDepthGuidePoint
 { Texture = EFX_SSR_QuarterDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
-
 
 /* Reduced rough-filter scratch; ray tracing, hit metadata and histories stay full resolution. */
 texture2D EFX_SSR_HalfRoughGuide < pooled = true; >
@@ -265,9 +262,6 @@ uniform int EFX_SSR_Implementation <
         "unavailable, and temporal reuse requires valid motion data.\n"
         ""; ui_category_closed = 1;> = 0;
 
-
-
-
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_SSR_Implementation_Stable()
 {
@@ -284,7 +278,6 @@ int EFX_SSR_Implementation_Stable()
     }
 }
 #define EFX_SSR_Implementation EFX_SSR_Implementation_Stable()
-
 
 uniform int EFX_SSR_Quality <
     ui_category = "Reflections"; ui_label = "Quality"; ui_type = "combo";
@@ -329,8 +322,6 @@ uniform float EFX_SSR_Intensity < __UNIFORM_SLIDER_FLOAT1
         "reflections.\n"
         "";
 > = 1.0;
-
-
 
 uniform int EFX_SSR_CameraProjectionHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Camera Projection"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
@@ -384,7 +375,9 @@ uniform float EFX_SSR_CameraResponse < __UNIFORM_SLIDER_FLOAT1
         "Receiver-Tangent adds local depth-normal projection;\n"
         "Screen uses a display-plane shift; Motion-Weighted uses\n"
         "confidence/speed-weighted Framework flow. 0 bypasses\n"
-        "movement and motion sampling. Normals are reconstructed\n"
+        "movement and motion sampling, which also disables the\n"
+        "temporal history and the jitter-phase rotation. Normals\n"
+        "are reconstructed\n"
         "from depth.\n"
         "";
 > = 1.0;
@@ -470,8 +463,6 @@ uniform float EFX_SSR_ReflectionThreshold < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.0;
 
-
-
 uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Tracing"; ui_tooltip =
         "Section label, not a functional control. The controls\n"
         "below configure ray reach, thickness, roughness and march\n"
@@ -490,8 +481,6 @@ uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
         "step budget (the frame itself bounds every ray).\n"
         "";
 > = 0.02;
-
-
 
 uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Thickness Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
@@ -517,6 +506,15 @@ uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
         "on Linear, Exponential, Adaptive Thickness and Hi-Z.\n"
         "";
 > = 0.1;
+uniform float EFX_SSR_SurfaceRoughness < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Surface Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Screen-space roughness proxy derived from receiver orientation,\n"
+        "not material roughness. It provides a controllable fallback\n"
+        "when no material G-buffer is available; it cannot recover\n"
+        "per-pixel material properties from a post-process frame.\n"
+        "";
+> = 0.0;
 uniform float EFX_SSR_LobeBias < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Off-Specular Peak"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
@@ -561,10 +559,6 @@ uniform int EFX_SSR_JitterPattern <
         "is published.";
 > = 1;
 
-
-
-
-
 uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Stride Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
@@ -580,19 +574,6 @@ uniform int EFX_SSR_SurfaceDetailHeader2 < ui_type = "radio"; ui_category = "Ref
         "configure detail and normal reconstruction, spatial and\n"
         "roughness-dependent filtering.\n"
         ""; > = 0;
-uniform int EFX_SSR_RoughResolution <
-    ui_category = "Reflections"; ui_label = "Filter Resolution"; ui_type = "combo";
-    ui_items = "Full\0Half\0Quarter\0Global\0";
-    ui_tooltip =
-        "Resolution of the post-trace rough-reflection spatial filter.\n"
-        "Ray tracing resolution is the separate Resolution control;\n"
-        "sharp detail, normals, hit UV metadata, Hi-Z and all temporal\n"
-        "histories remain full resolution. Half/Quarter\n"
-        "reconstruct filtered radiance with depth/range/normal guidance.\n"
-        "Global follows Framework Resolution; unsupported footprints\n"
-        "use the full-resolution filter.\n";
-> = 3;
-
 uniform float EFX_SSR_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Detail"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
     ui_tooltip =
@@ -602,7 +583,6 @@ uniform float EFX_SSR_Detail < __UNIFORM_SLIDER_FLOAT1
         "only.\n"
         "";
 > = 0.0;
-
 uniform int EFX_SSR_UsePristineFrame <
     ui_category = "Reflections"; ui_label = "Detail Frame Source"; ui_type = "combo";
     ui_items = "Current Frame\0Pristine Frame\0";
@@ -612,7 +592,6 @@ uniform int EFX_SSR_UsePristineFrame <
         "(the default).\n"
         "";
 > = 0;
-
 uniform float EFX_SSR_DetailRadius < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Detail Radius"; ui_min = 1.0; ui_max = 8.0; ui_step = 0.5;
     ui_tooltip =
@@ -624,7 +603,6 @@ uniform float EFX_SSR_DetailRadius < __UNIFORM_SLIDER_FLOAT1
         "No effect while Detail is 0.\n"
         "";
 > = 1.0;
-
 uniform float EFX_SSR_NormalRadius < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Normal Sample Radius"; ui_min = 1.0; ui_max = 4.0; ui_step = 0.25;
     ui_tooltip =
@@ -633,52 +611,6 @@ uniform float EFX_SSR_NormalRadius < __UNIFORM_SLIDER_FLOAT1
         "without extra samples.\n"
         "";
 > = 2.0;
-
-uniform float EFX_SSR_NormalAwareFilter < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Normal-Aware Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip =
-        "Adds a normal-agreement edge stop to the composite's\n"
-        "spatial filter, fed by the estimate pass's stored receiver\n"
-        "normals (its MRT second target): catches creases and\n"
-        "corners where depth is continuous but orientation changes,\n"
-        "so rough-reflection noise smooths without bleeding across\n"
-        "the crease.\n"
-        "";
-> = 0.0;
-
-uniform float EFX_SSR_FilterRadius < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Filter Radius"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
-    ui_tooltip =
-        "Radius, in pixels, of the roughness-driven spatial filter,\n"
-        "applied to every implementation. 0 (the default)\n"
-        "contributes no radius of its own - the kernel then follows\n"
-        "Roughness alone (no filter and no cost at Roughness 0).\n"
-        "";
-> = 0.0;
-
-
-uniform int EFX_SSR_ConeTracing <
-    ui_category = "Reflections"; ui_label = "Roughness Cone Tracing"; ui_type = "combo";
-    ui_items = "Off\0On\0";
-    ui_tooltip =
-        "Sample the shared scene mip pyramid for hit colors at a\n"
-        "roughness-derived level-of-detail: a hit at distance d\n"
-        "with roughness r reads the mip level of its cone footprint\n"
-        "(the physically correct blur for rough reflections, which\n"
-        "a mirror never triggers).\n"
-        "";
-> = 0;
-
-uniform float EFX_SSR_SurfaceRoughness < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Surface Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip =
-        "Screen-space roughness proxy derived from receiver orientation,\n"
-        "not material roughness. It provides a controllable fallback\n"
-        "when no material G-buffer is available; it cannot recover\n"
-        "per-pixel material properties from a post-process frame.\n"
-        "";
-> = 0.0;
-
 uniform float EFX_SSR_BentNormalBias < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Bent Normal Guidance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
@@ -691,7 +623,49 @@ uniform float EFX_SSR_BentNormalBias < __UNIFORM_SLIDER_FLOAT1
         "geometry blocks.\n"
         "";
 > = 0.0;
-
+uniform int EFX_SSR_RoughResolution <
+    ui_category = "Reflections"; ui_label = "Filter Resolution"; ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the post-trace rough-reflection spatial filter.\n"
+        "Ray tracing resolution is the separate Resolution control;\n"
+        "sharp detail, normals, hit UV metadata, Hi-Z and all temporal\n"
+        "histories remain full resolution. Half/Quarter\n"
+        "reconstruct filtered radiance with depth/range/normal guidance.\n"
+        "Global follows Framework Resolution; unsupported footprints\n"
+        "use the full-resolution filter.\n";
+> = 3;
+uniform float EFX_SSR_FilterRadius < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Filter Radius"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
+    ui_tooltip =
+        "Radius, in pixels, of the roughness-driven spatial filter,\n"
+        "applied to every implementation. 0 (the default)\n"
+        "contributes no radius of its own - the kernel then follows\n"
+        "Roughness alone (no filter and no cost at Roughness 0).\n"
+        "";
+> = 0.0;
+uniform float EFX_SSR_NormalAwareFilter < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Normal-Aware Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Adds a normal-agreement edge stop to the composite's\n"
+        "spatial filter, fed by the estimate pass's stored receiver\n"
+        "normals (its MRT second target): catches creases and\n"
+        "corners where depth is continuous but orientation changes,\n"
+        "so rough-reflection noise smooths without bleeding across\n"
+        "the crease.\n"
+        "";
+> = 0.0;
+uniform int EFX_SSR_ConeTracing <
+    ui_category = "Reflections"; ui_label = "Roughness Cone Tracing"; ui_type = "combo";
+    ui_items = "Off\0On\0";
+    ui_tooltip =
+        "Sample the shared scene mip pyramid for hit colors at a\n"
+        "roughness-derived level-of-detail: a hit at distance d\n"
+        "with roughness r reads the mip level of its cone footprint\n"
+        "(the physically correct blur for rough reflections, which\n"
+        "a mirror never triggers).\n"
+        "";
+> = 0;
 uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Specular Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
@@ -701,14 +675,10 @@ uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.0;
 
-
-
-
-
 uniform int EFX_SSR_HitResponseGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Hit Confidence & Edge Validation"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
-        "govern hit confidence, geometry-edge rejection, and\n"
-        "reflection attenuation during camera or object movement.\n"
+        "govern hit confidence, screen-border fading and\n"
+        "geometry-edge rejection.\n"
         ""; > = 0;
 
 uniform float EFX_SSR_ConfidenceThreshold < __UNIFORM_SLIDER_FLOAT1
@@ -750,14 +720,6 @@ uniform float EFX_SSR_GeometryEdgeMask < __UNIFORM_SLIDER_FLOAT1
         "strength dial over the edge-mask threshold). The mask\n"
         "compares receiver normals with all four axial neighbours;\n"
         "a disagreement marks a depth / normal discontinuity.\n"
-        "";
-> = 0.0;
-
-uniform float EFX_SSR_MotionFade < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Reflection Motion Fade"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip =
-        "Controls how aggressively reflections fade during camera\n"
-        "or object movement to minimize visual artifacts.\n"
         "";
 > = 0.0;
 
@@ -964,7 +926,6 @@ uniform bool EFX_SSR_OverrideMotion < ui_category = "Motion Vectors"; ui_categor
         "by the Framework.\n"
         "";  ui_category_closed = 1;> = false;
 
-
 uniform float EFX_SSR_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Consumer-side acceptance threshold on the published\n"
         "vectors' confidence, applied while 'Override Motion\n"
@@ -1004,6 +965,17 @@ uniform float EFX_SSR_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motio
         "keeps the fixed EMA (default). Applies to all six\n"
         "implementations.\n"
         ""; > = 0.0;
+uniform float EFX_SSR_MotionFade < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Motion Vectors"; ui_label = "Reflection Motion Fade"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Scales the temporal history weight down as the\n"
+        "reprojection moves farther (a history fetched 16 px or\n"
+        "more away at full gain receives no weight), so reflections\n"
+        "fade during fast camera or object movement instead of\n"
+        "smearing. 0 keeps the history weight untouched. Needs\n"
+        "Temporal Accumulation and published motion vectors.\n"
+        "";
+> = 0.0;
 uniform float EFX_SSR_OklabTemporal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Oklab Temporal Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Perceptual temporal blending: interpolates the\n"
         "current-frame reflection trace with the reprojected\n"
@@ -3218,7 +3190,6 @@ float EFX_SSR_LocalDepthVariation(float2 uv, float centerDepth)
     return dMax - dMin;
 }
 
-
 float EFX_SSR_GeometricHitConfidence(float2 hitUV)
 {
     float2 dimensions = float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
@@ -4598,7 +4569,6 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
     return EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound, depthState.cull, depthState.usable);
 }
-
 
 // ===========================================================================
 // Store pass: publish the resolved payload into the frame-tagged history.

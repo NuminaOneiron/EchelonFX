@@ -2001,16 +2001,17 @@ def validate(root: Path) -> dict[str, Any]:
         ],
         "Reflections : Ray Tracing": [
             "EFX_SSR_RayLength", "EFX_SSR_ThicknessScale", "EFX_SSR_Roughness",
-            "EFX_SSR_LobeBias", "EFX_SSR_LobeRoughness", "EFX_SSR_JitterPattern", "EFX_SSR_StrideJitter",
+            "EFX_SSR_SurfaceRoughness", "EFX_SSR_LobeBias", "EFX_SSR_LobeRoughness",
+            "EFX_SSR_JitterPattern", "EFX_SSR_StrideJitter",
         ],
         "Reflections : Surface Reconstruction & Filtering": [
-            "EFX_SSR_RoughResolution", "EFX_SSR_Detail", "EFX_SSR_UsePristineFrame",
-            "EFX_SSR_DetailRadius", "EFX_SSR_NormalRadius", "EFX_SSR_NormalAwareFilter",
-            "EFX_SSR_FilterRadius", "EFX_SSR_ConeTracing", "EFX_SSR_SurfaceRoughness",
-            "EFX_SSR_BentNormalBias", "EFX_SSR_SpecularOcclusion",
+            "EFX_SSR_Detail", "EFX_SSR_UsePristineFrame",
+            "EFX_SSR_DetailRadius", "EFX_SSR_NormalRadius", "EFX_SSR_BentNormalBias",
+            "EFX_SSR_RoughResolution", "EFX_SSR_FilterRadius", "EFX_SSR_NormalAwareFilter",
+            "EFX_SSR_ConeTracing", "EFX_SSR_SpecularOcclusion",
         ],
         "Reflections : Hit Confidence & Edge Validation": [
-            "EFX_SSR_ConfidenceThreshold", "EFX_SSR_HitDistanceFade", "EFX_SSR_RoughEdgeFade", "EFX_SSR_GeometryEdgeMask", "EFX_SSR_MotionFade",
+            "EFX_SSR_ConfidenceThreshold", "EFX_SSR_HitDistanceFade", "EFX_SSR_RoughEdgeFade", "EFX_SSR_GeometryEdgeMask",
         ],
         "Reflections : Fresnel & Composite Response": [
             "EFX_SSR_FresnelExponent", "EFX_SSR_F0", "EFX_SSR_MultiScatter",
@@ -4694,18 +4695,18 @@ def validate(root: Path) -> dict[str, Any]:
                   and selector_items(src, "EFX_SSR_FOVSource") == ["Framework", "Custom"],
                   f"{eid}: camera-projection controls must be together in their dedicated subgroup")
             check(reflection_map.get("Reflections : Ray Tracing") == [
-                      "Ray Length", "Thickness Scale", "Roughness", "Off-Specular Peak", "Lobe Roughness",
-                      "Jitter Pattern", "Stride Jitter"],
+                      "Ray Length", "Thickness Scale", "Roughness", "Surface Roughness", "Off-Specular Peak",
+                      "Lobe Roughness", "Jitter Pattern", "Stride Jitter"],
                   f"{eid}: Reflections : Ray Tracing must contain only ray construction and march-sampling controls")
             check(reflection_map.get("Reflections : Surface Reconstruction & Filtering") == [
-                      "Filter Resolution", "Detail", "Detail Frame Source", "Detail Radius",
-                      "Normal Sample Radius", "Normal-Aware Filter", "Filter Radius",
-                      "Roughness Cone Tracing", "Surface Roughness", "Bent Normal Guidance",
-                      "Specular Occlusion"],
-                  f"{eid}: reconstruction/filtering must own detail, normals, cone sampling and surface guidance")
+                      "Detail", "Detail Frame Source", "Detail Radius",
+                      "Normal Sample Radius", "Bent Normal Guidance",
+                      "Filter Resolution", "Filter Radius", "Normal-Aware Filter",
+                      "Roughness Cone Tracing", "Specular Occlusion"],
+                  f"{eid}: reconstruction/filtering must own detail, normals, cone sampling and surface guidance (normal reconstruction first, then the composite filter)")
             check(reflection_map.get("Reflections : Hit Confidence & Edge Validation") == [
-                      "Confidence Threshold", "Hit-Distance Confidence Fade", "Rough Edge Fade", "Geometry Edge Masking", "Reflection Motion Fade"],
-                  f"{eid}: hit validation must contain confidence, edge rejection and movement stability controls")
+                      "Confidence Threshold", "Hit-Distance Confidence Fade", "Rough Edge Fade", "Geometry Edge Masking"],
+                  f"{eid}: hit validation must contain confidence and edge rejection controls")
             check(reflection_map.get("Reflections : Fresnel & Composite Response") == [
                       "Reflection Exponent", "Base Reflectivity (F0)", "Multi-Scatter Compensation"],
                   f"{eid}: Fresnel controls must be separate from direct primary Strength and Intensity")

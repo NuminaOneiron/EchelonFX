@@ -652,6 +652,7 @@
                 "Ray Length",
                 "Thickness Scale",
                 "Roughness",
+                "Surface Roughness",
                 "Off-Specular Peak",
                 "Lobe Roughness",
                 "Jitter Pattern",
@@ -661,16 +662,15 @@
             {
               "title": "Reflections : Surface Reconstruction & Filtering",
               "controls": [
-                "Filter Resolution",
                 "Detail",
                 "Detail Frame Source",
                 "Detail Radius",
                 "Normal Sample Radius",
-                "Normal-Aware Filter",
-                "Filter Radius",
-                "Roughness Cone Tracing",
-                "Surface Roughness",
                 "Bent Normal Guidance",
+                "Filter Resolution",
+                "Filter Radius",
+                "Normal-Aware Filter",
+                "Roughness Cone Tracing",
                 "Specular Occlusion"
               ]
             },
@@ -680,8 +680,7 @@
                 "Confidence Threshold",
                 "Hit-Distance Confidence Fade",
                 "Rough Edge Fade",
-                "Geometry Edge Masking",
-                "Reflection Motion Fade"
+                "Geometry Edge Masking"
               ]
             },
             {
@@ -743,6 +742,7 @@
             "History Clamp",
             "Adaptive Feedback",
             "Motion Decay",
+            "Reflection Motion Fade",
             "Oklab Temporal Blend",
             "History Sharpening",
             "Temporal Accumulation"
