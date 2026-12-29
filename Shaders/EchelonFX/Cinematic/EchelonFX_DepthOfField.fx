@@ -575,7 +575,7 @@ uniform int EFX_DOF_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_l
         "scRGB); the manual entries override the detection. Applies\n"
         "only while 'Override Debanding & Dithering' is enabled."; > = 0;
 
-uniform int EFX_DOF_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Circle of Confusion / Depth\0Near Layer\0Far Layer\0Near/Far Classification\0Focus Target & Depth\0Banding Detection\0Debanding Contribution\0Dithering Signal"; ui_tooltip =
+uniform int EFX_DOF_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Circle of Confusion / Depth\0Near Layer\0Far Layer\0Near/Far Classification\0Focus Target & Depth\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
         "Selects diagnostic views for depth, circle of confusion,\n"
         "near and far layers, focus targeting, and shared debanding\n"
         "and dithering data.";  ui_category_closed = 1;> = 0;
