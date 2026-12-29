@@ -295,3 +295,36 @@ float EFX_VCore_MoteLifecycleOpacity(float cellHashSeed, float timeSeconds,
     const float fadeOut = smoothstep(0.0, fade, aliveWindow - age);
     return min(fadeIn, fadeOut);
 }
+
+// Companion to the lifecycle opacity: the SAME wrapped age (identical spawn
+// offset, alive window and phase contract) mapped to a per-mote size
+// multiplier. sizeOverLife is the amplitude in [-1,1]: 0 (the default)
+// returns exactly 1.0 (constant size, bit-identical); positive values grow
+// the mote from (1 - k) at spawn to (1 + k) at despawn, negative values
+// shrink instead. Motes outside their alive window return 1.0 - the
+// opacity gate alone decides visibility, so the size factor never
+// resurrects a faded mote, and the wrap-time size jump lands where the
+// fade envelope is exactly zero.
+float EFX_VCore_MoteLifecycleSizeFactor(float cellHashSeed, float timeSeconds,
+                                        float lifetime, float spawnRate,
+                                        float sizeOverLife)
+{
+    [flatten] if (sizeOverLife == 0.0 || lifetime <= 0.0)
+        return 1.0;
+
+    const float safeLifetime = max(lifetime, EFX_EPSILON);
+    const float spawnOffset = saturate(cellHashSeed) * safeLifetime;
+    const float phaseTime = timeSeconds + spawnOffset;
+    const float age = phaseTime
+        - floor(phaseTime / safeLifetime) * safeLifetime;
+
+    const float aliveWindow = safeLifetime * saturate(spawnRate);
+    if (aliveWindow <= EFX_EPSILON || age >= aliveWindow)
+        return 1.0;
+
+    // Normalized progress across the alive window (the fade envelope's
+    // domain): 0 at spawn, 1 at despawn.
+    const float progress = saturate(age / max(aliveWindow, EFX_EPSILON));
+    const float k = clamp(sizeOverLife, -1.0, 1.0);
+    return lerp(1.0 - k, 1.0 + k, progress);
+}

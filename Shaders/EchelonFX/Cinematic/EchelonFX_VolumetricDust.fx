@@ -586,6 +586,13 @@ uniform float EFX_Dust_Mote_FadeDuration < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "full opacity before the particle fades out.\n"
         ""; > = 0.8;
 
+uniform float EFX_Dust_Mote_SizeOverLife < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Size Over Life"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Grows (+) or shrinks (-) each mote across its lifetime: the\n"
+        "spawn size at fade-in, the final size at fade-out. Needs\n"
+        "Enable Lifecycle; without it motes keep a constant size.\n"
+        "0 (the default) = constant size.\n"
+        ""; > = 0.0;
+
 // ===========================================================================
 // 3a. Dust Mote: Lighting (the mote element's own response chain plus the
 //     mote-only sparkle controls, a radio header subgroup inside the
@@ -1357,6 +1364,9 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
         cell * 17.0 + float3(17.17, 31.41, 47.23));
 
     float lifecycleOpacity = 1.0;
+    // Size Over Life: the lifecycle's companion size multiplier (1.0 when
+    // the feature is off or the mote is outside its alive window).
+    float moteSizeLifeFactor = 1.0;
 #if __RENDERER__ == 0x9000
     [flatten]
 #else
@@ -1368,6 +1378,9 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
         lifecycleOpacity = EFX_VCore_MoteLifecycleOpacity(
             cellHash.z, timeSeconds, EFX_Dust_Mote_Lifetime,
             EFX_Dust_Mote_SpawnRate, EFX_Dust_Mote_FadeDuration);
+        moteSizeLifeFactor = EFX_VCore_MoteLifecycleSizeFactor(
+            cellHash.z, timeSeconds, EFX_Dust_Mote_Lifetime,
+            EFX_Dust_Mote_SpawnRate, EFX_Dust_Mote_SizeOverLife);
         [flatten] if (lifecycleOpacity <= 0.0)
             return 0.0;
     }
@@ -1437,8 +1450,10 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     const float radiusBase = saturate(EFX_Dust_Mote_RadiusMin)
                            + sizeSample * saturate(EFX_Dust_Mote_RadiusVar)
                            + organicRadiusBias;
+    // moteSizeLifeFactor is exactly 1.0 unless Size Over Life is used with
+    // Enable Lifecycle, so the default radius is bit-identical.
     const float moteRadius = clamp(
-        radiusBase * lerp(0.82, 1.18, shapeHash.y) * classRadiusScale,
+        radiusBase * lerp(0.82, 1.18, shapeHash.y) * classRadiusScale * moteSizeLifeFactor,
         0.08, 0.48);
 
     const float3 scaledDelta = float3(

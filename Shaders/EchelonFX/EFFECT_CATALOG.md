@@ -878,6 +878,7 @@ The single primary group carries every effect-specific section as a radio header
 - **`EFX_Dust_Mote_Lifetime`** *(float/slider)* — **Lifetime**: The length of one mote lifecycle cycle in seconds (spawn, hold, fade, respawn), repeating indefinitely with a per-cell phase offset. Range 0.5–20, step 0.5.
 - **`EFX_Dust_Mote_SpawnRate`** *(float/slider)* — **Spawn Rate**: The lifecycle duty cycle — at 1.0 each mote is alive for its full lifetime (respawning immediately), at 0.5 alive for half the lifetime then a gap, at 0 always fading out. Range 0–1.
 - **`EFX_Dust_Mote_FadeDuration`** *(float/slider)* — **Fade Duration**: The fade-in and fade-out duration inside each lifecycle cycle (the hold time is the remainder). Range 0.05–3, step 0.05.
+- **`EFX_Dust_Mote_SizeOverLife`** *(float/slider)* — **Size Over Life**: Grows (+) or shrinks (-) each mote across its lifetime: the spawn size at fade-in, the final size at fade-out. Needs Enable Lifecycle; without it motes keep a constant size. 0 (the default) = constant size.
 
 ### Dust Mote: Lighting (radio header section inside the "Dust Mote" group)
 - **`EFX_Dust_Mote_LightingHeader`** *(int/radio)* — *(inert section label "Dust Mote: Lighting")*: the settings below are the mote element's lighting response chain plus the mote-only glint pair and Light Emission (all routed through the shared `EFX_VCore_` lighting subsystem).

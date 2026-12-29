@@ -2237,7 +2237,8 @@
                 "Enable Lifecycle",
                 "Lifetime",
                 "Spawn Rate",
-                "Fade Duration"
+                "Fade Duration",
+                "Size Over Life"
               ]
             },
             {
