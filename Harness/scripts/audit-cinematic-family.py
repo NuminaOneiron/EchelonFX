@@ -957,15 +957,20 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
 
             mote_structure = code.find("uniform int EFX_Dust_Mote_StructureHeader")
+            mote_strength = code.find("uniform float EFX_Dust_Mote_Strength <")
+            mote_max_distance = code.find("uniform float EFX_Dust_Mote_MaxDistance")
             mote_camera = code.find("uniform float EFX_Dust_Mote_CameraResponse")
+            mote_animation = code.find("uniform int EFX_Dust_Mote_AnimationHeader")
+            mote_float = code.find("uniform float EFX_Dust_Mote_FloatStrength <")
             mote_wander = code.find("uniform float EFX_Dust_Mote_Wander <")
             mote_wander_speed = code.find("uniform float EFX_Dust_Mote_WanderSpeed")
             check(
                 "EFX_Dust_Mote_SpatialHeader" not in code
-                and min(mote_structure, mote_camera, mote_wander, mote_wander_speed) >= 0
-                and mote_structure < mote_camera < mote_wander < mote_wander_speed,
-                "Dust Mote Camera Movement Response, 3D Wander and Wander Speed must follow the Structure header, with no empty Spatial Response subgroup",
-            )
+                and min(mote_structure, mote_strength, mote_max_distance, mote_camera,
+                        mote_animation, mote_float, mote_wander, mote_wander_speed) >= 0
+                and mote_structure < mote_strength < mote_max_distance < mote_camera
+                and mote_animation < mote_float < mote_wander < mote_wander_speed,
+                "Dust Mote Structure must lead with Strength, Density and Max Distance before Camera Movement Response, and 3D Wander and Wander Speed must follow Float Strength in Atmospheric Motion, with no empty Spatial Response subgroup"),
 
         implementation_tooltips = {
             "DepthOfField": "EFX_DOF_Implementation",

@@ -190,7 +190,11 @@ float EFX_VCore_HGLightResponse(float luma, float response, float asymmetry)
         // reachable for dim scene values.
         const float cosTheta = clamp(luma * 2.0 - 1.0, -1.0, 1.0);
         const float hg = EFX_VCore_HGPhase(cosTheta, asymmetry);
-        result = response * lerp(1.0, hg * 0.25, saturate(abs(asymmetry)));
+        // Bounded phase gain (the same bound the dust motes apply): the
+        // luminance proxy carries no physical angle, so the lobe is kept
+        // between a quarter and three times the response instead of the
+        // unbounded forward-lobe peak.
+        result = response * lerp(1.0, clamp(hg * 0.25, 0.25, 3.0), saturate(abs(asymmetry)));
     }
     return result;
 }

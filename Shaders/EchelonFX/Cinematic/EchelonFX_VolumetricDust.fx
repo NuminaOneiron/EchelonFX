@@ -37,7 +37,6 @@ volumetric lighting.
 #include "../Core/EchelonFX_VolumetricNoiseColor.fxh"
 #include "../Core/EchelonFX_VolumetricDepthLight.fxh"
 #include "../Core/EchelonFX_VolumetricDustCore.fxh"
-#define EFX_RT_NO_RAYDATA
 #include "../Core/EchelonFX_RayTracingVolumetric.fxh"
 #include "../Core/EchelonFX_CameraProjection.fxh"
 #include "../Core/EchelonFX_RadianceReservoir.fxh"
@@ -134,12 +133,12 @@ uniform float EFX_Dust_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_categ
         ""; > = 0.0;
 
 uniform float EFX_Dust_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Scene Luminance Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How strongly the haze adapts to the scene's tone-mapped\n"
-        "brightness: dark scenes have less visible haze, bright\n"
-        "scenes more (the haze quiets in the dark instead of\n"
-        "glowing artificially). Motes keep their geometric\n"
-        "occupancy regardless of scene brightness. 0 disables\n"
-        "the adaptation.\n"
+        "How strongly the dust adapts to the scene's tone-mapped\n"
+        "brightness: dark scenes have less visible dust, bright\n"
+        "scenes more (the dust quiets in the dark instead of\n"
+        "glowing artificially). The haze scales its density; the\n"
+        "motes keep their geometric occupancy and scale their\n"
+        "scattered light instead. 0 disables the adaptation.\n"
         ""; > = 0.0;
 
 // Shared camera projection for the haze and mote elements.
@@ -186,8 +185,8 @@ uniform int EFX_Dust_FieldOfViewAxis < ui_category = "Volumetric Dust"; ui_label
 // ===========================================================================
 
 // 2. Dust Haze (the haze element's own group: every section a radio header
-//    subgroup inside the "Dust Haze" group - Spatial Response, Structure,
-//    Noise Field, Lighting, Color, Animation, in that order)
+//    subgroup inside the "Dust Haze" group - Camera Projection, Structure,
+//    Noise Field, Lighting, Color, Atmospheric Motion, in that order)
 // ===========================================================================
 
 uniform int EFX_Dust_Haze_StructureHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Structure"; ui_tooltip =
@@ -203,8 +202,8 @@ uniform float EFX_Dust_Haze_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Du
 uniform float EFX_Dust_Haze_Density < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The haze's base volume density multiplier (its\n"
         "Beer-Lambert extinction and in-scattering scale with it).\n"
-        "Adds to the Humidity floor of the Dust Haze: Color\n"
-        "section; zero both to neutralize the haze.\n"
+        "Adds to the Humidity floor of the Dust Haze:\n"
+        "Structure section; zero both to neutralize the haze.\n"
         ""; > = 0.85;
 uniform float EFX_Dust_Haze_MaxDistance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Max Distance"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
         "The haze march's maximum reach in view-space units: the\n"
@@ -449,6 +448,26 @@ uniform int EFX_Dust_Mote_StructureHeader < ui_type = "radio"; ui_category = "Du
         "and medium extinction.\n"
         ""; > = 0;
 
+uniform float EFX_Dust_Mote_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The mote element's master contribution gate. 0 bypasses\n"
+        "the motes entirely (their march steps, density evaluations\n"
+        "and transmittance are skipped); 1.0 is the full mote\n"
+        "swarm.\n"
+        ""; > = 0.65;
+uniform float EFX_Dust_Mote_Density < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "The motes' base volume density multiplier (their\n"
+        "Beer-Lambert extinction and in-scattering scale with it).\n"
+        "Adds to the Humidity floor of the Dust Mote:\n"
+        "Structure section; zero both to neutralize the motes.\n"
+        ""; > = 0.85;
+uniform float EFX_Dust_Mote_MaxDistance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Max Distance"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
+        "The mote march's maximum reach in view-space units: the\n"
+        "march length is the scene depth x Max Distance, clamped to\n"
+        "Max Distance. In the composite the larger of the two\n"
+        "elements' distances sets the shared march length. Longer\n"
+        "marches spread the same step count over more distance\n"
+        "(coarser sampling per unit).\n"
+        ""; > = 65.0;
 uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Controls cursor/flow movement and depth-aware multi-baseline\n"
         "normal refinement for this element as one response. View uses\n"
@@ -461,41 +480,6 @@ uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category
         "is still stored).\n"
         ""; > = 1.0;
 
-uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Amplitude of the per-mote 3D wander: each mote drifts\n"
-        "around its cell anchor in view space with a per-cell\n"
-        "decorrelated phase (the lateral wander shifts the mote\n"
-        "across its cell; the depth wander modulates its apparent\n"
-        "size, reading as motes drifting toward and away from the\n"
-        "camera). 0 pins every mote to its cell anchor.\n"
-        ""; > = 0.25;
-
-uniform float EFX_Dust_Mote_WanderSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Wander Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Rate of the per-mote 3D wander phases.\n"
-        ""; > = 0.4;
-
-
-
-uniform float EFX_Dust_Mote_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The mote element's master contribution gate. 0 bypasses\n"
-        "the motes entirely (their march steps, density evaluations\n"
-        "and transmittance are skipped); 1.0 is the full mote\n"
-        "swarm.\n"
-        ""; > = 0.65;
-uniform float EFX_Dust_Mote_Density < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "The motes' base volume density multiplier (their\n"
-        "Beer-Lambert extinction and in-scattering scale with it).\n"
-        "Adds to the Humidity floor of the Dust Mote: Color\n"
-        "section; zero both to neutralize the motes.\n"
-        ""; > = 0.85;
-uniform float EFX_Dust_Mote_MaxDistance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Max Distance"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
-        "The mote march's maximum reach in view-space units: the\n"
-        "march length is the scene depth x Max Distance, clamped to\n"
-        "Max Distance. In the composite the larger of the two\n"
-        "elements' distances sets the shared march length. Longer\n"
-        "marches spread the same step count over more distance\n"
-        "(coarser sampling per unit).\n"
-        ""; > = 65.0;
 uniform float EFX_Dust_Mote_Size < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Size"; ui_min = 0.1; ui_max = 8.0; ui_step = 0.1; ui_tooltip =
         "The mote hash-cell size in view-space units: smaller cells\n"
         "pack more, smaller motes; larger cells produce fewer,\n"
@@ -787,6 +771,18 @@ uniform float EFX_Dust_Mote_FloatStrength < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "on the wind alone.\n"
         ""; > = 0.5;
 
+uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Amplitude of the per-mote 3D wander: each mote drifts\n"
+        "around its cell anchor in view space with a per-cell\n"
+        "decorrelated phase (the lateral wander shifts the mote\n"
+        "across its cell; the depth wander modulates its apparent\n"
+        "size, reading as motes drifting toward and away from the\n"
+        "camera). 0 pins every mote to its cell anchor.\n"
+        ""; > = 0.25;
+
+uniform float EFX_Dust_Mote_WanderSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Wander Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Rate of the per-mote 3D wander phases.\n"
+        ""; > = 0.4;
 // 4. Blending (centralized EchelonFX blending + standardized local override)
 //    Override region-scoping: when Override Blending Mode is enabled, the
 //    blend mode and opacity are restricted to the areas where volumetric
@@ -914,7 +910,7 @@ uniform float EFX_Dust_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
 //    scene light and absorb it through the Beer-Lambert dust body) and
 //    works in tandem with the mote and haze systems above - it never
 //    replaces them. The estimator family lives in
-//    Core/EchelonFX_RayTracing.fxh (one shared march core, the volumetric
+//    Core/EchelonFX_RayTracingVolumetric.fxh (one shared march core, the volumetric
 //    path tracer and the hybrid merge serve the dust and the volumetric
 //    fog's path-traced layers).
 // ===========================================================================
@@ -995,13 +991,12 @@ uniform float EFX_Dust_RTStepLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray
         "finer extinction steps. 1.0 is neutral.\n"
         ""; > = 1.0;
 uniform float EFX_Dust_RTOcclusionBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Occlusion Shell Thickness"; ui_min = 0.0; ui_max = 0.1; ui_step = 0.002; ui_tooltip =
-        "Depth-shell thickness of the path rays' occlusion test, in\n"
-        "normalized linearized depth: how far geometry may sit in\n"
-        "front of the receiver before the ray's steps treat it as\n"
-        "blocking their in-scatter collection. Thin shells keep the\n"
-        "receiver's own coplanar surface from self-shadowing its\n"
-        "light collection; thicker shells suppress more near-field\n"
-        "contribution.\n"
+        "Depth shell of the path rays' occlusion test, in normalized\n"
+        "linearized depth: geometry closer to the camera than the\n"
+        "tested point by less than this thickness partly blocks the\n"
+        "ray's in-scatter collection (the block ramps up across the\n"
+        "shell); geometry farther in front counts as foreground and\n"
+        "does not block. Larger values widen the occluding band.\n"
         ""; > = 0.02;
 uniform float EFX_Dust_RTOccludedStepExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Occluded-Step Extinction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "How much Beer-Lambert extinction from fully blocked\n"
@@ -1154,7 +1149,11 @@ uniform int EFX_Dust_Debug <
         "frame, Raw Effect, Absolute Difference, Signed\n"
         "Contribution and the Depth Buffer layer view; views 3 and\n"
         "4 fold in the blending, chromatic aberration and\n"
-        "depth-range contributions).\n"
+        "depth-range contributions). 6-11 are the dust views\n"
+        "(Dust Opacity, Scattering Radiance, Density Field, Haze\n"
+        "Subsystem, Mote Subsystem, Path-Traced Light) and 12-14\n"
+        "the Debanding & Dithering views (Banding Detection,\n"
+        "Debanding Contribution, Dithering Signal).\n"
         "";
  ui_category_closed = 1;> = 0;
 
@@ -1729,9 +1728,8 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // traced layer's rays all reconstruct through the same aspect-corrected
     // pair). The Camera Field of View resolves through the shared Ray
     // Tracing contract (the Ray Tracing group's override while 'Override
-    // Ray Tracing' is on, the framework global otherwise, the local RT FOV
-
-    // (one camera, one FOV per effect).
+    // Ray Tracing' is on, the framework global otherwise - one camera, one
+    // FOV per effect).
     float tanV, tanH;
     EFX_Dust_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
     const int positionSpace = (EFX_Dust_PositionSpace >= 0 && EFX_Dust_PositionSpace <= 3) ? EFX_Dust_PositionSpace : 0;
@@ -1968,7 +1966,10 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
 #endif
     if (moteStrength > 0.0)
     {
-        moteLightResponseVal = EFX_Dust_MotePhaseResponse(lumaC,
+        // Scene luminance adaptation scales the motes' scattered light (their
+        // geometric occupancy is untouched) so they quiet in the dark like
+        // the haze instead of glowing artificially.
+        moteLightResponseVal = sceneLumaAdapt * EFX_Dust_MotePhaseResponse(lumaC,
             EFX_VCore_LightResponseAdvanced(
                 toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold,
                 EFX_Dust_Mote_LightResponse, EFX_Dust_Mote_LightingContrast,
@@ -2133,6 +2134,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
 
         // Per-element contributions (density * element density * element
         // strength; the mote element additionally carries the heritage
+        // contribution scale).
         const float hazeContribution = hazeD * hazeDensity * hazeStrength;
         const float moteContribution = moteD * moteDensity * EFX_DUST_MOTE_CONTRIBUTION_SCALE * moteStrength;
 
@@ -2197,7 +2199,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // to the haze and mote elements (the reference PT-fog methodology:
     // jittered depth-screened rays collect the in-scattered scene light and
     // absorb it through the Beer-Lambert dust body). The estimator family
-    // lives in Core/EchelonFX_RayTracing.fxh; its ray/step budget scales
+    // lives in Core/EchelonFX_RayTracingVolumetric.fxh; its ray/step budget scales
     // through the Adaptive Sampling group.
     // -------------------------------------------------------------------------
     // Combined dust amount (hoisted ahead of the Ray Tracing block: the PT
@@ -2275,6 +2277,12 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         const float rtAnisotropy = (rtAnisoWeight > EFX_EPSILON)
             ? (hazeStrength * EFX_Dust_Haze_Anisotropy + moteStrength * EFX_Dust_Mote_Anisotropy) / rtAnisoWeight
             : 0.5 * (EFX_Dust_Haze_Anisotropy + EFX_Dust_Mote_Anisotropy);
+        // Phase gate for the single-scatter march (implementations 0-2): the
+        // same HG response the haze light receives (screen-luminance phase
+        // proxy) gates its in-scatter; the path-traced and hybrid estimators
+        // consume rtAnisotropy through their own phase parameter. An
+        // isotropic 0 resolves the neutral 1.0 gate (bit-identical).
+        const float rtPhaseGate = EFX_VCore_HGLightResponse(lumaC, 1.0, rtAnisotropy);
         float3 lightSumPT = 0.0.xxx;
         float occlSumPT = 0.0;
         [loop]
@@ -2339,7 +2347,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                                                                                   stepBudget, strideMode,
                                                                                   dustOpticalDepth, jitterPhase,
                                                                                   max(EFX_Dust_RTOcclusionBias, 1.0e-4),
-                                                                                  1.0.xxx, EFX_Dust_RTOccludedStepExtinction);
+                                                                                  rtPhaseGate.xxx, EFX_Dust_RTOccludedStepExtinction);
                 lightSumPT += marchPT0.light;
                 occlSumPT += marchPT0.occlusion;
             }
@@ -2605,6 +2613,12 @@ void EFX_Dust_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 
 float4 EFX_Dust_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
+    // The layer feeds Framework reservoir reuse only: without an active
+    // framework no pass reads it, so the composite is not recomputed here.
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
+    if (!frameworkActive)
+        return 0.0.xxxx;
     const float4 source = EFX_SampleColor(uv);
     // Coarse texture reads are owned by this full-resolution pass.
     float4 coarseHazeLayer = float4(0.0, 0.0, 0.0, 1.0);

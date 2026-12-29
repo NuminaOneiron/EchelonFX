@@ -5726,6 +5726,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "EchelonFX_Reflections": ("EFX_SSR_USRRLayerPS", "EFX_SSR_CompositeBody(pos, uv);"),
                 "EchelonFX_VirtualLights": ("EFX_VL_USRRLayerPS", "EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth);"),
                 "EchelonFX_VolumetricFog": ("EFX_Fog_USRRLayerPS", "EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer);"),
+                "EchelonFX_VolumetricDust": ("EFX_Dust_USRRLayerPS", "EFX_Dust_CompositeCore("),
             }
             if eid in usrr_layer_gates:
                 layer_fn, composite_call = usrr_layer_gates[eid]
