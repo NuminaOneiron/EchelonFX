@@ -429,6 +429,14 @@ uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambie
         "directional screen-space shadow contribution.\n"
         "0 disables the attenuation.\n"
         ""; > = 0.0;
+uniform float EFX_AO_MultiBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Multi-Bounce Interreflection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Lets light bounce off nearby open surfaces into occluded\n"
+        "receivers, so a single-bounce occlusion estimate no longer\n"
+        "crushes corners that still receive indirect light. The\n"
+        "four neighbouring pixels' occlusion stands in for the\n"
+        "local sky visibility. 0 (the default) keeps the single-\n"
+        "bounce result; 1 applies the full bounce compensation.\n"
+        ""; > = 0.0;
 // Thickness-Aware Bitmask GTAO cluster (implementation-exclusive settings
 // stay inside the primary group under an inert radio text header, the
 // established preset-section convention - never a standalone category).
@@ -3192,6 +3200,21 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // At the default 1.0 this is bit-identical (no-op multiply). Applied after
     // the shaping passes so it scales the final occlusion magnitude.
     ao = saturate(ao * EFX_AO_Intensity);
+    // Opt-in interreflection (the obscurances model): a receiver beside open
+    // sky receives light that bounced off those open directions, so the
+    // single-bounce occlusion is relaxed in proportion to the neighbourhood's
+    // visibility. Deep corners (occluded neighbours) are unchanged. The four
+    // neighbouring stored-occlusion reads run only while the control is on.
+    if (EFX_AO_MultiBounce > 0.0)
+    {
+        float2 aoTexel = ReShade::PixelSize;
+        float neighbourAO = 0.25 * (
+            tex2Dlod(EFX_AO_TemporalPoint, float4(EFX_ClampUV(uv + float2( aoTexel.x, 0.0)), 0.0, 0.0)).r
+          + tex2Dlod(EFX_AO_TemporalPoint, float4(EFX_ClampUV(uv + float2(-aoTexel.x, 0.0)), 0.0, 0.0)).r
+          + tex2Dlod(EFX_AO_TemporalPoint, float4(EFX_ClampUV(uv + float2(0.0,  aoTexel.y)), 0.0, 0.0)).r
+          + tex2Dlod(EFX_AO_TemporalPoint, float4(EFX_ClampUV(uv + float2(0.0, -aoTexel.y)), 0.0, 0.0)).r);
+        ao *= 1.0 - saturate(EFX_AO_MultiBounce) * 0.5 * saturate(1.0 - neighbourAO);
+    }
     // AO Strength/Intensity shape only the AO payload. Shadow visibility is
     // composited independently, so Shadow Casting still works with AO disabled.
     float4 raw = float4(src.rgb * (1.0 - ao) * shadowVisibility, src.a);

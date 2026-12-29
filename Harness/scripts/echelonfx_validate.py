@@ -6484,8 +6484,8 @@ def validate(root: Path) -> dict[str, Any]:
             # The primary group carries the user-specified literal name (the
             # The exact parent category spelling is part of the public UI;
             # the catalog category must mirror it.
-            check(src.count('ui_category = "Ambient Occlusion"') == 28,
-                  f"{eid}: the Ambient Occlusion parent category must contain its 28 current declarations, including Resolution and the four reviewed subgroups")
+            check(src.count('ui_category = "Ambient Occlusion"') == 29,
+                  f"{eid}: the Ambient Occlusion parent category must contain its 29 current declarations, including Resolution and the four reviewed subgroups")
             # Albedo modulation regression pin: the Luminance Protection slider (the
             # dh_uber_rt lineage) must be present as an opt-in control (default
             # 0 = bit-identical) and the composite must reduce the occlusion
@@ -6512,7 +6512,8 @@ def validate(root: Path) -> dict[str, Any]:
                                 "EFX_AO_GTAOThickness", "EFX_AO_GTAORadiusFalloff",
                                 "EFX_AO_GTAOFarFieldMips", "EFX_AO_ContactRadiusScale",
                                 "EFX_AO_ResponseHeader", "EFX_AO_LuminanceProtection",
-                                "EFX_AO_SourceAmbientRemoval", "EFX_AO_ShadowSpread"]
+                                "EFX_AO_SourceAmbientRemoval", "EFX_AO_ShadowSpread",
+                                "EFX_AO_MultiBounce"]
             ao_int_controls = {
                 "EFX_AO_Implementation", "EFX_AO_Quality",
                 "EFX_AO_CameraProjectionHeader", "EFX_AO_PositioningSpace",

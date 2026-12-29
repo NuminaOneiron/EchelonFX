@@ -228,7 +228,8 @@
               "controls": [
                 "Luminance Protection",
                 "Source Ambient Removal",
-                "Dark-Region AO Attenuation"
+                "Dark-Region AO Attenuation",
+                "Multi-Bounce Interreflection"
               ]
             }
           ]

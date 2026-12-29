@@ -1517,6 +1517,7 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 - **`EFX_AO_ContactRadiusScale`** *(float/slider)* — **Contact Radius Scale**: radius of the Multi-Layer GTAO implementation's contact layer, as a fraction of the Occlusion Radius. Range 0.05–1.0, default 0.25.
 - **`EFX_AO_SourceAmbientRemoval`** *(float/slider)* — **Source Ambient Removal**: Increases the occlusion on bright pixels where the game's flat ambient is strongest, so the AO replaces rather than stacks on the engine's ambient; 0 keeps the default occlusion (bit-identical), 1 fully removes it there.
 - **`EFX_AO_ShadowSpread`** *(float/slider)* — **Dark-Region AO Attenuation**: Reduces the complete AO response in already-dark source regions to preserve existing shadow detail. It shapes deterministic and ray-traced AO, not only the directional shadow contribution. 0 disables attenuation.
+- **`EFX_AO_MultiBounce`** *(float/slider)* — **Multi-Bounce Interreflection**: relaxes the single-bounce occlusion in proportion to the four neighbouring pixels' visibility (the obscurances interreflection model), so corners beside open surfaces keep their indirect light; 0 keeps the single-bounce result (default), 1 applies the full compensation. Range 0–1.
 
 ### Shadow Casting
 - **`EFX_AO_Shadows`** *(bool)* — **Screen-Space Shadows**: Marches toward a screen-space light direction and evaluates depth-visible blockers; its light-visibility term combines with AO through a visibility-complement union, so additional blockers increase total darkening.
