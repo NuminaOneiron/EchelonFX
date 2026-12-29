@@ -98,14 +98,14 @@ uniform int EFX_Clarity_TonalHaloHeader < ui_type = "radio"; ui_category = "Clar
 
 uniform float EFX_Clarity_MidtoneLow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Midtone Range Low"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Low bound of the midtone key window, in luma: pixels below\n"
-        "fade out of the effect over a feather whose width is 20%\n"
-        "of the bound (the bound itself is the half-opacity point,\n"
+        "fade out over a feather of 20% of the bound on either\n"
+        "side of it (the bound itself is the half-opacity point,\n"
         "the photo-editor BlendIf convention). 0 disables the low\n"
         "exclusion entirely.\n"
         ""; > = 0.2;
 uniform float EFX_Clarity_MidtoneHigh < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Midtone Range High"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "High bound of the midtone key window, in luma: pixels\n"
-        "above fade out over the same 20%-of-bound feather, so\n"
+        "above fade out over the same 20% feather on either side, so\n"
         "highlights and sky keep their punch untouched. 1 disables\n"
         "the high exclusion entirely. A window collapsed to a\n"
         "single point (Low = High) yields a small bounded bump -\n"
@@ -418,10 +418,16 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // effect's own early-return diagnostic paths): while ReShade captures a
     // screenshot, every diagnostic view (2 and above) collapses to Normal for
     // this frame, so no diagnostic can leak into a screenshot through the
-    // effect-specific early returns or the shared DD previews. The fetch runs
-    // only while a diagnostic view is selected (the composite path pays
-    // nothing); with the framework inactive the guard is inert.
-    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
+    // effect-specific early returns or the shared DD previews. The guard
+    // follows the kernel's EFX_DebugOutput wrapper idiom (the fetch hoisted
+    // into a ternary with an inert sentinel): HLSL's non-short-circuiting
+    // && would otherwise evaluate the control-texture read on every
+    // composite pixel, so the read happens only while a diagnostic view is
+    // selected AND the framework is active. With the framework inactive the
+    // guard is inert.
+    const float4 screenshotState = (debugMode >= 2 && EFX_FWActive)
+        ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);
+    if (screenshotState.w > 0.5)
         debugMode = 0;
     // Pooled Debanding & Dithering control-texel fetches (the Sharpening
     // composite's form): texels 4/5 are consumed only while Override DD is
@@ -468,7 +474,7 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     const float lumaC = EFX_Luma(src.rgb);
     // Shared Intensity response scale: a direct, always-visible response
     // multiplier on top of Strength (0.25x at 0, exactly 1.0x - the
-
+    // shipped behavior - at the 0.5 reference, 1.75x at 1). Every
     // implementation consumes it on its resolved deviation.
     const float responseGain = lerp(0.25, 1.75, EFX_Clarity_Intensity);
     // The wide gather spacing: Radius multiples of the base spacing, scaled

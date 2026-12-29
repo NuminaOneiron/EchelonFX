@@ -128,6 +128,18 @@ uniform float EFX_Sharp_Detail < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.5;
 
+// Detail Remap Strength is a response-shaping control for the Laplacian
+// Remap implementation, so it lives with the primary controls rather than
+// the Edge & Artifact Protection subgroup it previously rendered under.
+uniform float EFX_Sharp_LaplacianRemapStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Detail Remap Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Controls the bounded sin+tanh remap of the center pixel\n"
+        "relative to its four-tap axial base. Only the Laplacian\n"
+        "Remap implementation reads it. 0 disables the remap;\n"
+        "higher values reshape local detail more strongly. This\n"
+        "is a single-scale Laplacian-inspired remap, not a full\n"
+        "Laplacian-pyramid filter.\n"
+        ""; > = 0.5;
+
 uniform int EFX_Sharp_TonalTargetingHeader < ui_type = "radio"; ui_category = "Sharpening"; ui_label = " "; ui_text = "\nSharpening : Tonal Targeting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below restrict sharpening by highlight and shadow\n"
@@ -169,6 +181,8 @@ uniform float EFX_Sharp_EdgeProtection < __UNIFORM_SLIDER_FLOAT1
         "Controls edge gating before the shared limiters. Higher\n"
         "values suppress sharpening near strong edges to reduce\n"
         "halos and ringing.\n"
+        "RCAS ignores this control (its clip-solved lobe is\n"
+        "bounded by construction).\n"
         "";
 > = 0.5;
 
@@ -182,6 +196,8 @@ uniform float EFX_Sharp_AntiRinging < __UNIFORM_SLIDER_FLOAT1
         "enter it): the residual is limited to a multiple of the\n"
         "local luma range, from 2x at 0 (loose) down to 0.5x at 1\n"
         "(tight).\n"
+        "RCAS ignores this control (its clip-solved lobe is\n"
+        "bounded by construction).\n"
         "";
 > = 0.5;
 
@@ -194,6 +210,8 @@ uniform float EFX_Sharp_AntiHaloing < __UNIFORM_SLIDER_FLOAT1
         "toward that limit instead of hard-clipping, so sharpened\n"
         "edges never push bright/dark halo bands far beyond their\n"
         "surroundings.\n"
+        "RCAS ignores this control (its clip-solved lobe is\n"
+        "bounded by construction).\n"
         "";
 > = 0.5;
 uniform float EFX_Sharp_DepthEdgeMask < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Depth-Edge Mask"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
@@ -203,7 +221,7 @@ uniform float EFX_Sharp_DepthEdgeMask < __UNIFORM_SLIDER_FLOAT1 ui_category = "S
         "range gate (which culls by depth VALUE), this mask culls\n"
         "by depth GRADIENT: it detects silhouette edges where the\n"
         "depth changes sharply and attenuates the residual there.\n"
-        ""; > = 0.0;
+""; > = 0.0;
 uniform float EFX_Sharp_DepthEdgeSensitivity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Depth-Edge Sensitivity"; ui_min = 10.0; ui_max = 200.0; ui_step = 5.0; ui_tooltip =
         "Sets how strongly the depth-edge mask responds to depth\n"
         "changes. Higher values suppress sharpening at more gradual\n"
@@ -215,28 +233,9 @@ uniform float EFX_Sharp_FireflySuppression < __UNIFORM_SLIDER_FLOAT1 ui_category
         "local contrast metric) and suppresses the sharpening\n"
         "residual there, because sharpening across a strong axial\n"
         "edge amplifies haloing.\n"
+        "RCAS ignores this control (its clip-solved lobe is\n"
+        "bounded by construction).\n"
         ""; > = 0.0;
-
-// misleading control): its pipeline converted the source to linear, added the
-// residual "in linear space" as the exact endpoint delta
-// ToLinear(c + r) - ToLinear(c) and converted the composite back - which
-// algebraically reduces to FromLinear(ToLinear(c + r)) = c + r, the exact
-// display-referred composite. The linear add of the same endpoint IS the
-// identity by construction, and on the extended-range HDR back buffers the
-// conversion pair is the identity as well, so the toggle changed nothing
-// anywhere while paying two float3 pow round-trips per pixel when enabled.
-// (A genuine linear pipeline would have to move the analysis and limiter
-// envelopes into linear light - a different, stronger effect than the toggle
-// ever documented.) The depth-edge mask still multiplies the residual before
-// the composite exactly as before; the residual diagnostic keeps its plain
-// display-referred read.
-uniform float EFX_Sharp_LaplacianRemapStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Detail Remap Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Controls the bounded sin+tanh remap of the center pixel\n"
-        "relative to its four-tap axial base. 0 disables the\n"
-        "remap; higher values reshape local detail more strongly.\n"
-        "This is a single-scale Laplacian-inspired remap, not a\n"
-        "full Laplacian-pyramid filter.\n"
-        ""; > = 0.5;
 
 // Blending group (Override toggle first; inherits the framework globals while OFF).
 uniform bool EFX_Sharp_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
@@ -459,7 +458,7 @@ static const float EFX_Sharp_NW[9] = {
  // Returned tap colors and band means let each implementation reuse samples
  // instead of fetching the same offsets more than once.
  //
- // Bounded nonlinear detail remap against a four-tap axial base.// Bounded nonlinear detail remap against a four-tap axial base.
+ // Bounded nonlinear detail remap against a four-tap axial base.
 // The input clamp keeps the sin+tanh curve in a finite operating range.
 float3 EFX_Sharp_LocalDetailRemap(float3 x, float3 gaussian, float strength)
 {
@@ -493,10 +492,16 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // effect's own early-return diagnostic paths): while ReShade captures a
     // screenshot, every diagnostic view (2 and above) collapses to Normal for
     // this frame, so no diagnostic can leak into a screenshot through the
-    // effect-specific early returns or the shared DD previews. The fetch runs
-    // only while a diagnostic view is selected (the composite path pays
-    // nothing); with the framework inactive the guard is inert.
-    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
+    // effect-specific early returns or the shared DD previews. The guard
+    // follows the kernel's EFX_DebugOutput wrapper idiom (the fetch hoisted
+    // into a ternary with an inert sentinel): HLSL's non-short-circuiting
+    // && would otherwise evaluate the control-texture read on every
+    // composite pixel, so the read happens only while a diagnostic view is
+    // selected AND the framework is active. With the framework inactive the
+    // guard is inert.
+    const float4 screenshotState = (debugMode >= 2 && EFX_FWActive)
+        ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);
+    if (screenshotState.w > 0.5)
         debugMode = 0;
     // Debanding & Dithering resolution through the shared kernel contract.
     // Pooled Debanding & Dithering control-texel fetches: texels 4/5 are
@@ -562,7 +567,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // Edge Protection controls the nonnegative edge gate; 0.5 is the
     // reference setting (coefficient 0.7), and 0 disables gating.
     float edgeCoeff = max(0.0, 0.7 + (EFX_Sharp_EdgeProtection - 0.5) * 4.0);
-    // Center-anchored envelope fallback for the bypass below (the shared
+    // Center-anchored envelope fallback for the bypass above (the shared
     // fetch overwrites both when it runs; the fallback keeps the envelope at
     // zero width so the anti-ringing clamp stays exactly neutral on the
     // bypassed zero residual).
@@ -595,6 +600,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     if (amountEval > 0.0)
     {
 
+        // shared neighborhood gather (the DetailAnalysis header's form, not a
         // file-local version). The axial color taps feed the CAS per-channel
         // envelope (Ultra), the RCAS min/max solve and the Laplacian-inspired
         // Gaussian base; the diagonal taps and the aggregates feed the
@@ -620,7 +626,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     float ring = lumaMax - lumaMin; // local luma envelope shared by anti-ringing and mode 2
     // Ring-mean luma, hoisted once and gated on its only consumers (the
     // Detail<0.5 broad-band blends of the Neural-Style, Directional and
-
+    // Multi-Scale Residual implementations) - the ring feeds the luma
     // product for every implementation while only three of the nine read it
     // (uniform-coherent gate, bit-identical for the consumers).
     float averageLuma = 0.0;
@@ -812,7 +818,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         {
             // Diagonal directions join at Balanced, reusing the shared
             // neighborhood's diagonal luma taps (NE/SW and NW/SE pairs at the
-
+            // same spacing; the resolve here reads luma instead of the
             // fractional-offset color taps the fetch had already paid for).
             float usm1 = usmCenter - 0.6 * (diagLuma.x + diagLuma.w);
             float usm3 = usmCenter - 0.6 * (diagLuma.y + diagLuma.z);
@@ -854,7 +860,8 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         // per-band gains, a residual clamp, an edge-response mask and shadow
         // recovery (residual decomposition methodology, original
         // implementation). The band ladder is quality-scaled and every level
-
+        // is fed from taps the shared neighborhood already holds (an earlier
+        // design folded the axial
         // average into the coarse source, which made the coarse band and its
         // Balanced stage dead at every quality level):
         //   Performance     - single fine band from the axial mean
@@ -870,7 +877,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
             {
                 // Quality/Ultra fine band: the 1-2-1 binomial (B-spline
                 // order-2) weights on the same ring-1 taps - a properly
-
+                // tapered kernel (the earlier plain
                 // ring mean's box response has sinc side lobes that aliased
                 // periodic detail (fences, fabric) into moire.
                 fineMean = (axialSum * 2.0 + ne3 + nw3 + se3 + sw3) * (1.0 / 12.0);
@@ -903,7 +910,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     else if (EFX_Sharp_Implementation == 6 && amountEval > 0.0)
     {
         // Robust Contrast Adaptive (RCAS): the FSR negative-lobe solver
-
+        // derived per FSR's stabilization. The quantity
         // RCAS solves - per channel, from the 5-tap axial cross
         // the shared fetch already returned - the maximum negative lobe weight
         // w for which (w*(n+e+w+s)+m)/(4*w+1) cannot clip out of [0,1]
@@ -916,12 +923,12 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         // sharpness constant, saturating at 1: pushing the solved lobe beyond
         // its ceiling would reintroduce the clipping RCAS exists to prevent.
 
-        // sharpness is a stops dial - the internal constant resolves as
-        // exp2(-stops), 0 stops = maximum sharpness, each stop halves the
-        // lobe - and the solved lobe is hard-clamped to the documented
-        // FSR_RCAS_LIMIT of 0.25 - 1/16 = 0.1875. This contract drives the
-        // solved lobe directly through Strength x responseGain instead of
-        // exposing a stops dial.)
+        // (The reference's sharpness is a stops dial - the internal constant
+        // resolves as exp2(-stops), 0 stops = maximum sharpness, each stop
+        // halves the lobe - and the solved lobe is hard-clamped to the
+        // documented FSR_RCAS_LIMIT of 0.25 - 1/16 = 0.1875. This contract
+        // drives the solved lobe directly through Strength x responseGain
+        // instead of exposing a stops dial.)
         float3 mn4 = min(min(n3, s3), min(e3, w3));
         float3 mx4 = max(max(n3, s3), max(e3, w3));
         // The reference's measured 0.99 ring ceiling keeps the solve's no-clip
@@ -1007,7 +1014,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     else if (EFX_Sharp_Implementation == 8 && amountEval > 0.0)
     {
         // Radius and the shared quality scale set the base-tap offsets exactly
-
+        // like every other implementation (the earlier
         // fixed ReShade::PixelSize bypassed both). The four taps come from the
         // shared neighborhood fetch above (same gate, same offsets - no
         // duplicate fetches).
@@ -1067,12 +1074,10 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // effect lacked suite-wide): scales the post-limiter residual by the luma
     // key so the sharpening can be restricted away from blown highlights and
     // crushed shadows. Both thresholds ship disabled (1.0/0.0 = the
-
+    // neutral gate) and the luma
     // scalar key preserves every implementation's response shape, including
     // RCAS's clip-solved range bound (scaling cannot reintroduce overshoot).
     residual *= EFX_ToneGate(lumaC, EFX_Sharp_HighlightThreshold, EFX_Sharp_ShadowThreshold);
-
-    // its toggle - see the uniform-area note for the identity proof.)
 
     // Pre-sampled pixel depth shared by the gate and the depth-edge mask (the
     // DepthGateD form consumes it without the duplicate fetch the uv form
@@ -1113,7 +1118,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // proxy - the gate returns the full presence factor when depth is
     // unusable - so the mask folds out on the usable verdict itself instead of
     // evaluating gradients on a dead plane; the region > 0 term is retained so
-
+    // the mask reads the same values the resolved gate would have
     // produced (the composite is region-0 either way). 0 = bit-identical.
     if (maskNeedsDepth && region > 0.0)
     {

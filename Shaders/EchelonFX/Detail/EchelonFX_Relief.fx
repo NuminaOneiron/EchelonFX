@@ -87,7 +87,9 @@ uniform float EFX_Relief_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"
         "Scales the tap offsets of the emboss and smart-emboss\n"
         "paths, the depth-gradient normal's neighbor spacing\n"
         "(together with Relief Scale) and the parallax displacement\n"
-        "distance (together with Relief Scale and Height).\n"
+        "distance (together with Relief Scale and Height). Without\n"
+        "usable depth, Depth-Gradient Relief falls back to the\n"
+        "Scale-only color spacing.\n"
         ""; > = 1.0;
 uniform float EFX_Relief_Height < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Height"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Sets the height-field amplitude used by relief methods.\n"
@@ -125,7 +127,8 @@ uniform float EFX_Relief_LightingAngle < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "default fixed-direction behavior exactly for the Lambert\n"
         "paths; the emboss and parallax consumers keep a sub-degree\n"
         "direction bias for visual continuity, so 0 is visually\n"
-        "identical there.\n"
+        "identical there. Smart Emboss is per-channel weighted and\n"
+        "does not use a light direction.\n"
         ""; > = 0.0;
 
 uniform float EFX_Relief_LightElevation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Light Elevation"; ui_min = 0.1; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
@@ -377,7 +380,7 @@ float3 EFX_Relief_ViewPos(float2 uv, float centerDepth)
     float viewZ = centerDepth * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;
     // Square-pixel planar proxy: the NDC x axis spans the frustum's full
     // tangent, so a pixel step in x covers aspect times the world distance of
-
+    // a vertical slice of the frustum at that depth in a 60-
     // degree frustum; the aspect ratio does NOT cancel in the cross product,
     // so x tilts read ~1.78x steeper than y tilts on 16:9 (anisotropic
     // Lambert shading on slanted surfaces). Float division: the macros are
@@ -399,8 +402,8 @@ float2 EFX_Relief_ColorGradient(float2 uv, float2 px, bool depthPresent, float f
     float3 s = EFX_SampleColor(uv + float2(0.0,  px.y)).rgb;
     float3 n = EFX_SampleColor(uv + float2(0.0, -px.y)).rgb;
     // Hoisted neighbor lumas: the gradient and the span weight read the SAME
-
-    // spelled out each EFX_Luma twice; bit-identical values, half the luma ALU).
+    // texels the neighborhood fetch returns, so this hoist avoids
+    // spelling out each EFX_Luma twice; bit-identical values, half the luma ALU).
     float4 neighborLuma = float4(EFX_Luma(e), EFX_Luma(w), EFX_Luma(n), EFX_Luma(s));
     float2 gradient = float2(neighborLuma.x - neighborLuma.y, neighborLuma.w - neighborLuma.z);
     float lumaSpan = max(max(neighborLuma.x, neighborLuma.y), max(neighborLuma.z, neighborLuma.w))
@@ -444,7 +447,7 @@ float3 EFX_Relief_DepthNormal(float2 uv, float2 px, float centerDepth, float4 ne
     // one side has a much larger |dz| (a silhouette edge), it is suppressed
     // smoothly instead of being hard-selected against, so the normal
     // transitions continuously across the edge instead of snapping. This
-
+    // smooth suppression replaced the hard either/or of the earlier
     // selection. The edgeScale is calibrated to the view-space z range so
     // the weight falls to ~0.5 at a depth step of one third the far plane
     // (a typical silhouette edge), matching the hard selection's behavior at
@@ -505,7 +508,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_Relief_FrameCount);
     // Centralized depth-range resolution: the per-effect Override toggle routes
     // to this effect's own uniforms, otherwise the framework globals apply
-
+    // through the shared
     // EFX_Kernel_DepthState / EFX_Kernel_DepthGate contract in the kernel header.
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_Relief_OverrideDepth, EFX_Relief_DepthLayer, EFX_Relief_DepthNear, EFX_Relief_DepthFar, EFX_Relief_DepthCull, EFX_Relief_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int blendMode = EFX_Kernel_PickI(EFX_Relief_OverrideBlend, EFX_Relief_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
@@ -516,10 +519,16 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // effect's own early-return diagnostic paths): while ReShade captures a
     // screenshot, every diagnostic view (2 and above) collapses to Normal for
     // this frame, so no diagnostic can leak into a screenshot through the
-    // effect-specific early returns or the shared DD previews. The fetch runs
-    // only while a diagnostic view is selected (the composite path pays
-    // nothing); with the framework inactive the guard is inert.
-    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
+    // effect-specific early returns or the shared DD previews. The guard
+    // follows the kernel's EFX_DebugOutput wrapper idiom (the fetch hoisted
+    // into a ternary with an inert sentinel): HLSL's non-short-circuiting
+    // && would otherwise evaluate the control-texture read on every
+    // composite pixel, so the read happens only while a diagnostic view is
+    // selected AND the framework is active. With the framework inactive the
+    // guard is inert.
+    const float4 screenshotState = (debugMode >= 2 && EFX_FWActive)
+        ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);
+    if (screenshotState.w > 0.5)
         debugMode = 0;
     // Debanding & Dithering resolution through the shared kernel contract
     // Pooled Debanding & Dithering control-texel fetches (the Sharpening
@@ -590,7 +599,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // the color path keeps its Scale-only spacing (the documented split).
         const float2 pxN = (EFX_Relief_Implementation == 1) ? px * EFX_Relief_Radius : px;
         // Axial neighbor depths per spacing, fetched once and shared by both
-
+        // the depth-normal and the depth-gate consumers; the fetch is
         // guarded so depth-incapable configurations stay at zero depth taps).
         float4 nd1 = 0.0.xxxx;
         float4 nd2 = 0.0.xxxx;
@@ -682,7 +691,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // Loop-invariant tap geometry, hoisted out of the unrolled chain: the
         // centered-spread shift and the full per-tap step are the same for every
         // iteration, and the hoisted products keep the exact left-to-right
-
+        // evaluation order of the reference form,
         // so every offset is bit-identical while the per-iteration work drops to
         // one scalar multiply + one vector multiply.
         const float centerShift = (float(tapCount) - 1.0) * 0.5;
@@ -748,7 +757,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         float3 c22 = EFX_SampleColor(uv + o).rgb;
         // Smart-emboss weight floor: identity at the 0.5 Intensity default
         // (0.3); widened range 0.58..0.02 for a stronger Intensity response (the
-
+        // 0.5 Intensity default keeps the floor at 0.3 exactly).
         float weightFloor = max(0.02, 0.3 + (0.5 - EFX_Relief_Intensity) * 0.56);
         float weightGain = lerp(0.75, 3.75, EFX_Relief_Contrast);
 
@@ -858,12 +867,20 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // Exactly 1.0 on flat fields (equal taps), so uniform areas are never
         // tinted; clamped to [0.25, 1.75] so extended-range luma cannot
         // overdrive the shading.
-        float hToward = EFX_Luma(EFX_SampleColor(uvD + dir * px).rgb);
-        float hAway = EFX_Luma(EFX_SampleColor(uvD - dir * px).rgb);
-        float slopeShade = clamp(1.0 + (hToward - hAway) * lerp(1.0, 4.0, EFX_Relief_Detail) * saturate(EFX_Relief_Strength), 0.25, 1.75);
         // Fade according to normalized ray travel so displacement strength
         // does not vary with the quality tier's number of march steps.
+        // Resolved first: a zero fade multiplies the displaced term away, so
+        // the two slope taps are fetched only when the shading can land (the
+        // displaced-position guard's lazy-fetch pattern; flat heightfields
+        // resolve tParallax to exactly 0 and skip both reads).
         float fade = saturate(tParallax * 2.0);
+        float slopeShade = 1.0;
+        if (fade > 0.0)
+        {
+            float hToward = EFX_Luma(EFX_SampleColor(uvD + dir * px).rgb);
+            float hAway = EFX_Luma(EFX_SampleColor(uvD - dir * px).rgb);
+            slopeShade = clamp(1.0 + (hToward - hAway) * lerp(1.0, 4.0, EFX_Relief_Detail) * saturate(EFX_Relief_Strength), 0.25, 1.75);
+        }
         rawRGB = lerp(src.rgb, displaced * slopeShade, fade);
         diagnostic = height0.xxx;
     }

@@ -34,6 +34,7 @@ processing methods.
 
 // Low-resolution block statistics for the Adaptive Block-Range Normalization
 // implementation (4): R = block min luma, G = block max luma (B/A unused,
+// both written as zero in this profile).
 
 // Fixed quarter-resolution storage; the analyzed block size is a
 // runtime loop scaled by the Quality selector, so quality does not change
@@ -96,8 +97,9 @@ uniform float EFX_LC_Strength < __UNIFORM_SLIDER_FLOAT1
         "residual; each implementation shapes the gain differently.\n"
         "0 is exactly neutral for every implementation in every\n"
         "blend mode: the composite returns the untouched source\n"
-        "before any analysis neighborhood or block-statistics\n"
-        "pass, response math or composite work runs.\n"
+        "before any analysis neighborhood, response math or\n"
+        "composite work runs (the small quarter-resolution\n"
+        "statistics pass still writes its neutral sentinel).\n"
         "";
 > = 0.4;
 uniform float EFX_LC_Intensity < __UNIFORM_SLIDER_FLOAT1
@@ -468,7 +470,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_LC_FrameCount);
     // Centralized depth-range resolution: the per-effect Override toggle routes
     // to this effect's own uniforms, otherwise the framework globals apply
-
+    // through the shared
     // EFX_Kernel_DepthState / EFX_Kernel_DepthGate contract in the kernel header.
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_LC_OverrideDepth, EFX_LC_DepthLayer, EFX_LC_DepthNear, EFX_LC_DepthFar, EFX_LC_DepthCull, EFX_LC_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int blendMode = EFX_Kernel_PickI(EFX_LC_OverrideBlend, EFX_LC_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
@@ -479,10 +481,16 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // effect's own early-return diagnostic paths): while ReShade captures a
     // screenshot, every diagnostic view (2 and above) collapses to Normal for
     // this frame, so no diagnostic can leak into a screenshot through the
-    // effect-specific early returns or the shared DD previews. The fetch runs
-    // only while a diagnostic view is selected (the composite path pays
-    // nothing); with the framework inactive the guard is inert.
-    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
+    // effect-specific early returns or the shared DD previews. The guard
+    // follows the kernel's EFX_DebugOutput wrapper idiom (the fetch hoisted
+    // into a ternary with an inert sentinel): HLSL's non-short-circuiting
+    // && would otherwise evaluate the control-texture read on every
+    // composite pixel, so the read happens only while a diagnostic view is
+    // selected AND the framework is active. With the framework inactive the
+    // guard is inert.
+    const float4 screenshotState = (debugMode >= 2 && EFX_FWActive)
+        ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);
+    if (screenshotState.w > 0.5)
         debugMode = 0;
     // Debanding & Dithering resolution through the shared kernel contract.
     // Pooled Debanding & Dithering control-texel fetches (the Sharpening
@@ -629,9 +637,9 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float localVar = max(lumaSqSum * rcp(lumaCount) - lumaMean * lumaMean, 0.0);
         float epsGF = lerp(0.1, 0.001, saturate(EFX_LC_EdgeProtection));
         // The guided-filter local linear model's closed-form
-
+        // reduction applies because the guide here carries the
         // same signal (the ring span variance), so the shared
-        // EFX_GuidedCoefficients solve (EchelonFX_Common.fxh) reduces to the
+        // EFX_GuidedCoefficients solve (EchelonFX_Neighborhood.fxh) reduces to the
         // exact closed form a = localVar / (localVar + eps) with a zero
         // b intercept - materialized directly here so the helper call's dead
         // b half of the solve stays out of this gate's compiled path. The
@@ -704,7 +712,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             // True per-quadrant luma variance: E[x^2] - E[x]^2 over the
             // quadrant's own four members (center, its two axial taps and its
             // diagonal tap - every luma already in registers from the shared
-
+            // neighborhood fetch). The earlier variance proxy (keyed on
             // an axial cross difference) biased sector selection toward axial
             // structures; the canonical quadrant variance treats all
             // orientations equally and tracks diagonal edges correctly.
@@ -779,7 +787,9 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // prevents excessive amplification. An optional smooth S-curve shapes
         // normalized luma; a bounded luma ratio preserves the original chroma.
         // This is block min/max normalization, not histogram/CDF equalization.
-        float4 stats = tex2Dlod(EFX_LC_BlockStatsSampler, float4(uv, 0.0, 0.0));
+        // Plain tex2D: no loop and no derivative dependence here, so the
+        // entry point keeps the suite's standard fetch form.
+        float4 stats = tex2D(EFX_LC_BlockStatsSampler, uv);
         float mn = stats.r;
         float mx = stats.g;
         // Detail maps the block-range floor: tight local adaptation at 1
@@ -809,7 +819,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // Intensity response scale: the normalization excursion scales around
         // 1.0 (exactly the un-scaled remap at the 0.5 reference).
         // Symmetric regularization of the ratio (the same 0.05 on both
-
+        // sides) guards the raw lumaC ratio: an asymmetric floor let the
         // remap below lumaC 0.05 and could invert its direction (a pixel the
         // remap said to brighten x3 at lumaC 0.01 read 0.73 - darkened). The
         // symmetric form keeps the exact ratio where lumaC >> 0.05, preserves
@@ -890,7 +900,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     else if (lcResponse && EFX_LC_Implementation == 6)
     {
         // Exposure-Fusion Contrast: fuse K re-exposed unsharp responses,
-
+        // each re-exposed around the anchor exposure, with the midpoint
         // centered by the Detail/Intensity controls (exposure-fusion
         // methodology, original implementation). K = 2/3/4/5 by quality.
         int exposureCount = (quality <= 0) ? 2 : ((quality == 1) ? 3 : ((quality == 2) ? 4 : 5));
@@ -932,7 +942,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Any other selector value (hand-edited presets; ReShade clamps UI
     // selections, not preset files) keeps the pre-initialized neutral
     // result = c - the same out-of-contract policy the Sharpening, Bloom and
-
+    // Diffusion composites use (a stale preset value would have silently
     // rendered a different implementation than the one selected).
 
     // Full-screen pass: region is the shared depth-range gate (presence 1.0),

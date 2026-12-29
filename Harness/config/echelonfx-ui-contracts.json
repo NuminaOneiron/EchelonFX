@@ -3275,7 +3275,8 @@
             "Strength",
             "Intensity",
             "Radius (Pixels)",
-            "Detail"
+            "Detail",
+            "Detail Remap Strength"
           ],
           "sections": [
             {
@@ -3293,8 +3294,7 @@
                 "Anti-Haloing",
                 "Depth-Edge Mask",
                 "Depth-Edge Sensitivity",
-                "Firefly Suppression",
-                "Detail Remap Strength"
+                "Firefly Suppression"
               ]
             }
           ]
