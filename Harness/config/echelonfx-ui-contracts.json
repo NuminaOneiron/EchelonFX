@@ -1866,8 +1866,14 @@
           "Implementation",
           "Quality",
           "Resolution",
-          "Atmospheric Perspective",
           "Scene Luminance Adaptation"
+        ],
+        "Ray Tracing": [
+          "Override Ray Tracing",
+          "Implementation",
+          "Ray Length",
+          "Jitter Pattern",
+          "Path-Traced Lighting Strength"
         ]
       },
       "groups": {
@@ -1876,7 +1882,6 @@
             "Implementation",
             "Quality",
             "Resolution",
-            "Atmospheric Perspective",
             "Scene Luminance Adaptation"
           ],
           "sections": [
@@ -1913,6 +1918,7 @@
                 "Lighting Contrast",
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
+                "Atmospheric Perspective",
                 "Anisotropy",
                 "Glow Gain",
                 "Visibility"
@@ -1998,7 +2004,8 @@
             "Override Ray Tracing",
             "Implementation",
             "Ray Length",
-            "Jitter Pattern"
+            "Jitter Pattern",
+            "Path-Traced Lighting Strength"
           ],
           "sections": [
             {
@@ -2009,8 +2016,7 @@
                 "Occlusion Shell Thickness",
                 "Occluded-Step Extinction",
                 "Scattering Albedo",
-                "Hybrid Weight",
-                "Path-Traced Lighting Strength"
+                "Hybrid Weight"
               ]
             }
           ]

@@ -4296,7 +4296,9 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_RT_VolumetricPathTraceRay(" in src
                   and "EFX_RT_HybridVolumetricRay(" in src
                   and "EFX_RT_VolumetricMarchRay(" in src
-                  and "fogLight += EFX_Luma(ptLight)" not in src,
+                  and "fogLight += EFX_Luma(ptLight)" not in src
+                  and "const float rtPhaseGate = EFX_VCore_HGLightResponse(lumaC, 1.0, EFX_Fog_Anisotropy);" in src
+                  and "rtPhaseGate.xxx, EFX_Fog_RTOccludedStep" in src,
                   f"{eid}: path-traced light must use its independent output gain and retain all three shared estimator families without feeding back into base fog scattering")
         if eid == "EchelonFX_VolumetricDust":
             dust_position_tooltip = get_uniform_tooltip_text(src, "EFX_Dust_PositionSpace")
@@ -5723,6 +5725,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "EchelonFX_GlobalIllumination": ("EFX_SSGI_USRRLayerPS", "EFX_SSGI_CompositePS(pos, uv);"),
                 "EchelonFX_Reflections": ("EFX_SSR_USRRLayerPS", "EFX_SSR_CompositeBody(pos, uv);"),
                 "EchelonFX_VirtualLights": ("EFX_VL_USRRLayerPS", "EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth);"),
+                "EchelonFX_VolumetricFog": ("EFX_Fog_USRRLayerPS", "EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer);"),
             }
             if eid in usrr_layer_gates:
                 layer_fn, composite_call = usrr_layer_gates[eid]
