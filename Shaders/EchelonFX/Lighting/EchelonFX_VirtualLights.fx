@@ -121,8 +121,6 @@ texture2D EFX_VL_QuarterLight3Source < pooled = true; >
 sampler2D EFX_VL_QuarterLight3SourcePoint
 { Texture = EFX_VL_QuarterLight3Source; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
 
-
-
 // ===========================================================================
 // Motion-anchor integration textures: 3x1 RGBA16F, one texel per light.
 // Texel N.xy accumulates the 2D motion-compensated screen offset (UV units)
@@ -162,8 +160,6 @@ uniform bool EFX_VL_Enable <
         "raymarching also gathers in-scattered scene light.";
  ui_category_closed = 1;> = false;
 
-
-
 uniform int EFX_VL_Quality <
     ui_category = "Virtual Lights";
     ui_label = "Quality";
@@ -189,8 +185,6 @@ uniform int EFX_VL_Resolution <
         "Global follows Framework Resolution.\n";
     
 > = 3;
-
-
 
 // The two shared scene responses of the Volumetric Fog / Dust principles,
 // carried by every EchelonFX volumetric lighting effect in the same primary-
@@ -250,19 +244,16 @@ uniform int EFX_VL_FieldOfViewAxis < ui_category = "Virtual Lights"; ui_label = 
         "Framework is inactive; the Framework field of view is\n"
         "always vertical."; > = 0;
 
-
 // ===========================================================================
 
-
-
 // ===========================================================================
-
-
 
 // 2. Virtual Light 1 (one parent group per light: the enable toggle
-//    first, then the Positioning / Lighting / Color / Animation radio header
-//    sections inside the group; the Lighting section opens with this light's
-//    own scene response controls and the Color section closes with its own
+//    first, then the Positioning / Lighting / Light Shafts / Highlights /
+//    Color / Animations radio header sections inside the group. The Lighting
+//    section runs spatial extent (Intensity, Light Size, Softness, Bloom
+//    Radius), halo energy (Glow, Scattering), distance falloff, the scene
+//    response chain and Surface Response last (it is applied last).
 
 uniform bool  EFX_VL_Light1Enable       < ui_category = "Virtual Light 1"; ui_label = "Enable Virtual Light 1"; ui_tooltip =
         "Toggle the first virtual light source on or off. When off,\n"
@@ -337,13 +328,15 @@ uniform float  EFX_VL_Light1Bloom       < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "dimension and scaled by the Positioning Scale. The halo's\n"
         "ENERGY is the product of Scattering Intensity and Glow\n"
         "Intensity (its spatial extent is this radius alone)."; > = 0.15;
-
-uniform float  EFX_VL_Light1Luminescence< __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Luminescence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How much the light responds to scene brightness (the\n"
-        "scene-brightness reactivity). At 0 the light is\n"
-        "independent of scene brightness; at 1.0 the light's\n"
-        "contribution is boosted where the scene is bright (the\n"
-        "light glows brighter against illuminated scene areas)."; > = 0.0;
+uniform float  EFX_VL_Light1Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "THIS light's independent GLOW control: the energy\n"
+        "multiplier on the bloom halo (the direct bloom read around\n"
+        "the source), decoupled from the volumetric in-scatter that\n"
+        "Scattering Intensity also drives."; > = 1.0;
+uniform float  EFX_VL_Light1Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "Strength of this light's scattered halo and volumetric\n"
+        "in-scattering. 0 disables scattered radiance; higher\n"
+        "values increase the glow. The source core is unaffected."; > = 0.0;
 
 uniform float  EFX_VL_Light1Attenuation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Distance Attenuation"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.05; ui_tooltip =
         "The inverse falloff of the light over its view-space\n"
@@ -359,31 +352,12 @@ uniform float  EFX_VL_Light1DepthPerception     < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "fades across pixels whose depth leaves the light's own Z\n"
         "plane, so a light resting on a background wall does not\n"
         "glow over foreground objects crossing it."; > = 0.0;
-
-uniform float  EFX_VL_Light1AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Ambient Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How much the scene's overall ambient brightness lifts THIS\n"
-        "light's baseline intensity. At 0 the light is at its raw\n"
-        "intensity; at 1.0 the light receives up to double\n"
-        "intensity in the brightest scene regions (the scene's\n"
-        "ambient brightness amplifies the glow). This light's\n"
-        "brightness reactivity, distinct from its Luminescence\n"
-        "slider."; > = 0.0;
-
-uniform float  EFX_VL_Light1SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls how light color interacts with the receiving\n"
-        "surface. Higher values tint the light toward the surface\n"
-        "color while keeping its energy bounded."; > = 0.0;
-
-uniform float  EFX_VL_Light1Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's independent GLOW control: the energy\n"
-        "multiplier on the bloom halo (the direct bloom read around\n"
-        "the source), decoupled from the volumetric in-scatter that\n"
-        "Scattering Intensity also drives."; > = 1.0;
-
-uniform float  EFX_VL_Light1Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Strength of this light's scattered halo and volumetric\n"
-        "in-scattering. 0 disables scattered radiance; higher\n"
-        "values increase the glow. The source core is unaffected."; > = 0.0;
+uniform float  EFX_VL_Light1Luminescence< __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Luminescence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How much the light responds to scene brightness (the\n"
+        "scene-brightness reactivity). At 0 the light is\n"
+        "independent of scene brightness; at 1.0 the light's\n"
+        "contribution is boosted where the scene is bright (the\n"
+        "light glows brighter against illuminated scene areas)."; > = 0.0;
 
 uniform float  EFX_VL_Light1BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "THIS light's scene luminance threshold above which its\n"
@@ -402,6 +376,14 @@ uniform float  EFX_VL_Light1LuminanceResponse   < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "removes the boost; 1.0 is unit response; 1.2 is the shared\n"
         "default. It has no effect while Ambient Response is 0\n"
         "(Luminescence has its own response scale)."; > = 1.2;
+uniform float  EFX_VL_Light1AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Ambient Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How much the scene's overall ambient brightness lifts THIS\n"
+        "light's baseline intensity. At 0 the light is at its raw\n"
+        "intensity; at 1.0 the light receives up to double\n"
+        "intensity in the brightest scene regions (the scene's\n"
+        "ambient brightness amplifies the glow). This light's\n"
+        "brightness reactivity, distinct from its Luminescence\n"
+        "slider."; > = 0.0;
 
 uniform float  EFX_VL_Light1LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Shapes THIS light's scene-driven response after its\n"
@@ -430,6 +412,10 @@ uniform float  EFX_VL_Light1Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "in the direction of bright scene content); negative values\n"
         "back-scatter; 0 (the default) is isotropic and costs\n"
         "nothing."; > = 0.0;
+uniform float  EFX_VL_Light1SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls how light color interacts with the receiving\n"
+        "surface. Higher values tint the light toward the surface\n"
+        "color while keeping its energy bounded."; > = 0.0;
 
 // --- Virtual Light 1: Light Shafts ----------------------------
 uniform int EFX_VL_Light1ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Light Shafts"; ui_tooltip =
@@ -679,15 +665,10 @@ uniform float EFX_VL_Light1Gusts <
         "Strength.";
 > = 0.3;
 
-// Light Response lists source geometry before scene-lighting response.
-
-// Shared color-atmosphere controls use the same order as Volumetric Fog and Dust.
-
-// Per-light additive CA Visibility: it enhances the base fringe only
-// where this light contributes and is fully bypassed at zero.
-
-// Unique per-light shaft highlights: kept after all shared spatial,
-// lighting, color-atmosphere and animation controls. Highlights defaults to zero.
+// Light Shafts, Highlights, Color and Animations follow the Lighting section;
+// the shared color-atmosphere controls use the same order as Volumetric Fog
+// and Dust. CA Visibility enhances the base fringe only where this light
+// contributes and is fully bypassed at zero. Highlights defaults to zero.
 
 // ===========================================================================
 // 3. Virtual Light 2 (one parent group per light: the enable toggle
@@ -768,13 +749,15 @@ uniform float  EFX_VL_Light2Bloom       < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "dimension and scaled by the Positioning Scale. The halo's\n"
         "ENERGY is the product of Scattering Intensity and Glow\n"
         "Intensity (its spatial extent is this radius alone)."; > = 0.15;
-
-uniform float  EFX_VL_Light2Luminescence< __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Luminescence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How much the light responds to scene brightness (the\n"
-        "scene-brightness reactivity). At 0 the light is\n"
-        "independent of scene brightness; at 1.0 the light's\n"
-        "contribution is boosted where the scene is bright (the\n"
-        "light glows brighter against illuminated scene areas)."; > = 0.0;
+uniform float  EFX_VL_Light2Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "THIS light's independent GLOW control: the energy\n"
+        "multiplier on the bloom halo (the direct bloom read around\n"
+        "the source), decoupled from the volumetric in-scatter that\n"
+        "Scattering Intensity also drives."; > = 1.0;
+uniform float  EFX_VL_Light2Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "Strength of this light's scattered halo and volumetric\n"
+        "in-scattering. 0 disables scattered radiance; higher\n"
+        "values increase the glow. The source core is unaffected."; > = 0.0;
 
 uniform float  EFX_VL_Light2Attenuation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Distance Attenuation"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.05; ui_tooltip =
         "The inverse falloff of the light over its view-space\n"
@@ -790,31 +773,12 @@ uniform float  EFX_VL_Light2DepthPerception     < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "fades across pixels whose depth leaves the light's own Z\n"
         "plane, so a light resting on a background wall does not\n"
         "glow over foreground objects crossing it."; > = 0.0;
-
-uniform float  EFX_VL_Light2AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Ambient Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How much the scene's overall ambient brightness lifts THIS\n"
-        "light's baseline intensity. At 0 the light is at its raw\n"
-        "intensity; at 1.0 the light receives up to double\n"
-        "intensity in the brightest scene regions (the scene's\n"
-        "ambient brightness amplifies the glow). This light's\n"
-        "brightness reactivity, distinct from its Luminescence\n"
-        "slider."; > = 0.0;
-
-uniform float  EFX_VL_Light2SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls how light color interacts with the receiving\n"
-        "surface. Higher values tint the light toward the surface\n"
-        "color while keeping its energy bounded."; > = 0.0;
-
-uniform float  EFX_VL_Light2Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's independent GLOW control: the energy\n"
-        "multiplier on the bloom halo (the direct bloom read around\n"
-        "the source), decoupled from the volumetric in-scatter that\n"
-        "Scattering Intensity also drives."; > = 1.0;
-
-uniform float  EFX_VL_Light2Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Strength of this light's scattered halo and volumetric\n"
-        "in-scattering. 0 disables scattered radiance; higher\n"
-        "values increase the glow. The source core is unaffected."; > = 0.0;
+uniform float  EFX_VL_Light2Luminescence< __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Luminescence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How much the light responds to scene brightness (the\n"
+        "scene-brightness reactivity). At 0 the light is\n"
+        "independent of scene brightness; at 1.0 the light's\n"
+        "contribution is boosted where the scene is bright (the\n"
+        "light glows brighter against illuminated scene areas)."; > = 0.0;
 
 uniform float  EFX_VL_Light2BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "THIS light's scene luminance threshold above which its\n"
@@ -833,6 +797,14 @@ uniform float  EFX_VL_Light2LuminanceResponse   < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "removes the boost; 1.0 is unit response; 1.2 is the shared\n"
         "default. It has no effect while Ambient Response is 0\n"
         "(Luminescence has its own response scale)."; > = 1.2;
+uniform float  EFX_VL_Light2AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Ambient Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How much the scene's overall ambient brightness lifts THIS\n"
+        "light's baseline intensity. At 0 the light is at its raw\n"
+        "intensity; at 1.0 the light receives up to double\n"
+        "intensity in the brightest scene regions (the scene's\n"
+        "ambient brightness amplifies the glow). This light's\n"
+        "brightness reactivity, distinct from its Luminescence\n"
+        "slider."; > = 0.0;
 
 uniform float  EFX_VL_Light2LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Shapes THIS light's scene-driven response after its\n"
@@ -861,6 +833,10 @@ uniform float  EFX_VL_Light2Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "in the direction of bright scene content); negative values\n"
         "back-scatter; 0 (the default) is isotropic and costs\n"
         "nothing."; > = 0.0;
+uniform float  EFX_VL_Light2SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls how light color interacts with the receiving\n"
+        "surface. Higher values tint the light toward the surface\n"
+        "color while keeping its energy bounded."; > = 0.0;
 
 // --- Virtual Light 2: Light Shafts ----------------------------
 uniform int EFX_VL_Light2ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Light Shafts"; ui_tooltip =
@@ -1203,13 +1179,15 @@ uniform float  EFX_VL_Light3Bloom       < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "dimension and scaled by the Positioning Scale. The halo's\n"
         "ENERGY is the product of Scattering Intensity and Glow\n"
         "Intensity (its spatial extent is this radius alone)."; > = 0.15;
-
-uniform float  EFX_VL_Light3Luminescence< __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Luminescence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How much the light responds to scene brightness (the\n"
-        "scene-brightness reactivity). At 0 the light is\n"
-        "independent of scene brightness; at 1.0 the light's\n"
-        "contribution is boosted where the scene is bright (the\n"
-        "light glows brighter against illuminated scene areas)."; > = 0.0;
+uniform float  EFX_VL_Light3Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "THIS light's independent GLOW control: the energy\n"
+        "multiplier on the bloom halo (the direct bloom read around\n"
+        "the source), decoupled from the volumetric in-scatter that\n"
+        "Scattering Intensity also drives."; > = 1.0;
+uniform float  EFX_VL_Light3Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "Strength of this light's scattered halo and volumetric\n"
+        "in-scattering. 0 disables scattered radiance; higher\n"
+        "values increase the glow. The source core is unaffected."; > = 0.0;
 
 uniform float  EFX_VL_Light3Attenuation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Distance Attenuation"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.05; ui_tooltip =
         "The inverse falloff of the light over its view-space\n"
@@ -1225,31 +1203,12 @@ uniform float  EFX_VL_Light3DepthPerception     < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "fades across pixels whose depth leaves the light's own Z\n"
         "plane, so a light resting on a background wall does not\n"
         "glow over foreground objects crossing it."; > = 0.0;
-
-uniform float  EFX_VL_Light3AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Ambient Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How much the scene's overall ambient brightness lifts THIS\n"
-        "light's baseline intensity. At 0 the light is at its raw\n"
-        "intensity; at 1.0 the light receives up to double\n"
-        "intensity in the brightest scene regions (the scene's\n"
-        "ambient brightness amplifies the glow). This light's\n"
-        "brightness reactivity, distinct from its Luminescence\n"
-        "slider."; > = 0.0;
-
-uniform float  EFX_VL_Light3SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls how light color interacts with the receiving\n"
-        "surface. Higher values tint the light toward the surface\n"
-        "color while keeping its energy bounded."; > = 0.0;
-
-uniform float  EFX_VL_Light3Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's independent GLOW control: the energy\n"
-        "multiplier on the bloom halo (the direct bloom read around\n"
-        "the source), decoupled from the volumetric in-scatter that\n"
-        "Scattering Intensity also drives."; > = 1.0;
-
-uniform float  EFX_VL_Light3Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Strength of this light's scattered halo and volumetric\n"
-        "in-scattering. 0 disables scattered radiance; higher\n"
-        "values increase the glow. The source core is unaffected."; > = 0.0;
+uniform float  EFX_VL_Light3Luminescence< __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Luminescence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How much the light responds to scene brightness (the\n"
+        "scene-brightness reactivity). At 0 the light is\n"
+        "independent of scene brightness; at 1.0 the light's\n"
+        "contribution is boosted where the scene is bright (the\n"
+        "light glows brighter against illuminated scene areas)."; > = 0.0;
 
 uniform float  EFX_VL_Light3BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "THIS light's scene luminance threshold above which its\n"
@@ -1268,6 +1227,14 @@ uniform float  EFX_VL_Light3LuminanceResponse   < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "removes the boost; 1.0 is unit response; 1.2 is the shared\n"
         "default. It has no effect while Ambient Response is 0\n"
         "(Luminescence has its own response scale)."; > = 1.2;
+uniform float  EFX_VL_Light3AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Ambient Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How much the scene's overall ambient brightness lifts THIS\n"
+        "light's baseline intensity. At 0 the light is at its raw\n"
+        "intensity; at 1.0 the light receives up to double\n"
+        "intensity in the brightest scene regions (the scene's\n"
+        "ambient brightness amplifies the glow). This light's\n"
+        "brightness reactivity, distinct from its Luminescence\n"
+        "slider."; > = 0.0;
 
 uniform float  EFX_VL_Light3LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Shapes THIS light's scene-driven response after its\n"
@@ -1296,6 +1263,10 @@ uniform float  EFX_VL_Light3Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "in the direction of bright scene content); negative values\n"
         "back-scatter; 0 (the default) is isotropic and costs\n"
         "nothing."; > = 0.0;
+uniform float  EFX_VL_Light3SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls how light color interacts with the receiving\n"
+        "surface. Higher values tint the light toward the surface\n"
+        "color while keeping its energy bounded."; > = 0.0;
 
 // --- Virtual Light 3: Light Shafts ----------------------------
 uniform int EFX_VL_Light3ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Light Shafts"; ui_tooltip =
@@ -3085,7 +3056,6 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
         }
     }
 
-
     // The three lights: one identical implementation, three parameter sets.
     // Each light consumes its own scene-response controls (Brightness
     // Threshold / Luminance Response / Ambient Response / Scattering
@@ -3243,7 +3213,6 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // returning, so the accumulated fields are the complete light field.
     float3 lightField = lightFieldAccum;
     float totalPresence = saturate(totalPresenceAccum);
-
 
     // Scene luminance adaptation (the shared EFX_VCore_SceneLumaAdapt core,
     // the same contract both Volumetric Fog and Dust elements consume): dark

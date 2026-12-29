@@ -927,19 +927,19 @@
                 "Light Size",
                 "Softness",
                 "Bloom Radius",
-                "Luminescence",
-                "Distance Attenuation",
-                "Depth Perception",
-                "Ambient Response",
-                "Surface Response",
                 "Glow Intensity",
                 "Scattering Intensity",
+                "Distance Attenuation",
+                "Depth Perception",
+                "Luminescence",
                 "Brightness Threshold",
                 "Luminance Response",
+                "Ambient Response",
                 "Lighting Contrast",
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
-                "Anisotropy"
+                "Anisotropy",
+                "Surface Response"
               ]
             },
             {
@@ -1027,19 +1027,19 @@
                 "Light Size",
                 "Softness",
                 "Bloom Radius",
-                "Luminescence",
-                "Distance Attenuation",
-                "Depth Perception",
-                "Ambient Response",
-                "Surface Response",
                 "Glow Intensity",
                 "Scattering Intensity",
+                "Distance Attenuation",
+                "Depth Perception",
+                "Luminescence",
                 "Brightness Threshold",
                 "Luminance Response",
+                "Ambient Response",
                 "Lighting Contrast",
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
-                "Anisotropy"
+                "Anisotropy",
+                "Surface Response"
               ]
             },
             {
@@ -1127,19 +1127,19 @@
                 "Light Size",
                 "Softness",
                 "Bloom Radius",
-                "Luminescence",
-                "Distance Attenuation",
-                "Depth Perception",
-                "Ambient Response",
-                "Surface Response",
                 "Glow Intensity",
                 "Scattering Intensity",
+                "Distance Attenuation",
+                "Depth Perception",
+                "Luminescence",
                 "Brightness Threshold",
                 "Luminance Response",
+                "Ambient Response",
                 "Lighting Contrast",
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
-                "Anisotropy"
+                "Anisotropy",
+                "Surface Response"
               ]
             },
             {

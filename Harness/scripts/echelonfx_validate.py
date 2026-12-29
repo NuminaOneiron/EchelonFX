@@ -4716,12 +4716,16 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: obsolete camera-FOV override toggles must be absent")
 
         if eid == "EchelonFX_VirtualLights":
+            # Spatial extent, halo energy, distance falloff, the scene response
+            # chain, then Surface Response (the last stage of the color chain).
             expected_light_response = [
-                "Intensity", "Light Size", "Softness", "Bloom Radius", "Luminescence",
-                "Distance Attenuation", "Depth Perception", "Ambient Response",
-                "Surface Response", "Glow Intensity", "Scattering Intensity",
-                "Brightness Threshold", "Luminance Response", "Lighting Contrast",
+                "Intensity", "Light Size", "Softness", "Bloom Radius",
+                "Glow Intensity", "Scattering Intensity",
+                "Distance Attenuation", "Depth Perception",
+                "Luminescence", "Brightness Threshold", "Luminance Response",
+                "Ambient Response", "Lighting Contrast",
                 "Lighting Response Curve", "Contrast Pivot Offset", "Anisotropy",
+                "Surface Response",
             ]
             for slot in (1, 2, 3):
                 category = f"Virtual Light {slot}"
