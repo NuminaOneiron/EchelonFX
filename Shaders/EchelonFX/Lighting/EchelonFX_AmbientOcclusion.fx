@@ -215,7 +215,10 @@ uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label 
 uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
-        "at higher GPU cost. Global follows Framework Quality.\n"
+        "at higher GPU cost, and scale the sampling radius from\n"
+        "0.75x (Performance) to 1.5x (Ultra). Multi-Radius SSAO\n"
+        "needs Balanced or higher for its second radius. Global\n"
+        "follows Framework Quality.\n"
         ""; > = 1;
 uniform int EFX_AO_Resolution < ui_category = "Ambient Occlusion"; ui_label = "Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
         "Resolution of the AO estimator. Half uses half width and\n"
@@ -308,11 +311,13 @@ uniform float EFX_AO_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambie
 
 uniform float EFX_AO_Bias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Depth Bias"; ui_min = 0.0; ui_max = 0.03; ui_step = 0.001; ui_tooltip =
         "Depth offset subtracted from neighbor comparisons to keep\n"
-        "surfaces from occluding themselves (view-depth units).\n"
-        "Unused by the GTAO cores (their Occluder Thickness takes\n"
-        "this role) and neutral for the ray-traced estimator, whose\n"
-        "hits are confirmed geometrically by the shared march's\n"
-        "first-stride self-intersection guard and hit band.\n"
+        "surfaces from occluding themselves (view-depth units). It\n"
+        "also offsets the Screen-Space shadow march. The Thickness-\n"
+        "Aware Bitmask and Multi-Layer GTAO cores use Occluder\n"
+        "Thickness instead; it is neutral for the ray-traced\n"
+        "estimator, whose hits are confirmed geometrically by the\n"
+        "shared march's first-stride self-intersection guard and\n"
+        "hit band.\n"
         ""; > = 0.003;
 
 uniform float EFX_AO_NormalSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Normal Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
@@ -367,11 +372,11 @@ uniform float EFX_AO_GeometricHorizonFusion < __UNIFORM_SLIDER_FLOAT1 ui_categor
 
 uniform float EFX_AO_GTAOThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Occluder Thickness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.001; ui_tooltip =
         "Assumed occluder thickness of the Thickness-Aware Bitmask\n"
-        "GTAO implementation, in normalized view depth (a fraction\n"
-        "of the far plane): how far surfaces extend behind their\n"
-        "visible edge when testing occlusion. 0 disables the\n"
-        "occlusion this estimator measures; large values converge\n"
-        "to the classic solid-horizon GTAO coverage.\n"
+        "and Multi-Layer GTAO implementations, in normalized view\n"
+        "depth (a fraction of the far plane): how far surfaces\n"
+        "extend behind their visible edge when testing occlusion.\n"
+        "0 disables the occlusion these estimators measure; large\n"
+        "values converge to the classic solid-horizon GTAO coverage.\n"
         ""; > = 0.01;
 
 uniform float EFX_AO_GTAORadiusFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "GTAO Radius Falloff"; ui_min = 0.01; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
@@ -437,6 +442,13 @@ uniform float EFX_AO_MultiBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambien
         "local sky visibility. 0 (the default) keeps the single-\n"
         "bounce result; 1 applies the full bounce compensation.\n"
         ""; > = 0.0;
+uniform float EFX_AO_ResponseGamma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Response Gamma"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Response curve of the final occlusion for every\n"
+        "implementation: positive values thin faint occlusion\n"
+        "(cleaner flat surfaces, deeper contact), negative values\n"
+        "deepen faint occlusion (a heavier, moodier wash). 0 keeps\n"
+        "the linear response.\n"
+        ""; > = 0.0;
 // Thickness-Aware Bitmask GTAO cluster (implementation-exclusive settings
 // stay inside the primary group under an inert radio text header, the
 // established preset-section convention - never a standalone category).
@@ -478,10 +490,11 @@ uniform float EFX_AO_ShadowStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sha
         "shadow march entirely (fully unshadowed, no sampling cost).\n"
         ""; > = 0.6;
 uniform float EFX_AO_Penumbra < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Penumbra Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Simulated penumbra: per-step march offsets widen\n"
-        "quadratically with distance so occluder edges soften like\n"
-        "physically penumbral shadows. 0 gives hard contact\n"
-        "shadows.\n"
+        "Simulated penumbra of the Screen-Space shadow core: per-step\n"
+        "march offsets widen quadratically with distance so occluder\n"
+        "edges soften like physically penumbral shadows, at a width\n"
+        "that does not change with Quality. 0 gives hard contact\n"
+        "shadows. The View-Space core uses Penumbra Span instead.\n"
         ""; > = 0.5;
 // Tier 2 opt-in shadow-march cores (the shared EchelonFX_RayTracing.fxh
 // foundation set): the view-space march (EFX_RT_ScreenShadowMarch over the
@@ -890,16 +903,21 @@ float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
         if (dirLen >= 1.0e-4)
         {
             const float sampleCount = max((float)samples, 1.0);
-            float2 marchStep = (dirXY / max(dirLen, 1.0e-4)) * (EFX_AO_ShadowDistance / sampleCount);
-            float2 perpStep = float2(-marchStep.y, marchStep.x);
+            const float2 dirUnit = dirXY / max(dirLen, 1.0e-4);
+            const float2 perpUnit = float2(-dirUnit.y, dirUnit.x);
+            float2 marchStep = dirUnit * (EFX_AO_ShadowDistance / sampleCount);
             float jitter = EFX_RT_IGN(floor(uv / ReShade::PixelSize));
             const float depthWindowFloor = max(centerDepth, 0.02);
             const float strengthShare = EFX_AO_ShadowStrength / sampleCount;
             [loop] for (int i = 1; i <= samples; ++i)
             {
                 float fi = (float)i;
-                float spread = fi * fi * EFX_AO_Penumbra * 0.15;
-                float2 sampleUV = uv + marchStep * fi + perpStep * ((jitter - 0.5) * spread);
+                // The penumbra widens quadratically with the marched fraction of
+                // Shadow Distance, so its width is independent of the sample
+                // count (1.2 = 8 x 0.15 keeps the Balanced eight-sample width).
+                const float marchedFrac = fi / sampleCount;
+                const float spread = EFX_AO_ShadowDistance * 1.2 * EFX_AO_Penumbra * marchedFrac * marchedFrac;
+                float2 sampleUV = uv + marchStep * fi + perpUnit * ((jitter - 0.5) * spread);
                 float2 halfTexel = ReShade::PixelSize * 0.5;
                 if (sampleUV.x <= halfTexel.x || sampleUV.y <= halfTexel.y
                     || sampleUV.x >= 1.0 - halfTexel.x || sampleUV.y >= 1.0 - halfTexel.y)
@@ -1027,6 +1045,25 @@ bool EFX_AO_EstimatorBypassed()
     return bypassed;
 }
 
+// The smoothed normal feeds the GTAO receiver normals (implementations 5-8),
+// the ray-traced estimator's normal approximation and the Receiver-Tangent
+// footprint; the ring estimators and HBAO+ in View Space without ray tracing
+// never read it, so the prepass is skipped for them.
+bool EFX_AO_SmoothedNormalConsumed()
+{
+    if (EFX_AO_NormalSmoothing <= 0.0)
+        return false;
+    if (EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8)
+        return true;
+    if (EFX_AO_PositioningSpace == 1)
+        return true;
+    if (EFX_AO_OverrideRT)
+        return true;
+    const float4 EFX_FW0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_AO_FrameCount);
+    return frameworkActive && EFX_Kernel_Texel(7).x > 0.5;
+}
+
 bool EFX_AO_PyramidConsumed()
 {
     const float4 EFX_FW0 = EFX_Kernel_Texel(0);
@@ -1092,11 +1129,12 @@ void EFX_AO_GenerateHiZMip0PS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // full-screen depth read on every frame (bit-identical: the value is
     // never consumed there).
     const bool pyramidConsumed = EFX_AO_PyramidConsumed();
-    const bool mip0DepthNeeded = pyramidConsumed || EFX_AO_NormalSmoothing > 0.0;
+    const bool smoothedNormalNeeded = EFX_AO_SmoothedNormalConsumed();
+    const bool mip0DepthNeeded = pyramidConsumed || smoothedNormalNeeded;
     float centerDepthRaw = mip0DepthNeeded ? EFX_SampleDepth(uv) : 0.0;
     depthOut = pyramidConsumed ? centerDepthRaw : 0.0;
     normalOut = float2(2.0, 2.0); // the octahedral no-data sentinel
-    if (EFX_AO_NormalSmoothing <= 0.0) return;
+    if (!smoothedNormalNeeded) return;
     const float2 px = ReShade::PixelSize;
     const float2 uvCenter = EFX_ClampUV(uv);
     const float2 uvL = EFX_ClampUV(uvCenter - float2(px.x, 0.0));
@@ -1207,8 +1245,9 @@ float3 EFX_AO_SmoothedNormalAt(float2 uv)
 //     and both layers of impl 8) has no arc to integrate; it and any
 //     degenerate accumulation fall back to the geometric receiver normal.
 // Parameters: uv/centerDepth locate the receiver; radiusUV is the (already
-// quality- and implementation-scaled) screen-space radius; falloffWindow
-// the shared depth window (consumed as the FalloffRange fraction);
+// quality- and implementation-scaled) screen-space radius;
+// gtaoFalloffFractionInput the GTAO Radius Falloff fraction (the radial
+// distance weight band, independent of the shared Depth Falloff window);
 // tanVG/tanHG/posCG/vsNormal the caller's camera model and (optionally
 // smoothed) receiver normal; quality drives the slice x step ladder;
 // edgeComplexity the adaptive policy's probe; asTargetMs/asMinRatio the
@@ -1376,6 +1415,12 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                 // the epsilon floor; the falloff retains the unfloored length.
                 float sampleDist0 = length(sampleDelta0);
                 float sampleDist1 = length(sampleDelta1);
+                // Depth Bias reaches this core as a view-depth push of each
+                // tap away from the receiver before its horizon cosine (the
+                // view-space form of the ring's depth offset; 0 keeps the
+                // exact comparison).
+                sampleDelta0.z += EFX_AO_Bias;
+                sampleDelta1.z += EFX_AO_Bias;
                 float3 sampleHorizonVec0 = sampleDelta0 / max(sampleDist0, 1.0e-5);
                 float3 sampleHorizonVec1 = sampleDelta1 / max(sampleDist1, 1.0e-5);
                 float weight0 = saturate(sampleDist0 * falloffMul + falloffAdd) * mipConf;
@@ -1441,9 +1486,9 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
             // the references' uint bitfield ops (ps_3_0 has no
             // shift/mask/countbits integer ALU); each sector is
             // counted on first touch only, so overlapping wedges
-            // union instead of stacking. The shared Depth Falloff
-            // window shrinks a wedge toward its midpoint as the
-            // sample leaves the range, and the sky (never an
+            // union instead of stacking. The GTAO Radius Falloff
+            // band shrinks a wedge toward its midpoint as the
+            // sample leaves the radius band, and the sky (never an
             // occluder) collapses its wedge to zero width - the
             // same skip the references apply to far-plane samples.
             // Documented deviations from the references: the
@@ -1882,16 +1927,22 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         // (uniform-coherent): at 0 the classifier is skipped and rtEmphasis is
         // 1.0 (bit-identical).
         float indoor = 1.0;
-        if (EFX_AO_IndoorOutdoor > 0.0)
+        // The classifier feeds the RT gate, the shadow march and the ring /
+        // HBAO+ depth windows; the GTAO cores (GTAO Radius Falloff) skip it
+        // while ray tracing and shadows are off.
+        const bool indoorConsumed = EFX_AO_IndoorOutdoor > 0.0
+            && (rtEnableResolved || shadowActive
+                || !(EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8));
+        if (indoorConsumed)
         {
             indoor = EFX_IndoorFactor(centerDepth, float4(dl, dr, du, dd));
             // Tier-2 environment openness probe (shared EFX_EnvironmentOpenness):
-            // four corner taps at 3% screen distance detect background/sky/
-            // horizon beyond the 1px cardinal ring. Combined as indoor * (1 -
+            // four corner taps at a 10% inset plus the screen centre detect
+            // background/sky/horizon beyond the 1px cardinal ring. Combined as indoor * (1 -
             // openness) so it only suppresses enclosure (the 1px ring cannot see
             // past a doorway/porch cover; the wide probe catches the open sky
-            // beyond). Already inside the IndoorOutdoor > 0 gate above, so zero
-            // extra cost when the adaptation is disabled.
+            // beyond). Already inside the consumer gate above, so zero extra
+            // cost when the adaptation is disabled or has no reader.
             float openness = EFX_EnvironmentOpenness(uv, centerDepth);
             indoor *= (1.0 - openness);
         }
@@ -3181,25 +3232,33 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // midtone: 0 at luminance 0.5 (no reduction), reaching 1 at pure black
     // and pure white. Full protection therefore removes AO at those extremes.
     // 0 (the default) is bit-identical (no reduction).
-    float lumaC = EFX_Luma(src.rgb);
-    float lumExtreme = (2.0 * lumaC - 1.0) * (2.0 * lumaC - 1.0);
-    ao *= max(1.0 - EFX_AO_LuminanceProtection * lumExtreme, 0.0);
-    // Source-ambient removal (the uber-RT bRemoveAmbient lineage):
-    // increases the occlusion on bright pixels where the game's flat
-    // ambient is strongest, so the AO replaces rather than stacks on
-    // top of the engine's ambient. Opt-in; 0 (the default) is
-    // bit-identical.
-    float sourceAmbientGate = saturate(lumaC * 2.0 * EFX_AO_SourceAmbientRemoval);
-    ao = saturate(ao + sourceAmbientGate * (1.0 - ao) * EFX_AO_SourceAmbientRemoval);
-    // Dark-Region AO Attenuation reduces occlusion in already-dark source
-    // regions. It fades across luminance 0.0-0.35 and leaves midtones and
-    // brighter regions unchanged. At zero, attenuation is neutral. Applied
-    // after Luminance Protection and Source Ambient Removal.
-    ao *= lerp(1.0, smoothstep(0.0, 0.35, lumaC), EFX_AO_ShadowSpread);
+    if (EFX_AO_LuminanceProtection > 0.0 || EFX_AO_SourceAmbientRemoval > 0.0 || EFX_AO_ShadowSpread > 0.0)
+    {
+        const float lumaC = EFX_Luma(src.rgb);
+        const float lumExtreme = (2.0 * lumaC - 1.0) * (2.0 * lumaC - 1.0);
+        ao *= max(1.0 - EFX_AO_LuminanceProtection * lumExtreme, 0.0);
+        // Source-ambient removal (the uber-RT bRemoveAmbient lineage):
+        // increases the occlusion on bright pixels where the game's flat
+        // ambient is strongest, so the AO replaces rather than stacks on
+        // top of the engine's ambient. Opt-in; 0 (the default) is
+        // bit-identical.
+        const float sourceAmbientGate = saturate(lumaC * 2.0 * EFX_AO_SourceAmbientRemoval);
+        ao = saturate(ao + sourceAmbientGate * (1.0 - ao) * EFX_AO_SourceAmbientRemoval);
+        // Dark-Region AO Attenuation reduces occlusion in already-dark source
+        // regions. It fades across luminance 0.0-0.35 and leaves midtones and
+        // brighter regions unchanged. At zero, attenuation is neutral. Applied
+        // after Luminance Protection and Source Ambient Removal.
+        ao *= lerp(1.0, smoothstep(0.0, 0.35, lumaC), EFX_AO_ShadowSpread);
+    }
     // Intensity: fine-grained occlusion multiplier (composes with Strength).
     // At the default 1.0 this is bit-identical (no-op multiply). Applied after
     // the shaping passes so it scales the final occlusion magnitude.
     ao = saturate(ao * EFX_AO_Intensity);
+    // Response gamma: a user-facing response curve for every implementation
+    // (positive values thin faint occlusion, negative values deepen it). The
+    // branch keeps 0 bit-identical (no pow evaluation on the default path).
+    [branch] if (EFX_AO_ResponseGamma != 0.0)
+        ao = pow(saturate(ao), exp2(-EFX_AO_ResponseGamma));
     // Opt-in interreflection (the obscurances model): a receiver beside open
     // sky receives light that bounced off those open directions, so the
     // single-bounce occlusion is relaxed in proportion to the neighbourhood's

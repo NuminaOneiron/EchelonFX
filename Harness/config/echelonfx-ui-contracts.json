@@ -229,7 +229,8 @@
                 "Luminance Protection",
                 "Source Ambient Removal",
                 "Dark-Region AO Attenuation",
-                "Multi-Bounce Interreflection"
+                "Multi-Bounce Interreflection",
+                "Response Gamma"
               ]
             }
           ]

@@ -2497,9 +2497,18 @@ def validate(root: Path) -> dict[str, Any]:
     check(ao_mip0_body is not None
           and ao_mip0_body.count("EFX_AO_PyramidConsumed()") == 1
           and "const bool pyramidConsumed = EFX_AO_PyramidConsumed();" in ao_mip0_body
-          and "const bool mip0DepthNeeded = pyramidConsumed || EFX_AO_NormalSmoothing > 0.0;" in ao_mip0_body
+          and "const bool smoothedNormalNeeded = EFX_AO_SmoothedNormalConsumed();" in ao_mip0_body
+          and "const bool mip0DepthNeeded = pyramidConsumed || smoothedNormalNeeded;" in ao_mip0_body
           and "depthOut = pyramidConsumed ? centerDepthRaw : 0.0;" in ao_mip0_body,
           "AO mip-0 must resolve the uniform Hi-Z consumer predicate once and reuse it for both conditional depth fetch and depth output")
+    check("const float spread = EFX_AO_ShadowDistance * 1.2 * EFX_AO_Penumbra * marchedFrac * marchedFrac;" in ao_source
+          and "perpStep * ((jitter - 0.5) * spread)" not in ao_source,
+          "AO shadow penumbra width must not scale with the sample count")
+    check("sampleDelta0.z += EFX_AO_Bias;" in ao_source and "sampleDelta1.z += EFX_AO_Bias;" in ao_source,
+          "AO Depth Bias must reach the arc-core GTAO estimators as a view-depth push")
+    check("[branch] if (EFX_AO_ResponseGamma != 0.0)" in ao_source
+          and "ao = pow(saturate(ao), exp2(-EFX_AO_ResponseGamma));" in ao_source,
+          "AO Response Gamma must stay bit-identical at 0")
     check("int sampleCount = max(EFX_AdaptiveSampleCount(requestedSamples" in ao_source,
           "AO deterministic gather must keep an adaptive sample count of at least one")
     check(ao_source.count("for (int stepG = 0; stepG < gtaoSteps; ++stepG)") == 2
@@ -6494,7 +6503,7 @@ def validate(root: Path) -> dict[str, Any]:
             # The primary group carries the user-specified literal name (the
             # The exact parent category spelling is part of the public UI;
             # the catalog category must mirror it.
-            check(src.count('ui_category = "Ambient Occlusion"') == 29,
+            check(src.count('ui_category = "Ambient Occlusion"') == 30,
                   f"{eid}: the Ambient Occlusion parent category must contain its 29 current declarations, including Resolution and the four reviewed subgroups")
             # Albedo modulation regression pin: the Luminance Protection slider (the
             # dh_uber_rt lineage) must be present as an opt-in control (default
@@ -6523,7 +6532,7 @@ def validate(root: Path) -> dict[str, Any]:
                                 "EFX_AO_GTAOFarFieldMips", "EFX_AO_ContactRadiusScale",
                                 "EFX_AO_ResponseHeader", "EFX_AO_LuminanceProtection",
                                 "EFX_AO_SourceAmbientRemoval", "EFX_AO_ShadowSpread",
-                                "EFX_AO_MultiBounce"]
+                                "EFX_AO_MultiBounce", "EFX_AO_ResponseGamma"]
             ao_int_controls = {
                 "EFX_AO_Implementation", "EFX_AO_Quality",
                 "EFX_AO_CameraProjectionHeader", "EFX_AO_PositioningSpace",
