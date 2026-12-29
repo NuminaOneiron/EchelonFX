@@ -1827,10 +1827,20 @@ def validate(root: Path) -> dict[str, Any]:
         "rtState.enabled ? EFX_VL_RTImplementation : 0" in vl_source_for_selectors
         and "if (impl == 0)" in vl_march_body
         and "blocked = binary ? 1.0 : 0.0;" in vl_march_body
-        and "blocked = binary ? 1.0 : shell;" in vl_march_body
-        and "if (impl == 2 && blocked < 1.0)" in vl_march_body
+        and "blocked = (binary && toward >= thickness) ? 1.0 : shell;" in vl_march_body
+        and "if (impl == 2)" in vl_march_body
+        and "if (blocked < 1.0)" in vl_march_body
+        and "pathTransmittance *= stepT * (1.0 - blocked);" in vl_march_body
         and "glow += EFX_SampleColor(sampleUV).rgb" in vl_march_body,
-        "Virtual Lights ray choices must map to binary occlusion, shell-aware tracing, then volumetric in-scattering",
+        "Virtual Lights ray choices must map to binary occlusion, shell-aware tracing (partial inside the shell band, full beyond it), then volumetric in-scattering that a fully blocked step ends",
+    )
+    check(
+        "max(max(bloom, size) * scale, 0.001)" in vl_source_for_selectors
+        and "max(haloRadiusPx, coreRadiusPx), shaftsReach" in vl_source_for_selectors
+        and "animInt * spatial * occ * lumResponse * ambientBoost" in vl_source_for_selectors
+        and "saturate(weight)" in vl_source_for_selectors
+        and "lerp(EFX_Luma(emission).xxx, emission, max(saturation, 0.0))" in vl_source_for_selectors,
+        "Virtual Lights: Light Size must reach the shaft emitter, the emission weight must stay unclamped (presence clamped) and Saturation must pivot on luma",
     )
     check(selector_items(fog_source_for_selectors, "EFX_Fog_Implementation") == fog_items,
           "Volumetric Fog implementations must retain their increasing-complexity order")

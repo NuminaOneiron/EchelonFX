@@ -289,7 +289,8 @@ uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_la
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
         "coordinate meaning depends on Positioning Space; animation\n"
-        "offsets this base position."; > = float3(0.0, 0.0, 0.5);
+        "offsets this base position. Depth values below 0.01 clamp\n"
+        "to 0.01 (the nearest placement)."; > = float3(0.0, 0.0, 0.5);
 
 uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Global spatial multiplier on the light's footprint: scales\n"
@@ -391,12 +392,16 @@ uniform float  EFX_VL_Light1BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "response (its contribution is boosted where the scene is\n"
         "bright, creating the reactive glow). Each light resolves\n"
         "its own gate through the shared BrightnessGate core. 0.65\n"
-        "is the balanced default."; > = 0.65;
+        "is the balanced default. The gate feeds the Luminescence\n"
+        "and Ambient Response channels; it has no effect while\n"
+        "both are 0."; > = 0.65;
 
 uniform float  EFX_VL_Light1LuminanceResponse   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light scene-brightness response. 0 ignores\n"
-        "scene luminance; 1.0 is unit response; 1.2 is the shared\n"
-        "default, and higher values amplify the response."; > = 1.2;
+        "Multiplier on this light's scene-brightness-driven\n"
+        "illumination boost (the Ambient Response channel). 0\n"
+        "removes the boost; 1.0 is unit response; 1.2 is the shared\n"
+        "default. It has no effect while Ambient Response is 0\n"
+        "(Luminescence has its own response scale)."; > = 1.2;
 
 uniform float  EFX_VL_Light1LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Shapes THIS light's scene-driven response after its\n"
@@ -448,10 +453,12 @@ uniform float EFX_VL_Light1ShaftsTrackingStrength < __UNIFORM_SLIDER_FLOAT1 ui_c
         "Intensity. 0 skips shaft source and ray sampling."; > = 1.0;
 uniform float EFX_VL_Light1ShaftsTrackingStability < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Tracking Stability"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Biases the source gather toward the selected light anchor.\n"
-        "0 disables the stability prior."; > = 0.0;
+        "0 disables the stability prior; it also needs Shaft\n"
+        "Tracking Radius above 0 to engage."; > = 0.0;
 uniform float EFX_VL_Light1ShaftsTrackingRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Tracking Radius"; ui_min = 0.0; ui_max = 160.0; ui_step = 1.0; ui_tooltip =
         "Pixel radius of the source-tracking prior. 0 disables\n"
-        "the radius weighting."; > = 0.0;
+        "the radius weighting; it also needs Shaft Tracking\n"
+        "Stability above 0 to engage."; > = 0.0;
 uniform float EFX_VL_Light1ShaftsTrackingSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Tracking Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Softens the spatial tracking falloff around the source.\n"
         "0 uses the unsmoothed prior; no temporal history is used."; > = 0.0;
@@ -713,7 +720,8 @@ uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_la
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
         "coordinate meaning depends on Positioning Space; animation\n"
-        "offsets this base position."; > = float3(-0.4, 0.3, 0.6);
+        "offsets this base position. Depth values below 0.01 clamp\n"
+        "to 0.01 (the nearest placement)."; > = float3(-0.4, 0.3, 0.6);
 
 uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Global spatial multiplier on the light's footprint: scales\n"
@@ -815,12 +823,16 @@ uniform float  EFX_VL_Light2BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "response (its contribution is boosted where the scene is\n"
         "bright, creating the reactive glow). Each light resolves\n"
         "its own gate through the shared BrightnessGate core. 0.65\n"
-        "is the balanced default."; > = 0.65;
+        "is the balanced default. The gate feeds the Luminescence\n"
+        "and Ambient Response channels; it has no effect while\n"
+        "both are 0."; > = 0.65;
 
 uniform float  EFX_VL_Light2LuminanceResponse   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light scene-brightness response. 0 ignores\n"
-        "scene luminance; 1.0 is unit response; 1.2 is the shared\n"
-        "default, and higher values amplify the response."; > = 1.2;
+        "Multiplier on this light's scene-brightness-driven\n"
+        "illumination boost (the Ambient Response channel). 0\n"
+        "removes the boost; 1.0 is unit response; 1.2 is the shared\n"
+        "default. It has no effect while Ambient Response is 0\n"
+        "(Luminescence has its own response scale)."; > = 1.2;
 
 uniform float  EFX_VL_Light2LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Shapes THIS light's scene-driven response after its\n"
@@ -831,9 +843,9 @@ uniform float  EFX_VL_Light2LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "response."; > = 1.0;
 
 uniform int EFX_VL_Light2LightingCurve < ui_category = "Virtual Light 2"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
-        "Linear applies the direct contrast transfer without extra\n"
-        "curve shaping. Smooth S-Curve uses a cubic transition; the\n"
-        "Rational S-Curve gives stronger midtone separation.\n"
+        "Direct Contrast keeps the linear transfer. Smooth S-Curve\n"
+        "uses a cubic transition; Rational S-Curve provides stronger\n"
+        "midtone separation. Curve choice 0 keeps the direct transfer.\n"
         ""; > = 0;
 uniform float EFX_VL_Light2ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Contrast Pivot Offset"; ui_min = -0.25; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
         "Moves the existing 0.5 contrast pivot within a bounded range.\n"
@@ -872,10 +884,12 @@ uniform float EFX_VL_Light2ShaftsTrackingStrength < __UNIFORM_SLIDER_FLOAT1 ui_c
         "Intensity. 0 skips shaft source and ray sampling."; > = 1.0;
 uniform float EFX_VL_Light2ShaftsTrackingStability < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Tracking Stability"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Biases the source gather toward the selected light anchor.\n"
-        "0 disables the stability prior."; > = 0.0;
+        "0 disables the stability prior; it also needs Shaft\n"
+        "Tracking Radius above 0 to engage."; > = 0.0;
 uniform float EFX_VL_Light2ShaftsTrackingRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Tracking Radius"; ui_min = 0.0; ui_max = 160.0; ui_step = 1.0; ui_tooltip =
         "Pixel radius of the source-tracking prior. 0 disables\n"
-        "the radius weighting."; > = 0.0;
+        "the radius weighting; it also needs Shaft Tracking\n"
+        "Stability above 0 to engage."; > = 0.0;
 uniform float EFX_VL_Light2ShaftsTrackingSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Tracking Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Softens the spatial tracking falloff around the source.\n"
         "0 uses the unsmoothed prior; no temporal history is used."; > = 0.0;
@@ -1141,7 +1155,8 @@ uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_la
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
         "coordinate meaning depends on Positioning Space; animation\n"
-        "offsets this base position."; > = float3(0.4, -0.3, 0.4);
+        "offsets this base position. Depth values below 0.01 clamp\n"
+        "to 0.01 (the nearest placement)."; > = float3(0.4, -0.3, 0.4);
 
 uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Global spatial multiplier on the light's footprint: scales\n"
@@ -1243,12 +1258,16 @@ uniform float  EFX_VL_Light3BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "response (its contribution is boosted where the scene is\n"
         "bright, creating the reactive glow). Each light resolves\n"
         "its own gate through the shared BrightnessGate core. 0.65\n"
-        "is the balanced default."; > = 0.65;
+        "is the balanced default. The gate feeds the Luminescence\n"
+        "and Ambient Response channels; it has no effect while\n"
+        "both are 0."; > = 0.65;
 
 uniform float  EFX_VL_Light3LuminanceResponse   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light scene-brightness response. 0 ignores\n"
-        "scene luminance; 1.0 is unit response; 1.2 is the shared\n"
-        "default, and higher values amplify the response."; > = 1.2;
+        "Multiplier on this light's scene-brightness-driven\n"
+        "illumination boost (the Ambient Response channel). 0\n"
+        "removes the boost; 1.0 is unit response; 1.2 is the shared\n"
+        "default. It has no effect while Ambient Response is 0\n"
+        "(Luminescence has its own response scale)."; > = 1.2;
 
 uniform float  EFX_VL_Light3LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Shapes THIS light's scene-driven response after its\n"
@@ -1259,9 +1278,9 @@ uniform float  EFX_VL_Light3LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "response."; > = 1.0;
 
 uniform int EFX_VL_Light3LightingCurve < ui_category = "Virtual Light 3"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
-        "Linear applies the direct contrast transfer without extra\n"
-        "curve shaping. Smooth S-Curve uses a cubic transition; the\n"
-        "Rational S-Curve gives stronger midtone separation.\n"
+        "Direct Contrast keeps the linear transfer. Smooth S-Curve\n"
+        "uses a cubic transition; Rational S-Curve provides stronger\n"
+        "midtone separation. Curve choice 0 keeps the direct transfer.\n"
         ""; > = 0;
 uniform float EFX_VL_Light3ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Contrast Pivot Offset"; ui_min = -0.25; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
         "Moves the existing 0.5 contrast pivot within a bounded range.\n"
@@ -1300,10 +1319,12 @@ uniform float EFX_VL_Light3ShaftsTrackingStrength < __UNIFORM_SLIDER_FLOAT1 ui_c
         "Intensity. 0 skips shaft source and ray sampling."; > = 1.0;
 uniform float EFX_VL_Light3ShaftsTrackingStability < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Tracking Stability"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Biases the source gather toward the selected light anchor.\n"
-        "0 disables the stability prior."; > = 0.0;
+        "0 disables the stability prior; it also needs Shaft\n"
+        "Tracking Radius above 0 to engage."; > = 0.0;
 uniform float EFX_VL_Light3ShaftsTrackingRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Tracking Radius"; ui_min = 0.0; ui_max = 160.0; ui_step = 1.0; ui_tooltip =
         "Pixel radius of the source-tracking prior. 0 disables\n"
-        "the radius weighting."; > = 0.0;
+        "the radius weighting; it also needs Shaft Tracking\n"
+        "Stability above 0 to engage."; > = 0.0;
 uniform float EFX_VL_Light3ShaftsTrackingSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Tracking Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Softens the spatial tracking falloff around the source.\n"
         "0 uses the unsmoothed prior; no temporal history is used."; > = 0.0;
@@ -1653,8 +1674,10 @@ uniform int EFX_VL_RTImplementation < ui_category = "Ray Tracing"; ui_label = "I
         "Standard Ray Tracing adds partial attenuation for thin and\n"
         "shallow blockers; Volumetric Raymarching also gathers\n"
         "in-scattered scene light along the ray. The volumetric\n"
-        "mode performs additional sampling, and all ray/step\n"
-        "budgets scale with Quality."; > = 0;
+        "mode performs additional sampling (its gathered glow is\n"
+        "scaled by the light's Scattering Intensity, so it needs\n"
+        "that control above 0), and all ray/step budgets scale\n"
+        "with Quality."; > = 0;
 uniform float EFX_VL_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "The occlusion march reach toward each light, as a\n"
         "multiplier of the pixel-to-light distance: 1.0 (the\n"
@@ -1950,6 +1973,11 @@ float EFX_VL_OcclusionMarch(
     // budget), so the loop renders identically without dead trips (the
     // suite's no-dynamic-continue policy keeps positive if-guards inside).
     float pathTransmittance = 1.0; // running extinction: a blocked step ends the path, an unblocked step attenuates it
+    // Loop-invariant stride terms (the exponent and the per-step Beer-Lambert
+    // share do not depend on the step).
+    const float stepExp = (stepScale != 1.0) ? rcp(max(stepScale, 0.05)) : 1.0;
+    const float stepT = exp2(-(opticalDepth * stepSpan) * 1.442695);
+    const float sqrtStepT = sqrt(stepT);
     [loop] for (int s = 1; s <= steps; ++s)
     {
         // The step's sample fraction inside its stride: the midpoint offset
@@ -1959,7 +1987,7 @@ float EFX_VL_OcclusionMarch(
         // even spread bit-identically; below 1 pulls them toward the receiver,
         // above 1 stretches them toward the light).
         const float tmLinear = min(max((float)s * stepSpan - jitterPhase * stepSpan * 0.9, (float)(s - 1) * stepSpan), (float)s * stepSpan);
-        const float tm = (stepScale != 1.0) ? pow(abs(max(tmLinear, EFX_EPSILON)), rcp(max(stepScale, 0.05))) : tmLinear;
+        const float tm = (stepScale != 1.0) ? pow(abs(max(tmLinear, EFX_EPSILON)), stepExp) : tmLinear;
         const float3 samplePos = pixelPos + dir * marchLen * tm;
         const float2 sampleUV = EFX_RT_ViewToUV(samplePos, tanV, tanH);
         if (sampleUV.x >= 0.0 && sampleUV.x <= 1.0 && sampleUV.y >= 0.0 && sampleUV.y <= 1.0)
@@ -1976,26 +2004,27 @@ float EFX_VL_OcclusionMarch(
             }
             else
             {
-                // The shell-blocked estimators: the binary evidence keeps the
-                // deep-blocker guarantee (a blocker far in front of the ray
-                // point fully occludes) while the shared EFX_RT_ShellBlocker
-                // contract adds partial transmittance for thin occluders and
-                // shallow grazers inside the shell band.
+                // The shell-blocked estimators: a blocker deeper than the
+                // shell in front of the ray point fully occludes (the binary
+                // deep-blocker guarantee); inside the shell band the shared
+                // EFX_RT_ShellBlocker contract returns the partial
+                // transmittance for thin occluders and shallow grazers. The
+                // shell value must survive the binary test's 2% self-occlusion
+                // bias, so the full block is keyed on the shell depth itself.
+                const float toward = samplePos.z - sceneDepth;
                 const float shell = EFX_RT_ShellBlocker(samplePos.z, sceneDepth, thickness);
-                blocked = binary ? 1.0 : shell;
+                blocked = (binary && toward >= thickness) ? 1.0 : shell;
             }
             blockedSum += blocked;
-            if (impl == 2 && blocked < 1.0)
+            if (impl == 2)
             {
-                // The step's Beer-Lambert share of the ray's optical depth
-                // (exp(-x) == exp2(-x * log2(e)) inlined), with the shell-
-                // screened in-scattered scene-light collection (the shared
-                // PT methodology: unblocked steps gather the scene the light
-                // shines through; the medium's absorption rides only the
-                // unblocked steps, exactly like the shared march core).
-
-                const float stepT = exp2(-(opticalDepth * stepSpan) * 1.442695);
-                glow += EFX_SampleColor(sampleUV).rgb * (1.0 - blocked) * stepSpan * pathTransmittance * sqrt(stepT);
+                // The shell-screened in-scattered scene-light collection (the
+                // shared PT methodology: unblocked steps gather the scene the
+                // light shines through). A fully blocked step ends the path:
+                // it gathers nothing and zeroes the running transmittance, so
+                // no later step can add light behind the blocker.
+                if (blocked < 1.0)
+                    glow += EFX_SampleColor(sampleUV).rgb * (1.0 - blocked) * stepSpan * pathTransmittance * sqrtStepT;
                 pathTransmittance *= stepT * (1.0 - blocked);
             }
         }
@@ -2180,6 +2209,7 @@ float3 EFX_VL_SampleShaftSourceForLight(
             0, 3);
         const float3 basePosition = lightIndex == 0 ? EFX_VL_Light1Position : lightIndex == 1 ? EFX_VL_Light2Position : EFX_VL_Light3Position;
         const float bloom = lightIndex == 0 ? EFX_VL_Light1Bloom : lightIndex == 1 ? EFX_VL_Light2Bloom : EFX_VL_Light3Bloom;
+        const float size = lightIndex == 0 ? EFX_VL_Light1Size : lightIndex == 1 ? EFX_VL_Light2Size : EFX_VL_Light3Size;
         const float scale = lightIndex == 0 ? EFX_VL_Light1Scale : lightIndex == 1 ? EFX_VL_Light2Scale : EFX_VL_Light3Scale;
         const int animMode = lightIndex == 0 ? EFX_VL_Light1AnimMode : lightIndex == 1 ? EFX_VL_Light2AnimMode : EFX_VL_Light3AnimMode;
         const float animSpeed = lightIndex == 0 ? EFX_VL_Light1AnimSpeed : lightIndex == 1 ? EFX_VL_Light2AnimSpeed : EFX_VL_Light3AnimSpeed;
@@ -2211,7 +2241,8 @@ float3 EFX_VL_SampleShaftSourceForLight(
                 : 0.5.xx;
             const float2 shaftSourceUV = EFX_LightShaft_SourceUV(
                 sourceMode, anchorUV, manualSourceUV);
-            const float haloRadiusPixels = max(bloom * scale, 0.001) * max(BUFFER_WIDTH, BUFFER_HEIGHT) * 0.5;
+            // The emitter follows the wider of the halo and the Light Size core.
+            const float haloRadiusPixels = max(max(bloom, size) * scale, 0.001) * max(BUFFER_WIDTH, BUFFER_HEIGHT) * 0.5;
             result = EFX_VL_LightShaftSource(uv, shaftSourceUV, color, haloRadiusPixels, reach,
                 brightPass, threshold, softKnee, trackingStrength, trackingStability,
                 trackingRadius, trackingSmoothing, qualityLadder);
@@ -2416,14 +2447,17 @@ void EFX_VL_EvaluateLight(
     float lumResponse = lerp(1.0, lightGate, saturate(luminescence));
     lumResponse = EFX_VCore_HGLightResponse(sceneLuma, lumResponse, anisotropy);
 
+    // The raw product drives the emission (so Intensity above 1 and the
+    // pulse / gust surges can lift it); the presence copy below is the
+    // 0..1 gate.
     const float weight = mainLightActive
-        ? saturate(animInt * spatial * occ * lumResponse * ambientBoost
-                   * falloff * depthBand * atmosFade)
+        ? animInt * spatial * occ * lumResponse * ambientBoost
+          * falloff * depthBand * atmosFade
         : 0.0;
     // Presence marks pixels that actually emit: a light whose core and halo
     // are both zero (Light Size 0 and Scattering Intensity 0) must not open
     // the local CA / grain / artistic-blend region around an invisible source.
-    presenceOut = (max(coreMask, haloSoft * max(scattering, 0.0) * max(glow, 0.0)) > 0.0) ? weight : 0.0;
+    presenceOut = (max(coreMask, haloSoft * max(scattering, 0.0) * max(glow, 0.0)) > 0.0) ? saturate(weight) : 0.0;
     // The halo carries the in-scattered glow energy: Scattering Intensity
     // (the atmospheric medium's response, which also scales the volumetric
     // in-scatter below) times the light's independent Glow multiplier (the
@@ -2453,7 +2487,7 @@ void EFX_VL_EvaluateLight(
             const float3 shaftSource = coarseShaftSourceValid
                 ? coarseShaftSource
                 : EFX_VL_LightShaftSource(
-                    uv, shaftSourceUV, color, haloRadiusPx, shaftsReach,
+                    uv, shaftSourceUV, color, max(haloRadiusPx, coreRadiusPx), shaftsReach,
                     shaftsBrightPass, shaftsThreshold, shaftsSoftKnee,
                     shaftTrackingStrength, shaftTrackingStability,
                     shaftTrackingRadius, shaftTrackingSmoothing, qualityLadder);
@@ -2561,7 +2595,7 @@ void EFX_VL_EvaluateLight(
     {
         // The chroma shaping (max instead of saturate: the slider spans
         // [0, 2] and values above 1 exaggerate the resolved chroma).
-        emission = lerp(dot(emission, 0.333.xxx).xxx, emission, max(saturation, 0.0));
+        emission = lerp(EFX_Luma(emission).xxx, emission, max(saturation, 0.0));
     }
     [branch] if (surfaceResponse > 0.0)
     {
