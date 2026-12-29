@@ -5220,7 +5220,7 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_SceneColor.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField"},
             "EchelonFX_ChromaticAberration.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
                 "EchelonFX_Framework", "EchelonFX_VirtualLights"},
-            "EchelonFX_HighlightCore.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_VirtualLights"},
+            "EchelonFX_HighlightCore.fxh": {"EchelonFX_VirtualLights"},
             "EchelonFX_GatherKernels.fxh": {"EchelonFX_Bloom", "EchelonFX_Diffusion", "EchelonFX_Clarity"},
             "EchelonFX_BrightPass.fxh": {"EchelonFX_Bloom"},
             "EchelonFX_DetailAnalysis.fxh": {"EchelonFX_LocalContrast", "EchelonFX_Sharpening"},
@@ -6964,16 +6964,20 @@ def validate(root: Path) -> dict[str, Any]:
             check('uniform float2 EFX_DOF_MousePoint < source = "mousepoint"; hidden = true; >;' in src, f"{eid}: mousepoint source missing (mouse-driven focus)")
             check("EFX_FrameTag(EFX_PreviousFrameIndex(EFX_DOF_FrameCount))" in src and "EFX_FrameEpoch(EFX_DOF_FrameCount)" in src, f"{eid}: focus-state validity must use the shared frame/epoch tagging")
             check("1.0 - exp(-rate * max(EFX_DOF_FrameTime, 1.0) * 0.001)" in src, f"{eid}: focus smoothing must be a frame-rate-independent one-pole filter on the shared frametime source")
-            # Anamorphic true-rotation pin (regression): the radial-alignment
-            # rotation applies to each tap offset INSIDE the sweep. The former
-            # dispatch rotated the scale vector and the ladder re-applied it
-            # per-axis, which collapsed the rotated ellipse toward a circle at
-            # 45-degree radial angles (~40% gather-area error).
+            # Anamorphic true-rotation pin (regression): the tap offset is
+            # scaled into the anamorphic ellipse FIRST and the radial-alignment
+            # rotation is applied to the scaled offset (R * S * unit). Rotating
+            # the unit direction before the axis-aligned scale (S * R * unit)
+            # leaves the envelope unchanged for every alignment angle - a
+            # rotated circle is the same circle - so Anamorphic Alignment had
+            # no effect; rotating the scale vector instead collapses toward a
+            # circle at 45-degree radial angles.
             normalized_dof = re.sub(r"\s+", " ", src)
             check("void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality," in normalized_dof
                   and "EFX_DOF_AnamorphicLadder(uv, anamorphicPx, float2(ca, sa), quality, ctx, accum, weightSum);" in normalized_dof
-                  and "dir = float2(dir.x * rot.x - dir.y * rot.y, dir.x * rot.y + dir.y * rot.x);" in normalized_dof,
-                  f"{eid}: the anamorphic ladder must rotate each tap offset inside the sweep (a true rotated ellipse; the rotated-scale-vector form collapses to a circle at 45-degree radial angles)")
+                  and "float2 scaled = px * dir;" in normalized_dof
+                  and "dir = float2(scaled.x * rot.x - scaled.y * rot.y, scaled.x * rot.y + scaled.y * rot.x);" in normalized_dof,
+                  f"{eid}: the anamorphic ladder must scale into the ellipse before rotating (R * S * unit); rotating the unit direction first leaves the ellipse axis-aligned")
             # Optical-vignette coverage pin (regression): the cat's-eye rides the
             # ctx COLOR scale (never the tap weight). Scaling the weight shrank
             # weightSum at the screen edges so the coverage normalizer read a

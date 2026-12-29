@@ -335,8 +335,9 @@ uniform bool EFX_Framework_RayTracingEnable <
     ui_tooltip =
         "Global master for the ray-traced estimators in Global\n"
         "Illumination, Ambient Occlusion, Virtual Lights,\n"
-        "Volumetric Fog and Volumetric Dust. Reflections always\n"
-        "uses its own screen-space ray marcher and settings.\n"
+        "Volumetric Fog and Volumetric Dust, and for the Adaptive\n"
+        "Lens shaft depth occlusion. Reflections always uses its\n"
+        "own screen-space ray marcher and settings.\n"
         "";
  ui_category_closed = 1;> = false;
 

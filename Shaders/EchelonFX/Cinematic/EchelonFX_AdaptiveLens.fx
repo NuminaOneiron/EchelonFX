@@ -32,7 +32,6 @@ shafts, and adaptive vignette around bright scene content.
 #include "../Core/EchelonFX_Compositing.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_ChromaticAberration.fxh"
-#include "../Core/EchelonFX_HighlightCore.fxh"
 
 #include "../Core/EchelonFX_SceneColor.fxh"
 #include "../Core/EchelonFX_LightShaftCore.fxh"
@@ -574,7 +573,8 @@ uniform float EFX_AL_ShaftOcclusionThickness < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "Thickness control uses): how far in front of a blocker's\n"
         "visible depth the shared depth-shell contract still counts\n"
         "it. Thin occluders (fences, wires) need a thickness to\n"
-        "shadow the shafts at all."; > = 0.02;
+        "shadow the shafts at all. While the Framework runs, the\n"
+        "depth march follows its Enable Ray Tracing master switch."; > = 0.02;
 
 uniform float EFX_AL_ShaftOcclusionDensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Occlusion Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Distance falloff of the Shaft Depth Occlusion gather\n"
@@ -774,11 +774,13 @@ uniform bool EFX_AL_UseAnamorphic < ui_category = "Lens Flare"; ui_label = "Enab
         "with the cylindrical optical elements and coatings of an\n"
         "anamorphic lens."; > = false;
 
-uniform float EFX_AL_AnamorphicSourceThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip =
+uniform float EFX_AL_AnamorphicSourceThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Threshold"; ui_min = 0.85; ui_max = 1.0; ui_step = 0.02; ui_tooltip =
         "The bright-source gate: a hue-preserving per-channel\n"
         "excess gate (smoothstepped) so only bright light sources\n"
         "feed the streak and the streak color keeps the source's\n"
-        "own hue."; > = 0.6;
+        "own hue. Scene content at or below 0.85 never spawns\n"
+        "streaks; the gate ramps over the headroom above the\n"
+        "threshold, so 1.0 admits only pure white."; > = 0.85;
 
 uniform float EFX_AL_AnamorphicSourceSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Source Size"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Radius of the bright-source footprint before diffraction.\n"
@@ -1376,8 +1378,9 @@ uniform int EFX_AL_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_ty
         "Difference, Signed Contribution, Depth Buffer). View 6\n"
         "shows the source mask (the modulation pathway's visibility\n"
         "driver); 7-9 show the Ambient Dirt Field, Flare Buffer and\n"
-        "Anamorphic Buffer; 10-13 preview the implementation\n"
-        "identifier and the Debanding & Dithering systems.";  ui_category_closed = 1;> = 0;
+        "Anamorphic Streak; 10 shows the Lens Vignette\n"
+        "transmission; 11-13 preview the Debanding & Dithering\n"
+        "systems.";  ui_category_closed = 1;> = 0;
 
 // ===========================================================================
 // Shared helpers (the framework's functional architecture: ONE fetch and
@@ -1671,7 +1674,8 @@ float3 EFX_AL_ShaftSampleRadiance(float2 uv)
     return EFX_LightShaft_ApplyBrightSourceExtinction(
         radiance, EFX_AL_ShaftBrightSourceExtinction);
 }
-float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qualityLadder)
+float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qualityLadder,
+                           bool frameworkActive)
 {
     const float sourceConfidence = saturate(pivotData.w);
     float3 result = 0.0.xxx;
@@ -1728,8 +1732,10 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
         settings.tintStrength = EFX_AL_ShaftTintStrength;
         settings.anisotropy = EFX_AL_ShaftAnisotropy;
         settings.extinction = EFX_AL_ShaftExtinction;
-        const float4 framework0 = EFX_Kernel_Texel(0);
-        settings.frameworkActive = EFX_Kernel_FrameworkActive(framework0, EFX_AL_FrameCount);
+        // The caller already resolved the framework-active verdict (with its
+        // texel-12 freshness fetch); re-resolving it here would repeat the two
+        // control reads for every half-resolution pixel.
+        settings.frameworkActive = frameworkActive;
         // Use the Framework's camera projection automatically for the optional
         // light-facing highlight response; no per-effect FOV controls are needed.
         settings.fovSource = 0;
@@ -3459,8 +3465,17 @@ void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
              || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)))
         return;
 
-    const float4 previousPivot = tex2Dlod(
+    const float4 storedPivot = tex2Dlod(
         EFX_AL_ShaftPivotHistSampler, float4(0.5, 0.5, 0.0, 0.0));
+    // The history carries the frame tag of the frame that wrote it. Reject
+    // anything other than the immediately previous frame (the technique was
+    // toggled off and on, or a preset reloaded): a stale pivot would steer the
+    // tracking prior and the smoothing toward an unrelated light source.
+    // The tag is always >= 1, so the downstream "> 0" history tests keep
+    // their meaning once a stale record is zeroed here.
+    const bool pivotHistoryFresh = abs(storedPivot.w
+        - EFX_FrameTag(EFX_PreviousFrameIndex(EFX_AL_FrameCount))) < 0.25;
+    const float4 previousPivot = pivotHistoryFresh ? storedPivot : 0.0.xxxx;
     const int sourceMode = clamp(EFX_AL_ShaftSourceMode, 0, 2);
     float2 pivot = 0.5.xx;
     float sourceDepth = 0.0;
@@ -3530,8 +3545,10 @@ void EFX_AL_ShaftSavePivotPS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
 {
     // The pivot is persistent even when the current frame has no light source;
     // only the current pivot's w flag controls whether shafts are rendered.
+    // The history's w channel stores the writing frame's tag for the
+    // freshness check in the tracking pass.
     const float4 pivotData = tex2D(EFX_AL_ShaftPivotSampler, float2(0.5, 0.5));
-    saveOut = float4(pivotData.xy, pivotData.z, 1.0);
+    saveOut = float4(pivotData.xy, pivotData.z, EFX_FrameTag(EFX_AL_FrameCount));
 }
 
 
@@ -3566,7 +3583,7 @@ void EFX_AL_ShaftResolvePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD
         receiverDepth = EFX_SampleDepth(texcoord);
 
     const float3 field = EFX_AL_LightShafts(
-        texcoord, receiverDepth, pivotData, quality);
+        texcoord, receiverDepth, pivotData, quality, frameworkActive);
     shaftOut.rgb = field;
 }
 
@@ -3803,8 +3820,16 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // toward the neighborhood's dominant light hue - warm scene light warms
     // the grime, cool light cools it - on top of whatever Color Tint Mode
     // each layer selected.
-    const bool anyDirtAdaptation = (EFX_AL_AmbientDirtColorAdaptation > 0.0)
-                                || (EFX_AL_DirtColorAdaptation > 0.0);
+    // The estimate is only consumed inside the two dirt blocks below, so it
+    // is needed only while a block that uses it runs (the same enable,
+    // toggle and magnitude gates the blocks apply; debug views 6 and 7 keep
+    // their tuning exemption).
+    const bool modulationDirtRuns = EFX_AL_Enable && EFX_AL_UseLensDirt
+        && (EFX_AL_DirtStrength > 0.0 || debugMode == 6);
+    const bool ambientDirtRuns = EFX_AL_Enable && EFX_AL_UseAmbientDirt
+        && (EFX_AL_AmbientDirtLightInt > 0.0 || debugMode == 7);
+    const bool anyDirtAdaptation = (ambientDirtRuns && EFX_AL_AmbientDirtColorAdaptation > 0.0)
+                                || (modulationDirtRuns && EFX_AL_DirtColorAdaptation > 0.0);
     const float3 dirtAdaptChroma = anyDirtAdaptation
         ? EFX_VCore_DominantChroma(uv, src.rgb) : 1.0.xxx;
 
@@ -4152,11 +4177,17 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     {
         const float sourceConfidence = tex2Dlod(
             EFX_AL_ShaftPivotSampler, float4(0.5, 0.5, 0.0, 0.0)).w;
-        if (sourceConfidence > 0.0 && depthState.usable
-            && (depthState.layer > 0 || depthState.baseline > 0.0))
+        if (sourceConfidence > 0.0)
         {
-            regionDepth = EFX_SampleDepth(uv);
-            regionDepthFetched = true;
+            // The shaft composite is depth-independent: it runs under every
+            // Depth Range (Full Screen and an unusable depth buffer included).
+            // The depth sample only pre-pays the region gate below, so it is
+            // fetched here only when that gate will need it.
+            if (depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0))
+            {
+                regionDepth = EFX_SampleDepth(uv);
+                regionDepthFetched = true;
+            }
             const float3 rays = EFX_AL_ShaftUpsample(uv);
             shaftAmount = max(EFX_AL_LightShaftIntensity, 0.0) * max(EFX_AL_ShaftTrackingStrength, 0.0) * flareSpriteVis;
             rawRGB = EFX_LightShaft_ScreenBlend(rawRGB, rays, shaftAmount);

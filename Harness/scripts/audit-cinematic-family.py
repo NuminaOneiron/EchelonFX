@@ -1650,7 +1650,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "if (tap < tapCount)" in polygon_body
                 and "[loop]\n    for (int ring = 0; ring < 5; ++ring)" in anamorphic_body
                 and "if (ring < ringCount)" in anamorphic_body
-                and "EFX_DOF_Accumulate(uv + px * dir, ringWeight, ctx, accum, weightSum);" in anamorphic_body,
+                # The anamorphic ladder scales into the ellipse before rotating
+                # (uv + dir), so Anamorphic Alignment actually rotates it.
+                and "EFX_DOF_Accumulate(uv + dir, ringWeight, ctx, accum, weightSum);" in anamorphic_body
+                and "float2 scaled = px * dir;" in anamorphic_body,
                 "Depth of Field gather ladders must keep bounded rolled loops and one accumulator call site for FXC compatibility",
             )
 

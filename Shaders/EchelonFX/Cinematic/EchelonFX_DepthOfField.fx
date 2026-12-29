@@ -458,12 +458,12 @@ uniform float EFX_DOF_CASpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromati
         "spread is inherited."; > = 1.0;
 
 uniform float EFX_DOF_CAFarFieldCutoff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Far-Field Cutoff"; ui_min = 1.0; ui_max = 32.0; ui_step = 0.5; ui_tooltip =
-        "How far beyond the focus plane the local chromatic\n"
-        "aberration reaches full strength: the fringe is\n"
-        "deliberately exclusive to distant (far-field) objects -\n"
-        "zero at and in front of the focus plane (where the subject\n"
-        "sits in third-person view), ramping up with the signed\n"
-        "circle of confusion."; > = 8.0;
+        "Ramp steepness of the far-field fringe: the local\n"
+        "aberration reaches full strength 1/value past the focus\n"
+        "plane in normalized depth (8 = 0.125, 32 = 0.031, 1 = only\n"
+        "at the far plane). The fringe is zero at and in front of\n"
+        "the focus plane (where the subject sits in third-person\n"
+        "view) and ramps up with the signed circle of confusion."; > = 8.0;
 
 uniform float EFX_DOF_CARadialPower < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Radial Power"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
         "Physically-based Bokeh only, while Override Chromatic\n"
@@ -1078,9 +1078,14 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
             {
                 const float theta = TWO_PI * ((float)i + phase) / 4.0;
                 float2 dir = float2(cos(theta), sin(theta)) * radius;
-                dir = float2(dir.x * rot.x - dir.y * rot.y,
-                             dir.x * rot.y + dir.y * rot.x);
-                EFX_DOF_Accumulate(uv + px * dir, ringWeight, ctx, accum, weightSum);
+                // Scale into the anamorphic ellipse first, then rotate the
+                // scaled offset: rotating the unit direction before the
+                // component-wise stretch only moves the taps along the same
+                // axis-aligned ellipse for every alignment angle.
+                float2 scaled = px * dir;
+                dir = float2(scaled.x * rot.x - scaled.y * rot.y,
+                             scaled.x * rot.y + scaled.y * rot.x);
+                EFX_DOF_Accumulate(uv + dir, ringWeight, ctx, accum, weightSum);
             }
         }
     }
@@ -1785,8 +1790,18 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     float4 farLayer = 0.0.xxxx;
     [branch] if (cocGate > 0.0 || (debugMode >= 7 && debugMode <= 9))
     {
-        nearLayer = tex2Dlod(EFX_DOF_NearLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
-        farLayer = tex2Dlod(EFX_DOF_FarLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
+        // Fetch a layer only when its value survives the substitution below:
+        // a field pass whose multiplier is 0 writes zeros that the
+        // composite replaces with the sharp source, so fetching them is a
+        // wasted read (the layer debug views keep the raw pass output).
+        const bool layerDebug = (debugMode >= 7 && debugMode <= 9);
+        const bool nearLayerUsed = EFX_DOF_NearBlur > 0.0 || layerDebug;
+        const bool farLayerUsed = EFX_DOF_FarBlur > 0.0 || layerDebug
+            || (EFX_DOF_Implementation != 0 && EFX_DOF_ForegroundHoleFill > 0.0 && EFX_DOF_NearBlur > 0.0);
+        if (nearLayerUsed)
+            nearLayer = tex2Dlod(EFX_DOF_NearLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
+        if (farLayerUsed)
+            farLayer = tex2Dlod(EFX_DOF_FarLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
     }
     // A field pass whose multiplier is 0 (the far layer also without a
     // requested hole fill) writes (0,0,0,0). Substitute the sharp source there
