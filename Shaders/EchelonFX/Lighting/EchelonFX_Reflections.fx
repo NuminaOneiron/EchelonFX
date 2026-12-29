@@ -1987,9 +1987,9 @@ float3 EFX_SSR_NormalizeJitterNormal(float3 candidate, float3 surfaceNormal)
         return candidate * rsqrt(candidateLengthSq);
 
     const float fallbackLengthSq = dot(surfaceNormal, surfaceNormal);
-    return fallbackLengthSq > EFX_EPSILON
-        ? surfaceNormal * rsqrt(fallbackLengthSq)
-        : float3(0.0, 0.0, 1.0);
+    if (fallbackLengthSq <= EFX_EPSILON)
+        return float3(0.0, 0.0, -1.0);
+    return surfaceNormal * rsqrt(fallbackLengthSq);
 }
 
 // ===========================================================================

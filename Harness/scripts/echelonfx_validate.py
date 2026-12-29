@@ -6146,7 +6146,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "const float candidateLengthSq = dot(candidate, candidate);" in ssr_jitter_normal_body
                 and "candidate * rsqrt(candidateLengthSq)" in ssr_jitter_normal_body
                 and "surfaceNormal * rsqrt(fallbackLengthSq)" in ssr_jitter_normal_body
-                and "float3(0.0, 0.0, 1.0)" in ssr_jitter_normal_body
+                and "float3(0.0, 0.0, -1.0)" in ssr_jitter_normal_body
                 and src.count("EFX_SSR_NormalizeJitterNormal(") == 4
                 and "normalize(s.normal +" not in src
                 and "normalize(N +" not in src,
