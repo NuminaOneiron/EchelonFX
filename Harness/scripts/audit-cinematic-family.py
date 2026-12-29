@@ -2793,7 +2793,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "lensPresenceMask > 0.0 && region > 0.0" in lens
         and "caMode != 0 && caStrength > 0.0" in lens
         and "const float caPresenceScale = (blendMode != 0) ? 1.0 : lensPresenceMask;" in lens
-        and "rawRGB += (caDisplacedFlare - lensflareSample) * caPresenceScale;" in lens
+        # The sprite CA delta subtracts the bare Ghost/Chapman texel it replaces
+        # (flareBufferSample), never lensflareSample: that sum already carries the
+        # sharp anamorphic core, which the FlareTex1-only displaced fetch does not.
+        and "flareBufferSample = flareSample4.rgb;" in lens
+        and "caLens, caSpread, 0.0,\n                                                             flareBufferSample);" in lens
+        and "rawRGB += (caDisplacedFlare - flareBufferSample) * caPresenceScale;" in lens
+        and "rawRGB += (caDisplacedFlare - lensflareSample)" not in lens
         and "fringeDelta = linearDelta * caPresenceScale;" in lens
         and "fringeDelta = linearDelta * lensPresenceMask;" not in lens
         and "EFX_CompositeMasked(src, raw, activeBlend, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);" in lens

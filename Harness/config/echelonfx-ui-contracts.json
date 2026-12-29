@@ -1451,7 +1451,6 @@
                 "Shaft Intensity",
                 "Shaft Scale",
                 "Shaft Curve",
-                "Shaft Response",
                 "Shaft Source Mode",
                 "Manual Shaft Source X",
                 "Manual Shaft Source Y",
@@ -1475,6 +1474,7 @@
               "title": "Lens Flare : Shaft Highlights",
               "controls": [
                 "Highlights",
+                "Shaft Response",
                 "Highlight Threshold",
                 "Edge Detection Radius",
                 "Edge Feathering",

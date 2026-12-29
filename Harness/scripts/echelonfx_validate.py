@@ -2568,8 +2568,9 @@ def validate(root: Path) -> dict[str, Any]:
     if adaptive_lens_source_path.is_file():
         adaptive_lens_source = adaptive_lens_source_path.read_text(encoding="utf-8")
         check(
-            re.search(r"\[loop\]\s*for\s*\(\s*int\s+i\s*=\s*1\s*;\s*i\s*<\s*21\s*;\s*\+\+\s*i\s*\)", adaptive_lens_source) is not None,
-            "Adaptive Lens 20-sample zoom blur must remain a runtime [loop], not a forced unroll",
+            re.search(r"\[loop\]\s*for\s*\(\s*int\s+i\s*=\s*1\s*;\s*i\s*<\s*shaftTaps\s*;\s*\+\+\s*i\s*\)", adaptive_lens_source) is not None
+            and "if (i < shaftTaps)" not in adaptive_lens_source,
+            "Adaptive Lens zoom blur must remain a runtime [loop] bounded by the tier tap count, not a forced unroll",
         )
         check(
             re.search(

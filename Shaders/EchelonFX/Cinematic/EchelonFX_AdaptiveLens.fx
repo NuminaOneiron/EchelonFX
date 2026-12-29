@@ -133,8 +133,10 @@ uniform int EFX_AL_Quality < ui_category = "Adaptive Lens"; ui_label = "Quality"
         "Global falls back to Balanced."; > = 1;
 
 uniform float EFX_AL_DirtPresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Dirt Presence Gain"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
-        "Sensitivity of the lens presence mask to the dirt layers:\n"
-        "the mask decides where the local Override systems\n"
+        "Sensitivity of the lens presence mask to the ambient\n"
+        "dirt layer (the modulation overlay, flare and vignette\n"
+        "feed the mask through their own fixed terms). The mask\n"
+        "decides where the local Override systems\n"
         "(Chromatic Aberration fringe, film grain, Debanding &\n"
         "Dithering, the blend region) land around the lens dirt and\n"
         "how quickly they reach full strength at the grime's\n"
@@ -390,15 +392,6 @@ uniform float EFX_AL_DirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "luminance - warm scene light warms the grime, cool light\n"
         "cools it, neutral light leaves it untouched."; > = 0.0;
 
-// --- Framework: the dirt modulation pathway (Layer B) ---
-
-// CA Visibility displaced-source deltas (Sprite CA, Anamorphic CA, Vignette
-// CA) run when their sliders are > 0, and the composite-tail CA fringe runs
-// the LINEAR-HDR form unconditionally. The Plain (display-referred) form was
-// screen or the environment is the 'Shaft Highlight' setting (the real
-// environmental interaction mechanism: the around-occluder streaks) plus the
-// lensPresenceMask scoping for the Override pathways.
-
 // --- The shared flare sprite (Ghost Flares + Chapman Flare) ---
 uniform int EFX_AL_FlareSpriteHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Flare Sprite"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -448,11 +441,12 @@ uniform float3 EFX_AL_SpriteTint < ui_category = "Lens Flare"; ui_label = "Sprit
         "orange), so Custom starts exactly where Natural is."; > = float3(1.0, 0.85, 0.6);
 
 uniform float EFX_AL_SpriteCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Sprite CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Per-feature chromatic-aberration visibility for the FLARE\n"
-        "SPRITE ONLY (NOT the light shafts - decoupled from the\n"
-        "shaft composite). Requires Override Chromatic Aberration\n"
-        "and Enable Flare Sprite. When 0 (the default) no\n"
-        "displaced-source CA fetch runs for the flare sprite."; > = 0.0;
+        "Per-feature chromatic-aberration fringe for the Ghost\n"
+        "and Chapman flare field only (not the shafts or the\n"
+        "anamorphic streak). Needs an active Chromatic Aberration\n"
+        "mode with non-zero strength (the local Override or the\n"
+        "Framework's) and a visible Ghost or Chapman field.\n"
+        "0 (the default) = no displaced-source fetch."; > = 0.0;
 
 uniform float EFX_AL_StarburstPulsation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Pulsation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Amplitude of the starburst brightness pulsation: the slow\n"
@@ -510,11 +504,6 @@ uniform float EFX_AL_LightShaftCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Le
         "darken the rays and increase contrast (sharper, more\n"
         "defined shafts) and negative values lift and soften them\n"
         "(brighter, more diffuse rays toward the tracked source)."; > = 1.0;
-
-uniform float EFX_AL_ShaftResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Modulates edge-highlight contrast and reach with flare\n"
-        "animation. 0 keeps highlights steady; it does not change\n"
-        "the shaft depth-occlusion sampling."; > = 0.0;
 
 // The source tracker reuses the existing coarse reduction and 1x1 pivot.
 // It does not allocate or reproject a per-pixel shaft history image.
@@ -595,12 +584,23 @@ uniform float EFX_AL_ShaftClarity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens 
         "occlude it and the radial shaft passes AROUND the\n"
         "occluder's silhouette as a halo."; > = 0.0;
 
+// Shaft Response: the starburst-driven modulation of the around-occluder
+// highlights (contrast and reach breathing). It lives with the highlight
+// controls because the shared light-shaft core only evaluates it inside
+// the highlight block (Highlights or Secondary Edge Glow above 0).
+uniform float EFX_AL_ShaftResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Modulates the around-occluder highlights' contrast\n"
+        "and reach with the starburst animation. 0 keeps the\n"
+        "highlights steady. Needs Highlights (or Secondary Edge\n"
+        "Glow) above 0; does not change the shaft depth-occlusion\n"
+        "sampling."; > = 0.0;
+
 uniform float EFX_AL_ShaftHighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
-        "Minimum brightness of the resolved shaft field required\n"
-        "for its around-occluder highlight boost. This\n"
-        "qualification is independent of Shaft Highlights (the\n"
-        "boost intensity) and Shaft Intensity (the base shaft\n"
-        "visibility)."; > = 0.0;
+        "Brightness qualification for the around-occluder\n"
+        "highlight boost: a ramp on the resolved shaft field's\n"
+        "luminance (no boost below it, full boost at 1.0).\n"
+        "Independent of Highlights (the boost amount) and\n"
+        "Shaft Intensity (the base shaft visibility)."; > = 0.0;
 
 uniform float EFX_AL_ShaftHighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Detection Radius"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales the depth-edge detection footprint from one to three\n"
@@ -1021,17 +1021,11 @@ uniform float EFX_AL_Timer < source = "timer"; hidden = true; >;
 uniform float EFX_AL_FrameTime < source = "frametime"; hidden = true; >;
 uniform int   EFX_AL_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_AL_DepthAvailable < source = "bufready_depth"; hidden = true; >;
-// --- Category: Ghost Flares (independently toggleable) ---
-
-// --- Category: Chapman Flare (independently toggleable) ---
-
 // --- Category: Anamorphic Flares (independently toggleable) ---
-
-// Spectral) are both driven by EFX_AL_AnamorphicCAVisibility inside
-// EFX_AL_AnamStreakPS. The chromatic ringing component is the chromatic CA
-// effect, and the spectral phase offset is the per-channel chromatic
-// separation the CA visibility controls — the two are unified under the
-// single Anamorphic CA Visibility slider.
+// The streak's chromatic ringing (the chromatic CA component) and its
+// spectral phase offset (the per-channel chromatic separation) are both
+// driven by EFX_AL_AnamorphicCAVisibility inside EFX_AL_AnamStreakPS: the
+// two are unified under the single Anamorphic CA Visibility slider.
 
 // Anamorphic CA Visibility scales the streak-only spectral ringing and
 // per-channel displacement. The effect uses the resolved CA implementation,
@@ -1129,9 +1123,10 @@ uniform int EFX_AL_VignetteResponseHeader < ui_type = "radio"; ui_category = "Le
         "below configure cross-effect & optical response."; > = 0;
 
 uniform float EFX_AL_VignetteDirtResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Lens Dirt Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls how lens dirt changes the vignette. Dirt can\n"
-        "soften mechanical darkening, while the vignette can deepen\n"
-        "the dirt near image edges."; > = 0.5;
+        "How strongly lens dirt softens the vignette's mechanical\n"
+        "darkening (grime scatters light into the shadowed edges).\n"
+        "0 = the vignette ignores the dirt; higher = the darkening\n"
+        "lifts further at the grime's luminance."; > = 0.5;
 
 uniform float EFX_AL_VignetteFlareResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Lens Flare Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "How much flare brightness lifts the vignette locally (the\n"
@@ -1420,10 +1415,10 @@ float3 EFX_AL_DirtFetch(float2 uv, int variant, float sharpness, bool invH, bool
 // framework's global CA pass run), so every CA implementation - RGB Shift,
 // Radial Zoom, Spectral Dispersion, Spectral Fringe, Lens Profile - renders
 // its own distinct result on the ghost/Chapman flare sprite exactly as it
-
-// modes 2-4 into a single radial form, which broke the visual distinctness
-// the shared contract requires). When CA is disabled, returns the plain
-// sample (bit-identical). Governed by CA Strength.
+// does on the scene (an earlier local approximation collapsed modes 2-4
+// into a single radial form, which broke the visual distinctness the shared
+// contract requires). When CA is disabled, returns the plain sample
+// (bit-identical). Governed by CA Strength.
 float3 EFX_AL_BufferFetchCA(float2 uv, sampler2D s, int caMode, float caStrength, float caVisibility,
                             float3 caLens, float caSpread, float caScattering, float3 plainHeld)
 {
@@ -1594,10 +1589,10 @@ float3 EFX_AL_SpriteMask(float2 uv, int cellBase, float3 field)
     float3 cellB = lerp(EFX_AL_SpriteCell(zuv, cellBase + 2), EFX_AL_SpriteCell(zuv, cellBase + 3), bright);
     float3 baseBlend = lerp(cellA, cellB, saturate(bright * 0.7 + radial * 0.3));
     // The scenario-extension cells live in row 3 (cells 12-14, one per
-
-    // cellBase+12 form walked off the 4x4 atlas for Chapman (cell 16) and
-    // Anamorphic (cell 20), clamping into the veil cell so their scenario
-    // extensions never engaged.
+    // sprite family: Ghost, Chapman, Anamorphic). An earlier cellBase+12
+    // form walked off the 4x4 atlas for Chapman (cell 16) and Anamorphic
+    // (cell 20), clamping into the veil cell so their scenario extensions
+    // never engaged.
     float3 ext = EFX_AL_SpriteCell(zuv, 12 + (int)((uint)cellBase / 4u));
     float3 masked = lerp(baseBlend, ext, saturate((bright - 0.6) * 2.5));
     float3 veil = EFX_AL_SpriteCell(zuv, 15);
@@ -1687,14 +1682,13 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
 
         float3 accumulatedScene = EFX_AL_ShaftSampleRadiance(uv);
         float2 sampleUV = uv;
+        // Loop bound = the tier's tap count: the lower tiers no longer walk
+        // the full 20-step ladder only to skip most of it (identical taps).
         [loop]
-        for (int i = 1; i < 21; ++i)
+        for (int i = 1; i < shaftTaps; ++i)
         {
-            if (i < shaftTaps)
-            {
-                sampleUV = EFX_LightShaft_ZoomStep(sampleUV, pivotData.xy, inverseScale);
-                accumulatedScene += EFX_AL_ShaftSampleRadiance(sampleUV);
-            }
+            sampleUV = EFX_LightShaft_ZoomStep(sampleUV, pivotData.xy, inverseScale);
+            accumulatedScene += EFX_AL_ShaftSampleRadiance(sampleUV);
         }
         accumulatedScene /= (float)shaftTaps;
 
@@ -2063,15 +2057,18 @@ float4 EFX_AL_GaussBlur22(float2 coord, sampler tex, float mult, bool isBlurVert
 float3 EFX_AL_GetDnB(float2 coords)
 {
     // Threshold-detached gate: the Chapman Threshold only qualifies WHICH
-    // light sources can cast Chapman ghosts (the normalized ramp reaches
-    // 1.0 for a pure-white source at every threshold position; the 0.05
-    // headroom floor keeps threshold 1.0 meaning 'only pure white'), while
-    // the Chapman Intensity slider - applied at the chain's output in
-
-    // (luminance - threshold) x Intensity gate made the intensity track the
-    // threshold: raising the threshold dimmed the Chapman lenses themselves.
-    float ramp = saturate((dot(EFX_SampleColor(coords).rgb, 0.333) - EFX_AL_ChapmanThreshold)
-                          / max(1.0 - EFX_AL_ChapmanThreshold, 0.05));
+    // light sources can cast Chapman ghosts - the normalized ramp reaches
+    // 1.0 for a pure-white source at every slider position - while the
+    // Chapman Intensity slider, applied at the chain's output, alone governs
+    // how visible the lenses are. The earlier (luminance - threshold) x
+    // Intensity gate made the intensity track the threshold: raising the
+    // threshold dimmed the Chapman lenses themselves. The effective threshold
+    // is capped at 0.95 (the headroom floor's position): above it the ramp
+    // could no longer reach 1.0, and at 1.0 the gate rejected even a pure-
+    // white source, contradicting the documented 'only pure white' contract.
+    const float chapmanThreshold = min(EFX_AL_ChapmanThreshold, 0.95);
+    float ramp = saturate((dot(EFX_SampleColor(coords).rgb, 0.333) - chapmanThreshold)
+                          / max(1.0 - chapmanThreshold, 0.05));
     return ramp.xxx;
 }
 
@@ -2186,9 +2183,12 @@ float3 EFX_AL_AnSourceGate(float2 coords)
     // scene content at or below 0.85 can never spawn streaks - while the ramp
     // width adapts to the remaining headroom (3 x (1 - t), the maximum
     // per-channel excess sum of a pure-white pixel) so a pure-white source
-    // always saturates the gate exactly and the slider stays meaningful all
-    // the way up to the strictest only-pure-white setting.
-    const float t = max(EFX_AL_AnamorphicSourceThreshold, 0.85);
+    // always saturates the gate exactly. The effective threshold is capped at
+    // 0.99 (the ramp-width floor's position): above it the floor left a pure-
+    // white source short of full admission, and at 1.0 the gate rejected
+    // every SDR source, contradicting the documented 'only pure white'
+    // contract for the top of the slider.
+    const float t = clamp(EFX_AL_AnamorphicSourceThreshold, 0.85, 0.99);
     const float rampW = max(3.0 * (1.0 - t), 0.02);
     float3 bC = max(c - t.xxx, 0.0);
     float bright = dot(bC, 1.0);
@@ -2845,6 +2845,14 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
         // the boost is inert everywhere (bit-identical).
         const float ghostBoost = max(EFX_AL_GhostColorBoost, 0.0);
 
+        // Threshold ceiling: the normalized ramp divides by the headroom
+        // above the threshold (floored at 0.05), so a threshold above 0.95
+        // could never reach 1.0 - at 1.0 the gate would reject even a
+        // pure-white source, contradicting the documented "1.0 = only pure
+        // white" contract. The effective threshold is capped at the floor's
+        // position, so the top of the slider keeps admitting pure white.
+        const float ghostThreshold = min(EFX_AL_GhostThreshold, 0.95);
+
         // Duplicate-table-entry dedup (bit-identical): entries 12 and 17 of
         // lfoffset are byte-identical triples, so both iterations compute the
         // identical lfcoord and the identical gated gray - one fetch feeds
@@ -2858,7 +2866,10 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
         for (int i = 0; i < 19; i++)
         {
             lfcoord.xy = lfoffset[i].x * distfact;
-            lfcoord.xy *= pow(distLen2, lfoffset[i].y * 3.5);
+            // Bounded: the steepest table entry raises the radius to the
+            // 70th power; past 1e8 the lens falloff is already exactly zero,
+            // so the cap only keeps the intermediate dot product finite.
+            lfcoord.xy *= min(pow(distLen2, lfoffset[i].y * 3.5), 1.0e8);
             lfcoord.xy *= lfoffset[i].z;
             lfcoord.xy = 0.5 - lfcoord.xy;
             float2 tempfact = (lfcoord.xy - 0.5) * 2;
@@ -2877,23 +2888,25 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
                 // the source's actual spectral content instead of a neutral
                 // gray - the boost's "more prominent colors" contract now
                 // carries the source's real colors through the whole chain
-                // (same single fetch per ghost; no added sampling cost).
+                // (same single fetch per ghost; no added sampling cost). The
+                // blend is capped at the source color itself: an unclamped
+                // factor above 1 extrapolated past it and could drive a
+                // channel negative on saturated sources.
                 float3 ghostSource = EFX_SampleColor(lfcoord.xy).rgb;
-                lenstemp1 = lerp(dot(ghostSource, 0.333).xxx, ghostSource, ghostBoost * 0.6);
+                lenstemp1 = lerp(dot(ghostSource, 0.333).xxx, ghostSource, min(ghostBoost * 0.6, 1.0));
                 if (i == 12) ghostDupSample = lenstemp1;
             }
 
             // Threshold/Intensity decoupling (the Chapman GetDnB
             // contract): the Ghost Threshold only qualifies WHICH light sources
             // cast ghosts - the normalized ramp reaches 1.0 for a pure-white
-            // source at every threshold position (the 0.05 headroom floor keeps
-            // threshold 1.0 meaning 'only pure white') - while the Ghost Flare
-            // Intensity slider, applied at the field output below, alone governs
-
+            // source at every slider position - while the Ghost Flare
+            // Intensity slider, applied at the field output below, alone
+            // governs how visible the ghosts are. The earlier design let the
             // intensity track the threshold: raising the threshold dimmed the
             // ghosts that passed it instead of only narrowing their source set.
-            lenstemp1 = saturate((lenstemp1 - EFX_AL_GhostThreshold)
-                                 / max(1.0 - EFX_AL_GhostThreshold, 0.05));
+            lenstemp1 = saturate((lenstemp1 - ghostThreshold)
+                                 / max(1.0 - ghostThreshold, 0.05));
             lenstemp1 *= lffactors[i] * templensmult;
 
             lenstemp += lenstemp1;
@@ -4045,10 +4058,19 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         && ((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
             || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0));
     float3 lensflareSample = 0.0.xxx;
+    // The bare Ghost/Chapman field, held separately from lensflareSample:
+    // the Sprite Chromatic Aberration delta below must subtract exactly the
+    // texel its displaced fetches replace, and those fetches read FlareTex1
+    // only. The sharp anamorphic core is composited into lensflareSample
+    // afterwards and must stay untouched: subtracting the combined sum would
+    // remove the core's red/blue channels wherever Ghost or Chapman, the
+    // core and Sprite Chromatic Aberration are active together.
+    float3 flareBufferSample = 0.0.xxx;
     if (flareChainActive)
     {
         float4 flareSample4 = tex2D(EFX_AL_Flare1Sampler, uv);
         lensflareSample = flareSample4.rgb;
+        flareBufferSample = flareSample4.rgb;
         float4 anamorphicCore = 0.0.xxxx;
         if (EFX_AL_Enable && EFX_AL_UseAnamorphic
             && EFX_AL_AnamorphicIntensity > 0.0
@@ -4234,8 +4256,8 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             float3 caDisplacedFlare = EFX_AL_BufferFetchCA(uv, EFX_AL_Flare1Sampler,
                                                              caMode, effSpriteCAStrength, 1.0,
                                                              caLens, caSpread, 0.0,
-                                                             lensflareSample);
-            rawRGB += (caDisplacedFlare - lensflareSample) * caPresenceScale;
+                                                             flareBufferSample);
+            rawRGB += (caDisplacedFlare - flareBufferSample) * caPresenceScale;
         }
     }
 
