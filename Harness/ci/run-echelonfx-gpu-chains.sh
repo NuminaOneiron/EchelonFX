@@ -73,11 +73,14 @@ run_chain() {
   shift 4
   local -a uniform_args=("$@")
   local -a nonblack_passes=()
+  local -a nonzero_passes=()
   case "$effect" in
     EchelonFX_AmbientOcclusion.fx)
-      # Exercise a high-signal GTAO + directional-shadow configuration so
-      # the synthetic depth fixture produces a measurable current-frame delta.
-      nonblack_passes+=(--require-nonblack-pass 8 --require-nonblack-pass 9)
+      # Require a visible AO estimator and final composite. The contribution
+      # layer can be below the perceptual black heuristic on synthetic depth,
+      # so assert its finite non-zero delta separately.
+      nonblack_passes+=(--require-nonblack-pass 8 --require-nonblack-pass 12)
+      nonzero_passes+=(--require-nonzero-pass 9)
       uniform_args+=(
         --uniform "EFX_AO_DepthAvailable=true"
         --uniform "EFX_AO_Implementation=5"
@@ -110,9 +113,15 @@ run_chain() {
       uniform_args+=(--uniform "EFX_Fog_DepthAvailable=true")
       ;;
     EchelonFX_VolumetricDust.fx)
-      # Push haze extinction/density high enough to clear the GPU verifier's
-      # non-black floor while retaining a depth-aware volume march.
-      nonblack_passes+=(--require-nonblack-pass 2)
+      # Require both reduced haze estimators and the final composite to
+      # produce visible output; check the current contribution layer for a
+      # finite non-zero delta separately from the perceptual black heuristic.
+      nonblack_passes+=(
+        --require-nonblack-pass 0
+        --require-nonblack-pass 1
+        --require-nonblack-pass 4
+      )
+      nonzero_passes+=(--require-nonzero-pass 2)
       uniform_args+=(
         --uniform "EFX_Dust_DepthAvailable=true"
         --uniform "EFX_Dust_Implementation=0"
@@ -149,7 +158,7 @@ run_chain() {
   "$PYTHON_BIN" "$VERIFIER" "$report" \
     --effect "$effect" --technique "$technique" \
     --expected-passes "$expected_passes" \
-    "${nonblack_passes[@]}"
+    "${nonblack_passes[@]}" "${nonzero_passes[@]}"
 }
 
 # The run_chain helper enables each effect's hidden depth-ready source

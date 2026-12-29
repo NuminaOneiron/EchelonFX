@@ -28,6 +28,7 @@ def validate_report(
     expected_technique: str,
     expected_passes: int,
     required_nonblack_passes: set[int] | None = None,
+    required_nonzero_passes: set[int] | None = None,
 ) -> list[str]:
     errors: list[str] = []
     if not isinstance(report, dict):
@@ -81,6 +82,23 @@ def validate_report(
                 f"{label} is an active estimator pass and must produce non-black output; "
                 f"got {verdict!r}"
             )
+        if required_nonzero_passes and index in required_nonzero_passes:
+            mean = item.get("mean")
+            measurable_signal = (
+                isinstance(mean, list)
+                and any(
+                    isinstance(value, (int, float))
+                    and not isinstance(value, bool)
+                    and math.isfinite(value)
+                    and abs(value) >= 1.0e-6
+                    for value in mean
+                )
+            )
+            if not measurable_signal:
+                errors.append(
+                    f"{label} is a required current-frame contribution pass and must "
+                    "contain a finite mean signal of at least 1e-6 in one channel"
+                )
 
         # New executor telemetry is mandatory for chain-mode reports. It lets
         # this gate distinguish a real pass-to-pass binding from a zero-filled
@@ -168,6 +186,7 @@ def self_test() -> int:
                 "pass": "pass1",
                 "verdict": "FLAG_BLACK",
                 "detail": "Framework-only reservoir scratch; black is expected without the Framework publisher",
+                "mean": [2.0e-6, 0.0, 0.0, 0.0],
                 "chainedInputs": ["Mip0"],
                 "missingChainedInputs": [],
                 "producedTargets": ["Mip1"],
@@ -185,9 +204,10 @@ def self_test() -> int:
         "EchelonFX_AmbientOcclusion",
         2,
         required_nonblack_passes={0},
+        required_nonzero_passes={1},
     )
     if errors:
-        print("self-test FAIL: valid chain fixture rejected: " + "; ".join(errors))
+        print("self-test FAIL: non-black estimate and small non-zero current contribution were rejected: " + "; ".join(errors))
         return 1
 
     broken = json.loads(json.dumps(fixture))
@@ -216,7 +236,20 @@ def self_test() -> int:
         print("self-test FAIL: configured estimator pass accepted an all-black output")
         return 1
 
-    print("GPU chain report verifier self-test: 4 cases passed")
+    small_signal_missing = json.loads(json.dumps(fixture))
+    small_signal_missing["verdicts"][1]["mean"] = [0.0, 0.0, 0.0, 0.0]
+    errors = validate_report(
+        small_signal_missing,
+        "EchelonFX_AmbientOcclusion.fx",
+        "EchelonFX_AmbientOcclusion",
+        2,
+        required_nonzero_passes={1},
+    )
+    if not any("finite mean signal" in error for error in errors):
+        print("self-test FAIL: a zero contribution passed the non-zero signal gate")
+        return 1
+
+    print("GPU chain report verifier self-test: 5 cases passed")
     return 0
 
 
@@ -233,6 +266,13 @@ def main() -> int:
         default=[],
         help="pass index that must execute the active estimator and produce non-black output; repeat as needed",
     )
+    parser.add_argument(
+        "--require-nonzero-pass",
+        action="append",
+        type=int,
+        default=[],
+        help="pass index that must contain a finite mean contribution signal (>=1e-6), even when below the perceptual black threshold; repeat as needed",
+    )
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
 
@@ -244,6 +284,8 @@ def main() -> int:
         parser.error("--expected-passes must be positive")
     if any(index < 0 or index >= args.expected_passes for index in args.require_nonblack_pass):
         parser.error("--require-nonblack-pass indices must be within the expected pass range")
+    if any(index < 0 or index >= args.expected_passes for index in args.require_nonzero_pass):
+        parser.error("--require-nonzero-pass indices must be within the expected pass range")
 
     try:
         with args.report.open("r", encoding="utf-8") as stream:
@@ -258,6 +300,7 @@ def main() -> int:
         args.technique,
         args.expected_passes,
         required_nonblack_passes=set(args.require_nonblack_pass),
+        required_nonzero_passes=set(args.require_nonzero_pass),
     )
     if errors:
         for error in errors:
