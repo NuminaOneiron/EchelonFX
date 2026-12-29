@@ -6696,7 +6696,7 @@ def validate(root: Path) -> dict[str, Any]:
                 ("float", "EFX_SSGI_GatherJitter"),
                 ("float", "EFX_SSGI_GatherSmoothness"), ("float", "EFX_SSGI_GatherSoftness"),
                 ("float", "EFX_SSGI_GatherLightingAdaptation"), ("float", "EFX_SSGI_ColorBleed"),
-                ("float", "EFX_SSGI_SoftKnee"), ("float", "EFX_SSGI_DiffuseGain"),
+                ("float", "EFX_SSGI_DiffuseGain"),
                 ("float", "EFX_SSGI_DiffuseBounce"),
                 ("int", "EFX_SSGI_AdaptationHeader"), ("float", "EFX_SSGI_AlbedoExtraction"),
                 ("float", "EFX_SSGI_VegetationProtection"), ("float", "EFX_SSGI_BrightnessProtection"),
@@ -6704,7 +6704,7 @@ def validate(root: Path) -> dict[str, Any]:
                 ("float", "EFX_SSGI_HDRExposure"), ("float", "EFX_SSGI_HDRWhitePoint"),
                 ("float", "EFX_SSGI_HDRCurveStrength"), ("float", "EFX_SSGI_HDRGamma"),
                 ("float", "EFX_SSGI_HDRChromaPreservation"), ("float", "EFX_SSGI_BrightnessAdaptive"),
-                ("float", "EFX_SSGI_EmitterThreshold"))]
+                ("float", "EFX_SSGI_EmitterThreshold"), ("float", "EFX_SSGI_SoftKnee"))]
             ssil_control_names = (
                 "EFX_SSGI_UseIndirectLighting", "EFX_SSGI_IndirectIntensity",
                 "EFX_SSGI_IndirectRadius", "EFX_SSGI_IndirectColorBleed",
@@ -6874,9 +6874,24 @@ def validate(root: Path) -> dict[str, Any]:
                   and "depthSupport" in bounce_history
                   and "normalSupport" in bounce_history,
                   f"{eid}: multi-bounce history must validate motion, frame/epoch, depth and normal at the hit")
-            check("EFX_SSGI_CrossEffectBounce > 0.0" in src
-                  and "EFX_SSGI_MultiBounce" not in src.split("if (EFX_SSGI_CrossEffectBounce > 0.0", 1)[1].split("\n                    }", 1)[0],
+            check("const bool giReflectionBusFresh = EFX_SSGI_CrossEffectBounce > 0.0" in src
+                  and "EFX_SSGI_MultiBounce" not in src.split("if (giReflectionBusFresh)", 1)[1].split("\n                    }", 1)[0],
                   f"{eid}: Cross-Effect Bounce must not depend on the Multi-Bounce switch")
+            check("0.99999" not in src
+                  and src.count("EFX_RT_SKY_Z") >= 14,
+                  f"{eid}: one shared sky cutoff must classify receivers, history, bounce neighbours and USRR validity")
+            check("accum += EFX_SSGI_ApplyColorBleed(skyRadiance, EFX_SSGI_ColorBleed)" in src
+                  and "secondaryRadiance = EFX_SSGI_ApplyColorBleed(" in src,
+                  f"{eid}: sky fill must take the same Color Bleed as hit radiance")
+            check(src.count("+ EFX_SSGI_DepthBias, 1.0e-3)") == 1
+                  and "+ EFX_SSGI_DepthBias,\n                            1.0e-3);" in src
+                  and "/ max(rtFalloff, 1.0e-3);" in src,
+                  f"{eid}: Depth Bias and Depth Falloff must reach the ray-traced hit band and bounce tolerance")
+            check("|| EFX_SSGI_BrightnessAdaptive > 0.0 || !rtEnableResolved)" in src
+                  and "rtSteps = max(min(4, rtSteps), 1 + (int)ceil(rtBrightScale * (float)(rtSteps - 1)));" in src,
+                  f"{eid}: Brightness Adaptive must scale the ray-traced step budget and the source fetch must stay lazy")
+            check("if (EFX_SSGI_GatherJitter > 0.0)\n            ringJitter = frac(ringJitter" in src,
+                  f"{eid}: Gather Temporal Jitter must advance the emitter-gather ring phase")
             gi_color_bleed_body = " ".join((_function_body_text(src, "EFX_SSGI_ApplyColorBleed") or "").split())
             check("float3 EFX_SSGI_ApplyColorBleed(float3 radiance, float amount)" in src
                   and "return lerp(luminance.xxx, nonnegative, saturate(amount));" in gi_color_bleed_body

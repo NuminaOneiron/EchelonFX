@@ -426,7 +426,6 @@
                 "Gather Softness",
                 "Gather Lighting Adaptation",
                 "Color Bleed",
-                "Soft Knee",
                 "Diffuse Gain",
                 "Diffuse Bounce"
               ]
@@ -445,7 +444,8 @@
                 "HDR Curve Gamma",
                 "HDR Chroma Preservation",
                 "Brightness Adaptive",
-                "Bright Source Threshold"
+                "Bright Source Threshold",
+                "Soft Knee"
               ]
             }
           ]
