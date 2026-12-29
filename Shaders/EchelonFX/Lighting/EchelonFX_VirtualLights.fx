@@ -3467,13 +3467,21 @@ void EFX_VL_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                           out float4 contributionOut : SV_Target0,
                           out float2 normalOut : SV_Target1)
 {
+    // The layer feeds Framework reservoir reuse only: without an active
+    // framework no pass reads it, so the composite is not recomputed here.
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
+    if (!frameworkActive)
+    {
+        contributionOut = 0.0.xxxx;
+        normalOut = float2(2.0, 2.0);
+        return;
+    }
     float4 finalEffect;
     float centerDepth;
     EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth);
     const float4 source = EFX_SampleColor(uv);
     const float3 contribution = finalEffect.rgb - source.rgb;
-    const float4 fw0 = EFX_Kernel_Texel(0);
-    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_VL_Debug, frameworkActive, (int)fw2.a);
     // Local CA is part of the region-masked fringe. Reuse would carry that

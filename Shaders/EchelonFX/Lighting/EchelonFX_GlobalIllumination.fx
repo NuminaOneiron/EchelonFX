@@ -3389,11 +3389,15 @@ float2 EFX_SSGI_USRRNormalPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
 // should not be folded into reusable radiance; diagnostics are excluded too.
 float4 EFX_SSGI_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
+    // The layer feeds Framework reservoir reuse only: without an active
+    // framework no pass reads it, so the composite is not recomputed here.
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
+    if (!frameworkActive)
+        return 0.0.xxxx;
     const float4 finalEffect = EFX_SSGI_CompositePS(pos, uv);
     const float4 source = EFX_SampleColor(uv);
     const float3 contribution = finalEffect.rgb - source.rgb;
-    const float4 fw0 = EFX_Kernel_Texel(0);
-    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
     int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
     // Screenshot guard (the suite contract): while ReShade captures a

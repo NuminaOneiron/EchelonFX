@@ -3402,12 +3402,20 @@ void EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                          out float4 layerOut : SV_Target0,
                          out float2 normalOut : SV_Target1)
 {
+    // The layer feeds Framework reservoir reuse only: without an active
+    // framework no pass reads it, so the composite is not recomputed here.
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
+    if (!frameworkActive)
+    {
+        layerOut = 0.0.xxxx;
+        normalOut = float2(2.0, 2.0);
+        return;
+    }
     float4 finalEffect;
     EFX_AO_CompositeBody(pos, uv, finalEffect);
     const float4 source = EFX_SampleColor(uv);
     const float3 contribution = finalEffect.rgb - source.rgb;
-    const float4 fw0 = EFX_Kernel_Texel(0);
-    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, frameworkActive, (int)fw2.a);
     const bool localGrainActive = EFX_AO_OverrideGrain
@@ -3659,10 +3667,19 @@ void EFX_AO_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
     const float4 settings0 = frameworkActive ? EFX_Kernel_Texel(13) : 0.0.xxxx;
-    const float depth = EFX_SampleDepth(uv);
     const bool useNormalValidation = settings0.x > 0.5
         && (settings0.y > 0.0 || settings0.z > 0.0);
-    float3 receiverNormal = useNormalValidation ? EFX_AO_USRRNormalAt(uv) : 0.0.xxx;
+    // Lazy fetches: the normal is read only while normal validation is on,
+    // and the depth only for a texel that can become a history record
+    // (HLSL && does not short-circuit, so the gate is an explicit branch).
+    float depth = 0.0;
+    float3 receiverNormal = 0.0.xxx;
+    [branch] if (useNormalValidation)
+    {
+        receiverNormal = EFX_AO_USRRNormalAt(uv);
+        [branch] if (frameworkActive && current.a > 0.0 && state.a > 0.0 && weight > 0.0)
+            depth = EFX_SampleDepth(uv);
+    }
     // Do not retain a depth-only record: otherwise enabling reuse later
     // could accept this tagged history without a valid surface normal.
     const bool valid = EFX_AO_FrameCount > 0 && frameworkActive && settings0.x > 0.5

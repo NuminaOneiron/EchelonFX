@@ -4631,11 +4631,15 @@ float3 EFX_SSR_USRRNormalAt(float2 uv, out float2 hitUV)
 
 float4 EFX_SSR_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
+    // The layer feeds Framework reservoir reuse only: without an active
+    // framework no pass reads it, so the composite is not recomputed here.
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
+    if (!frameworkActive)
+        return 0.0.xxxx;
     const float4 finalEffect = EFX_SSR_CompositeBody(pos, uv);
     const float4 source = EFX_SampleColor(uv);
     const float3 contribution = finalEffect.rgb - source.rgb;
-    const float4 fw0 = EFX_Kernel_Texel(0);
-    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_SSR_DebugMode(frameworkActive, fw2);
     const bool localGrainActive = EFX_SSR_OverrideGrain

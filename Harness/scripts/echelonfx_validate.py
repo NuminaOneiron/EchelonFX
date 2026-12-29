@@ -5717,6 +5717,18 @@ def validate(root: Path) -> dict[str, Any]:
                           and "pass VLUSRRNormal" not in src
                           and "float2 EFX_VL_USRRNormalPS(" not in src,
                           "Virtual Lights: publish contribution and receiver normals in one MRT pass; reconstruct normals only for valid reservoir contributors")
+            usrr_layer_gates = {
+                "EchelonFX_AmbientOcclusion": ("EFX_AO_USRRLayerPS", "EFX_AO_CompositeBody(pos, uv, finalEffect);"),
+                "EchelonFX_GlobalIllumination": ("EFX_SSGI_USRRLayerPS", "EFX_SSGI_CompositePS(pos, uv);"),
+                "EchelonFX_Reflections": ("EFX_SSR_USRRLayerPS", "EFX_SSR_CompositeBody(pos, uv);"),
+                "EchelonFX_VirtualLights": ("EFX_VL_USRRLayerPS", "EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth);"),
+            }
+            if eid in usrr_layer_gates:
+                layer_fn, composite_call = usrr_layer_gates[eid]
+                layer_body = _function_body_text(src, layer_fn) or ""
+                gate_at = layer_body.find("if (!frameworkActive)")
+                check(gate_at >= 0 and gate_at < layer_body.find(composite_call),
+                      f"{eid}: the reservoir layer pass must return before recomputing the composite while the framework is inactive")
             if isinstance(src, str) and eid == "EchelonFX_Reflections":
                 check(src.find('#include "../Core/EchelonFX_RayTracingAOBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingReflections.fxh"')
                       and src.find('#include "../Core/EchelonFX_RayTracingSceneBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingReflections.fxh"'),
