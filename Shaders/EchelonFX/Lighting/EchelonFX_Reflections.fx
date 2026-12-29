@@ -1976,6 +1976,22 @@ EFX_SSR_TraceResult EFX_SSR_TraceStochastic(EFX_SSR_TraceSetup s, float2 noise)
     return result;
 }
 
+// Normalize roughness-jittered surface normals without allowing a
+// degenerate perturbation to inject NaNs into any reflection marcher. For all
+// non-degenerate inputs this is the same vector normalization as normalize();
+// the original surface normal is the deterministic fallback at grazing angles.
+float3 EFX_SSR_NormalizeJitterNormal(float3 candidate, float3 surfaceNormal)
+{
+    const float candidateLengthSq = dot(candidate, candidate);
+    if (candidateLengthSq > EFX_EPSILON)
+        return candidate * rsqrt(candidateLengthSq);
+
+    const float fallbackLengthSq = dot(surfaceNormal, surfaceNormal);
+    return fallbackLengthSq > EFX_EPSILON
+        ? surfaceNormal * rsqrt(fallbackLengthSq)
+        : float3(0.0, 0.0, 1.0);
+}
+
 // ===========================================================================
 // Implementation 1 - Adaptive Thickness SSR.
 // Reference: the adaptive-thickness reference's PS_TraceRays + its RT_TraceRay (linear
@@ -1996,7 +2012,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceAdaptiveThickness(EFX_SSR_TraceSetup s, float2 
     if (dot(mirrorDir, mirrorDir) < SSR_MIRROR_VALID_EPSILON) return result;
 
     // REFERENCE: EnableRayJitter -> blue-noise jitter of the reflection normal.
-    float3 jitterN = normalize(s.normal + float3((noise * 2.0 - 1.0) * (s.roughness * s.scatterScale * SSR_ADAPTIVE_JITTER_SCALE), 0.0));
+    float3 jitterN = EFX_SSR_NormalizeJitterNormal(
+        s.normal + float3((noise * 2.0 - 1.0) * (s.roughness * s.scatterScale * SSR_ADAPTIVE_JITTER_SCALE), 0.0),
+        s.normal);
     float3 rayDir = reflect(-s.viewDir, jitterN);
     if (dot(rayDir, s.normal) < 0.0) rayDir = mirrorDir;
 
@@ -2163,7 +2181,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
     // the control is functional here too (bounded so it cannot reverse the ray).
     if (s.roughness > 0.0)
     {
-        float3 jitterN = normalize(s.normal + float3((noise * 2.0 - 1.0) * (s.roughness * s.scatterScale * SSR_LINEAR_JITTER_SCALE), 0.0));
+        float3 jitterN = EFX_SSR_NormalizeJitterNormal(
+            s.normal + float3((noise * 2.0 - 1.0) * (s.roughness * s.scatterScale * SSR_LINEAR_JITTER_SCALE), 0.0),
+            s.normal);
         float3 jitterDir = reflect(eyedir, jitterN);
         if (dot(jitterDir, s.normal) > 0.0 && jitterDir.z > 0.0) reflectDir = jitterDir;
     }
@@ -2775,7 +2795,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
     // Compensated at the setup: the shipped default is the pure mirror.
     if (s.roughness > 0.0)
     {
-        float3 jitterN = normalize(N + float3((noise * 2.0 - 1.0) * (s.roughness * s.scatterScale * SSR_CONSERVATIVE_JITTER_SCALE), 0.0));
+        float3 jitterN = EFX_SSR_NormalizeJitterNormal(
+            N + float3((noise * 2.0 - 1.0) * (s.roughness * s.scatterScale * SSR_CONSERVATIVE_JITTER_SCALE), 0.0),
+            N);
         float3 jitterVec = reflect(refWp, jitterN);
         if (dot(jitterVec, N) > 0.0 && jitterVec.z > 0.0) rayDir = normalize(jitterVec);
     }
