@@ -2060,12 +2060,12 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src,
 
 float4 EFX_Fog_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    // The layer feeds Framework reservoir reuse only: without an active
-    // framework no pass reads it, so the composite is not recomputed here.
+    // The final composite always consumes Current.rgb, even when the
+    // Framework control block is absent. Keep building the current-frame
+    // contribution from the Kernel's local fallback settings; the alpha
+    // channel below only marks it eligible for Framework reservoir reuse.
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
-    if (!frameworkActive)
-        return 0.0.xxxx;
     const float4 source = EFX_SampleColor(uv);
     float4 physicalLayer;
     const float4 finalEffect = EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer);
@@ -2082,7 +2082,7 @@ float4 EFX_Fog_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // an artistic blend would transplant a delta that depends on a different
     // source pixel. Keep the current composite, but make it ineligible for
     // temporal/spatial reservoir reuse unless the resolved blend is Normal.
-    const float valid = (debugMode == 0 && !localPostProcess && blendMode == 0
+    const float valid = (frameworkActive && debugMode == 0 && !localPostProcess && blendMode == 0
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
     return float4(contribution, valid);
 }

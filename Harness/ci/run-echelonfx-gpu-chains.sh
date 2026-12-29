@@ -72,23 +72,40 @@ run_chain() {
   local report="$4"
   shift 4
   local -a uniform_args=("$@")
-  local estimator_pass
+  local -a nonblack_passes=()
   case "$effect" in
     EchelonFX_AmbientOcclusion.fx)
-      estimator_pass=8
+      # pass 8 is the AO estimate; pass 9 is its current-frame composite layer.
+      nonblack_passes+=(--require-nonblack-pass 8 --require-nonblack-pass 9)
       uniform_args+=(--uniform "EFX_AO_DepthAvailable=true")
       ;;
     EchelonFX_GlobalIllumination.fx)
-      estimator_pass=4
+      # pass 4 is the GI estimate; pass 6 is the current-frame composite layer.
+      nonblack_passes+=(--require-nonblack-pass 4 --require-nonblack-pass 6)
       uniform_args+=(--uniform "EFX_SSGI_DepthAvailable=true")
       ;;
     EchelonFX_Reflections.fx)
-      estimator_pass=8
+      # pass 8 is the reflection estimate; pass 11 is its current-frame composite layer.
+      nonblack_passes+=(--require-nonblack-pass 8 --require-nonblack-pass 11)
       uniform_args+=(--uniform "EFX_SSR_DepthAvailable=true")
       ;;
+    EchelonFX_VolumetricFog.fx)
+      nonblack_passes+=(--require-nonblack-pass 2)
+      uniform_args+=(--uniform "EFX_Fog_DepthAvailable=true")
+      ;;
     EchelonFX_VolumetricDust.fx)
-      estimator_pass=2
+      nonblack_passes+=(--require-nonblack-pass 2)
       uniform_args+=(--uniform "EFX_Dust_DepthAvailable=true")
+      ;;
+    EchelonFX_VirtualLights.fx)
+      nonblack_passes+=(--require-nonblack-pass 4)
+      uniform_args+=(
+        --uniform "EFX_VL_DepthAvailable=true"
+        --uniform "EFX_VL_Enable=true"
+        --uniform "EFX_VL_Light1Enable=true"
+        --uniform "EFX_VL_Light1Intensity=1.0"
+        --uniform "EFX_VL_Light1Size=0.1"
+      )
       ;;
     *) echo "error: no active-estimator pass is defined for $effect" >&2; return 2 ;;
   esac
@@ -105,12 +122,17 @@ run_chain() {
   "$PYTHON_BIN" "$VERIFIER" "$report" \
     --effect "$effect" --technique "$technique" \
     --expected-passes "$expected_passes" \
-    --require-nonblack-pass "$estimator_pass"
+    "${nonblack_passes[@]}"
 }
 
 # The run_chain helper enables each effect's hidden depth-ready source
 # uniform, so its deterministic synthetic depth texture exercises the live
-# AO, GI, reflection and Dust estimator paths in the default profile/sweeps.
+# AO, GI, reflection, Fog, Dust and Virtual Lights contribution paths.
+# These single-effect runs intentionally leave the Framework publisher out
+# of the chain. Each consumer must still render its current-frame contribution
+# from Kernel fallback values; only the reservoir-valid alpha/history is gated
+# on a live Framework publisher. The required non-black layer checks protect
+# that Framework-off fallback as well as the primary estimator outputs.
 run_chain \
   "EchelonFX_AmbientOcclusion.fx" "EchelonFX_AmbientOcclusion" 14 \
   "$REPORT_DIR/runtime-gpu-chain-ao.json" || failures=$((failures + 1))
@@ -121,8 +143,14 @@ run_chain \
   "EchelonFX_Reflections.fx" "EchelonFX_Reflections" 16 \
   "$REPORT_DIR/runtime-gpu-chain-reflections.json" || failures=$((failures + 1))
 run_chain \
+  "EchelonFX_VolumetricFog.fx" "EchelonFX_VolumetricFog" 6 \
+  "$REPORT_DIR/runtime-gpu-chain-fog.json" || failures=$((failures + 1))
+run_chain \
   "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
   "$REPORT_DIR/runtime-gpu-chain-dust.json" || failures=$((failures + 1))
+run_chain \
+  "EchelonFX_VirtualLights.fx" "EchelonFX_VirtualLights" 8 \
+  "$REPORT_DIR/runtime-gpu-chain-virtual-lights.json" || failures=$((failures + 1))
 
 # Optional full primary-estimator selector sweep for local hardware profiling.
 # The default CI path intentionally runs only the shipped presets above.

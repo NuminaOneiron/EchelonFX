@@ -167,7 +167,7 @@ def self_test() -> int:
                 "technique": "EchelonFX_AmbientOcclusion",
                 "pass": "pass1",
                 "verdict": "FLAG_BLACK",
-                "detail": "valid black output",
+                "detail": "Framework-only reservoir scratch; black is expected without the Framework publisher",
                 "chainedInputs": ["Mip0"],
                 "missingChainedInputs": [],
                 "producedTargets": ["Mip1"],
@@ -177,7 +177,15 @@ def self_test() -> int:
             },
         ],
     }
-    errors = validate_report(fixture, "EchelonFX_AmbientOcclusion.fx", "EchelonFX_AmbientOcclusion", 2)
+    # The first pass is a required visible estimate; the second is a
+    # Framework-only scratch pass that must remain valid when black.
+    errors = validate_report(
+        fixture,
+        "EchelonFX_AmbientOcclusion.fx",
+        "EchelonFX_AmbientOcclusion",
+        2,
+        required_nonblack_passes={0},
+    )
     if errors:
         print("self-test FAIL: valid chain fixture rejected: " + "; ".join(errors))
         return 1

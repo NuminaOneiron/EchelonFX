@@ -3410,12 +3410,12 @@ float2 EFX_SSGI_USRRNormalPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
 // should not be folded into reusable radiance; diagnostics are excluded too.
 float4 EFX_SSGI_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    // The layer feeds Framework reservoir reuse only: without an active
-    // framework no pass reads it, so the composite is not recomputed here.
+    // The final composite always consumes Current.rgb, even when the
+    // Framework control block is absent. Keep building the current-frame
+    // contribution from the Kernel's local fallback settings; the alpha
+    // channel below only marks it eligible for Framework reservoir reuse.
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
-    if (!frameworkActive)
-        return 0.0.xxxx;
     const float4 finalEffect = EFX_SSGI_CompositePS(pos, uv);
     const float4 source = EFX_SampleColor(uv);
     const float3 contribution = finalEffect.rgb - source.rgb;
@@ -3434,7 +3434,7 @@ float4 EFX_SSGI_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
         && ((EFX_SSGI_DebandMode > 0 && EFX_SSGI_DebandStrength > 0.0)
             || (EFX_SSGI_DitherMode > 0 && EFX_SSGI_DitherStrength > 0.0));
     const bool localPostProcess = localGrainActive || localDDActive;
-    const float valid = (debugMode == 0 && !localPostProcess
+    const float valid = (frameworkActive && debugMode == 0 && !localPostProcess
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
     return float4(contribution, valid);
 }

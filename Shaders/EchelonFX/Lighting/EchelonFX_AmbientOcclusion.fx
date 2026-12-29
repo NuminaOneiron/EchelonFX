@@ -3402,16 +3402,12 @@ void EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                          out float4 layerOut : SV_Target0,
                          out float2 normalOut : SV_Target1)
 {
-    // The layer feeds Framework reservoir reuse only: without an active
-    // framework no pass reads it, so the composite is not recomputed here.
+    // The final composite always consumes Current.rgb, even when the
+    // Framework control block is absent. Keep building the current-frame
+    // contribution from the Kernel's local fallback settings; the alpha
+    // channel below only marks it eligible for Framework reservoir reuse.
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
-    if (!frameworkActive)
-    {
-        layerOut = 0.0.xxxx;
-        normalOut = float2(2.0, 2.0);
-        return;
-    }
     float4 finalEffect;
     EFX_AO_CompositeBody(pos, uv, finalEffect);
     const float4 source = EFX_SampleColor(uv);
@@ -3424,7 +3420,7 @@ void EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         && ((EFX_AO_DebandMode > 0 && EFX_AO_DebandStrength > 0.0)
             || (EFX_AO_DitherMode > 0 && EFX_AO_DitherStrength > 0.0));
     const bool localPostProcess = localGrainActive || localDDActive;
-    const float valid = (debugMode == 0 && !localPostProcess
+    const float valid = (frameworkActive && debugMode == 0 && !localPostProcess
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
     layerOut = float4(contribution, valid);
     normalOut = float2(2.0, 2.0);
