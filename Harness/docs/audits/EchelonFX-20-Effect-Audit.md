@@ -135,4 +135,46 @@ The Framework-off contribution fix covers all six reservoir consumers: AO, GI, R
 - Direct includes: `EchelonFX_Kernel.fxh`, `EchelonFX_QualityScaling.fxh`, `EchelonFX_FilmGrain.fxh`, `EchelonFX_GatherKernels.fxh`.
 
 The Detail family shares the Kernel, quality scaling and film-grain integration. Local Contrast and Sharpening use the common Detail Analysis service; Clarity uses shared gather kernels. The Relief shader has no extra detail-analysis/gather include, keeping its specialized relief path independent.
+## Pass 5/5 — Reconstruction Effects
+
+### Spatial AA
+
+- Implementation order: Luma Edge AA → Color Edge AA → Soft Spatial AA → Directional 8-Tap Resolve → SMAA-Style Edge Detect.
+- Quality selector: Performance / Balanced / Quality / Ultra / Global.
+- Direct include: `EchelonFX_Kernel.fxh`.
+
+### Temporal Stabilization
+
+- No `Implementation` selector is declared; the effect is a single temporal resolve pipeline with configurable history/motion validation and stabilization.
+- Quality selector: Performance / Balanced / Quality / Ultra / Global.
+- Direct includes: `EchelonFX_Kernel.fxh`, `EchelonFX_DepthUsable.fxh`, `EchelonFX_Neighborhood.fxh`, `EchelonFX_Motion.fxh`, `EchelonFX_RayTracingTemporal.fxh`.
+
+### Spatial Denoiser
+
+- Implementation order: Cross-Bilateral 5-Tap → Atrous-Inspired 9-Tap → Impulse / Firefly Clamp → Variance-Guided Adaptive Filter.
+- Quality selector: Performance / Balanced / Quality / Ultra / Global.
+- Direct includes: `EchelonFX_Kernel.fxh`, `EchelonFX_Neighborhood.fxh`.
+
+### Atrous Denoiser
+
+- Implementation order: Conservative 0.75/1.5/3 → Standard 1/2/4 → Wide 2/4/8.
+- Quality selector: Performance / Balanced / Quality / Ultra / Global.
+- Direct includes: `EchelonFX_Kernel.fxh`, `EchelonFX_DepthUsable.fxh`, `EchelonFX_Neighborhood.fxh`.
+
+The Reconstruction family uses the shared Kernel, Neighborhood moments/filter helpers, usable-depth contract and Motion validity/temporal helpers. The temporal resolve is the only member without an Implementation selector; its control surface selects quality and history/motion policies instead.
+
+## Cross-cutting findings and validation evidence
+
+- All 20 requested effect sources declare one production technique, and the shared Framework is reviewed as an additional dependency root.
+- Direct includes are resolved from the checked-out tree; their recursive shared dependencies converge on the Kernel/Common/Platform, ReShade, Motion, Camera Projection, ray-tracing and reservoir services. The deep-validation dependency gate passed on the effect-source baseline.
+- Every declared Quality selector uses the same five ordered entries: Performance, Balanced, Quality, Ultra, Global. The Implementation selector lists above progress from lower-cost/basic methods to increasingly specialized/advanced methods; effects without an Implementation selector are not given a synthetic one.
+- The source audit and selector/quality compile sweep are separate checks: a successful compile permutation proves a supported configuration compiles, while the source-contract audit checks settings wiring, shared-control consumption, numerical constraints, resource contracts and UI metadata.
+- The Framework-off current-contribution defect was corrected for AO, GI, Reflections, Virtual Lights, Volumetric Fog and Volumetric Dust. The final composite continues to use the current-frame contribution without a Framework publisher; reservoir reuse remains gated by Framework activity and contribution validity.
+- The non-zero current-contribution GPU check is distinct from the perceptual non-black check. The contribution texture may legitimately have a small mean delta on the synthetic scene; explicit non-zero checks require a finite mean signal of at least (10^{-6}), while the principal estimator/final composite outputs retain the non-black gate.
+- No blanket shader rewrites were made where the static/source-contract audit did not expose a defect. Enhancements remain opt-in or rely on existing neutral defaults; performance/resource changes must retain the zero/default no-op contract.
+
+Completed CI evidence before the final Harness-backup and GPU-verifier amendments:
+- Deep validation run `52599008640` on the effect-source baseline completed successfully, including integrated compile/regression/stress, resource budget, cross-effect texture collision, source-contract and architecture audits.
+- Shader-harness run `52599008682` confirmed the six isolated Vulkan chains execute with valid pass-to-pass bindings; its only failure was the overly strict black heuristic on low-amplitude AO/Dust contribution targets. The verifier now has a separate mean-signal assertion for those two targets, and the final composite/non-black requirements remain active.
+- Newer runs are required to validate the modified Harness backup implementation, this non-zero contribution verifier and the final branch snapshot. Their results are recorded in GitHub Actions and are not assumed to pass until completed.
 
