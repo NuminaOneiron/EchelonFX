@@ -308,9 +308,12 @@ uniform float EFX_Fog_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "illuminate the fog more strongly. This response is visibly\n"
         "used only while Color Scattering is above 0 and either\n"
         "Scattering Intensity is above 0, or the Scattered Fog\n"
-        "model has both Glow Gain and Visibility above 0. 0.65 is\n"
+        "model has both Glow Gain and Visibility above 0. The\n"
+        "threshold is compared against tone-mapped luminance,\n"
+        "which stays below 1 (SDR content tops out near 0.5), so\n"
+        "values above 0.5 respond to HDR content only. 0.35 is\n"
         "the balanced default.\n"
-        ""; > = 0.65;
+        ""; > = 0.35;
 uniform float EFX_Fog_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
         "How strongly the base fog-light response varies with scene\n"
         "brightness. At 0 the response is uniform; at 1.0 the fog\n"
@@ -640,7 +643,9 @@ uniform bool EFX_Fog_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggl
         "path-traced fog layer (selected below) regardless of the\n"
         "global Enable Ray Tracing toggle in 'EchelonFX |\n"
         "Framework'. The override is the enable: there is no\n"
-        "separate local Enable Ray Tracing toggle.\n"
+        "separate local Enable Ray Tracing toggle. Path-Traced\n"
+        "Lighting Strength must also be above 0 for the layer\n"
+        "to contribute.\n"
         "";  ui_category_closed = 1;> = false;
 uniform int EFX_Fog_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Screen-Space Path March\0Exponential-Stride Path March\0Long-Range Scatter Rays\0Hybrid Screen-Space + Volumetric\0Volumetric Path Tracing\0"; ui_tooltip =
         "Selects the fog-lighting estimator from simpler to more\n"
@@ -760,7 +765,7 @@ uniform float EFX_Fog_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "Frame budget (milliseconds) at which the frame-time guard\n"
         "starts reducing the Scattered Fog sample count and the Ray\n"
         "Tracing path-march budgets; requires the Frame-Time Guard\n"
-        "policy (through the override, or the framework's policy\n"
+        "or Hybrid Adaptive policy (through the override, or the\n"
         "selecting this effect).\n"
         ""; > = 16.7;
 uniform float EFX_Fog_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
@@ -1653,6 +1658,11 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // Path-traced radiance remains an independent additive layer (matching
     // Volumetric Dust); it is not folded into the base fog-scattering
     // response, which would make it depend on two unrelated sets of controls.
+    // The shaped fog light feeds only the scattering tint below, which is a
+    // no-op at Color Scattering 0 (the shipped default); the whole chain is
+    // skipped there (bit-identical: the tint returns the color unchanged).
+    if (EFX_Fog_ColorScattering > 0.0)
+    {
     fogLight *= fogLightResponse;
     fogLight *= max(EFX_Fog_Scattering, 0.0);
     // Atmospheric Perspective (the Volumetric Dust principles): the fog's
@@ -1672,6 +1682,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // default (the core returns the response unchanged when anisotropy is
 
     fogLight = EFX_VCore_HGLightResponse(lumaC, fogLight, EFX_Fog_Anisotropy);
+    }
 
     float3 fogColor = EFX_Fog_ResolveColor(uv, src.rgb);
     // Ambient environmental coloration (the centralized shared source): a
@@ -1712,7 +1723,11 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // intensity shaping above. Skipped entirely at 0 (the default,
     // bit-identical).
     fogColor = EFX_VCore_AtmosphericTint(fogColor, fogDepth, EFX_Fog_AtmosphericTint);
-    fogColor = EFX_VCore_ScatteringTint(fogColor, fogLight, EFX_Fog_ColorScattering);
+    // The tint core replaces the fog's luminance with the light scalar, so the
+    // scalar is the fog's own luminance plus the in-scattered scene light:
+    // neutral (bit-identical) at Scattering Intensity 0 instead of collapsing
+    // the fog toward black, and the scene-luminance adaptation above it.
+    fogColor = EFX_VCore_ScatteringTint(fogColor, EFX_Luma(fogColor) + fogLight, EFX_Fog_ColorScattering);
     // Scattered model adds its diffused scene light on top, so bright sources
     // genuinely glow through the haze.
     if (EFX_Fog_Implementation == 3)

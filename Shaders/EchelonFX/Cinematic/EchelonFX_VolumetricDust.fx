@@ -247,8 +247,9 @@ uniform float EFX_Dust_Haze_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category
         "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
         "Tangent combines flow with a local depth-derived normal. 0\n"
         "bypasses movement, refinement and mouse/motion sampling.\n"
-        "0 also suspends radiance-reservoir temporal reuse for this\n"
-        "element (the history is still stored).\n"
+        "Setting both elements' Camera Movement Response to 0\n"
+        "suspends radiance-reservoir temporal reuse (the history\n"
+        "is still stored).\n"
         ""; > = 1.0;
 
 uniform int EFX_Dust_Haze_NoiseHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Noise Field"; ui_tooltip =
@@ -296,8 +297,10 @@ uniform float EFX_Dust_Haze_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "The scene luminance threshold that illuminates the haze:\n"
         "scene pixels brighter than this threshold light the haze\n"
         "up (the brightness gate that concentrates the haze around\n"
-        "light shafts).\n"
-        ""; > = 0.65;
+        "light shafts). The threshold is compared against tone-mapped\n"
+        "luminance, which stays below 1 (SDR content tops out near\n"
+        "0.5).\n"
+        ""; > = 0.35;
 
 uniform float EFX_Dust_Haze_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
         "How strongly the haze responds to scene brightness. At 0\n"
@@ -330,8 +333,8 @@ uniform float EFX_Dust_Haze_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "haze's light response. Positive values produce\n"
         "forward-scattering; negative values back-scattering; 0 =\n"
         "isotropic. The Ray Tracing layer's phase-shaped\n"
-        "implementations fold the average of both elements'\n"
-        "asymmetries into their phase response.\n"
+        "implementations fold both elements' asymmetries into\n"
+        "their phase response, weighted by deployed strength.\n"
         ""; > = 0.0;
 
 uniform float EFX_Dust_Haze_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Visibility"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
@@ -453,8 +456,9 @@ uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category
         "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
         "Tangent combines flow with a local depth-derived normal. 0\n"
         "bypasses movement, refinement and mouse/motion sampling.\n"
-        "0 also suspends radiance-reservoir temporal reuse for this\n"
-        "element (the history is still stored).\n"
+        "Setting both elements' Camera Movement Response to 0\n"
+        "suspends radiance-reservoir temporal reuse (the history\n"
+        "is still stored).\n"
         ""; > = 1.0;
 
 uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
@@ -520,7 +524,8 @@ uniform float EFX_Dust_Mote_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
 uniform float EFX_Dust_Mote_RadiusMin < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Radius Min"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The minimum per-mote radius (as a fraction of the cell):\n"
         "the base radius every mote's per-cell variation builds\n"
-        "from.\n"
+        "from. The final radius is clamped to 0.08-0.48 of the\n"
+        "cell.\n"
         ""; > = 0.22;
 uniform float EFX_Dust_Mote_RadiusVar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Radius Variation"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The per-mote radius variation range (added on top of the\n"
@@ -616,10 +621,13 @@ uniform float EFX_Dust_Mote_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 
 uniform float EFX_Dust_Mote_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The scene luminance threshold that illuminates the motes:\n"
-        "brighter scene pixels increase particle scattering and\n"
-        "glint response. This affects lighting only; particle count\n"
+        "scene pixels brighter than this threshold increase\n"
+        "particle scattering (glints use their own Glint\n"
+        "Threshold). This affects lighting only; particle count\n"
         "and size remain independent of local screen brightness.\n"
-        ""; > = 0.65;
+        "The threshold is compared against tone-mapped luminance,\n"
+        "which stays below 1 (SDR content tops out near 0.5).\n"
+        ""; > = 0.35;
 
 uniform float EFX_Dust_Mote_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
         "How strongly the motes respond to scene brightness. At 0\n"
@@ -1053,7 +1061,7 @@ uniform int EFX_Dust_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_labe
 uniform float EFX_Dust_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
         "Frame budget (milliseconds) at which the frame-time guard\n"
         "starts reducing the Ray Tracing path-march budgets;\n"
-        "requires a non-fixed sampling policy (through the\n"
+        "requires the Frame-Time Guard or Hybrid Adaptive policy\n"
         "override, or the framework's policy selecting this\n"
         "effect).\n"
         ""; > = 16.7;
@@ -2256,10 +2264,14 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         // advanced Gather Radius disk.
         const float gatherRadiusPx = max(EFX_Dust_RTGatherRadius, 0.0);
         const float2 pxPT = ReShade::PixelSize;
-        // The RT phase-shaped implementations fold the average of the two
-        // elements' anisotropies into their phase response (the shared layer
-        // illuminates both systems).
-        const float rtAnisotropy = 0.5 * (EFX_Dust_Haze_Anisotropy + EFX_Dust_Mote_Anisotropy);
+        // The RT phase-shaped implementations fold both elements'
+        // anisotropies into their phase response (the shared layer
+        // illuminates both systems), weighted by each element's deployed
+        // strength so an undeployed element's slider cannot steer the phase.
+        const float rtAnisoWeight = hazeStrength + moteStrength;
+        const float rtAnisotropy = (rtAnisoWeight > EFX_EPSILON)
+            ? (hazeStrength * EFX_Dust_Haze_Anisotropy + moteStrength * EFX_Dust_Mote_Anisotropy) / rtAnisoWeight
+            : 0.5 * (EFX_Dust_Haze_Anisotropy + EFX_Dust_Mote_Anisotropy);
         float3 lightSumPT = 0.0.xxx;
         float occlSumPT = 0.0;
         [loop]
