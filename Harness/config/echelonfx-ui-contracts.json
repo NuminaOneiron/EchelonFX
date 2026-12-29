@@ -683,7 +683,8 @@
               "title": "Reflections : Fresnel & Composite Response",
               "controls": [
                 "Reflection Exponent",
-                "Base Reflectivity (F0)"
+                "Base Reflectivity (F0)",
+                "Multi-Scatter Compensation"
               ]
             }
           ]

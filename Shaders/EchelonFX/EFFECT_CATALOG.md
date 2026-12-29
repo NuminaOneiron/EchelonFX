@@ -1904,6 +1904,7 @@ Complete rewrite hosting **six implementations** behind one shared settings cont
 ### Reflections : Fresnel & Composite Response
 - **`EFX_SSR_FresnelExponent`** *(float/slider)* — **Reflection Exponent**: Schlick angle-falloff exponent; 5 is the physical default (Glossy Blend retains its own roughness-lerped exponent).
 - **`EFX_SSR_F0`** *(float/slider)* — **Base Reflectivity (F0)**: normal-incidence reflectivity for the shared Schlick response; 0.04 is dielectric, 1.0 reproduces the Stochastic mirror setting.
+- **`EFX_SSR_MultiScatter`** *(float/slider)* — **Multi-Scatter Compensation**: restores the energy a single-scatter Fresnel term loses to repeated microfacet bounces (the Fdez-Aguera closed form) so rough and metallic surfaces keep their grazing-angle reflection brightness; 0 keeps the single-scatter Schlick term (default), 1 applies the full compensation. Range 0–1.
 
 ### Adaptive Sampling / Blending / Film Grain / Depth Buffer / Motion Vectors
 Standard shared-contract groups (Override toggles first). The Motion Vectors group carries the temporal-consumer contract (Motion Confidence, History Weight, History Clamp, Adaptive Feedback, Motion Decay, History Sharpening and Oklab Temporal Blend) consumed by the shared temporal-history resolve.

@@ -756,6 +756,17 @@ uniform float EFX_SSR_F0 < __UNIFORM_SLIDER_FLOAT1
         "represent different surface materials in one frame.\n"
         "";
 > = 0.04;
+uniform float EFX_SSR_MultiScatter < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Multi-Scatter Compensation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_tooltip =
+        "Restores the energy a single-scatter Fresnel term loses to\n"
+        "repeated microfacet bounces (the Fdez-Aguera multi-scatter\n"
+        "closed form), so rough and metallic surfaces keep their\n"
+        "reflection brightness at grazing angles instead of\n"
+        "dimming. 0 (the default) keeps the single-scatter Schlick\n"
+        "term; 1 applies the full compensation.\n"
+        "";
+> = 0.0;
 
 // ===========================================================================
 // Hidden source uniforms
@@ -4422,6 +4433,17 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
             // defined at maximum roughness and NdotV = 1:
             // pow(epsilon, 0) evaluates to 1 without producing NaN.
             float fresnel = f0 + (1.0 - f0) * pow(max(1.0 - NdotV, 1.0e-6), fresnelExponent);
+            // Opt-in multi-scatter compensation (Fdez-Aguera 2019): the
+            // single-scatter Schlick term drops the energy of repeated
+            // microfacet bounces. The closed form adds it back from the
+            // directionally averaged Fresnel; 0 skips the branch entirely.
+            if (EFX_SSR_MultiScatter > 0.0)
+            {
+                float fresnelAvg = f0 + (1.0 - f0) / 21.0;
+                float fresnelMS = (fresnelAvg * fresnelAvg * (1.0 - fresnel))
+                    / max(1.0 - fresnelAvg * (1.0 - fresnel), EFX_EPSILON);
+                fresnel = saturate(fresnel + fresnelMS * saturate(EFX_SSR_MultiScatter));
+            }
 
             // The layer is the reflection itself (unmasked radiance x Intensity x
             // the implementation's own depth fade); `fresnel` moves into the blend

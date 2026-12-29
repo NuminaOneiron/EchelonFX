@@ -2003,7 +2003,7 @@ def validate(root: Path) -> dict[str, Any]:
             "EFX_SSR_ConfidenceThreshold", "EFX_SSR_HitDistanceFade", "EFX_SSR_GeometryEdgeMask", "EFX_SSR_MotionFade",
         ],
         "Reflections : Fresnel & Composite Response": [
-            "EFX_SSR_FresnelExponent", "EFX_SSR_F0",
+            "EFX_SSR_FresnelExponent", "EFX_SSR_F0", "EFX_SSR_MultiScatter",
         ],
     }
     actual_reflection_groups = {"Primary": []}
@@ -4688,7 +4688,7 @@ def validate(root: Path) -> dict[str, Any]:
                       "Confidence Threshold", "Hit-Distance Confidence Fade", "Geometry Edge Masking", "Reflection Motion Fade"],
                   f"{eid}: hit validation must contain confidence, edge rejection and movement stability controls")
             check(reflection_map.get("Reflections : Fresnel & Composite Response") == [
-                      "Reflection Exponent", "Base Reflectivity (F0)"],
+                      "Reflection Exponent", "Base Reflectivity (F0)", "Multi-Scatter Compensation"],
                   f"{eid}: Fresnel controls must be separate from direct primary Strength and Intensity")
             check(all(len(controls) >= 2 for _title, controls in reflection_sections),
                   f"{eid}: Reflections must not contain single-control subgroups")
