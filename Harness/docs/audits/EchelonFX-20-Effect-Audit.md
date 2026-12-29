@@ -108,4 +108,31 @@ Color-family shared services use linear-HDR conversion, shared compositing, qual
 Lighting-family dependencies form a shared service graph: the ray-tracing scene/AO buses, camera projection, Oklab/specular helpers, adaptive and temporal sampling, motion validity, radiance reservoirs, and shared compositing. The GI SSIL activation gate is independent of the primary GI implementation/strength path; the AO directional-shadow activation gate is independent of the AO implementation/strength path.
 
 The Framework-off contribution fix covers all six reservoir consumers: AO, GI, Reflections, Virtual Lights, Volumetric Fog and Volumetric Dust. Their current-frame contribution passes now compute the local contribution even without the Framework publisher, while the contribution alpha remains ineligible for reservoir reuse. Their final composites start from the current contribution and only select reservoir history when the Framework is active and the stored contribution is valid.
+## Pass 4/5 — Detail Effects
+
+### Local Contrast
+
+- Implementation order: Local Contrast → Contrast-Adaptive Detail Clamp → Noise-Aware Detail Recovery → Amplitude-Gated Contrast → Edge-Protective Kuwahara → Adaptive Block-Range Normalization → Exposure-Fusion Contrast.
+- Quality selector: Performance / Balanced / Quality / Ultra / Global.
+- Direct includes: `EchelonFX_Kernel.fxh`, `EchelonFX_QualityScaling.fxh`, `EchelonFX_FilmGrain.fxh`, `EchelonFX_DetailAnalysis.fxh`.
+
+### Sharpening
+
+- Implementation order: High-Pass Residual → Adaptive Contrast → Edge-Adaptive Amplification → Weighted Neural-Style Residual → Directional Edge Sharpening → Multi-Scale Residual → Variable-Sigma (NVGFE) → Robust Contrast Adaptive (RCAS) → Laplacian-Inspired Detail Remap.
+- Quality selector: Performance / Balanced / Quality / Ultra / Global.
+- Direct includes: `EchelonFX_Kernel.fxh`, `EchelonFX_QualityScaling.fxh`, `EchelonFX_FilmGrain.fxh`, `EchelonFX_DetailAnalysis.fxh`.
+
+### Relief
+
+- Implementation order: Directional Emboss → Smart Emboss (Contrast-Weighted) → Color-Derived Relief → Depth-Gradient Relief → Parallax Height Relief.
+- Quality selector: Performance / Balanced / Quality / Ultra / Global.
+- Direct includes: `EchelonFX_Kernel.fxh`, `EchelonFX_QualityScaling.fxh`, `EchelonFX_FilmGrain.fxh`.
+
+### Clarity
+
+- Implementation order: Blend-Curve Clarity → Midtone-Keyed Gather → Octave Punch.
+- Quality selector: Performance / Balanced / Quality / Ultra / Global.
+- Direct includes: `EchelonFX_Kernel.fxh`, `EchelonFX_QualityScaling.fxh`, `EchelonFX_FilmGrain.fxh`, `EchelonFX_GatherKernels.fxh`.
+
+The Detail family shares the Kernel, quality scaling and film-grain integration. Local Contrast and Sharpening use the common Detail Analysis service; Clarity uses shared gather kernels. The Relief shader has no extra detail-analysis/gather include, keeping its specialized relief path independent.
 
