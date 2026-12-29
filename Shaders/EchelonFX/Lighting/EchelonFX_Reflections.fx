@@ -313,11 +313,11 @@ uniform int EFX_SSR_Resolution <
 > = 0;
 
 uniform float EFX_SSR_Strength < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
+    ui_category = "Reflections"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
         "Reflection blend strength (the composite opacity on the\n"
-        "reflection layer). 0 = neutral (skips all tracing). 1 = the\n"
-        "default blend; up to 2 for more pronounced reflections.\n"
+        "reflection layer). 0 = neutral (skips all tracing); 1 = the\n"
+        "full blend. Use Intensity for brighter reflections.\n"
         "";
 > = 1.0;
 
@@ -378,12 +378,14 @@ uniform int EFX_SSR_FieldOfViewAxis <
 uniform float EFX_SSR_CameraResponse < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
-        "Applies camera movement to the reflection trace origin in every\n"
-        "Positioning Space and scales motion-validated history when enabled.\n"
-        "View uses depth-derived cursor parallax; Receiver-Tangent adds local\n"
-        "depth-normal projection; Screen uses a display-plane shift; Motion-\n"
-        "Weighted uses confidence/speed-weighted Framework flow. 0 bypasses\n"
-        "movement and motion sampling. Normals are reconstructed from depth.\n"
+        "Applies camera movement to the reflection trace origin in\n"
+        "every Positioning Space and scales motion-validated history\n"
+        "when enabled. View uses depth-derived cursor parallax;\n"
+        "Receiver-Tangent adds local depth-normal projection;\n"
+        "Screen uses a display-plane shift; Motion-Weighted uses\n"
+        "confidence/speed-weighted Framework flow. 0 bypasses\n"
+        "movement and motion sampling. Normals are reconstructed\n"
+        "from depth.\n"
         "";
 > = 1.0;
 
@@ -509,7 +511,8 @@ uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
         "applies a light direction jitter, Exponential raises its\n"
         "stride jitter amount, Glossy Blend drives the\n"
         "mirror/hemisphere blend exponent, Hi-Z Conservative adds a\n"
-        "bounded lobe jitter.\n"
+        "bounded lobe jitter. Values below 0.1 trace a pure mirror\n"
+        "on Linear, Exponential, Adaptive Thickness and Hi-Z.\n"
         "";
 > = 0.1;
 
@@ -929,7 +932,8 @@ uniform float EFX_SSR_HistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Mot
         "resolve carries forward (the exponential-moving-average\n"
         "history weight ceiling), applied to all six\n"
         "implementations when the Framework publishes motion\n"
-        "vectors.\n"
+        "vectors. The effective ceiling drops to 0.5 whenever\n"
+        "the pixel's motion exceeds one pixel.\n"
         ""; > = 0.85;
 uniform int EFX_SSR_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0YCoCg Variance\0"; ui_tooltip =
         "Box shape of the store-time ghost clamp that confines the\n"
@@ -1047,6 +1051,17 @@ uniform int EFX_SSR_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_t
         "";
  ui_category_closed = 1;> = 0;
 
+// Resolved Debug View with the suite screenshot guard: while ReShade captures
+// a screenshot and the Framework is active, every diagnostic view (2 and
+// above) collapses to Normal for this frame. Every pass resolves its mode
+// through this helper so the estimator never stores view-6 intermediates (and
+// the stores never poison their histories) during a capture.
+int EFX_SSR_DebugMode(bool frameworkActive, float4 fw2)
+{
+    const int raw = EFX_Kernel_Debug(EFX_SSR_Debug, frameworkActive, (int)fw2.a);
+    return (raw >= 2 && frameworkActive && EFX_Kernel_Texel(9).w > 0.5) ? 0 : raw;
+}
+
 // ===========================================================================
 // Shared constants.
 // ===========================================================================
@@ -1133,7 +1148,7 @@ static const float SSR_ADAPTIVE_EDGE_MASK_FLOOR        = 0.001;  // smoothstep(0
 static const float SSR_ADAPTIVE_SKY_FALLBACK_DEPTH     = 1.2;    // depth * 1.2 + 0.012
 static const float SSR_ADAPTIVE_SKY_FALLBACK_BASE      = 0.012;
 static const float SSR_ADAPTIVE_SKY_FALLBACK_MAX       = 10.0;
-static const float SSR_ADAPTIVE_SKY_FALLBACK_TOP       = 0.2;    // smoothstep(0, 0.2, 1 - uv.y)
+static const float SSR_ADAPTIVE_SKY_FALLBACK_TOP       = 0.2;    // smoothstep(0, 0.2, uv.y): fade zone at the top of the frame
 static const float SSR_ADAPTIVE_SKY_FALLBACK_UPWARD    = 5.0;    // rayDir.y * 5
 static const float SSR_ADAPTIVE_DEGENERATE_EPSILON     = 1.0e-4; // dot(deltaUV, deltaUV) guard (verbatim: ||deltaUV|| < 0.01)
 static const float SSR_ADAPTIVE_GEO_MASK_LOW           = 0.05;   // smoothstep(0.05, EDGE_MASK_THRESHOLD, ..)
@@ -1143,7 +1158,6 @@ static const float SSR_LINEAR_STEP_SCALE           = 2.0;    // viewPos.z * 2.0
 static const float SSR_LINEAR_DEPTH_THICKNESS      = 0.01;   // DepthThickness
 static const float SSR_LINEAR_DEPTH_MIN            = 0.001;  // sampleDepth > 0.001
 static const float SSR_LINEAR_DEPTH_MAX            = 0.999;  // sampleDepth < 0.999
-static const float SSR_LINEAR_STEP_COUNT           = 32.0;   // the reference's 32-step march
 static const float SSR_LINEAR_JITTER_SCALE         = 0.1;    // shared-Roughness approximation
 static const float SSR_LINEAR_BAND_STRIDE_SCALE    = 1.5;    // minimum stride-consistent band width
 // ---- Exponential Trace SSR (the exponential-stride lineage) ---------------
@@ -2223,6 +2237,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
         prevPos = rayPos;
         rayPos += reflectDir * stepBase;
         float2 sampleUV = EFX_SSR_ViewSpaceToUV(rayPos, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
+        // The projected ray is a straight line (reflectDir.z > 0 is guaranteed
+        // upstream), so once it leaves the frame it can never re-enter or hit:
+        // stop marching instead of paying the remaining iterations.
         if (all(sampleUV >= 0.0) && all(sampleUV <= 1.0))
         {
             float sampleDepthRaw = EFX_SampleDepth(sampleUV);
@@ -2264,7 +2281,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
                     break;
                 }
             }
-        }
+        } else break;
     }
 
     result.radiance = hitColor;
@@ -2572,7 +2589,7 @@ void EFX_SSR_RTFPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSR_FrameCount);
-    const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    const int debugMode = EFX_SSR_DebugMode(EFX_FWActive, EFX_FW2);
     if (EFX_SSR_Implementation != 5) { rtfOut = 0.0.xxxx; hizOut = 1.0; return; }
     if ((EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0) && debugMode != 6) { rtfOut = 0.0.xxxx; hizOut = 1.0; return; }
     float depth = EFX_SampleDepth(uv);
@@ -2645,7 +2662,7 @@ bool EFX_SSR_HiZBuildActive()
             float4 fw0 = EFX_Kernel_Texel(0);
             float4 fw2 = EFX_Kernel_Texel(2);
             bool fwActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
-            active = EFX_Kernel_Debug(EFX_SSR_Debug, fwActive, (int)fw2.a) == 6;
+            active = EFX_SSR_DebugMode(fwActive, fw2) == 6;
         }
     }
     return active;
@@ -2806,7 +2823,10 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
     float rayLen2 = dot(rayVec, rayVec);
     if (rayLen2 < SSR_MIRROR_VALID_EPSILON) return result;
     float3 rayDir = rayVec * rsqrt(rayLen2);
-    result.rayDir = rayDir;
+    // The shared sky fallback consumes result.rayDir in the canonical view
+    // space (y up, unit depth); the pixel-view march direction is y-down and
+    // far-plane scaled, so publish the canonical mirror direction instead.
+    result.rayDir = reflect(-s.viewDir, s.normal);
 
     // The reference is a mirror tracer; Roughness adds the suite's bounded
     // lobe jitter (documented extension - the reference blurs rough
@@ -3083,7 +3103,10 @@ EFX_SSR_TraceResult EFX_SSR_ApplySkyFallback(EFX_SSR_TraceSetup s, EFX_SSR_Trace
         {
             float fresnelFadeNV = max(0.0, dot(-s.viewDir, rayDir));
             float fresnelFade = fresnelFadeNV * fresnelFadeNV;
-            float fallbackMask = smoothstep(0.0, SSR_ADAPTIVE_SKY_FALLBACK_TOP, 1.0 - s.uv.y)
+            // uv.y is 0 at the top of the frame: the mask fades the fallback out
+            // over the top band and keeps it full toward the bottom, where
+            // floor receivers reflect the sky.
+            float fallbackMask = smoothstep(0.0, SSR_ADAPTIVE_SKY_FALLBACK_TOP, s.uv.y)
                                * saturate(rayDir.y * SSR_ADAPTIVE_SKY_FALLBACK_UPWARD) * fresnelFade;
             fallbackActive = !(fallbackMask <= 0.0);
             if (fallbackActive)
@@ -3420,7 +3443,7 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSR_FrameCount);
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_SSR_OverrideDepth, EFX_SSR_DepthLayer, EFX_SSR_DepthNear, EFX_SSR_DepthFar, EFX_SSR_DepthCull, EFX_SSR_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int quality = EFX_Kernel_Quality(EFX_SSR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
-    const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    const int debugMode = EFX_SSR_DebugMode(EFX_FWActive, EFX_FW2);
     // Clamp once in the estimator scope shared by spatial and temporal paths.
     const int positionSpace = clamp(EFX_SSR_PositioningSpace, 0, 3);
     const int selectedResolution = EFX_SSR_ResolveTraceResolution(EFX_FWActive);
@@ -3895,7 +3918,7 @@ void EFX_SSR_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 fw0 = EFX_Kernel_Texel(0);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
-    const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, frameworkActive, (int)fw2.a);
+    const int debugMode = EFX_SSR_DebugMode(frameworkActive, fw2);
     // Strength/Intensity zero is a neutral fast path. Keep the dedicated
     // trace diagnostic (view 6) available even when normal output is disabled.
     if (debugMode != 6
@@ -3929,7 +3952,7 @@ void EFX_SSR_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 fw0 = EFX_Kernel_Texel(0);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
-    const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, frameworkActive, (int)fw2.a);
+    const int debugMode = EFX_SSR_DebugMode(frameworkActive, fw2);
     // Skip the 4x4 depth guide when reflections are neutral; view 6
     // retains its dedicated trace-diagnostic behavior.
     if (debugMode != 6
@@ -3964,7 +3987,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 fw0 = EFX_Kernel_Texel(0);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
-    const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, frameworkActive, (int)fw2.a);
+    const int debugMode = EFX_SSR_DebugMode(frameworkActive, fw2);
     // A zero reflection contribution cannot affect the composite. Exit before
     // depth, normal, motion or reduced-grid reconstruction work; view 6 remains
     // available because its trace diagnostics intentionally bypass this gate.
@@ -4265,7 +4288,7 @@ void EFX_SSR_RoughFilterEstimatePS(float4 pos:SV_Position,float2 uv:TEXCOORD,
     const int requested=quarter?EFX_KERNEL_RESOLUTION_QUARTER:EFX_KERNEL_RESOLUTION_HALF;
     const float4 fw0=EFX_Kernel_Texel(0),fw2=EFX_Kernel_Texel(2);
     const bool fwActive=EFX_Kernel_FrameworkActive(fw0,EFX_SSR_FrameCount);
-    const int debugMode=EFX_Kernel_Debug(EFX_SSR_Debug,fwActive,(int)fw2.a);
+    const int debugMode=EFX_SSR_DebugMode(fwActive, fw2);
     if(EFX_SSR_ResolveRoughResolution(fwActive)!=requested||debugMode!=0
        ||EFX_SSR_Strength<=0.0||EFX_SSR_Intensity<=0.0)
     {guideOut=float4(1.0,0.0,0.0,1.0);radianceOut=0.0.xxxx;return;}
@@ -4302,10 +4325,9 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_SSR_OverrideDepth, EFX_SSR_DepthLayer, EFX_SSR_DepthNear, EFX_SSR_DepthFar, EFX_SSR_DepthCull, EFX_SSR_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int blendMode = EFX_Kernel_PickI(EFX_SSR_OverrideBlend, EFX_SSR_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
     const float opacity = EFX_Kernel_PickF(EFX_SSR_OverrideBlend, EFX_SSR_Opacity, EFX_FWActive, EFX_FW2.y, EFX_KERNEL_OPACITY);
-    const int debugModeRaw = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    const int debugMode = EFX_SSR_DebugMode(EFX_FWActive, EFX_FW2);
     // Collapse diagnostics during screenshot capture before resolving any
     // optional diagnostic-only control state.
-    int debugMode = (debugModeRaw >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5) ? 0 : debugModeRaw;
     // The framework grain pair is never consumed here: local grain uses
     // local controls, and override-off processing is already full-screen.
     float4 EFX_FW10 = 0.0.xxxx;
@@ -4492,7 +4514,7 @@ float4 EFX_SSR_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     float4 EFX_FW1 = EFX_Kernel_Texel(1); // contractually mandated uniform trio
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSR_FrameCount);
-    const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    const int debugMode = EFX_SSR_DebugMode(EFX_FWActive, EFX_FW2);
     const float tag = EFX_FrameTag(EFX_SSR_FrameCount);
 
     // With no contribution, publish an invalid history record directly.
@@ -4550,7 +4572,7 @@ float4 EFX_SSR_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
-    const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, frameworkActive, (int)fw2.a);
+    const int debugMode = EFX_SSR_DebugMode(frameworkActive, fw2);
     const bool localGrainActive = EFX_SSR_OverrideGrain
         && EFX_SSR_Grain > 0 && EFX_SSR_GrainAmount > 0.0;
     const bool localDDActive = EFX_SSR_OverrideDD
