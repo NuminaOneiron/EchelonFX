@@ -1478,7 +1478,14 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     // Centralized depth-range resolution through the shared kernel contract.
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_SSGI_OverrideDepth, EFX_SSGI_DepthLayer, EFX_SSGI_DepthNear, EFX_SSGI_DepthFar, EFX_SSGI_DepthCull, EFX_SSGI_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int quality = EFX_Kernel_Quality(EFX_SSGI_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
-    const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    // Screenshot guard (the suite contract): while ReShade captures a
+    // screenshot, every diagnostic view (2 and above) collapses to Normal
+    // for this frame so this pass stores the real accumulation payload
+    // instead of view-6 intermediates. The fetch runs only while a
+    // diagnostic view is selected; with the framework inactive it is inert.
+    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
+        debugMode = 0;
     // Motion history is consumed only by active GI pixels. Resolve its
     // single fetch after the depth/contribution gate so inactive receivers do
     // not sample the Framework motion texture.
@@ -2467,7 +2474,15 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
                 diagnosticEdgeSum += lumaEdgeWeight;
                 diagnosticTaps += 1;
                 }
-                float weight = depthWeight * giNDotD * giDistFalloff / (1.0 + (float)i * 0.08);
+                // Radius-band weighting keeps the ring's vanishing first
+                // moment: antipodal pairs share a band, so no pair member is
+                // favoured (an index-based decay would bias every pixel toward
+                // the +x/+y directions). The band factors preserve the mean
+                // weight each radius band carried before.
+                float bandWeight = (multiScaleMode > 0.5)
+                    ? ((i < 4) ? 1.0 : (i < 8) ? 0.776 : 0.634)
+                    : (extendedSample > 0.5 ? 0.705 : 1.0);
+                float weight = depthWeight * giNDotD * giDistFalloff * bandWeight;
                 weight *= lerp(1.0, lumaEdgeWeight, max(edgeAware, 0.5));
                 // Gather absolute neighbor radiance with luminance weighting.
                 // This permits color bleed between similarly bright surfaces
@@ -2694,7 +2709,9 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
             float4 history = EFX_RT_TemporalHistory(uv, centerDepth, EFX_SSGI_HistoryPoint,
                 motion, (float)EFX_SSGI_FrameCount, confidenceThreshold,
                 false, false, indirect,
-                min(EFX_TimeNormalizedHistoryWeight(EFX_SSGI_HistoryWeight, EFX_SSGI_FrameTimeMs), 0.95),
+                // Camera Movement Response scales the temporal feedback exactly as
+                // it does on the deterministic gather path (feedbackCeiling).
+                min(EFX_TimeNormalizedHistoryWeight(EFX_SSGI_HistoryWeight, EFX_SSGI_FrameTimeMs) * saturate(EFX_SSGI_CameraResponse), 0.95),
                 EFX_SSGI_AdaptiveFeedback, EFX_SSGI_MotionDecay, EFX_SSGI_CatmullRomHistory);
             temporalSupport = history.a;
             // Smoothness increases the response of validated history
@@ -2856,7 +2873,14 @@ bool EFX_SSGI_EstimatorBypassed()
         const float4 fw0 = EFX_Kernel_Texel(0);
         const float4 fw2 = EFX_Kernel_Texel(2);
         const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
-        const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
+        int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
+        // Screenshot guard (the suite contract): while ReShade captures a
+        // screenshot, every diagnostic view (2 and above) collapses to Normal
+        // for this frame so this pass stores the real accumulation payload
+        // instead of view-6 intermediates. The fetch runs only while a
+        // diagnostic view is selected; with the framework inactive it is inert.
+        if (debugMode >= 2 && frameworkActive && EFX_Kernel_Texel(9).w > 0.5)
+            debugMode = 0;
         bypassed = debugMode != 6;
     }
     return bypassed;
@@ -3161,7 +3185,14 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 3);
-    const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    // Screenshot guard (the suite contract): while ReShade captures a
+    // screenshot, every diagnostic view (2 and above) collapses to Normal
+    // for this frame so this pass stores the real accumulation payload
+    // instead of view-6 intermediates. The fetch runs only while a
+    // diagnostic view is selected; with the framework inactive it is inert.
+    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
+        debugMode = 0;
     float4 stored = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     // Same-depth ghost clamp (the shared EFX_RT_TemporalStoreClamp): temporal
     // ray-tracing implementations and deterministic View Space gather (including its Receiver-Tangent mode)
@@ -3211,9 +3242,23 @@ float4 EFX_SSGI_GatherFrameMetaStorePS(float4 pos : SV_Position, float2 uv : TEX
     // Global record validates per-pixel depth/tag/epoch for gather and bounce.
     const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 3);
     const float valid = (EFX_SSGI_FrameCount > 0) ? 1.0 : 0.0;
+    // Channel B tags the estimator that wrote this frame's history: the
+    // deterministic gather publishes its Positioning Space (0-3), while a
+    // ray-traced frame publishes -1 so the deterministic temporal reader
+    // (which only consumes history while RT is off) rejects a reservoir that
+    // was filled by the other estimator instead of blending across the switch.
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
+    // Only the resolved enable flag is consumed here; the shared ray length,
+    // camera FOV and jitter are resolved in the estimate pass.
+    const bool rtControlsNeeded = frameworkActive && !EFX_SSGI_OverrideRT;
+    const float4 fw7 = rtControlsNeeded ? EFX_Kernel_Texel(7) : 0.0.xxxx;
+    const float4 fw8 = 0.0.xxxx;
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, frameworkActive, fw7, fw8, EFX_SSGI_RTRayLength, EFX_SSGI_RTJitterPattern);
+    const float estimatorTag = rtState.enabled ? -1.0 : (float)positionSpace;
     return float4(EFX_FrameTag(EFX_SSGI_FrameCount),
                   EFX_FrameEpoch(EFX_SSGI_FrameCount),
-                  (float)positionSpace, valid);
+                  estimatorTag, valid);
 }
 
 
@@ -3261,7 +3306,14 @@ float4 EFX_SSGI_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
-    const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
+    int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
+    // Screenshot guard (the suite contract): while ReShade captures a
+    // screenshot, every diagnostic view (2 and above) collapses to Normal
+    // for this frame so this pass stores the real accumulation payload
+    // instead of view-6 intermediates. The fetch runs only while a
+    // diagnostic view is selected; with the framework inactive it is inert.
+    if (debugMode >= 2 && frameworkActive && EFX_Kernel_Texel(9).w > 0.5)
+        debugMode = 0;
     const bool localGrainActive = EFX_SSGI_OverrideGrain
         && EFX_SSGI_Grain > 0 && EFX_SSGI_GrainAmount > 0.0;
     const bool localDDActive = EFX_SSGI_OverrideDD

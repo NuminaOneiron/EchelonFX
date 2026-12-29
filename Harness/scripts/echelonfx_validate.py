@@ -4416,7 +4416,9 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_VolumetricFog": ("EFX_Fog_RTJitterPattern", "EFX_Fog", 1),
             "EchelonFX_VolumetricDust": ("EFX_Dust_RTJitterPattern", "EFX_Dust", 1),
             "EchelonFX_VirtualLights": ("EFX_VL_RTJitterPattern", "EFX_VL", 1),
-            "EchelonFX_GlobalIllumination": ("EFX_SSGI_RTJitterPattern", "EFX_SSGI", 3),
+            # GI resolves RT state in the estimate core, the store pass, the
+            # USRR layer and the gather frame-meta store (estimator tag).
+            "EchelonFX_GlobalIllumination": ("EFX_SSGI_RTJitterPattern", "EFX_SSGI", 4),
             "EchelonFX_AmbientOcclusion": ("EFX_AO_RTJitterPattern", "EFX_AO", 3),
         }
         if eid in jitter_contracts:

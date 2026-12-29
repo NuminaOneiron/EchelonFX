@@ -1194,9 +1194,9 @@ float3 EFX_AO_SmoothedNormalAt(float2 uv)
 //     7): per slice, the unoccluded arc's midpoint direction weighted by
 //     the arc's angular span and the slice's projected normal length - the
 //     average least-occluded direction, the standard AO byproduct the
-//     Lighting-family bent-normal bus publishes. The bitmask (impl 6) has
-//     no arc to integrate; it and any degenerate accumulation fall back to
-//     the geometric receiver normal.
+//     Lighting-family bent-normal bus publishes. The bitmask core (impl 6,
+//     and both layers of impl 8) has no arc to integrate; it and any
+//     degenerate accumulation fall back to the geometric receiver normal.
 // Parameters: uv/centerDepth locate the receiver; radiusUV is the (already
 // quality- and implementation-scaled) screen-space radius; falloffWindow
 // the shared depth window (consumed as the FalloffRange fraction);
@@ -1675,7 +1675,14 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     // Centralized depth-range resolution through the shared kernel contract.
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_AO_OverrideDepth, EFX_AO_DepthLayer, EFX_AO_DepthNear, EFX_AO_DepthFar, EFX_AO_DepthCull, EFX_AO_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int quality = EFX_Kernel_Quality(EFX_AO_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
-    const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    // Screenshot guard (the suite contract): while ReShade captures a
+    // screenshot, every diagnostic view (2 and above) collapses to Normal
+    // for this frame so no diagnostic can leak into the capture through
+    // this pass. The fetch runs only while a diagnostic view is selected;
+    // with the framework inactive the guard is inert.
+    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
+        debugMode = 0;
     if (!depthState.usable)
     {
         // Documented neutral fallback for unusable depth: a zero payload and
@@ -2434,9 +2441,10 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     // between them. Both layers share the scaffolding (one
                     // normal reconstruction, one complexity probe) and the
                     // full slice x step ladder, so the implementation costs
-                    // roughly twice a single GTAO estimate. The published
-                    // bent normal comes from the coarse layer (the
-                    // broad-scale least-occluded direction).
+                    // roughly twice a single GTAO estimate. Both layers run
+                    // the bitmask core, so the published bent normal is the
+                    // coarse layer's geometric receiver normal (the bitmask
+                    // lineage has no arc to integrate).
                     // -----------------------------------------------------
                     float3 bentCoarse, bentContact;
                     float aoCoarse = EFX_AO_GTAOVisibility(aoSpatialUV, centerDepth, radiusUV, EFX_AO_GTAORadiusFalloff,
@@ -2566,7 +2574,10 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                         hbaoAccum += occ * hbaoSliceInv;
                     }
                 }
-                ao = saturate(1.0 - hbaoAccum);
+                // hbaoAccum is the mean per-slice occlusion (the sine of the
+                // blocking horizon), which is already the effect's occlusion
+                // contract; the composite darkens by (1 - ao).
+                ao = saturate(hbaoAccum);
             }
             else
             {
@@ -3041,7 +3052,14 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_AO_OverrideDepth, EFX_AO_DepthLayer, EFX_AO_DepthNear, EFX_AO_DepthFar, EFX_AO_DepthCull, EFX_AO_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int blendMode = EFX_Kernel_PickI(EFX_AO_OverrideBlend, EFX_AO_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
     const float opacity = EFX_Kernel_PickF(EFX_AO_OverrideBlend, EFX_AO_Opacity, EFX_FWActive, EFX_FW2.y, EFX_KERNEL_OPACITY);
-    const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    // Screenshot guard (the suite contract): while ReShade captures a
+    // screenshot, every diagnostic view (2 and above) collapses to Normal
+    // for this frame so no diagnostic can leak into the capture through
+    // this pass. The fetch runs only while a diagnostic view is selected;
+    // with the framework inactive the guard is inert.
+    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
+        debugMode = 0;
     // Framework DD controls are needed only for shared diagnostic previews.
     // A local override resolves from local sliders; normal override-off output
     // already inherits the Framework's full-screen DD pass.
@@ -3239,7 +3257,14 @@ float4 EFX_AO_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     const int positionSpace = clamp(EFX_AO_PositioningSpace, 0, 3);
     const bool cameraHistoryActive =
         EFX_AO_CameraResponse > 0.0 && EFX_AO_HistoryWeight > 0.0;
-    const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    // Screenshot guard (the suite contract): while ReShade captures a
+    // screenshot, every diagnostic view (2 and above) collapses to Normal
+    // for this frame so no diagnostic can leak into the capture through
+    // this pass. The fetch runs only while a diagnostic view is selected;
+    // with the framework inactive the guard is inert.
+    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
+        debugMode = 0;
     float2 stored2 = tex2Dlod(EFX_AO_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
     // Same-depth ghost clamp (the shared EFX_RT_TemporalStoreClamp): all RT
     // implementations route through the temporal chain (the binary hit/miss
