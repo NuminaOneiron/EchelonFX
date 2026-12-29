@@ -5728,12 +5728,33 @@ def validate(root: Path) -> dict[str, Any]:
                 "EchelonFX_VolumetricFog": ("EFX_Fog_USRRLayerPS", "EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer);"),
                 "EchelonFX_VolumetricDust": ("EFX_Dust_USRRLayerPS", "EFX_Dust_CompositeCore("),
             }
+            usrr_composite_functions = {
+                "EchelonFX_AmbientOcclusion": "EFX_AO_USRRCompositePS",
+                "EchelonFX_GlobalIllumination": "EFX_SSGI_USRRCompositePS",
+                "EchelonFX_Reflections": "EFX_SSR_USRRCompositePS",
+                "EchelonFX_VirtualLights": "EFX_VL_USRRCompositePS",
+                "EchelonFX_VolumetricFog": "EFX_Fog_USRRCompositePS",
+                "EchelonFX_VolumetricDust": "EFX_Dust_USRRCompositePS",
+            }
             if eid in usrr_layer_gates:
                 layer_fn, composite_call = usrr_layer_gates[eid]
                 layer_body = _function_body_text(src, layer_fn) or ""
-                gate_at = layer_body.find("if (!frameworkActive)")
-                check(gate_at >= 0 and gate_at < layer_body.find(composite_call),
-                      f"{eid}: the reservoir layer pass must return before recomputing the composite while the framework is inactive")
+                composite_at = layer_body.find(composite_call)
+                reservoir_valid_at = layer_body.find("const float valid = (frameworkActive &&")
+                check(
+                    composite_at >= 0
+                    and reservoir_valid_at > composite_at
+                    and "if (!frameworkActive)" not in layer_body,
+                    f"{eid}: the current-frame contribution layer must always execute its local composite; only reservoir eligibility is gated by Framework activity",
+                )
+                composite_fn = usrr_composite_functions[eid]
+                composite_body = _function_body_text(src, composite_fn) or ""
+                check(
+                    "float3 contribution = current.rgb;" in composite_body
+                    and "if (frameworkActive && current.a > 0.0)" in composite_body
+                    and "return float4(source.rgb + contribution, source.a);" in composite_body,
+                    f"{eid}: the final composite must preserve the current-frame contribution without Framework data and apply reservoir reuse only when Framework activity and contribution validity are present",
+                )
             if isinstance(src, str) and eid == "EchelonFX_Reflections":
                 check(src.find('#include "../Core/EchelonFX_RayTracingAOBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingReflections.fxh"')
                       and src.find('#include "../Core/EchelonFX_RayTracingSceneBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingReflections.fxh"'),
