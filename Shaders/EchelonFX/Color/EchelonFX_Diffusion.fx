@@ -732,9 +732,14 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             // orange (the spectral response dominates), the residual is the
             // un-tinted wide gather (the desaturation dial shapes this part).
             float3 tintedBackscatter = EFX_Luma(bloomPart).xxx * tint;
-            float3 residual = bloomPart * (1.0 - saturate(EFX_Diffusion_Desaturation))
-                            + EFX_Luma(bloomPart).xxx * saturate(EFX_Diffusion_Desaturation);
-            gathered = tintedBackscatter + residual * (1.0 - key) * EFX_Diffusion_ShadowVeil + wide * (1.0 - key) * EFX_Diffusion_ShadowVeil;
+            // The un-tinted residual is the shadow part of the wide gather,
+            // shaped by the desaturation dial; the keyed bloom above is the
+            // only tinted term (the keyed bloom must not re-enter the shadow
+            // residual, which doubled the veil's shadow weight).
+            float3 unTintedResidual = wide * (1.0 - key) * EFX_Diffusion_ShadowVeil;
+            unTintedResidual = lerp(unTintedResidual, EFX_Luma(unTintedResidual).xxx,
+                                    saturate(EFX_Diffusion_Desaturation));
+            gathered = tintedBackscatter + unTintedResidual;
             gathered = EFX_Diffusion_VeilGamma(gathered);
         }
         else if (EFX_Diffusion_Implementation == 3)

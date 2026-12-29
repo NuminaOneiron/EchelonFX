@@ -342,12 +342,12 @@ uniform int EFX_AO_KernelHeader < ui_type = "radio"; ui_category = "Ambient Occl
         "occluder thickness and far-field sampling. This header is\n"
         "inert and has no effect on the image.\n"
         ""; > = 0;
-uniform float EFX_AO_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Occlusion Radius"; ui_min = 0.005; ui_max = 0.30; ui_step = 0.005; ui_tooltip =
+uniform float EFX_AO_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Occlusion Radius"; ui_min = 0.005; ui_max = 0.12; ui_step = 0.005; ui_tooltip =
         "View-relative occlusion radius. The screen-space kernel is\n"
-        "derived as radius / pixel depth (capped near the camera),\n"
-        "so the sampled neighborhood keeps a consistent world-space\n"
-        "size and shadows scale naturally with distance instead of\n"
-        "painting artificial halos around nearby objects.\n"
+        "derived as radius / pixel depth, capped at a 0.12 screen\n"
+        "footprint so the sampled neighborhood keeps a consistent\n"
+        "world-space size and shadows scale naturally with distance\n"
+        "instead of painting artificial halos around nearby objects.\n"
         ""; > = 0.06;
 uniform float EFX_AO_HBAOViewBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "HBAO+ View Bias"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "Adjusts HBAO+ self-occlusion at grazing angles. Higher\n"
@@ -503,9 +503,10 @@ uniform float EFX_AO_ShadowPenumbraSpan < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "shadow march (the shared foundation's influence law): each\n"
         "blocked step's transmittance contribution fades linearly\n"
         "along the march, so blockers near the receiver shade at\n"
-        "full strength and blockers at the ray's end shade weakly -\n"
-        "contact shadows stay crisp while distant occluders soften\n"
-        "physically.\n"
+        "full strength and blockers beyond this fraction of the\n"
+        "march contribute nothing. 0 applies full weight along the\n"
+        "whole march (hard shadows); contact shadows stay crisp\n"
+        "while distant occluders soften.\n"
         ""; > = 0.5;
 uniform bool EFX_AO_ShadowBlueNoise < ui_category = "Shadow Casting"; ui_label = "Blue-Noise Stride Decorrelation"; ui_tooltip =
         "Uses blue-noise samples to vary march strides across\n"

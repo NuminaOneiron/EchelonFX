@@ -98,9 +98,10 @@ uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Qual
 // gamut compression (when active) and the general LUT stage.
 // ---------------------------------------------------------------------------
 uniform int EFX_ColorTone_LUTProfile < ui_category = "LUTs"; ui_label = "LUT Selection"; ui_type = "combo"; ui_items = EFX_CATALOG_LUT_ITEMS; ui_tooltip =
-        "3D LUT applied after optional grading and Film Look. Off (the initial selection)\n"
-        "bypasses the whole stage: no LUT fetch, no domain\n"
-        "handling, no interpolation and no strength mix run.\n"
+        "3D LUT applied after optional grading and Film Look. Off\n"
+        "(the initial selection) bypasses the whole stage: no LUT\n"
+        "fetch, no domain handling, no interpolation and no\n"
+        "strength mix run.\n"
         "";  ui_category_closed = 1;> = 0;
 uniform float EFX_ColorTone_LUTStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "LUTs"; ui_label = "LUT Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Mix of the selected LUT into the processed image.\n"
@@ -1516,7 +1517,7 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         postLUT = EFX_ColorTone_ApplyLUT(max(postTM, 0.0), quality);
     }
 
-    // 4. One shared blending pass over the result, then the shared
+    // 6. One shared blending pass over the result, then the shared
     //    Debanding & Dithering stage (debanding first, dithering last) and
     //    the shared debug compositor. The effect-specific diagnostics
     //    7-11 bypass the shared stage (their content never reaches the

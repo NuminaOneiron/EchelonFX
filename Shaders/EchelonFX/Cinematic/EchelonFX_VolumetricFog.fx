@@ -118,7 +118,8 @@ uniform int EFX_Fog_Resolution <
     ui_type = "combo";
     ui_items = "Full\0Half\0Quarter\0Global\0";
     ui_tooltip =
-        "Resolution of the physical fog scattering/transmittance estimate.\n"
+        "Resolution of the physical fog scattering and transmittance\n"
+        "estimate.\n"
         "Half and Quarter reduce only the volumetric estimation grid.\n"
         "Depth validation, regional composition and temporal histories\n"
         "remain full resolution. Global follows Framework Resolution.\n";

@@ -182,10 +182,11 @@ uniform int EFX_VL_Resolution <
     ui_type = "combo";
     ui_items = "Full\0Half\0Quarter\0Global\0";
     ui_tooltip =
-        "Resolution of the three radial shaft source-integration fields.\n"
-        "Only radial scene-source taps are reduced. Light cores, visibility,\n"
-        "receiver-depth shaping, highlights, composition and temporal\n"
-        "histories stay full resolution. Global follows Framework Resolution.\n";
+        "Resolution of the three radial shaft source-integration\n"
+        "fields. Only radial scene-source taps are reduced. Light\n"
+        "cores, visibility, receiver-depth shaping, highlights,\n"
+        "composition and temporal histories stay full resolution.\n"
+        "Global follows Framework Resolution.\n";
     
 > = 3;
 

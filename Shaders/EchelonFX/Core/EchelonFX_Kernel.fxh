@@ -215,8 +215,9 @@ in opt-in modules imported only by their measured consumer sets.
  *             Zoom, Spectral Fringe, Lens Profile, Spectral Dispersion) and to
  *             every chromatic-aberration capable effect that has not enabled
  *             its own 'Override Chromatic Aberration'; per-effect overrides
- *             reroute only the style and strength (the spread stays the
- *             shared framework value). Framework-only; fallback is 1.0 (the
+ *             reroute the style, strength and spread together (a local CA
+ *             Spread slider), and the shared spread resumes when the override
+ *             is off. Framework-only; fallback is 1.0 (the
  *             slider default, preserving the shipped calibrated
  *             displacement) when the framework is off. The screenshot guard's
  *             fallback is 0.0 (diagnostics behave exactly as selected).

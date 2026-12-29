@@ -263,9 +263,10 @@ uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_
         "Receiver-Tangent projects taps onto the depth-derived receiver\n"
         "plane. Screen Space keeps the spatial footprint fixed in display\n"
         "UV while allowing validated temporal reprojection. Motion-Weighted\n"
-        "uses the View-Space footprint and weights history by flow confidence\n"
-        "and speed. Camera Movement Response applies in every space; 0\n"
-        "skips motion sampling and uses the current-frame estimate."; > = 0;
+        "uses the View-Space footprint and weights history by flow\n"
+        "confidence and speed. Camera Movement Response applies in every\n"
+        "space; 0 skips motion sampling and uses the current-frame\n"
+        "estimate."; > = 0;
 uniform int EFX_SSGI_FOVSource < ui_category = "Global Illumination"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
         "inherits the shared vertical field of view; Custom uses\n"
@@ -284,12 +285,14 @@ uniform int EFX_SSGI_FieldOfViewAxis < ui_category = "Global Illumination"; ui_l
         "Framework is inactive; the Framework field of view is\n"
         "always vertical."; > = 0;
 uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Applies camera movement to the GI trace origin and gather footprint\n"
-        "in each Positioning Space, and scales temporal history when enabled.\n"
-        "View uses depth-derived cursor parallax; Receiver-Tangent adds local\n"
-        "depth-normal projection; Screen uses a display-plane shift; Motion-\n"
-        "Weighted uses confidence/speed-weighted Framework flow. 0 bypasses\n"
-        "movement and motion sampling. Normals are reconstructed from depth.\n"
+        "Applies camera movement to the GI trace origin and gather\n"
+        "footprint in each Positioning Space, and scales temporal\n"
+        "history when enabled. View uses depth-derived cursor\n"
+        "parallax; Receiver-Tangent adds local depth-normal projection;\n"
+        "Screen uses a display-plane shift; Motion-Weighted uses\n"
+        "confidence/speed-weighted Framework flow. 0 bypasses\n"
+        "movement and motion sampling. Normals are reconstructed\n"
+        "from depth.\n"
         ""; > = 1.0;
 
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =
