@@ -94,7 +94,9 @@ uniform float EFX_TAA_MotionBlurStrength < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "of the published motion vector (1.0 places the farthest\n"
         "tap at the full previous position); higher values trail\n"
         "further, 0 disables the blur. Ignored in stabilization\n"
-        "mode."; > = 0.75;
+        "mode.\n"
+        "Vectors below 0.03 raw confidence\n"
+        "produce no blur."; > = 0.75;
 uniform float EFX_TAA_FilteredShutterAngle < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Filtered Shutter Angle"; ui_min = 0.0; ui_max = 360.0; ui_step = 1.0; ui_tooltip =
         "Camera shutter angle used only by Filtered Motion Blur.\n"
         "The exposure interval scales the motion displacement as\n"
@@ -127,13 +129,23 @@ uniform bool EFX_TAA_UseDepth < ui_category = "Temporal Stabilization"; ui_label
         "and keeps only the epoch tag for freshness checks. The\n"
         "Framework Depth Range may still sample depth for region\n"
         "gating. Re-enabling it needs one usable-depth frame to\n"
-        "re-prime the depth history."; > = true;
+        "re-prime the depth history.\n"
+        "Filtered Motion Blur also uses it: per-tap\n"
+        "depth agreement weights the blur samples."; > = true;
 uniform float EFX_TAA_HistoryBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Base History Contribution"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
         "Base fraction of the output taken from reprojected history.\n"
         "Shimmer Reduction can raise it by up to 0.12 in calm\n"
         "neighborhoods; motion confidence and color/depth agreement\n"
         "reduce it per pixel. Higher values smooth more but can\n"
         "lengthen trails."; > = 0.82;
+uniform bool EFX_TAA_FrameTimeNormalized < ui_category = "Temporal Stabilization"; ui_label = "Frame-Time Normalized Feedback"; ui_tooltip =
+        "Reinterprets Base History Contribution as a per-frame\n"
+        "quantity at a 16.7 ms reference, so the ghost/shimmer\n"
+        "balance stays constant across frame rates (the same\n"
+        "normalization the Reflections, GI, AO and reservoir\n"
+        "temporal consumers use). Off (the default) keeps the raw\n"
+        "slider value."; > = false;
+uniform float EFX_TAA_FrameTimeMs < source = "frametime"; hidden = true; >;
 uniform float EFX_TAA_ColorReject < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Color Change Rejection"; ui_min = 0.5; ui_max = 16.0; ui_step = 0.5; ui_tooltip =
         "How strongly a color difference between the current pixel\n"
         "and its clamped history reduces history reuse. Higher\n"
@@ -155,7 +167,9 @@ uniform float EFX_TAA_DepthReject < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tempo
         "How strongly a relative depth change between the current\n"
         "pixel and its reprojected history reduces history reuse.\n"
         "Requires valid depth and Enable Depth Rejection. Higher\n"
-        "values reject more."; > = 5.0;
+        "values reject more.\n"
+        "Filtered Motion Blur reuses it at one-eighth\n"
+        "strength as its per-tap depth edge stop."; > = 5.0;
 uniform float EFX_TAA_VarianceClamp < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Variance Clamp"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Resolve-time variance clamp: tightens the history clamp\n"
         "box to the 3x3 neighborhood's mean -/+ (gamma*sigma +\n"
@@ -331,7 +345,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // Framework control resolution for this pass's own quality tier: the
     // history-clamp neighborhood is a QUALITY feature, so it must resolve
     // through the shared EFX_Kernel_Quality mechanism like every other
-
+    // quality-gated effect.
     // Resolve Global quality using the framework's current active state so
     // this pass matches the output pass. The full control trio also supplies
     // the depth-routing value consumed by the agreement test below.
@@ -404,7 +418,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // color alpha and the previous frame's epoch tag in the depth history's
     // green channel. The tag term rejects the unseeded case (a freshly
     // allocated store reads exactly 0 - no valid tag is ever 0) and any
-
+    // stale
     // tag's 2047-frame wrap, so an effect disabled for a full tag
     // period cannot re-validate its stale history for a single frame. A
     // rejected history falls back to the current frame (weight 0).
@@ -441,7 +455,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // REPROJECTED history position instead of the current pixel, so a moving
     // surface's clamp box tracks its own history (the standard TAA form that
     // suppresses ghost trails on subpixel motion). Disabled keeps the
-
+    // current-pixel box; the CURRENT
     // color still seeds the box in both forms.
     // Keep the clamp seed aligned with the neighborhood location. A moving
     // surface must not inherit the current pixel's color when the clamp box
@@ -546,7 +560,14 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         depthAgreement = saturate(1.0 - relativeDepthDelta * EFX_TAA_DepthReject);
     }
 
-    float historyWeight = EFX_TAA_HistoryBlend * motion.b * colorAgreement * depthAgreement;
+    // Opt-in frame-time normalization (the suite's shared temporal
+    // contract): reinterprets the base contribution as a per-16.7ms-frame
+    // quantity so the ghost/shimmer tradeoff does not drift with the frame
+    // rate. The shimmer target below intentionally stays on the raw slider.
+    float baseHistoryBlend = EFX_TAA_HistoryBlend;
+    [flatten] if (EFX_TAA_FrameTimeNormalized)
+        baseHistoryBlend = EFX_TimeNormalizedHistoryWeight(EFX_TAA_HistoryBlend, EFX_TAA_FrameTimeMs);
+    float historyWeight = baseHistoryBlend * motion.b * colorAgreement * depthAgreement;
     // Stable-neighborhood weighting reduces subpixel shimmer without indiscriminately
     // blurring edges. It uses neighborhood range as a cheap stability proxy, not true
     // sample variance; color/depth rejection still gates the additional history weight.
@@ -563,9 +584,12 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     if (EFX_TAA_AdaptiveFeedback > 0.0)
     {
         // Local first/second moments from the five axial luma taps already in
-        // register (src + n/s/e/w fetched for the history clamp above): the
-        // variance proxy is zero-fetch (no extra texture reads).
-        float lC = EFX_Luma(src.rgb);
+        // register (the clamp's center + its four axial taps - clampSeed and
+        // n/s/e/w fetched for the history clamp above): the variance proxy is
+        // zero-fetch (no extra texture reads). Centering on clampSeed keeps the
+        // moments spatial when the clamp box is motion-aligned (previousUV)
+        // instead of mixing in the current-vs-history displacement.
+        float lC = EFX_Luma(clampSeed);
         float lN = EFX_Luma(n);
         float lS = EFX_Luma(s);
         float lE = EFX_Luma(e);
@@ -716,10 +740,14 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // their passthrough base); the shared DD views 12-14 fall through to the
     // composite and analyze the EFFECT's output, so the fetch gate must keep
     // them on the resolved sampler exactly like the AA/DN/ATR siblings' DD
-
-    // the pristine frame instead of the stabilized output).
+    // gates; a back-buffer raw layer would analyze the
+    // pristine frame instead of the stabilized output).
     float4 raw = src;
-    if (debugMode < 6 || debugMode >= 12)
+    // In the motion-blur output modes the resolve pass stores the untouched
+    // source (its own early return), so the Resolved fetch is provably the
+    // source read back - skip it, except under the Raw Effect diagnostic,
+    // whose alpha path reads the stored record exactly (bit-identical).
+    if ((EFX_TAA_OutputMode == 0 || debugMode == 2) && (debugMode < 6 || debugMode >= 12))
         raw = tex2D(EFX_TAA_ResolvedSampler, EFX_ClampUV(uv));
     // The SHARED provider's publication is consumed only by the motion-blur
     // path (OutputMode 1) and the motion/reprojection debug views. In the
@@ -793,7 +821,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // The uniform-resolved tap count is the loop bound itself: [loop]
         // keeps it a real dynamic loop on every target, the per-iteration
         // tail-guard branch is gone, and the executed iterations (k = 1..
-
+        // radius) both pay the fetch pair.
         [loop] for (int k = 1; k <= radius; ++k)
         {
             float t = (float)k / (float)radius * EFX_TAA_MotionBlurStrength;

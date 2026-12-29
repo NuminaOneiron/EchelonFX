@@ -87,7 +87,7 @@ static const float EFX_RT_TEMPORAL_MOMENT_GAMMA = 1.25;
 static const float EFX_RT_TEMPORAL_MOMENT_RELAX = 0.15;
 
 // The 3x3 neighborhood offsets of the ghost clamp, as a constant table:
-// indexing by the unrolled loop counter keeps the offsets compile-time
+// indexing by the loop counter keeps the offsets compile-time
 // without integer division/modulo on the index (the compiler's
 // PORT-SM4-BITWISE portability rule rejects int div/mod on SM3 targets).
 static const float2 EFX_RT_TEMPORAL_CLAMP_OFFSETS[9] = {
@@ -231,32 +231,6 @@ float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoi
 //  - the vegetation gate is depth-relative (threshold = depth x 0.02);
 //  - the temporal resample's near-plane floors are absolute constants
 //    (depthScale floors at 1.0e-3).
-
-// The spatial bilateral filter: a lightweight 3x3 depth-aware smoothing pass
-// applied to the temporally-resolved payload in the composite stage (after the
-// temporal accumulation). Reduces per-pixel stochastic noise (the primary
-// cause of RT jittering/flickering) without blurring across silhouette edges.
-// The strength parameter controls the blend between the unfiltered and the
-// filtered payload (0 = unfiltered, 1 = fully filtered). Applied in the
-// composite pass rather than the estimate pass so the raw estimate stays
-// available in-register for the temporal blend; the filtered payload is the
-// visible output, while the history texture retains the unfiltered temporal
-// result (the accumulation converges from the temporal validation chain, with
-// the spatial filter as a visible-output smoothing pass).
-
-
-// Scalar counterpart of EFX_RT_SpatialFilter for the single-channel temporal
-// payloads (the Ambient Occlusion occlusion field, whose RG16F handoff stores
-// the resolved region factor in the green slot per the temporal contract).
-// The RGB form's per-channel color-disagreement weight would read that region
-// slot as payload data and damp every tap by a constant |region - occlusion|
-// term, so this form compares the payload channel only - which is exactly the
-// behavior the RGB form implements for a replicated scalar (its max-channel
-// delta of (p, p, p) inputs is the scalar delta), i.e. the AO filter's
-// pre-consolidation semantics. Same contract as the RGB form otherwise: the
-// same 3x3 depth-rejected bilateral, 0 = unfiltered, 1 = fully filtered,
-// strength <= 0 returns the estimate untouched.
-
 
 // Validated temporal history fetch shared by every temporal implementation.
 // The per-effect payload semantics differ (indirect radiance, occlusion,

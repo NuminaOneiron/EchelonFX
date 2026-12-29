@@ -65,7 +65,15 @@ uniform bool EFX_AA_DepthAware < ui_category = "Spatial Anti-Aliasing"; ui_label
         "across depth discontinuities so foreground silhouettes do\n"
         "not smear into the background (5 depth fetches per\n"
         "edge-candidate pixel). Disable for UI or overlay-only\n"
-        "frames where depth is unavailable or unrepresentative."; > = true;
+        "frames where depth is unavailable or unrepresentative.\n"
+        "Off blends every pixel with its spatial neighbors."; > = true;
+uniform bool EFX_AA_NeighborhoodClip < ui_category = "Spatial Anti-Aliasing"; ui_label = "Neighborhood Clip"; ui_tooltip =
+        "Clamps the resolved average into the axial 4-tap\n"
+        "neighborhood box before the mix, so edge-modulated\n"
+        "weights cannot push the reconstruction past what the\n"
+        "surrounding signal carries (the same guarantee the\n"
+        "denoisers' moment clamp gives their resolves). Off (the\n"
+        "default) keeps each resolve unclamped."; > = false;
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:
 // each effect declares its own hidden source uniforms - ReShade merges nothing;
 // bufready_depth is silently dropped on ReShade 5.0+, so EFX_AA_DepthAvailable is
@@ -426,7 +434,8 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // contribution is scaled by it, so at Subpixel Accuracy 0 (or a zero
         // edge weight) the four to eight search fetches fold out of the dead
         // path and Subpixel Accuracy 0 stays exactly neutral at every tier.
-        if (aaActive && quality >= 1 && subpixelWeight > 0.0)
+        if (aaActive && quality >= 1 && subpixelWeight > 0.0
+            && (smaaEdge > saturate(EFX_AA_EdgeResponseFloor) || debugMode == 6))
         {
             // 2nd-order taps along the dominant perpendicular axis: at +/-2
             // texels away, used for U-pattern detection (both 2nd-order taps
@@ -443,7 +452,8 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             posW += agreePos * subpixelWeight * 0.35;
             negW += agreeNeg * subpixelWeight * 0.35;
         }
-        if (aaActive && quality >= 2 && subpixelWeight > 0.0)
+        if (aaActive && quality >= 2 && subpixelWeight > 0.0
+            && (smaaEdge > saturate(EFX_AA_EdgeResponseFloor) || debugMode == 6))
         {
             // Counter-axis 2nd-order taps: at +/-2 texels along the dominant
             // axis (E/W for a horizontal edge). These discriminate L/Z
@@ -470,8 +480,11 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // strength so flat regions stay untouched.
         // Subpixel Accuracy 0 scales the corner weight to exactly 0, so the
         // four diagonal fetches fold out there (the same gate the two
-        // 2nd-order searches above apply).
-        if (aaActive && quality >= 3 && subpixelWeight > 0.0)
+        // 2nd-order searches above apply). The Edge Response Floor term skips
+        // the whole pattern ladder in the sub-floor band, where the resolve's
+        // mix amount is provably zero (the diagnostic view keeps its fetches).
+        if (aaActive && quality >= 3 && subpixelWeight > 0.0
+            && (smaaEdge > saturate(EFX_AA_EdgeResponseFloor) || debugMode == 6))
         {
             float3 ne = EFX_SampleColor(uv + px * float2( 1.0, -1.0)).rgb;
             float3 nw = EFX_SampleColor(uv + px * float2(-1.0, -1.0)).rgb;
@@ -530,6 +543,10 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const float edgeFloor = saturate(EFX_AA_EdgeResponseFloor);
     float edgeGate = saturate((edge - edgeFloor) / max(1.0 - edgeFloor, 0.05));
     float mixAmount = edgeGate * EFX_AA_Strength * ((quality == 0) ? 0.65 : 1.0);
+    // Opt-in resolve clamp (bit-identical at the default false): bounds the
+    // implementation's average inside the axial 4-tap box before the mix.
+    [flatten] if (EFX_AA_NeighborhoodClip)
+        average = clamp(average, min(min(n, s), min(e, w)), max(max(n, s), max(e, w)));
     float3 rawRGB = lerp(src.rgb, average, mixAmount);
     float4 raw = float4(rawRGB,src.a);
     float region = EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0);
