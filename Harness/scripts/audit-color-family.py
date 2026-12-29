@@ -249,8 +249,9 @@ def audit(root):
      and "tone curves receive encoded data, while AgX assumes" in ct,
      "ColorTone: tone-map tooltip must distinguish its SDR option, Oklab/Lab transfer and PQ/HLG behavior")
   tm_order=["Off","Reinhard","Extended Reinhard","Filmic Shoulder",
-            "ACES-Fit Approximation","Parametric Filmic","AgX (Base)","Piecewise Filmic"]
-  tm_ids={0:0,1:2,2:3,3:1,4:4,5:5,6:6,7:7}
+            "ACES-Fit Approximation","Parametric Filmic","AgX (Base)","Piecewise Filmic",
+            "Khronos PBR Neutral"]
+  tm_ids={0:0,1:2,2:3,3:1,4:4,5:5,6:6,7:7,8:8}
   tm_dispatch=fn(ct,"EFX_ColorTone_ToneMap") or ""
   ck(items(ct,"EFX_ColorTone_TMOperator")==tm_order
      and stable(ct,"EFX_ColorTone_TMOperator_Stable")==tm_ids

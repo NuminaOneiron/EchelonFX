@@ -170,12 +170,13 @@ uniform float EFX_ColorTone_FilmLookStrength < __UNIFORM_SLIDER_FLOAT1 ui_catego
 // Tone Mapping keeps its implementation and common response controls in the
 // parent group. Operator-specific parameters are separated into the
 // Parametric Filmic and Piecewise Filmic subgroups.
-uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Reinhard\0Extended Reinhard\0Filmic Shoulder\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0"; ui_tooltip =
+uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Reinhard\0Extended Reinhard\0Filmic Shoulder\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0Khronos PBR Neutral\0"; ui_tooltip =
         "Tone-mapping operator, ordered from simple rational\n"
         "compression (Reinhard and Extended Reinhard), through\n"
         "filmic and fitted curves (Filmic Shoulder and ACES-Fit),\n"
         "then parameterized/advanced filmic operators (Parametric\n"
-        "Filmic, AgX Base, Piecewise Filmic). Off bypasses the stage.\n"
+        "Filmic, AgX Base, Piecewise Filmic) and the color-preserving\n"
+        "Khronos PBR Neutral curve. Off bypasses the stage.\n"
         "SDR tone-mapping uses gamma-2.2 unless Exact sRGB Transfer\n"
         "is enabled. Oklab/Lab keep exact SDR transfer. PQ/HLG remain\n"
         "encoded; tone curves receive encoded data, while AgX assumes\n"
@@ -197,6 +198,7 @@ int EFX_ColorTone_TMOperator_Stable()
         case 5: return 5;
         case 6: return 6;
         case 7: return 7;
+        case 8: return 8;
         default: return selected;
     }
 }
@@ -1007,6 +1009,28 @@ float3 EFX_ColorTone_Piecewise(float3 x)
     }
     return y;
 }
+// Khronos PBR Neutral tone mapper (KhronosGroup/ToneMapping, PBR_Neutral;
+// Apache-2.0), a color-preserving curve for PBR content: base colors up to
+// 0.76 per channel pass through unchanged (saturated darks are pulled back
+// toward black by a small minimum-channel offset first), the peak is then
+// compressed by a rational shoulder toward 1.0, and only the compressed
+// range is blended toward the compressed peak so the hue never shifts.
+float3 EFX_ColorTone_PBRNeutral(float3 color)
+{
+    const float startCompression = 0.8 - 0.04;
+    const float desaturation = 0.15;
+    float x = min(color.r, min(color.g, color.b));
+    float offset = (x < 0.08) ? (x - 6.25 * x * x) : 0.04;
+    color -= offset;
+    float peak = max(color.r, max(color.g, color.b));
+    if (peak < startCompression) return color;
+    const float d = 1.0 - startCompression;
+    float newPeak = 1.0 - (d * d) / max(peak + d - startCompression, EFX_EPSILON);
+    color *= newPeak / max(peak, EFX_EPSILON);
+    float g = 1.0 - 1.0 / max(desaturation * (peak - newPeak) + 1.0, EFX_EPSILON);
+    return lerp(color, newPeak.xxx, g);
+}
+
 float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
 {
     float3 result = inputColor;
@@ -1020,6 +1044,10 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
         float3 x = EFX_ColorTone_ToLinearHDR(max(inputColor, 0.0));
         float black = saturate(EFX_ColorTone_BlackLevel);
         if (black > 0.0) x = max((x - black) / max(1.0 - black, 1.0e-4), 0.0);
+        // PBR Neutral is self-normalized (scene-linear, 1.0 = display
+        // white), so it consumes the scene value before the middle-gray
+        // and white-point staging the other operators share.
+        const float3 xScene = x;
         x *= 0.5 / max(EFX_ColorTone_MiddleGray, 0.05);
         float wp = max(EFX_ColorTone_WhitePoint, 0.5);
         if (op == 2 || op == 4 || op == 6 || op == 7)
@@ -1051,6 +1079,8 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
             y = EFX_ColorTone_AgX(x);
         else if (op == 7)
             y = EFX_ColorTone_Piecewise(x);
+        else if (op == 8)
+            y = EFX_ColorTone_PBRNeutral(xScene);
         else
         {
             y = EFX_ColorTone_Hable(x, 0.22, 0.30, 0.10, 0.20, 0.01, 0.30)
