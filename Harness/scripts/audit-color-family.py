@@ -443,8 +443,9 @@ def audit(root):
     and "black pro-mist" in diff_shadow_ui
     and "vintage film halation" in diff_shadow_ui
     and "optical printing" in diff_shadow_ui
-    and "does not use this" in diff_shadow_ui,
-    "Diffusion: Shadow Veil tooltip must identify the implementations that consume it")
+    and "soft-wash residual" in diff_shadow_ui
+    and "does not use this" not in diff_shadow_ui,
+    "Diffusion: Shadow Veil tooltip must identify every consuming implementation (Optical Printing Glow residual mapping included)")
  diff_knee_ui=(annotation(diff_source,"EFX_Diffusion_Knee") or "").lower()
  diff_veil_gamma=fn(strip(diff_source),"EFX_Diffusion_VeilGamma") or ""
  ck("all four diffusion styles" in diff_threshold_ui
@@ -551,8 +552,10 @@ def audit(root):
  bloom_curve_tip=(annotation(bloom_source,"EFX_Bloom_CurveSpread") or "").lower()
  bloom_curve_tip=re.sub(r"[\s\"]+", " ", re.sub(r"\\n", " ", bloom_curve_tip)).strip()
  ck("multi-scale and hdr highlight bloom" in bloom_curve_tip
-    and "dual-filter and orton use fixed blends" in bloom_curve_tip,
-    "Bloom: Curve Spread tooltip must identify the implementations that consume the control")
+    and "orton glow" in bloom_curve_tip
+    and "dual-filter" in bloom_curve_tip
+    and "fixed blends" not in bloom_curve_tip,
+    "Bloom: Curve Spread tooltip must identify every consuming implementation (Orton and Dual-Filter mappings included)")
  bloom_edge_tip=(annotation(bloom_source,"EFX_Bloom_EdgeProtection") or "").lower()
  ck("color-dissimilar taps" in bloom_edge_tip and "firefly" in bloom_edge_tip,
     "Bloom: Edge Protection tooltip must describe both edge rejection and firefly suppression")
@@ -668,9 +671,14 @@ def audit(root):
     and "for (int r = 0; r < ringCount; ++r)" in guided_base,
     "HDR Guided Recovery: quality must increase the half-resolution 2/3/4/5-ring estimator")
  ck(all(x in expand for x in (
-  "if (quality >= 1)", "if (quality >= 2)", "if (quality >= 3)",
-  "float2 px = ReShade::PixelSize", "EFX_HDR_PEAK_TAP")),
-    "HDR Highlight Expansion: neighborhood headroom sampling must increase 0/4/8/12 taps by quality tier")
+  "if (quality >= 1 && peakSpacing > 0.0)", "if (quality >= 2 && peakSpacing > 0.0)",
+  "if (quality >= 3 && peakSpacing > 0.0)", "ReShade::PixelSize * peakSpacing",
+  "ReShade::PixelSize * 2.0 * peakSpacing", "EFX_HDR_PEAK_TAP")),
+    "HDR Highlight Expansion: neighborhood headroom sampling must increase 0/4/8/12 taps by quality tier with Local Adaptation as the tap spacing")
+ adaptive_norm=fn(hdr_source,"EFX_HDR_AdaptiveNormalization") or ""
+ ck("smoothstep(0.0, EFX_HDR_ShadowCeiling, EFX_Luma(x))" in adaptive_norm
+    and "saturate(EFX_HDR_ShadowRecovery) * 0.5 * adaptiveShadowMask" in adaptive_norm,
+    "HDR Adaptive Normalization: the black-level respect mix must be weighted by the Shadow Recovery Ceiling mask")
  if "ColorTone" in S:
   lut_header=(root/"Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh").read_text(encoding="utf-8")
   for marker in (
@@ -759,6 +767,22 @@ def selftest():
  ok(all(abs(guided_contrast(0.2,0.5,e)-reference)<1.0e-12 for e in (0.125,0.5,2.0,8.0)),
     "HDR guided edge confidence is invariant to a uniform exposure scaling")
  ok(fn("float4 PS(float2 uv){return 0;}","PS")=="return 0;","function parser")
+ def dual_filter_split(curve_spread):
+  coarse=1.0-(curve_spread-0.45)*0.6
+  return coarse,2.0-coarse
+ ok(all(abs(a-b)<1.0e-12 for a,b in zip(dual_filter_split(0.45),(1.0,1.0))),
+    "Dual-Filter Curve Spread mapping is the original half/half split at the default")
+ ok(dual_filter_split(0.15)[0]>dual_filter_split(1.0)[0]
+    and all(abs(c+f-2.0)<1.0e-12 for c,f in (dual_filter_split(x) for x in (0.15,0.45,1.0))),
+    "Dual-Filter Curve Spread mapping favors the coarse level at low spread and preserves a constant field")
+ def orton_wide_mix(curve_spread):
+  return min(max(0.65+(0.45-curve_spread)*0.6,0.0),1.0)
+ ok(abs(orton_wide_mix(0.45)-0.65)<1.0e-12 and orton_wide_mix(0.15)>orton_wide_mix(1.0),
+    "Orton Curve Spread mapping keeps the 0.65 wide mix at the default and favors the wide scale at low spread")
+ def printing_residual(shadow_veil):
+  return 1.2*min(max(shadow_veil,0.0),1.0)
+ ok(abs(printing_residual(0.5)-0.6)<1.0e-12 and printing_residual(0.0)==0.0,
+    "Optical Printing Shadow Veil mapping keeps the 0.6 residual at the default and disables it at zero")
  def srgb_decode(v):
   return v/12.92 if v<=0.04045 else ((v+0.055)/1.055)**2.4
  def srgb_encode(v):

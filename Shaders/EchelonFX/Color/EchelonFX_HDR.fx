@@ -118,9 +118,10 @@ uniform float EFX_HDR_LocalAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "H
         "Spatial scale of the local analysis: the guided base\n"
         "gather radius (Guided Range Recovery - the ring ladder\n"
         "runs at half resolution with the exact physical extent,\n"
-        "and the composite reconstructs the analysis bilinearly). 0\n"
-        "collapses the analysis onto the pixel itself (pure\n"
-        "per-pixel processing).\n"
+        "and the composite reconstructs the analysis bilinearly)\n"
+        "and the peak-tap spacing of Highlight Expansion's local\n"
+        "headroom check. 0 collapses the analysis onto the pixel\n"
+        "itself (pure per-pixel processing).\n"
         ""; > = 1.0;
 
 uniform bool EFX_HDR_ExactSRGB < ui_category = "HDR"; ui_label = "Exact sRGB Transfer"; ui_tooltip =
@@ -723,25 +724,29 @@ float3 EFX_HDR_ExpandHighlights(float3 x, float2 uv, int quality, float exposure
     // Local-peak detail cap (quality ladder: 0/4/8/12 taps). The expansion may
     // never push a pixel past what its neighborhood justifies.
     float peak = lumaC;
-    if (quality >= 1)
+    // Local Adaptation is the spatial scale of the local analysis on this
+    // implementation as well: it scales the peak-tap spacing (1 = the
+    // one-pixel ring, 0 = no neighbourhood, pure per-pixel).
+    const float peakSpacing = max(EFX_HDR_LocalAdaptation, 0.0);
+    if (quality >= 1 && peakSpacing > 0.0)
     {
-        float2 px = ReShade::PixelSize;
+        float2 px = ReShade::PixelSize * peakSpacing;
         peak = EFX_HDR_PEAK_TAP(float2(px.x, 0.0));
         peak = EFX_HDR_PEAK_TAP(float2(-px.x, 0.0));
         peak = EFX_HDR_PEAK_TAP(float2(0.0, px.y));
         peak = EFX_HDR_PEAK_TAP(float2(0.0, -px.y));
     }
-    if (quality >= 2)
+    if (quality >= 2 && peakSpacing > 0.0)
     {
-        float2 px = ReShade::PixelSize;
+        float2 px = ReShade::PixelSize * peakSpacing;
         peak = EFX_HDR_PEAK_TAP(px);
         peak = EFX_HDR_PEAK_TAP(float2(-px.x, px.y));
         peak = EFX_HDR_PEAK_TAP(float2(px.x, -px.y));
         peak = EFX_HDR_PEAK_TAP(-px);
     }
-    if (quality >= 3)
+    if (quality >= 3 && peakSpacing > 0.0)
     {
-        float2 px = ReShade::PixelSize * 2.0;
+        float2 px = ReShade::PixelSize * 2.0 * peakSpacing;
         peak = EFX_HDR_PEAK_TAP(float2(px.x, 0.0));
         peak = EFX_HDR_PEAK_TAP(float2(-px.x, 0.0));
         peak = EFX_HDR_PEAK_TAP(float2(0.0, px.y));
@@ -786,7 +791,11 @@ float3 EFX_HDR_AdaptiveNormalization(float3 x, float exposure)
     float mxAvg = max(dot(mx, float3(1.0, 1.0, 1.0) / 3.0), 1.0e-3);
     float mnAvg = saturate(dot(mn, float3(1.0, 1.0, 1.0) / 3.0));
     float3 corrected = lerp(stretched, x / mxAvg, saturate(EFX_HDR_HighlightRecovery));
-    corrected = lerp(corrected, x * (1.0 - mnAvg) + mnAvg, saturate(EFX_HDR_ShadowRecovery) * 0.5);
+    // Shadow Recovery Ceiling reaches this implementation too: the black-level
+    // respect term is a shadow-weighted mask, so it fades out above the
+    // ceiling exactly like the Guided and Highlight Expansion lifts.
+    float adaptiveShadowMask = 1.0 - smoothstep(0.0, EFX_HDR_ShadowCeiling, EFX_Luma(x));
+    corrected = lerp(corrected, x * (1.0 - mnAvg) + mnAvg, saturate(EFX_HDR_ShadowRecovery) * 0.5 * adaptiveShadowMask);
     float midScale = saturate(EFX_HDR_MidtoneCorrection);
     if (midScale > 0.0)
     {

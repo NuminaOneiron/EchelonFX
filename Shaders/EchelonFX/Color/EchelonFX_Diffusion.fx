@@ -142,9 +142,10 @@ uniform float EFX_Diffusion_Knee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffus
         ""; > = 0.5;
 uniform float EFX_Diffusion_ShadowVeil < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Shadow Veil"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls the residual shadow wash in Pro-Mist / Soft FX,\n"
-        "Black Pro-Mist and Vintage Film Halation. Optical Printing\n"
-        "Glow uses a fixed soft/core blend and does not use this\n"
-        "control. The separate Halation sub-stage is also unaffected.\n"
+        "Black Pro-Mist and Vintage Film Halation, and scales the\n"
+        "unkeyed soft-wash residual of Optical Printing Glow (its\n"
+        "highlight key and core glow stay fixed). The separate\n"
+        "Halation sub-stage is unaffected.\n"
         ""; > = 0.5;
 
 uniform int EFX_Diffusion_SpatialColorHeader < ui_type = "radio"; ui_category = "Diffusion"; ui_label = " "; ui_text = "\nDiffusion : Spatial & Color Refinement"; ui_tooltip =
@@ -769,7 +770,10 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             // core glow contributes its keyed bloom on top (the concentrated
             // highlight). The 0.6 / 0.4 split mirrors the optical-printer's
             // soft-wash-dominated look.
-            float3 softPass = softWash * softKey + softWash * (1.0 - softKey) * 0.6;
+            // Shadow Veil scales the soft wash's residual on this
+            // implementation too (1.2 x Shadow Veil: the default 0.5 yields
+            // the 0.6 residual gain).
+            float3 softPass = softWash * softKey + softWash * (1.0 - softKey) * (1.2 * saturate(EFX_Diffusion_ShadowVeil));
             float3 corePass = coreGlow * coreKey * 0.4;
             gathered = softPass + corePass;
             gathered = lerp(gathered, EFX_Luma(gathered).xxx, saturate(EFX_Diffusion_Desaturation));

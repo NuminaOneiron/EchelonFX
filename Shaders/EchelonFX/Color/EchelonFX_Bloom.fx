@@ -141,9 +141,10 @@ uniform float EFX_Bloom_BlurIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "B
         "governs the blur extent only).\n"
         ""; > = 1.0;
 uniform float EFX_Bloom_CurveSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Bloom Curve Spread"; ui_min = 0.15; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls the scale blend in Multi-Scale and HDR Highlight\n"
-        "Bloom. Lower values emphasize the wide haze; higher values\n"
-        "retain more structure. Dual-Filter and Orton use fixed blends.\n"
+        "Controls the scale blend: the pooled-scale weights in\n"
+        "Multi-Scale and HDR Highlight Bloom, Orton Glow's wide/tight\n"
+        "mix and Dual-Filter's coarse/fine balance. Lower values\n"
+        "emphasize the wide haze; higher values retain more structure.\n"
         ""; > = 0.45;
 uniform float EFX_Bloom_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Rejects color-dissimilar taps to stop glow bleeding across\n"
@@ -636,7 +637,13 @@ float4 EFX_Bloom_UpStage(float2 uv, int stage, int quality, sampler2D upSampler,
     up += tex2Dlod(upSampler, float4(EFX_ClampUV(uv + float2(offset.x, -offset.y)), 0.0, 0.0)).rgb;
     up += tex2Dlod(upSampler, float4(EFX_ClampUV(uv + float2(-offset.x, offset.y)), 0.0, 0.0)).rgb;
     float3 fine = tex2Dlod(fineSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
-    return float4(lerp(fine, up * 0.125 + fine * 0.5, EFX_Bloom_BlurAmount()), 1.0);
+    // Curve Spread shifts the coarse/fine balance on this single-pyramid
+    // implementation (the default 0.45 yields the original half/half
+    // split); the two factors always sum to 2, so a constant field is
+    // preserved.
+    const float coarseWeight = 1.0 - (EFX_Bloom_CurveSpread - 0.45) * 0.6;
+    const float fineWeight = 2.0 - coarseWeight;
+    return float4(lerp(fine, up * (0.125 * coarseWeight) + fine * (0.5 * fineWeight), EFX_Bloom_BlurAmount()), 1.0);
 }
 
 // Separable stage (Multi-Scale Bloom, HDR Highlight Bloom, and the two blur
@@ -886,8 +893,10 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // over [0,1], so clamp the glow and source operands before applying
         // it. The original source remains untouched by this shaping, while
         // only a nonnegative glow delta is added to the extended-range frame.
-        // The wide scale dominates the Orton mix (0.65) over the tight one.
-        const float wideMix = 0.65;
+        // The wide scale dominates the Orton mix (0.65 at the default Curve
+        // Spread) over the tight one; Curve Spread is the scale blend on this
+        // implementation too (lower = more wide wash, higher = more structure).
+        const float wideMix = saturate(0.65 + (0.45 - EFX_Bloom_CurveSpread) * 0.6);
         float3 wide = lerp(bloomA, bloomB, wideMix);
         // Saturating the glow operand prevents the quadratic screen curve
         // from folding extended-range values back toward zero. Keeping the
