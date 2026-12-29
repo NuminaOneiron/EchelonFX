@@ -86,10 +86,8 @@ uniform int EFX_Framework_Resolution <
         "resolution. Effects may override this default.\n"
         ""; ui_category_closed = 1;> = 0;
 
-
-// Default internal estimator resolution is grouped with the shared Quality controls.
-
-// 3. Global Blending. THIRD group. The global composite method and opacity
+// ---------------------------------------------------------------------------
+// 2. Global Blending. SECOND group. The global composite method and opacity
 //    apply to every EchelonFX effect's regional composite across the entire
 //    screen (the aggregate of every effect's region is wherever an effect
 //    renders); an effect's own 'Override Blending Mode' toggle is what
@@ -118,7 +116,7 @@ uniform float EFX_Framework_Opacity <
 > = 1.0;
 
 // ---------------------------------------------------------------------------
-// 4. Global Film Grain. The suite's shared grain synthesizer. The Enable
+// 3. Global Film Grain. The suite's shared grain synthesizer. The Enable
 //    toggle is intentionally the FIRST setting of the group; the Implementation
 //    selector and the six shared emulsion controls follow (Amount, Size,
 //    Anchor, Shadow Reach, Highlight Reach, Color Decorrelation). The group is
@@ -128,7 +126,7 @@ uniform float EFX_Framework_Opacity <
 //    application: per-effect "Override Film Grain" toggles in the effects' own
 //    Film Grain groups layer additional region-restricted grain on top of the
 //    effect's output, mirroring the Override Chromatic Aberration contract.
-//    FOURTH group.
+//    THIRD group.
 // ---------------------------------------------------------------------------
 uniform bool EFX_Framework_GrainEnable <
     ui_category = "Film Grain";
@@ -245,9 +243,9 @@ uniform float EFX_Framework_GrainAnimationSpeed <
 > = 1.0;
 
 // ---------------------------------------------------------------------------
-// 5. Global Depth Buffer. The presence-detection toggle is intentionally the
+// 4. Global Depth Buffer. The presence-detection toggle is intentionally the
 //    FIRST setting of the group and the depth-buffer baseline the SECOND
-//    (gated by the detection toggle). FIFTH group.
+//    (gated by the detection toggle). FOURTH group.
 // ---------------------------------------------------------------------------
 uniform bool EFX_Framework_DepthDetection <
     ui_category = "Depth Buffer";
@@ -322,7 +320,7 @@ uniform float EFX_Framework_DepthCull <
 
 
 // ---------------------------------------------------------------------------
-// 6. Global Ray Tracing. SIXTH group. The global master switch for the five
+// 5. Global Ray Tracing. FIFTH group. The global master switch for the five
 //    effects that expose a local ray-traced estimator: Global Illumination,
 //    Ambient Occlusion, Virtual Lights, Volumetric Fog and Volumetric Dust.
 //    Reflections always runs its own screen-space ray marcher and is governed
@@ -371,7 +369,7 @@ uniform int EFX_Framework_JitterPattern <
         "";
 > = 0;
 // ---------------------------------------------------------------------------
-// 7. Global Adaptive Sampling. SEVENTH group. The global master switch for
+// 6. Global Adaptive Sampling. SIXTH group. The global master switch for
 //    adaptive policies (Depth/Edge Adaptive, Frame-Time Guard and Hybrid
 //    Adaptive) in the six consumers: Global Illumination, Ambient Occlusion,
 //    Reflections, Virtual Lights, Volumetric Dust and Volumetric Fog. The
@@ -425,8 +423,8 @@ uniform float EFX_Framework_SkipLowDepthWeightColor < __UNIFORM_SLIDER_FLOAT1 ui
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// 8. Motion Vectors. The group's single shared motion-vector provider.
-//    EIGHTH group. "Implementation" is intentionally the FIRST setting and
+// 7. Motion Vectors. The group's single shared motion-vector provider.
+//    SEVENTH group. "Implementation" is intentionally the FIRST setting and
 //    "Quality" the second, matching every other EchelonFX effect's primary
 //    group contract. The settings are consumed only by this file's own
 //    estimator passes (the published vector contract is quality-agnostic),
@@ -612,7 +610,7 @@ uniform int EFX_Motion_InvalidMode <
 
 
 // ---------------------------------------------------------------------------
-// 9. Global Radiance Reservoir. Framework-managed configuration for the
+// 8. Global Radiance Reservoir. Framework-managed configuration for the
 //    Unified Spatiotemporal Radiance Reservoir (USRR). GI, AO, Reflections,
 //    Virtual Lights, Volumetric Fog and Volumetric Dust read texels 13-14.
 //    Each consumer owns isolated history and shares per-frame resolve surfaces.
@@ -687,7 +685,7 @@ uniform float EFX_Framework_USRRMotionConfidence < __UNIFORM_SLIDER_FLOAT1
 
 
 // ---------------------------------------------------------------------------
-// 10. Global Chromatic Aberration. The Framework applies its resolved
+// 9. Global Chromatic Aberration. The Framework applies its resolved
 // style once across the full frame before effect compositing. CA-capable
 // effects may add local overrides within their own contribution regions;
 // AO, GI and Reflections do not expose local CA controls. Lens Profile uses
@@ -737,7 +735,7 @@ uniform float EFX_Framework_CASpread <
 
 
 // ---------------------------------------------------------------------------
-// 11. Global Debanding & Dithering. The global systems are applied by this
+// 10. Global Debanding & Dithering. The global systems are applied by this
 //    effect's own full-screen DebandDither pass (the last pass of the
 //    technique): debanding first (reconstruct quantized gradients), dithering
 //    last (mask residual quantization at the resolved output bit depth), so
@@ -751,7 +749,7 @@ uniform float EFX_Framework_CASpread <
 //    untouched and inherits this full-screen application. The resolved
 //    systems are published into control texels 4/5 for that per-effect
 //    resolver (EFX_Kernel_DebandDitherState) and its three shared diagnostic
-//    views. Both systems default to Off. ELEVENTH group.
+//    views. Both systems default to Off. TENTH group.
 // ---------------------------------------------------------------------------
 uniform int EFX_Framework_DebandMode <
     ui_category = "Debanding & Dithering";
@@ -852,12 +850,12 @@ uniform int EFX_Framework_OutputBitDepth <
 
 
 // ---------------------------------------------------------------------------
-// 12. Global Debug. Drives every EchelonFX effect's diagnostic output while it
+// 11. Global Debug. Drives every EchelonFX effect's diagnostic output while it
 //    is not set to Normal; the Normal entry hands control back to each
 //    effect's own Debug group. The "Split screen side" selector is
 //    intentionally the FIRST setting of the group and, like the Depth Buffer
 //    group's presence detection, is a framework-only setting with no
-//    per-effect counterpart. TWELFTH (last) group.
+//    per-effect counterpart. ELEVENTH (last) group.
 // ---------------------------------------------------------------------------
 uniform int EFX_Framework_DebugSplit <
     ui_category = "Debug";
