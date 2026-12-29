@@ -1682,6 +1682,7 @@
           "primary": [
             "Implementation",
             "Quality",
+            "Ring Tap Jitter",
             "Strength",
             "Intensity",
             "Aperture",
@@ -1694,7 +1695,8 @@
               "title": "Depth of Field : Lens Geometry",
               "controls": [
                 "Focal Length (100mm units)",
-                "F Number (f-stops)"
+                "F Number (f-stops)",
+                "Bokeh Scale"
               ]
             },
             {
@@ -1702,7 +1704,6 @@
               "controls": [
                 "Bokeh Threshold",
                 "Bokeh Intensity",
-                "Bokeh Scale",
                 "Bokeh Tint Mode",
                 "Bokeh Tint"
               ]
@@ -1710,9 +1711,9 @@
             {
               "title": "Depth of Field : Polygonal Bokeh",
               "controls": [
-                "FAST Circle Sampling",
                 "Bokeh Shape",
                 "Bokeh Rotation (Degrees)",
+                "FAST Circle Sampling",
                 "Optical Vignette",
                 "Spherical Aberration"
               ]
@@ -1730,8 +1731,7 @@
               "controls": [
                 "Edge-Aware Layer Lift",
                 "Lift Depth Threshold",
-                "Foreground Hole Fill",
-                "Ring Tap Jitter"
+                "Foreground Hole Fill"
               ]
             }
           ]

@@ -90,6 +90,18 @@ uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Qualit
         "perimeter taps per ring. Global follows Framework Quality."; > = 1;
 
 
+uniform float EFX_DOF_TapJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Ring Tap Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Scatters each ring tap by a per-pixel, per-tap hash offset\n"
+        "(axial/diagonal ladder: Fast Defocus, Foreground/Background\n"
+        "Separated, Soft Circle of Confusion, Physically-based Bokeh\n"
+        "with the Circle shape; the polygon and anamorphic ladders\n"
+        "keep their fixed kernels). The offset is\n"
+        "bounded to half the ring spacing, so the few-tap rings of\n"
+        "the lower quality tiers read as a smooth disc instead of\n"
+        "a visible ring structure. 0 (the default) keeps the fixed\n"
+        "ring lattice; 1 uses the full jitter range.\n"
+        ""; > = 0.0;
+
 uniform float EFX_DOF_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Master mix between the game image and the defocused\n"
         "result. 0 bypasses the whole effect: no layer sampling, no\n"
@@ -154,6 +166,13 @@ uniform float EFX_DOF_FNumber < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of 
         "squared divided by F Number scales the lens-derived blur.\n"
         "Neutral for the other implementations."; > = 2.8;
 
+uniform float EFX_DOF_BokehScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Scale"; ui_min = 0.5; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
+        "Uniform scale on the gather radius of every implementation:\n"
+        "multiplies the circle-of-confusion radius so the bokeh\n"
+        "disc grows (or shrinks below 1.0) in both axes without\n"
+        "changing the focus solve or the field classification.\n"
+        "1.0 leaves the radius untouched."; > = 1.0;
+
 uniform int EFX_DOF_BokehHighlightsHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Bokeh Response"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure bokeh response."; > = 0;
@@ -175,13 +194,6 @@ uniform float EFX_DOF_BokehIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "De
         "brightest tap. Used by Polygonal, Anamorphic and\n"
         "Physically-based Bokeh."; > = 0.4;
 
-uniform float EFX_DOF_BokehScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Scale"; ui_min = 0.5; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
-        "Uniform scale on the gather radius of every implementation:\n"
-        "multiplies the circle-of-confusion radius so the bokeh\n"
-        "disc grows (or shrinks below 1.0) in both axes without\n"
-        "changing the focus solve or the field classification.\n"
-        "1.0 leaves the radius untouched."; > = 1.0;
-
 uniform int EFX_DOF_BokehTintMode < ui_category = "Depth of Field"; ui_label = "Bokeh Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
         "Custom. Natural is the default. The hybrid modes use Bokeh\n"
@@ -198,11 +210,6 @@ uniform float3 EFX_DOF_BokehTint < ui_category = "Depth of Field"; ui_label = "B
 uniform int EFX_DOF_PolygonalBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Polygonal Bokeh"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure polygonal bokeh."; > = 0;
-uniform bool EFX_DOF_UseFASTCircleSampling < ui_category = "Depth of Field"; ui_label = "FAST Circle Sampling"; ui_tooltip =
-        "Use EA's UniformCircle FAST samples for circular Polygonal\n"
-        "Bokeh. Non-circular apertures retain their own kernels.\n"
-        "Requires ReShade 5.9+. Disabled by default."; > = false;
-
 uniform int EFX_DOF_BokehShape < ui_category = "Depth of Field"; ui_label = "Bokeh Shape"; ui_type = "combo"; ui_items = "Hexagon\0Triangle\0Square\0Pentagon\0Heptagon\0Octagon\0Circle\0"; ui_tooltip =
         "Aperture polygon of the Polygonal Bokeh implementation,\n"
         "and of Physically-based Bokeh whenever a non-Circle shape\n"
@@ -216,6 +223,11 @@ uniform float EFX_DOF_BokehRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dep
         "shape): rotates the bokeh shape and its highlight\n"
         "clusters. The gather cost is unchanged. Ignored by the\n"
         "other implementations."; > = 0.0;
+
+uniform bool EFX_DOF_UseFASTCircleSampling < ui_category = "Depth of Field"; ui_label = "FAST Circle Sampling"; ui_tooltip =
+        "Use EA's UniformCircle FAST samples for circular Polygonal\n"
+        "Bokeh. Non-circular apertures retain their own kernels.\n"
+        "Requires ReShade 5.9+. Disabled by default."; > = false;
 
 uniform float EFX_DOF_OpticalVignette < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Optical Vignette"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Polygonal Bokeh (and Physically-based Bokeh with a\n"
@@ -283,18 +295,6 @@ uniform float EFX_DOF_ForegroundHoleFill < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "composited beneath the near layer to reduce edge shrinkage.\n"
         "Needs Near-Field Blur above 0 (the fill backs the near layer);\n"
         "0 disables the additional gather."; > = 0.0;
-uniform float EFX_DOF_TapJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Ring Tap Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scatters each ring tap by a per-pixel, per-tap hash offset\n"
-        "(axial/diagonal ladder: Fast Defocus, Foreground/Background\n"
-        "Separated, Soft Circle of Confusion, Physically-based Bokeh\n"
-        "with the Circle shape; the polygon and anamorphic ladders\n"
-        "keep their fixed kernels). The offset is\n"
-        "bounded to half the ring spacing, so the few-tap rings of\n"
-        "the lower quality tiers read as a smooth disc instead of\n"
-        "a visible ring structure. 0 (the default) keeps the fixed\n"
-        "ring lattice; 1 uses the full jitter range.\n"
-        ""; > = 0.0;
-
 // Tier 2 opt-in composite lift (the shared EchelonFX_Common.fxh bilateral
 // upsample core): the half-resolution near/far layers lift edge-aware
 // against the receiver's full-resolution depth instead of plain bilinear.
