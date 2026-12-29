@@ -1044,13 +1044,13 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
         float3 x = EFX_ColorTone_ToLinearHDR(max(inputColor, 0.0));
         float black = saturate(EFX_ColorTone_BlackLevel);
         if (black > 0.0) x = max((x - black) / max(1.0 - black, 1.0e-4), 0.0);
-        // PBR Neutral is self-normalized (scene-linear, 1.0 = display
-        // white), so it consumes the scene value before the middle-gray
-        // and white-point staging the other operators share.
-        const float3 xScene = x;
+        // Shared staging for every operator: the middle-gray key, then the
+        // white-point scale for the operators that map 1.0 to display white
+        // natively (Reinhard, ACES, AgX, Piecewise Filmic and PBR Neutral).
+        // Both are exact identities at their defaults (0.5 and 4.0).
         x *= 0.5 / max(EFX_ColorTone_MiddleGray, 0.05);
         float wp = max(EFX_ColorTone_WhitePoint, 0.5);
-        if (op == 2 || op == 4 || op == 6 || op == 7)
+        if (op == 2 || op == 4 || op == 6 || op == 7 || op == 8)
             x *= wp / 4.0;
         float3 y;
         if (op == 2)
@@ -1080,7 +1080,7 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
         else if (op == 7)
             y = EFX_ColorTone_Piecewise(x);
         else if (op == 8)
-            y = EFX_ColorTone_PBRNeutral(xScene);
+            y = EFX_ColorTone_PBRNeutral(x);
         else
         {
             y = EFX_ColorTone_Hable(x, 0.22, 0.30, 0.10, 0.20, 0.01, 0.30)

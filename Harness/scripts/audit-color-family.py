@@ -244,6 +244,11 @@ def audit(root):
       f"{family}: resource-policy pooling for {name} must match the shader's {str(want).lower()} declaration")
  if "ColorTone" in S:
   ct=strip((root/"Shaders/EchelonFX/Color/EchelonFX_ColorTone.fx").read_text(encoding="utf-8"))
+  tonemap=fn(ct,"EFX_ColorTone_ToneMap") or ""
+  ck("if (op == 2 || op == 4 || op == 6 || op == 7 || op == 8)" in tonemap
+     and "y = EFX_ColorTone_PBRNeutral(x);" in tonemap
+     and "xScene" not in tonemap,
+     "ColorTone: PBR Neutral must share the middle-gray key and white-point staging of the other operators")
   ck("SDR tone-mapping uses gamma-2.2 unless Exact sRGB Transfer" in ct
      and "Oklab/Lab keep exact SDR transfer." in ct
      and "tone curves receive encoded data, while AgX assumes" in ct,
@@ -679,6 +684,13 @@ def audit(root):
  ck("smoothstep(0.0, EFX_HDR_ShadowCeiling, EFX_Luma(x))" in adaptive_norm
     and "saturate(EFX_HDR_ShadowRecovery) * 0.5 * adaptiveShadowMask" in adaptive_norm,
     "HDR Adaptive Normalization: the black-level respect mix must be weighted by the Shadow Recovery Ceiling mask")
+ guided_fn=fn(hdr_source,"EFX_HDR_GuidedRecovery") or ""
+ ck(hdr_source.count("EFX_HDR_NormStatsNeeded()")==7
+    and "return EFX_HDR_MidtoneCastRemoval(x * ratio, exposure);" in guided_fn
+    and "return EFX_HDR_MidtoneCastRemoval(x * max(f, 1.0), exposure);" in expand
+    and "corrected = EFX_HDR_MidtoneCastRemoval(corrected, exposure);" in adaptive_norm
+    and "EFX_HDR_Implementation == 2 || saturate(EFX_HDR_MidtoneCorrection) > 0.0" in hdr_source,
+    "HDR Midtone Correction: every implementation must consume the measured cast and the bounds passes must run while the control is above 0")
  if "ColorTone" in S:
   lut_header=(root/"Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh").read_text(encoding="utf-8")
   for marker in (
@@ -783,6 +795,11 @@ def selftest():
   return 1.2*min(max(shadow_veil,0.0),1.0)
  ok(abs(printing_residual(0.5)-0.6)<1.0e-12 and printing_residual(0.0)==0.0,
     "Optical Printing Shadow Veil mapping keeps the 0.6 residual at the default and disables it at zero")
+ def norm_stats_needed(implementation,midtone):
+  return implementation==2 or min(max(midtone,0.0),1.0)>0.0
+ ok(norm_stats_needed(2,0.0) and not norm_stats_needed(0,0.0) and not norm_stats_needed(1,0.0)
+    and norm_stats_needed(0,0.05) and norm_stats_needed(1,1.0),
+    "HDR normalization bounds run for Adaptive Normalization and for any implementation with Midtone Correction above 0")
  def srgb_decode(v):
   return v/12.92 if v<=0.04045 else ((v+0.055)/1.055)**2.4
  def srgb_encode(v):

@@ -130,8 +130,9 @@ uniform bool EFX_Bloom_SymmetricKernel < ui_category = "Bloom"; ui_label = "Symm
         "Optional centered sampling for separable blur modes.\n"
         "On adds mirrored taps at each radius to remove the\n"
         "directional bias of the one-sided kernel. Off keeps the\n"
-        "one-sided tap path and its lower sample cost.\n"
-        "Dual-Filter Bloom does not use this setting.\n"
+        "one-sided tap path and its lower sample cost. Dual-Filter\n"
+        "Bloom is centered by construction (its paired taps have\n"
+        "no directional bias), so it has no one-sided path to fix.\n"
         ""; > = false;
 
 uniform float EFX_Bloom_BlurIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Blur Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =

@@ -189,8 +189,11 @@ uniform float EFX_HDR_DetailPreservation < __UNIFORM_SLIDER_FLOAT1 ui_category =
         ""; > = 0.5;
 
 uniform float EFX_HDR_MidtoneCorrection < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Midtone Correction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Controls how strongly Adaptive Normalization removes the\n"
+        "Controls how strongly the reconstruction removes the\n"
         "measured midtone color cast while preserving luminance.\n"
+        "Adaptive Normalization always measures the cast; above 0,\n"
+        "Guided Range Recovery and Highlight Expansion run the\n"
+        "same measurement and cast removal.\n"
         ""; > = 0.0;
 uniform int EFX_HDR_DefogHeader < ui_type = "radio"; ui_category = "HDR"; ui_label = " "; ui_text = "\nHDR : Defog"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -530,6 +533,15 @@ float EFX_HDR_PreviousExposureEpoch() { return EFX_FrameEpoch(EFX_HDR_PreviousEx
 
 // Shared pre-conditioning offset keeps statistics and reconstruction in
 // the same source domain; a zero Defog value leaves the source unchanged.
+// Midtone Correction owns the normalization bounds outside Adaptive
+// Normalization: above 0 the Guided Range Recovery and Highlight Expansion
+// outputs also consume the measured midtone cast, so the bounds passes run
+// for them as well (identity bounds while the control is 0).
+bool EFX_HDR_NormStatsNeeded()
+{
+    return EFX_HDR_Implementation == 2 || saturate(EFX_HDR_MidtoneCorrection) > 0.0;
+}
+
 float3 EFX_HDR_DefogOffset()
 {
     const bool enabled = EFX_HDR_Defog > 0.0
@@ -641,6 +653,24 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
     return float4(max(ringMean, 0.0), spread);
 }
 
+// Shared Midtone Correction: removes the measured midtone color cast while
+// preserving luminance. The adapted bounds (statistics measured pre-exposure)
+// define the midtone color; the cast removal is weighted toward the midtones
+// so the extremes keep their chroma. Adaptive Normalization always measures
+// the cast; the other implementations join the measurement above 0.
+float3 EFX_HDR_MidtoneCastRemoval(float3 corrected, float exposure)
+{
+    const float midScale = saturate(EFX_HDR_MidtoneCorrection);
+    if (midScale <= 0.0)
+        return corrected;
+    const float4 midMin = tex2Dlod(EFX_HDR_NormAdaptedMinSampler, float4(0.5, 0.5, 0.0, 0.0));
+    const float4 midMax = tex2Dlod(EFX_HDR_NormAdaptedMaxSampler, float4(0.5, 0.5, 0.0, 0.0));
+    const float3 midC = (clamp(midMin.rgb, 0.0, 1.0) + clamp(midMax.rgb, 0.0, 64.0)) * 0.5 * exposure;
+    const float3 midBias = (midC - EFX_Luma(midC)) * midScale;
+    const float midtness = 1.0 - abs(2.0 * saturate(dot(corrected, float3(1.0, 1.0, 1.0) / 3.0)) - 1.0);
+    return corrected + (EFX_Luma(midBias) - midBias) * midtness;
+}
+
 // ---------------------------------------------------------------------------
 // HDR implementation 0: Guided Range Recovery. A half-resolution, edge-aware
 // neighborhood mean guides a log-domain detail reconstruction. Scene-relative
@@ -696,7 +726,9 @@ float3 EFX_HDR_GuidedRecovery(float3 x, float2 uv, int quality, float meanL, flo
     float newLuma = anchorLuma * exp2(shadowMask * liftStops) * exp2(logDetail * detailGain);
     float ratio = newLuma / max(lumaC, EFX_EPSILON);
     ratio = clamp(ratio, 1.0 / max(EFX_HDR_DynamicRange, 1.0), max(EFX_HDR_DynamicRange, 1.0));
-    return x * ratio;
+    // Midtone Correction: the measured midtone cast removal (opt-in; the
+    // bounds passes run for this implementation while the control is above 0).
+    return EFX_HDR_MidtoneCastRemoval(x * ratio, exposure);
 }
 
 // ---------------------------------------------------------------------------
@@ -764,7 +796,9 @@ float3 EFX_HDR_ExpandHighlights(float3 x, float2 uv, int quality, float exposure
     float capSigma = max(cap * 0.25, 1.0e-3);
     float smoothCap = f - overCap * (1.0 - exp(-overCap / capSigma));
     f = lerp(f, min(f, smoothCap), saturate(EFX_HDR_DetailPreservation));
-    return x * max(f, 1.0);
+    // Midtone Correction: the measured midtone cast removal (opt-in; the
+    // bounds passes run for this implementation while the control is above 0).
+    return EFX_HDR_MidtoneCastRemoval(x * max(f, 1.0), exposure);
 }
 
 // ---------------------------------------------------------------------------
@@ -796,14 +830,7 @@ float3 EFX_HDR_AdaptiveNormalization(float3 x, float exposure)
     // ceiling exactly like the Guided and Highlight Expansion lifts.
     float adaptiveShadowMask = 1.0 - smoothstep(0.0, EFX_HDR_ShadowCeiling, EFX_Luma(x));
     corrected = lerp(corrected, x * (1.0 - mnAvg) + mnAvg, saturate(EFX_HDR_ShadowRecovery) * 0.5 * adaptiveShadowMask);
-    float midScale = saturate(EFX_HDR_MidtoneCorrection);
-    if (midScale > 0.0)
-    {
-        float3 midC = (clamp(nmin.rgb, 0.0, 1.0) + clamp(nmax.rgb, 0.0, 64.0)) * 0.5 * exposure;
-        float3 midBias = (midC - EFX_Luma(midC)) * midScale;
-        float midtness = 1.0 - abs(2.0 * saturate(dot(corrected, float3(1.0, 1.0, 1.0) / 3.0)) - 1.0);
-        corrected += (EFX_Luma(midBias) - midBias) * midtness;
-    }
+    corrected = EFX_HDR_MidtoneCastRemoval(corrected, exposure);
     return lerp(x, saturate(corrected), max(EFX_HDR_Intensity, 0.0));
 }
 
@@ -957,7 +984,7 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
-    if (EFX_HDR_Implementation != 2) return float4(0.0, 0.0, 0.0, 1.0);
+    if (!EFX_HDR_NormStatsNeeded()) return float4(0.0, 0.0, 0.0, 1.0);
     const float3 defogSub = EFX_HDR_DefogOffset();
     const int taps = clamp(1 + max(quality, 0), 1, 4);
     const float2 cell = floor(uv * 32.0);
@@ -983,7 +1010,7 @@ float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
-    if (EFX_HDR_Implementation != 2) return float4(1.0, 1.0, 1.0, 1.0);
+    if (!EFX_HDR_NormStatsNeeded()) return float4(1.0, 1.0, 1.0, 1.0);
     const float3 defogSub = EFX_HDR_DefogOffset();
     const int taps = clamp(1 + max(quality, 0), 1, 4);
     const float2 cell = floor(uv * 32.0);
@@ -1010,7 +1037,7 @@ float4 EFX_HDR_NormAdaptMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
         abs(prev.a - EFX_HDR_PreviousExposureTag()) < 0.25 &&
         abs(prevEpoch.a - EFX_HDR_PreviousExposureEpoch()) < 0.25;
     float3 current;
-    if (EFX_HDR_Implementation == 2)
+    if (EFX_HDR_NormStatsNeeded())
     {
         current = float3(1000.0, 1000.0, 1000.0);
         [loop]
@@ -1050,7 +1077,7 @@ float4 EFX_HDR_NormAdaptMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
         abs(prevTag.a - EFX_HDR_PreviousExposureTag()) < 0.25 &&
         abs(prev.a - EFX_HDR_PreviousExposureEpoch()) < 0.25;
     float3 current;
-    if (EFX_HDR_Implementation == 2)
+    if (EFX_HDR_NormStatsNeeded())
     {
         current = float3(0.0, 0.0, 0.0);
         [loop]
@@ -1103,10 +1130,12 @@ void EFX_HDR_NormStatsPS(
     out float4 minOutput : SV_Target0,
     out float4 maxOutput : SV_Target1)
 {
-    // Identity bounds keep the inactive implementation deterministic.
+    // Identity bounds keep the inactive implementation deterministic (the
+    // bounds run for Adaptive Normalization and for any implementation with
+    // Midtone Correction above 0).
     minOutput = float4(0.0, 0.0, 0.0, 1.0);
     maxOutput = float4(1.0, 1.0, 1.0, 1.0);
-    if (EFX_HDR_Implementation != 2)
+    if (!EFX_HDR_NormStatsNeeded())
         return;
 
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
@@ -1163,7 +1192,7 @@ void EFX_HDR_NormAdaptPS(
 
     float3 currentMin;
     float3 currentMax;
-    if (EFX_HDR_Implementation == 2)
+    if (EFX_HDR_NormStatsNeeded())
     {
         currentMin = float3(1000.0, 1000.0, 1000.0);
         currentMax = float3(0.0, 0.0, 0.0);
