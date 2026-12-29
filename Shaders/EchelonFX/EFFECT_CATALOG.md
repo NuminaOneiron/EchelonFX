@@ -1882,6 +1882,7 @@ Complete rewrite hosting **six implementations** behind one shared settings cont
 - **`EFX_SSR_RayLength`** *(float/slider)* — **Ray Length**: march reach scale (0.001–0.2, default 0.02), mapped to each implementation's native reach law.
 - **`EFX_SSR_ThicknessScale`** *(float/slider)* — **Thickness Scale**: multiplier on each implementation's hit-acceptance band; 1 retains its calibrated reference threshold.
 - **`EFX_SSR_Roughness`** *(float/slider)* — **Roughness**: controls reflection direction spread or the glossy mirror/hemisphere mixture according to the selected implementation.
+- **`EFX_SSR_LobeBias`** *(float/slider)* — **Off-Specular Peak**: Biases rough reflection directions toward the surface normal at grazing angles (the off-specular peak), so the lobe stays inside the frame and fewer rough reflections are lost at screen edges; scales with the squared roughness and the grazing angle, so mirrors and face-on receivers keep the exact reflection. 0 keeps the pure mirror direction (default). Range 0–1, step 0.05.
 - **`EFX_SSR_LobeRoughness`** *(float/slider)* — **Lobe Roughness**: roughness control used by the glossy reflection lobe.
 - **`EFX_SSR_JitterPattern`** *(int/combo)* — **Jitter Pattern**: Interleaved Gradient or Blue Noise phase source.
 - **`EFX_SSR_StrideJitter`** *(float/slider)* — **Stride Jitter**: amplitude of per-pixel march-phase jitter; 0 is deterministic midpoint placement.
@@ -1901,6 +1902,7 @@ Complete rewrite hosting **six implementations** behind one shared settings cont
 
 ### Reflections : Hit Confidence & Edge Validation
 - **`EFX_SSR_ConfidenceThreshold`** *(float/slider)* — **Confidence Threshold**: rejects hits whose per-implementation confidence is below the selected value; 0 retains reference hits.
+- **`EFX_SSR_RoughEdgeFade`** *(float/slider)* — **Rough Edge Fade**: Fades reflections whose hit lands near the screen border, earlier for rough reflections than for mirrors (their lobe already reaches past the frame); 0 keeps every border hit at full confidence (default). Range 0–1, step 0.05.
 - **`EFX_SSR_GeometryEdgeMask`** *(float/slider)* — **Geometry Edge Masking**: fades reflection confidence near geometry silhouettes using neighboring-normal disagreement.
 - **`EFX_SSR_MotionFade`** *(float/slider)* — **Reflection Motion Fade**: motion-weighted attenuation of temporal history.
 

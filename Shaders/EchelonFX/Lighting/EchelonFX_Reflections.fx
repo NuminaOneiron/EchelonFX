@@ -485,7 +485,9 @@ uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Scales the ray reach for each reflection implementation.\n"
         "Higher values extend the search but may increase\n"
-        "screen-edge misses or false hits.\n"
+        "screen-edge misses or false hits. On Adaptive Thickness\n"
+        "it sets the stride density and on Conservative DDA the\n"
+        "step budget (the frame itself bounds every ray).\n"
         "";
 > = 0.02;
 
@@ -515,6 +517,28 @@ uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
         "on Linear, Exponential, Adaptive Thickness and Hi-Z.\n"
         "";
 > = 0.1;
+uniform float EFX_SSR_LobeBias < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Off-Specular Peak"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Biases rough reflection directions toward the surface\n"
+        "normal at grazing angles (the off-specular peak), so the\n"
+        "lobe stays inside the frame and fewer rough reflections\n"
+        "are lost at screen edges. Scales with Roughness; 0 keeps\n"
+        "the pure mirror direction.\n"
+        "";
+> = 0.0;
+
+// Mirror direction with the off-specular peak: the bias grows with the
+// squared roughness and the grazing angle (1 - N.V), so mirrors (Roughness
+// 0) and face-on receivers keep the exact reflection.
+float3 EFX_SSR_MirrorDir(float3 viewDir, float3 n, float rough)
+{
+    float3 r = reflect(-viewDir, n);
+    const float k = saturate(EFX_SSR_LobeBias)
+        * (1.0 - saturate(dot(n, viewDir))) * (1.0 - saturate(dot(n, viewDir)))
+        * saturate(rough * 2.0);
+    return (k > 0.0) ? EFX_SafeNormalize(lerp(r, n, k)) : r;
+}
 
 uniform float EFX_SSR_LobeRoughness < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Lobe Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
@@ -545,9 +569,9 @@ uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Stride Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
         "Amplitude of the per-pixel march-phase jitter for the\n"
-        "Stochastic and Adaptive Thickness marches (the other\n"
-        "implementations use fixed strides). 1 (default) is the full\n"
-        "amplitude.\n"
+        "Stochastic and Adaptive Thickness marches, and of the\n"
+        "Glossy march's stride noise (Linear and Conservative\n"
+        "DDA use fixed strides). 1 (default) is the full amplitude.\n"
         "";
 > = 1.0;
 
@@ -592,10 +616,11 @@ uniform int EFX_SSR_UsePristineFrame <
 uniform float EFX_SSR_DetailRadius < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Detail Radius"; ui_min = 1.0; ui_max = 8.0; ui_step = 0.5;
     ui_tooltip =
-        "Tap spacing, in pixels, of the luma gradient Detail uses.\n"
-        "1 is the one-pixel gradient (maximum detail, maximum\n"
-        "shimmer); widening it low-passes the gradient so the bump\n"
-        "reflects broader surface shape instead of per-pixel noise.\n"
+        "Tap spacing of the luma gradient Detail uses, in pixels\n"
+        "multiplied by Detail. 1 is the one-pixel gradient at\n"
+        "Detail 1 (maximum detail, maximum shimmer); widening it\n"
+        "low-passes the gradient so the bump reflects broader\n"
+        "surface shape instead of per-pixel noise.\n"
         "No effect while Detail is 0.\n"
         "";
 > = 1.0;
@@ -705,6 +730,16 @@ uniform float EFX_SSR_HitDistanceFade < __UNIFORM_SLIDER_FLOAT1
         "(thin geometry, disocclusion, screen edges). 0 (the default)\n"
         "keeps every hit's confidence; 1 fades linearly to zero across\n"
         "the screen width.";
+> = 0.0;
+
+uniform float EFX_SSR_RoughEdgeFade < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Rough Edge Fade"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Fades reflections whose hit lands near the screen border,\n"
+        "earlier for rough reflections than for mirrors (their lobe\n"
+        "already reaches past the frame). 0 keeps every border hit\n"
+        "at full confidence.\n"
+        "";
 > = 0.0;
 
 uniform float EFX_SSR_GeometryEdgeMask < __UNIFORM_SLIDER_FLOAT1
@@ -1597,8 +1632,8 @@ float EFX_SSR_SurfaceTargetGate(float3 normal)
 
 // ===========================================================================
 // Geometry edge mask (the adaptive-thickness reference's PS_TraceRays geoMask). The reference compares the
-// receiver's normal with the +x and +y neighbours and fades the reflection where
-// either disagrees, which hides the tracing errors that cluster on silhouettes.
+// receiver's normal with its four axis neighbours and fades the reflection where
+// any of them disagrees, which hides the tracing errors that cluster on silhouettes.
 // Resolved once per pixel and carried to every core through the trace setup, so
 // the feature is shared by all six implementations instead of living in one.
 // Zero-cost when disabled: the caller's uniform branch skips the two normal
@@ -1781,6 +1816,7 @@ struct EFX_SSR_TraceSetup
     float  roughness;
     float  surfaceGate;      // 0 = receiver rejected by Surface Target Mode
     float  pristineSource;   // 1 = sample the framework's pristine capture
+    float  pristineAvailable; // 1 = the framework capture is fresh this frame
     float  accumulating;     // 1 = a temporal history is being resolved this frame
     float  thicknessScale;   // shared multiplier on this core's own acceptance band
     float  scatterScale;     // ray-scatter amplitude (reduced with no accumulation)
@@ -1898,7 +1934,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceStochastic(EFX_SSR_TraceSetup s, float2 noise)
     // (bit-identical value).
     const float gateThreshold = dynamicRayLengthNormalized * SSR_STOCHASTIC_GATE_FRACTION;
     float stepSize = dynamicRayLengthNormalized / float(max(s.maxSteps, 1));
-    float3 mirrorDir = reflect(-s.viewDir, s.normal);
+    float3 mirrorDir = EFX_SSR_MirrorDir(s.viewDir, s.normal, s.roughness);
     if (dot(mirrorDir, mirrorDir) < SSR_MIRROR_VALID_EPSILON) return result;
 
     // GGX visible-normal sampling avoids wasting rough-lobe rays on
@@ -2049,7 +2085,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceAdaptiveThickness(EFX_SSR_TraceSetup s, float2 
     // requested reach shrink with scene depth.
     float maxDist = SSR_ADAPTIVE_MAX_DIST * s.rayLengthScale;
     if (maxDist <= SSR_EPSILON) return result;
-    float3 mirrorDir = reflect(-s.viewDir, s.normal);
+    float3 mirrorDir = EFX_SSR_MirrorDir(s.viewDir, s.normal, s.roughness);
     if (dot(mirrorDir, mirrorDir) < SSR_MIRROR_VALID_EPSILON) return result;
 
     // REFERENCE: EnableRayJitter -> blue-noise jitter of the reflection normal.
@@ -2092,7 +2128,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceAdaptiveThickness(EFX_SSR_TraceSetup s, float2 
     // the phase at the midpoint. Frame-stable (the shared phase only advances
     // while a history averages it), so there is no shimmer at any setting.
     float jitterAmp = clamp(EFX_SSR_StrideJitter, 0.0, 1.0);
-    float t0 = stepSize * lerp(0.5, noise.x, jitterAmp);
+    float t0 = stepSize * ((s.accumulating > 0.5) ? lerp(0.5, noise.x, jitterAmp) : 0.5);
     float2 currUV = startUV + deltaUV * t0;
     float currK = startK + deltaK * t0;
     float prevRayDepth = 1.0 / max(abs(currK - stepK), 1e-10);
@@ -2216,7 +2252,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
     if (s.surfaceGate <= 0.0) return result; // Surface Target (folded into the region)
     // REFERENCE: reflectDir = reflect(normalize(viewPos), normal); if (z <= 0) return.
     float3 eyedir = -s.viewDir;
-    float3 reflectDir = reflect(eyedir, s.normal);
+    float3 reflectDir = EFX_SSR_MirrorDir(s.viewDir, s.normal, s.roughness);
     if (reflectDir.z <= 0.0) return result;
 
     // The reference is mirror-only; Roughness applies the shared light jitter so
@@ -2339,8 +2375,20 @@ EFX_SSR_TraceResult EFX_SSR_TraceExponential(EFX_SSR_TraceSetup s, float2 noise)
     float stridePhase = 0.5 * (bayer + phase);
 
     float3 eyedir = -s.viewDir;
-    float3 mirrorDir = reflect(eyedir, s.normal);
+    float3 mirrorDir = EFX_SSR_MirrorDir(s.viewDir, s.normal, s.roughness);
     if (dot(mirrorDir, mirrorDir) < SSR_MIRROR_VALID_EPSILON) return result;
+    // The shared Roughness also scatters the march direction (the Linear
+    // core's bounded normal jitter, decorrelated from the stride phase); the
+    // Exponential default is the compensated pure mirror, so 0 keeps it.
+    if (s.roughness > 0.0)
+    {
+        float2 dirNoise = EFX_RT_SampleXi(noise.y, 3);
+        float3 jitterN = EFX_SSR_NormalizeJitterNormal(
+            s.normal + float3((dirNoise * 2.0 - 1.0) * (s.roughness * s.scatterScale * SSR_LINEAR_JITTER_SCALE), 0.0),
+            s.normal);
+        float3 jitterDir = reflect(eyedir, jitterN);
+        if (dot(jitterDir, s.normal) > 0.0 && jitterDir.z > 0.0) mirrorDir = jitterDir;
+    }
 
     // REFERENCE: rcp(1e-3 + saturate(1 - dot(ray.dir, scene.eyedir))).
     float grazing = 1.0 / (SSR_EXPONENTIAL_GRAZING_FLOOR + saturate(1.0 - dot(mirrorDir, eyedir)));
@@ -2455,7 +2503,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceGlossyBlend(EFX_SSR_TraceSetup s, float4 noise)
     EFX_SSR_TraceResult result = EFX_SSR_TraceResultEmpty();
     if (s.surfaceGate <= 0.0) return result; // Surface Target (folded into the region)
     float3 eyedir = -s.viewDir;
-    float3 mirrorDir = reflect(eyedir, s.normal);
+    float3 mirrorDir = EFX_SSR_MirrorDir(s.viewDir, s.normal, s.roughness);
     if (dot(mirrorDir, mirrorDir) < SSR_MIRROR_VALID_EPSILON) return result;
 
     // REFERENCE: raydirR = normalize(noise*2 - 1); if (dot(raydirR, Normal) > 0) raydirR *= -1.
@@ -2500,7 +2548,8 @@ EFX_SSR_TraceResult EFX_SSR_TraceGlossyBlend(EFX_SSR_TraceSetup s, float4 noise)
     float bias = -s.startPos.z * oneMeter;
     // REFERENCE: steplength = (1 + noise*STEPNOISE) * position.z * 0.01 (metric),
     // drawn from the INDEPENDENT stride channel (the reference's IGNoise).
-    float metricStep = (1.0 + noise.w * SSR_GLOSSY_STEP_NOISE) * EFX_SSR_NormalizedToMetricDepth(s.startPos.z) * SSR_GLOSSY_STEP_SCALE;
+    const float strideJitterAmp = clamp(EFX_SSR_StrideJitter, 0.0, 1.0);
+    float metricStep = (1.0 + noise.w * SSR_GLOSSY_STEP_NOISE * strideJitterAmp) * EFX_SSR_NormalizedToMetricDepth(s.startPos.z) * SSR_GLOSSY_STEP_SCALE;
     float steplength = max(EFX_SSR_MetricToNormalizedDepth(metricStep) * s.rayLengthScale, 1.0e-8);
     // Quality-scaled stride growth (the glossy-blend lineage's own RayIncPreset
     // {2.0, 1.14, 1.045, 1.02}: the stride growth DECREASES at higher quality
@@ -2830,7 +2879,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
     // their y orientation or their lateral scale, and a bare
     // y-flip was the ~1000x error that collapsed every reflection toward the
     // screen centre.
-    float3 rayVec = reflect(refWp, N);
+    // The pixel-view reflection vector carries the same off-specular bias
+    // as the scene-view cores (refWp is the pixel-view eye direction).
+    float3 rayVec = EFX_SSR_MirrorDir(-EFX_SafeNormalize(refWp), N, s.roughness) * length(refWp);
     float rayLen2 = dot(rayVec, rayVec);
     if (rayLen2 < SSR_MIRROR_VALID_EPSILON) return result;
     float3 rayDir = rayVec * rsqrt(rayLen2);
@@ -2883,7 +2934,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
     // pixel-view's own units; the shared Ray Length scales it .
     float maxDist = sqrt((float)BUFFER_WIDTH * (float)BUFFER_WIDTH +
                          (float)BUFFER_HEIGHT * (float)BUFFER_HEIGHT) * s.rayLengthScale;
-    int maxSteps = s.maxSteps;
+    // Ray Length also scales the DDA step budget (1x keeps the quality-tier
+    // count; the screen exit still binds every ray before the budget at 1x).
+    int maxSteps = max(8, (int)round((float)s.maxSteps * s.rayLengthScale));
     // Derive the loop bound from the selected ray budget instead of exposing
     // the compiler to a fixed 1024-iteration loop. The cap and the step guard
     // preserve the previous maximum traversal budget for every quality tier.
@@ -3049,7 +3102,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
     // deviation that emptied the screen edges). A ray that leaves the screen
     // while still travelling into the scene reflects the exit region instead
     // of nothing, which is what makes the reference's edges read complete.
-    if (!hitFound && incrementVector.z > 0.0)
+    // The gate reads the ray direction itself: a Hi-Z skip zeroes the
+    // increment vector on its way to the screen edge.
+    if (!hitFound && refVector.z > 0.0)
     {
         float3 scr = EFX_SSR_PixelViewToScreen(currentPos, correction);
         if (scr.x >= 0.0 && scr.x <= 1.0 && scr.y >= 0.0 && scr.y <= 1.0 && scr.z >= 0.0 && scr.z <= 1.0)
@@ -3122,9 +3177,12 @@ EFX_SSR_TraceResult EFX_SSR_ApplySkyFallback(EFX_SSR_TraceSetup s, EFX_SSR_Trace
             fallbackActive = !(fallbackMask <= 0.0);
             if (fallbackActive)
             {
+                // The Pristine Frame fallback reads the framework capture whenever
+                // it is fresh, independently of the Reflection Source hit policy.
                 float3 fallbackColor = (EFX_SSR_SkyFallback == 2)
                     ? EFX_SSR_EnvironmentColor
-                    : EFX_SSR_FetchHitColor(fallbackUV, s.uv, s.pristineSource, s.normal);
+                    : EFX_SSR_FetchHitColor(fallbackUV, s.uv,
+                        (EFX_SSR_SkyFallback == 1) ? s.pristineAvailable : s.pristineSource, s.normal);
                 result.radiance = fallbackColor;
                 result.confidence = fallbackMask;
                 result.hitUV = fallbackUV;
@@ -3693,7 +3751,10 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
         // decorrelated channels (the reference's float3 draw) and its stride
         // phase from a fourth, independent one (the reference feeds its march
         // IGNoise separately from its direction noise).
-        float4 glossyNoise = float4(noise, EFX_RT_SampleXi(jitter, 1).x, EFX_RT_SampleXi(jitter, 2).x);
+        // The two extra stride-noise channels are read by the Glossy core only.
+        float4 glossyNoise = noise.xyxy;
+        [branch] if (EFX_SSR_Implementation == 4)
+            glossyNoise = float4(noise, EFX_RT_SampleXi(jitter, 1).x, EFX_RT_SampleXi(jitter, 2).x);
 
         EFX_SSR_TraceSetup setup;
         setup.uv = ssrSpatialUV;
@@ -3725,12 +3786,13 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
         // Reference default: sample the current frame (the live back buffer), exactly
         // as all six references do. PristineFrame is opt-in for trace inspection.
         setup.pristineSource = (EFX_SSR_ReflectionSource == 1 && EFX_FWActive) ? 1.0 : 0.0;
-        setup.accumulating = EFX_SSR_UseMotionHistory ? 1.0 : 0.0;
+        setup.pristineAvailable = EFX_FWActive ? 1.0 : 0.0;
+        setup.accumulating = temporalPhase ? 1.0 : 0.0;
         setup.thicknessScale = clamp(EFX_SSR_ThicknessScale, 0.25, 4.0);
         // Without a history to average it, full-amplitude scatter is per-pixel dither.
         // The filter above widens with Roughness, so a reduced amplitude still reads
         // as a glossy blur while keeping the dither under what the filter can absorb.
-        setup.scatterScale = (EFX_SSR_UseMotionHistory ? 1.0 : 0.35);
+        setup.scatterScale = (temporalPhase ? 1.0 : 0.35);
         setup.pixel = pixelCoord;
 
         EFX_SSR_TraceResult traced = EFX_SSR_TraceResultEmpty();
@@ -3757,6 +3819,17 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
             float2 travelPx = (traced.hitUV - setup.uv) * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
             float screenTravel = saturate(length(travelPx) / max((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT));
             traced.confidence *= 1.0 - hitDistanceFade * screenTravel;
+        }
+        // Rough Edge Fade (Stachowiak): reflections that hit near the screen
+        // border fade out, and rough reflections fade earlier than mirrors
+        // because their lobe already reaches beyond the frame. 0 keeps every
+        // border hit at full confidence (no evaluation on the default path).
+        if (EFX_SSR_RoughEdgeFade > 0.0 && traced.hit > 0.0)
+        {
+            float2 edgeMin = min(traced.hitUV, 1.0 - traced.hitUV);
+            float edgePx = min(edgeMin.x * (float)BUFFER_WIDTH, edgeMin.y * (float)BUFFER_HEIGHT);
+            float edgeSigma = lerp(2.0, 32.0, saturate(setup.roughness)) * EFX_SSR_RoughEdgeFade;
+            traced.confidence *= exp2(-(edgePx * edgePx) / (2.0 * edgeSigma * edgeSigma));
         }
 
         // Confidence cull: drop the weak long-range / near-silhouette hits that carry

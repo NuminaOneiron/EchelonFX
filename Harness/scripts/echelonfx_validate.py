@@ -2001,7 +2001,7 @@ def validate(root: Path) -> dict[str, Any]:
         ],
         "Reflections : Ray Tracing": [
             "EFX_SSR_RayLength", "EFX_SSR_ThicknessScale", "EFX_SSR_Roughness",
-            "EFX_SSR_LobeRoughness", "EFX_SSR_JitterPattern", "EFX_SSR_StrideJitter",
+            "EFX_SSR_LobeBias", "EFX_SSR_LobeRoughness", "EFX_SSR_JitterPattern", "EFX_SSR_StrideJitter",
         ],
         "Reflections : Surface Reconstruction & Filtering": [
             "EFX_SSR_RoughResolution", "EFX_SSR_Detail", "EFX_SSR_UsePristineFrame",
@@ -2010,7 +2010,7 @@ def validate(root: Path) -> dict[str, Any]:
             "EFX_SSR_BentNormalBias", "EFX_SSR_SpecularOcclusion",
         ],
         "Reflections : Hit Confidence & Edge Validation": [
-            "EFX_SSR_ConfidenceThreshold", "EFX_SSR_HitDistanceFade", "EFX_SSR_GeometryEdgeMask", "EFX_SSR_MotionFade",
+            "EFX_SSR_ConfidenceThreshold", "EFX_SSR_HitDistanceFade", "EFX_SSR_RoughEdgeFade", "EFX_SSR_GeometryEdgeMask", "EFX_SSR_MotionFade",
         ],
         "Reflections : Fresnel & Composite Response": [
             "EFX_SSR_FresnelExponent", "EFX_SSR_F0", "EFX_SSR_MultiScatter",
@@ -4694,7 +4694,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and selector_items(src, "EFX_SSR_FOVSource") == ["Framework", "Custom"],
                   f"{eid}: camera-projection controls must be together in their dedicated subgroup")
             check(reflection_map.get("Reflections : Ray Tracing") == [
-                      "Ray Length", "Thickness Scale", "Roughness", "Lobe Roughness",
+                      "Ray Length", "Thickness Scale", "Roughness", "Off-Specular Peak", "Lobe Roughness",
                       "Jitter Pattern", "Stride Jitter"],
                   f"{eid}: Reflections : Ray Tracing must contain only ray construction and march-sampling controls")
             check(reflection_map.get("Reflections : Surface Reconstruction & Filtering") == [
@@ -4704,7 +4704,7 @@ def validate(root: Path) -> dict[str, Any]:
                       "Specular Occlusion"],
                   f"{eid}: reconstruction/filtering must own detail, normals, cone sampling and surface guidance")
             check(reflection_map.get("Reflections : Hit Confidence & Edge Validation") == [
-                      "Confidence Threshold", "Hit-Distance Confidence Fade", "Geometry Edge Masking", "Reflection Motion Fade"],
+                      "Confidence Threshold", "Hit-Distance Confidence Fade", "Rough Edge Fade", "Geometry Edge Masking", "Reflection Motion Fade"],
                   f"{eid}: hit validation must contain confidence, edge rejection and movement stability controls")
             check(reflection_map.get("Reflections : Fresnel & Composite Response") == [
                       "Reflection Exponent", "Base Reflectivity (F0)", "Multi-Scatter Compensation"],
@@ -6180,7 +6180,7 @@ def validate(root: Path) -> dict[str, Any]:
                 and "candidate * rsqrt(candidateLengthSq)" in ssr_jitter_normal_body
                 and "surfaceNormal * rsqrt(fallbackLengthSq)" in ssr_jitter_normal_body
                 and "float3(0.0, 0.0, -1.0)" in ssr_jitter_normal_body
-                and src.count("EFX_SSR_NormalizeJitterNormal(") == 4
+                and src.count("EFX_SSR_NormalizeJitterNormal(") == 5
                 and "normalize(s.normal +" not in src
                 and "normalize(N +" not in src,
                 f"{eid}: all roughness-jitter trace ports must use finite, surface-preserving normal normalization",
@@ -6332,8 +6332,22 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the Conservative march must keep the reference's cell-snapping DDA stride law")
             check("sceneRough >= SSR_CONSERVATIVE_ROUGHNESS_PROMOTION" in src,
                   f"{eid}: the Conservative march must keep the reference's roughness promotion of behind-hits")
-            check("if (!hitFound && incrementVector.z > 0.0)" in src,
-                  f"{eid}: the Conservative march must keep the reference's unconditional still-going-into-the-scene fallback")
+            check("int maxSteps = max(8, (int)round((float)s.maxSteps * s.rayLengthScale));" in src,
+                  f"{eid}: Ray Length must scale the Conservative DDA step budget")
+            check("float3 mirrorDir = EFX_SSR_MirrorDir(s.viewDir, s.normal, s.roughness);" in src
+                  and "float3 reflectDir = EFX_SSR_MirrorDir(s.viewDir, s.normal, s.roughness);" in src
+                  and "(k > 0.0) ? EFX_SafeNormalize(lerp(r, n, k)) : r" in src,
+                  f"{eid}: Off-Specular Peak must bias every mirror core and stay exact at 0")
+            check("if (EFX_SSR_RoughEdgeFade > 0.0 && traced.hit > 0.0)" in src,
+                  f"{eid}: Rough Edge Fade must not evaluate on the default path")
+            check("setup.accumulating = temporalPhase ? 1.0 : 0.0;" in src
+                  and "setup.scatterScale = (temporalPhase ? 1.0 : 0.35);" in src
+                  and "float t0 = stepSize * ((s.accumulating > 0.5) ? lerp(0.5, noise.x, jitterAmp) : 0.5);" in src,
+                  f"{eid}: stride jitter and scatter must key on a live temporal history consumer")
+            check("(EFX_SSR_SkyFallback == 1) ? s.pristineAvailable : s.pristineSource" in src,
+                  f"{eid}: the Pristine Frame sky fallback must read the framework capture independently of Reflection Source")
+            check("if (!hitFound && refVector.z > 0.0)" in src,
+                  f"{eid}: the Conservative march must keep the reference's unconditional still-going-into-the-scene fallback (read from the ray direction so a Hi-Z skip does not lose it)")
             # Dark-patch regression pins (D11/D12): no distance LOD, the
             # conservation identity completed, coverage-weighted filter taps,
             # the shared octahedral decode, the corrected graze fade.
