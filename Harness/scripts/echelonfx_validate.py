@@ -6717,7 +6717,7 @@ def validate(root: Path) -> dict[str, Any]:
                 and all(declaration_categories.get(name) == "Indirect Lighting"
                         for name in ssil_control_names)
                 and declaration_categories.get("EFX_SSGI_IndoorOutdoor") == "Global Illumination"
-                and "EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0" in ssil_independent_body
+                and "EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity > 0.0" in ssil_independent_body
                 and ssil_defaults_ok
                 and "float ssilEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);" in src,
                 f"{eid}: Indirect Lighting must expose SSIL-only response controls and consume the shared Global Illumination indoor/outdoor adaptation",

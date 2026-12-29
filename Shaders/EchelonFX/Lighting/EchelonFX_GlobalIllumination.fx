@@ -1499,7 +1499,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     const bool giEstimatorActive =
         (EFX_SSGI_Intensity > 0.0 && EFX_SSGI_Strength > 0.0) || debugMode == 6;
     const bool ssilActive =
-        EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0;
+        EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity > 0.0;
     const float giUniformActive = (giEstimatorActive || ssilActive) ? 1.0 : 0.0;
     // The shared RT contract treats depths at or beyond SKY_Z as background.
     // The old 0.99999 cutoff admitted near-far-plane sky pixels as receivers.
@@ -2813,7 +2813,7 @@ bool EFX_SSGI_EstimatorBypassed()
     // Either feature keeps the shared estimate/reconstruction passes alive.
     // When neither is active, resolve the Framework diagnostic exemption.
     if (!((EFX_SSGI_Strength > 0.0 && EFX_SSGI_Intensity > 0.0)
-        || (EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0)))
+        || (EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity > 0.0)))
     {
         const float4 fw0 = EFX_Kernel_Texel(0);
         const float4 fw2 = EFX_Kernel_Texel(2);
