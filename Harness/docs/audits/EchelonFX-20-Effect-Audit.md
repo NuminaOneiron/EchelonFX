@@ -28,7 +28,7 @@ Every reviewed effect that exposes a Quality selector uses the ordered tiers `Pe
 
 ### Adaptive Lens
 
-- No `Implementation` selector is declared; the effect's individual lens modules are controlled through their own feature/settings controls.
+- No effect-level `Implementation` selector is declared. The Film Grain subgroup has its own Implementation list (None, Emulsion, Energy Conservative, Digital Sensor, Gaussian Multiplicative, Rotated Perlin, Density Perlin, Simplex Gradient, Quantized Halide, Correlated Grain); Chromatic Aberration has its own Implementation list (None, RGB Shift, Radial Zoom, Spectral Dispersion, Spectral Fringe, Lens Profile).
 - Quality selector: Performance / Balanced / Quality / Ultra / Global.
 - Direct includes: `EchelonFX_Kernel.fxh`, `EchelonFX_LinearHDR.fxh`, `EchelonFX_Compositing.fxh`, `EchelonFX_FilmGrain.fxh`, `EchelonFX_ChromaticAberration.fxh`, `EchelonFX_SceneColor.fxh`, `EchelonFX_LightShaftCore.fxh`, `EchelonFX_DirtCatalog.fxh`.
 
@@ -100,7 +100,7 @@ Color-family shared services use linear-HDR conversion, shared compositing, qual
 
 ### Virtual Lights
 
-- No separate `Implementation` selector is declared; the effect is configured through the light slots and its shared volumetric/ray-tracing controls.
+- No effect-level `Implementation` selector is declared. The Ray Tracing subgroup has an Implementation list (Binary Occlusion Rays → Standard Ray Tracing (Light-Shaft Occlusion) → Volumetric Raymarching); Chromatic Aberration has its own Implementation list (None, RGB Shift, Radial Zoom, Spectral Dispersion, Spectral Fringe, Lens Profile). Light slots and volumetric controls remain separate.
 - Quality selector: Performance / Balanced / Quality / Ultra / Global.
 - Resolution selector: Full / Half / Quarter / Global.
 - Direct includes: `EchelonFX_Kernel.fxh`, `EchelonFX_Upsampling.fxh`, `EchelonFX_RayTracingState.fxh`, `EchelonFX_AdaptiveSampling.fxh`, `EchelonFX_Compositing.fxh`, `EchelonFX_FilmGrain.fxh`, `EchelonFX_ChromaticAberration.fxh`, `EchelonFX_HighlightCore.fxh`, `EchelonFX_LightShaftCore.fxh`, `EchelonFX_VolumetricCore.fxh`, `EchelonFX_VolumetricNoiseColor.fxh`, `EchelonFX_VolumetricVirtualLightsCore.fxh`, `EchelonFX_RayTracing.fxh`, `EchelonFX_CameraProjection.fxh`, `EchelonFX_RayTracingSpatial.fxh`, `EchelonFX_Motion.fxh`, `EchelonFX_RadianceReservoir.fxh`.
