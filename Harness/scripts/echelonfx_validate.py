@@ -6149,6 +6149,19 @@ def validate(root: Path) -> dict[str, Any]:
             for trace_name in trace_functions:
                 check(re.search(r"\bEFX_SSR_TraceResult\s+" + re.escape(trace_name) + r"\s*\(", src) is not None,
                       f"{eid}: {trace_name} must return EFX_SSR_TraceResult")
+            ssr_jitter_normal_body = " ".join(
+                (_function_body_text(src, "EFX_SSR_NormalizeJitterNormal") or "").split()
+            )
+            check(
+                "const float candidateLengthSq = dot(candidate, candidate);" in ssr_jitter_normal_body
+                and "candidate * rsqrt(candidateLengthSq)" in ssr_jitter_normal_body
+                and "surfaceNormal * rsqrt(fallbackLengthSq)" in ssr_jitter_normal_body
+                and "float3(0.0, 0.0, -1.0)" in ssr_jitter_normal_body
+                and src.count("EFX_SSR_NormalizeJitterNormal(") == 4
+                and "normalize(s.normal +" not in src
+                and "normalize(N +" not in src,
+                f"{eid}: all roughness-jitter trace ports must use finite, surface-preserving normal normalization",
+            )
             check(re.search(r"\bfloat\s+EFX_SSR_NormalizedToMetricDepth\s*\(\s*float\s+", src) is not None,
                   f"{eid}: metric ports must use EFX_SSR_NormalizedToMetricDepth for the normalized-to-meter conversion")
             check(re.search(r"\bfloat\s+EFX_SSR_MetricToNormalizedDepth\s*\(\s*float\s+", src) is not None,
@@ -6714,7 +6727,7 @@ def validate(root: Path) -> dict[str, Any]:
                 and all(declaration_categories.get(name) == "Indirect Lighting"
                         for name in ssil_control_names)
                 and declaration_categories.get("EFX_SSGI_IndoorOutdoor") == "Global Illumination"
-                and "EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0" in ssil_independent_body
+                and "EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity > 0.0" in ssil_independent_body
                 and ssil_defaults_ok
                 and "float ssilEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);" in src,
                 f"{eid}: Indirect Lighting must expose SSIL-only response controls and consume the shared Global Illumination indoor/outdoor adaptation",

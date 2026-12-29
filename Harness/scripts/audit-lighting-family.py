@@ -946,7 +946,7 @@ def neutral_estimator_bypass_issues(source: str, prefix: str) -> list[str]:
     else:
         guarded_neutral = (
             "if (!((EFX_SSGI_Strength > 0.0 && EFX_SSGI_Intensity > 0.0) "
-            "|| (EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0)))"
+            "|| (EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity > 0.0)))"
         )
     fast_active = (
         f"if ({uniform_prefix}_Strength > 0.0 && "
@@ -1360,7 +1360,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 "const bool giEstimatorActive = (EFX_SSGI_Intensity > 0.0 && EFX_SSGI_Strength > 0.0) || debugMode == 6;"
                 in gi_separation_code
-                and "const bool ssilActive = EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity != 0.0;"
+                and "const bool ssilActive = EFX_SSGI_UseIndirectLighting && EFX_SSGI_IndirectIntensity > 0.0;"
                 in gi_separation_code
                 and "if (giEstimatorActive && rtEnableResolved && centerDepth < EFX_RT_SKY_Z)" in gi_separation_code
                 and "else if (giEstimatorActive)" in gi_separation_code
