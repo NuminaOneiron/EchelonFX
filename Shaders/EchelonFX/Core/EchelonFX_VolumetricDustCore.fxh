@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -23,9 +23,7 @@ SOFTWARE.
 EchelonFX | Volumetric Dust Core
 
 Dust-only noise, depth fade, wind, mote, Beer-Lambert step and color
-post-process helpers. These implementations are parsed only by Volumetric
-Dust.
-
+post-process helpers. These implementations are parsed only by Volumetric Dust.
 
 Include this header after EchelonFX_VolumetricCore.fxh.
 

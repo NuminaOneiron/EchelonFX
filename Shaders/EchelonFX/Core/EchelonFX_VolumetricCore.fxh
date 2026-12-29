@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -25,8 +25,8 @@ EchelonFX | Volumetric Core
 Shared volumetric math, luminance and lighting primitives. Scene chroma,
 luminance-preserving color adaptation and color-preset resolution live in
 EchelonFX_SceneColor.fxh, which is included here for volumetric consumers.
-Effect-specific dust, fog and surface-response implementations are isolated
-in optional headers.
+Effect-specific dust, fog and surface-response implementations are isolated in
+optional headers.
 
 ===============================================================================*/
 

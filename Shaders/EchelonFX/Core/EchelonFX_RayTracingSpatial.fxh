@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -24,10 +24,9 @@ EchelonFX | Ray-Tracing Spatial
 
 Shared View-Space, Motion-Weighted, Screen-Space and Receiver-Tangent
 positioning math for volumetric fields, lighting estimators and persistent
-screen anchors. The
-receiver tangent is reconstructed from depth-neighborhood differentials; it
-does not consume a portable game-authored normal-map texture. Import only in
-effects that expose the shared positioning-space controls.
+screen anchors. The receiver tangent is reconstructed from depth-neighborhood
+differentials; it does not consume a portable game-authored normal-map texture.
+Import only in effects that expose the shared positioning-space controls.
 
 ===============================================================================*/
 

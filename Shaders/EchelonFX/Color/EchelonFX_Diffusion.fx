@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -910,24 +910,26 @@ technique EchelonFX_Diffusion <
         "*                    EchelonFX | Diffusion                     *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Softens bright highlights with selectable diffusion        *\n"
-        "*   responses and a separately controlled halation stage.      *\n"
+        "*  Softens bright highlights with selectable diffusion         *\n"
+        "*  responses and a separately controlled halation stage.       *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Black Pro-Mist: adds a darker contrast veil.              *\n"
+        "*  1. Black Pro-Mist: Adds a soft highlight veil with a        *\n"
+        "*     darker diffusion response.                               *\n"
         "*                                                              *\n"
-        "* 2. Pro-Mist / Soft FX: creates a highlight-keyed soft veil.  *\n"
+        "*  2. Pro-Mist / Soft FX: Creates a softer, highlight-keyed    *\n"
+        "*     diffusion veil.                                          *\n"
         "*                                                              *\n"
-        "* 3. Vintage Film Halation: adds warm spectral backscatter.    *\n"
+        "*  3. Vintage Film Halation: Adds warm, film-style light       *\n"
+        "*     spread around bright regions.                            *\n"
         "*                                                              *\n"
-        "* 4. Optical Printing Glow: combines broad and tight light     *\n"
-        "*    gathers.                                                  *\n"
+        "*  4. Optical Printing Glow: Combines broad and tight light    *\n"
+        "*     gathers for an optical glow.                             *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Enable Halation controls the halation sub-stage            *\n"
-        "*   independently of the selected diffusion model.             *\n"
-        "****************************************************************\n"
-    ;
+        "*  Enable Halation controls the halation sub-stage             *\n"
+        "*  independently of the selected diffusion model.              *\n"
+        "****************************************************************\n";
     ui_category_order = "Diffusion\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

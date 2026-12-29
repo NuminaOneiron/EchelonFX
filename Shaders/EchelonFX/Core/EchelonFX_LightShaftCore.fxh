@@ -2,7 +2,7 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
 |_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
@@ -25,10 +25,9 @@ EchelonFX | Light Shaft Core
 Reusable screen-space light-shaft tracking, zoom-blur shaping, depth-aware
 occlusion, occluder-edge response and HDR-safe compositing.
 
-The consuming effect owns its scene/depth sampling, emitter selection,
-tracking resources and visibility gate. This header owns reusable source
-weighting, tracking helpers, optical attenuation, path visibility and
-HDR composite math.
+The consuming effect owns its scene/depth sampling, emitter selection, tracking
+resources and visibility gate. This header owns reusable source weighting,
+tracking helpers, optical attenuation, path visibility and HDR composite math.
 
 ===============================================================================*/
 

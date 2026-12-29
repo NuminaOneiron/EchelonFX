@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Multi-Pass Atrous Denoiser
 
-Reduces image noise with a multi-pass à-trous filter and selectable
-dilation schedules.
+Reduces image noise with a multi-pass à-trous filter and selectable dilation
+schedules.
 
 ===============================================================================*/
 
@@ -591,26 +591,25 @@ technique EchelonFX_AtrousDenoiser <
         "*            EchelonFX | Multi-Pass Atrous Denoiser            *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Reduces spatial noise with a multi-pass à-trous filter     *\n"
-        "*   whose dilation schedule controls sample spacing between    *\n"
-        "*   iterations.                                                *\n"
+        "*  Reduces spatial noise with a multi-pass atrous filter       *\n"
+        "*  whose dilation schedule controls sample spacing between     *\n"
+        "*  iterations.                                                 *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Conservative 0.75/1.5/3: uses the narrowest dilation      *\n"
-        "*    schedule.                                                 *\n"
+        "*  1. Conservative 0.75/1.5/3: Uses the narrowest dilation     *\n"
+        "*     schedule and smallest spatial footprint.                 *\n"
         "*                                                              *\n"
-        "* 2. Standard 1/2/4: uses the default spacing between filter   *\n"
-        "*    passes.                                                   *\n"
+        "*  2. Standard 1/2/4: Uses the default spacing between filter  *\n"
+        "*     passes.                                                  *\n"
         "*                                                              *\n"
-        "* 3. Wide 2/4/8: expands the filter footprint for broader      *\n"
-        "*    spatial support.                                          *\n"
+        "*  3. Wide 2/4/8: Expands the filter footprint for broader     *\n"
+        "*     spatial support.                                         *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   These choices change the dilation schedule, not the        *\n"
-        "*   denoising algorithm. The final 4x iteration is optional    *\n"
-        "*   and controlled by Final Iteration Strength.                *\n"
-        "****************************************************************\n"
-    ;
+        "*  These choices change the dilation schedule, not the         *\n"
+        "*  denoising algorithm. The final 4x iteration is optional     *\n"
+        "*  and controlled by Final Iteration Strength.                 *\n"
+        "****************************************************************\n";
     // Enforce the category display order so the primary group leads and the
     // spatial-only effect carries no Motion Vectors group (ReShade sorts
     // categories alphabetically by default; this annotation overrides that

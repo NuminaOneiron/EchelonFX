@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -1077,27 +1077,26 @@ technique EchelonFX_Bloom <
         "*                      EchelonFX | Bloom                       *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Extracts or softens scene highlights and blends the        *\n"
-        "*   resulting glow back over the source image.                 *\n"
+        "*  Extracts or softens scene highlights and blends the         *\n"
+        "*  resulting glow back over the source image.                  *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Dual-Filter Bloom: uses paired downsample and upsample    *\n"
-        "*    filters.                                                  *\n"
+        "*  1. Dual-Filter Bloom: Builds the glow with paired           *\n"
+        "*     downsample and upsample filters.                         *\n"
         "*                                                              *\n"
-        "* 2. Multi-Scale Bloom: combines blur responses from several   *\n"
-        "*    spatial scales.                                           *\n"
+        "*  2. Multi-Scale Bloom: Combines blur responses from several  *\n"
+        "*     spatial scales.                                          *\n"
         "*                                                              *\n"
-        "* 3. Orton Glow: blends a softened, threshold-free scene with  *\n"
-        "*    the original.                                             *\n"
+        "*  3. Orton Glow: Blends a softened, threshold-free scene      *\n"
+        "*     with the original image.                                 *\n"
         "*                                                              *\n"
-        "* 4. HDR Highlight Bloom: builds a highlight-focused glow with *\n"
-        "*    controlled roll-off.                                      *\n"
+        "*  4. HDR Highlight Bloom: Builds a highlight-focused glow     *\n"
+        "*     with controlled roll-off.                                *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Strength controls the final mix; Intensity controls        *\n"
-        "*   bloom-layer gain before that mix.                          *\n"
-        "****************************************************************\n"
-    ;
+        "*  Strength controls the final mix. Intensity controls         *\n"
+        "*  bloom-layer gain before that mix.                           *\n"
+        "****************************************************************\n";
     ui_category_order = "Bloom\0Color Management\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

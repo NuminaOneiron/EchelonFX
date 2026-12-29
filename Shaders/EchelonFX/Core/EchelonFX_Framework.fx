@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Framework
 
-Provides shared quality, compositing, depth, motion, and sampling controls
-used by EchelonFX effects.
+Provides shared quality, compositing, depth, motion, and sampling controls used
+by EchelonFX effects.
 
 ===============================================================================*/
 
@@ -1781,26 +1781,36 @@ technique EchelonFX_Framework <
         "*                    EchelonFX | Framework                     *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Centralizes shared presentation controls and per-frame     *\n"
-        "*   services consumed by EchelonFX effects.                    *\n"
+        "*  Publishes shared quality controls and per-frame services    *\n"
+        "*  used by EchelonFX effects.                                  *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Global Controls: quality, internal resolution, blend      *\n"
-        "*    mode, opacity, depth range and debug output.              *\n"
+        "*  1. Global Controls: Publishes shared quality, resolution,   *\n"
+        "*     blend, opacity, depth-range, and debug settings.         *\n"
         "*                                                              *\n"
-        "* 2. Shared Processing: full-screen film grain, chromatic      *\n"
-        "*    aberration, debanding and dithering.                      *\n"
+        "*  2. Shared Processing: Provides film grain, chromatic        *\n"
+        "*     aberration, debanding, and dithering.                    *\n"
         "*                                                              *\n"
-        "* 3. Shared Services: depth validation, motion-vector          *\n"
-        "*    estimation, adaptive sampling, ray tracing and            *\n"
-        "*    radiance-reservoir history.                               *\n"
+        "*  3. Same-Pixel Validation: Validates motion at the same      *\n"
+        "*     pixel without a neighborhood search.                     *\n"
+        "*                                                              *\n"
+        "*  4. Nine-Point Local Match: Searches a bounded local         *\n"
+        "*     neighborhood and can refine the winning offset.          *\n"
+        "*                                                              *\n"
+        "*  5. Coarse-to-Fine Pyramid: Uses a multiresolution search    *\n"
+        "*     followed by a finer local refinement.                    *\n"
+        "*                                                              *\n"
+        "*  6. Quantized Quarter-Res: Estimates motion at quarter       *\n"
+        "*     resolution with quantized flow precision.                *\n"
+        "*                                                              *\n"
+        "*  7. Shared Services: Provides depth validation, adaptive     *\n"
+        "*     sampling, ray tracing, and radiance-reservoir history.   *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Effects inherit these settings unless a local override is  *\n"
-        "*   enabled. Set an effect's Quality to Global to use the      *\n"
-        "*   Framework quality tier.                                    *\n"
-        "****************************************************************\n"
-    ;
+        "*  Effects inherit Framework settings unless a local override  *\n"
+        "*  is enabled. Set an effect's Quality to Global to use the    *\n"
+        "*  shared quality tier.                                        *\n"
+        "****************************************************************\n";
     ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Radiance Reservoir\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

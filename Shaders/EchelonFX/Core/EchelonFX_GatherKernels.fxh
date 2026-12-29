@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Gather Kernels
 
-The shared tap weighting and multi-ring gather kernel used by Bloom,
-Diffusion and Clarity.
+The shared tap weighting and multi-ring gather kernel used by Bloom, Diffusion
+and Clarity.
 
 ===============================================================================*/
 #pragma once

@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | HDR
 
-Adapts exposure and reconstructs highlight and shadow detail with
-selectable HDR methods.
+Adapts exposure and reconstructs highlight and shadow detail with selectable
+HDR methods.
 
 ===============================================================================*/
 
@@ -1512,24 +1512,23 @@ technique EchelonFX_HDR <
         "*                       EchelonFX | HDR                        *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Adapts exposure and reconstructs highlight and shadow      *\n"
-        "*   detail across the scene's luminance range.                 *\n"
+        "*  Adapts exposure and reconstructs highlight and shadow       *\n"
+        "*  detail across the scene's luminance range.                  *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Highlight Expansion: adds neighborhood-limited headroom   *\n"
-        "*    to bright regions.                                        *\n"
+        "*  1. Highlight Expansion: Adds neighborhood-limited headroom  *\n"
+        "*     to bright regions.                                       *\n"
         "*                                                              *\n"
-        "* 2. Adaptive Normalization: remaps measured channel ranges    *\n"
-        "*    using frame-local statistics and temporal adaptation.     *\n"
+        "*  2. Adaptive Normalization: Remaps measured channel ranges   *\n"
+        "*     using frame-local statistics and temporal adaptation.    *\n"
         "*                                                              *\n"
-        "* 3. Guided Range Recovery: uses edge-aware local guidance to  *\n"
-        "*    recover tonal range.                                      *\n"
+        "*  3. Guided Range Recovery: Uses edge-aware local guidance    *\n"
+        "*     to recover tonal range.                                  *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Exposure and reconstruction Strength are independent. SDR  *\n"
-        "*   uses gamma 2.2 unless Exact sRGB Transfer is enabled.      *\n"
-        "****************************************************************\n"
-    ;
+        "*  Exposure and reconstruction Strength are independent. SDR   *\n"
+        "*  uses gamma 2.2 unless Exact sRGB Transfer is enabled.       *\n"
+        "****************************************************************\n";
     ui_category_order = "HDR\0Exposure\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

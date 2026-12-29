@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Color Tone
 
-Shapes tone and color with selectable tone-mapping, analytical grading,
-Film Look, and 3D LUT stages.
+Shapes tone and color with selectable tone-mapping, analytical grading, Film
+Look, and 3D LUT stages.
 
 ===============================================================================*/
 
@@ -1678,27 +1678,50 @@ technique EchelonFX_ColorTone <
         "*                    EchelonFX | Color Tone                    *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Shapes image tone and color through optional tone mapping, *\n"
-        "*   analytical grading, Film Look, and 3D LUT processing.      *\n"
+        "*  Shapes image tone and color with selectable tone mapping,   *\n"
+        "*  grading, Film Look, and 3D LUT stages.                      *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Off: bypasses tone mapping, grading and LUT sampling.     *\n"
+        "*  1. Off: Bypasses the effect's tone-mapping, grading, and    *\n"
+        "*     LUT pipeline.                                            *\n"
         "*                                                              *\n"
-        "* 2. LUT-Only: applies the dedicated Film Look stage and       *\n"
-        "*    selected 3D LUT.                                          *\n"
+        "*  2. LUT-Only: Runs the dedicated Film Look stage and         *\n"
+        "*     selected 3D LUT.                                         *\n"
         "*                                                              *\n"
-        "* 3. Custom Pipeline: runs tone mapping, optional color        *\n"
-        "*    grading, Film Look and the general LUT stage.             *\n"
+        "*  3. Custom Pipeline: Runs tone mapping, optional grading,    *\n"
+        "*     Film Look, and the general LUT stage.                    *\n"
         "*                                                              *\n"
-        "* 4. Tone Mapping: Off, Reinhard, Extended Reinhard, Filmic    *\n"
-        "*    Shoulder, ACES-Fit Approximation, Parametric Filmic, AgX  *\n"
-        "*    (Base), and Piecewise Filmic.                             *\n"
+        "*  4. Tone Mapping: Off: Leaves the tone-mapping stage         *\n"
+        "*     bypassed.                                                *\n"
+        "*                                                              *\n"
+        "*  5. Tone Mapping: Reinhard: Compresses highlights with a     *\n"
+        "*     simple asymptotic curve.                                 *\n"
+        "*                                                              *\n"
+        "*  6. Tone Mapping: Extended Reinhard: Extends Reinhard        *\n"
+        "*     mapping with a configurable white point.                 *\n"
+        "*                                                              *\n"
+        "*  7. Tone Mapping: Filmic Shoulder: Compresses highlights     *\n"
+        "*     with a film-style shoulder.                              *\n"
+        "*                                                              *\n"
+        "*  8. Tone Mapping: ACES-Fit Approximation: Applies the        *\n"
+        "*     fitted ACES-style display transform.                     *\n"
+        "*                                                              *\n"
+        "*  9. Tone Mapping: Parametric Filmic: Shapes the response     *\n"
+        "*     with configurable filmic curve parameters.               *\n"
+        "*                                                              *\n"
+        "*  10. Tone Mapping: AgX (Base): Uses the AgX base             *\n"
+        "*     tone-mapping response.                                   *\n"
+        "*                                                              *\n"
+        "*  11. Tone Mapping: Piecewise Filmic: Maps shadows,           *\n"
+        "*     midtones, and highlights with piecewise segments.        *\n"
+        "*                                                              *\n"
+        "*  12. Tone Mapping: Khronos PBR Neutral: Uses the neutral     *\n"
+        "*     tone mapper intended for PBR content.                    *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Film Look follows analytical grading and precedes optional *\n"
-        "*   gamut compression and the general LUT stage.               *\n"
-        "****************************************************************\n"
-    ;
+        "*  Film Look follows analytical grading and precedes optional  *\n"
+        "*  gamut compression and the general LUT stage.                *\n"
+        "****************************************************************\n";
     ui_category_order = "Color Tone\0LUTs\0Tone Mapping\0Color Grading\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

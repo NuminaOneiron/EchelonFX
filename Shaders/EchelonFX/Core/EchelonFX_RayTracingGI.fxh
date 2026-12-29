@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -23,9 +23,9 @@ SOFTWARE.
 EchelonFX | Ray-Tracing GI
 
 Global Illumination-only ray-tracing helpers: GGX visible-normal sampling,
-local albedo confidence, derivative-based vegetation confidence, and
-stratified blue-noise sample generation. These canonical routines are parsed
-only by Global Illumination.
+local albedo confidence, derivative-based vegetation confidence, and stratified
+blue-noise sample generation. These canonical routines are parsed only by
+Global Illumination.
 
 ===============================================================================*/
 

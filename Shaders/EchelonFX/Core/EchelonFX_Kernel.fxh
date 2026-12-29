@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -25,9 +25,9 @@ EchelonFX | Kernel
 The framework control contract: declares the shared 15x1 control texture and
 pristine full-resolution capture consumed by every EchelonFX effect. It owns
 the all-effect framework-active, quality, depth, blending, debug, film-grain,
-chromatic-aberration and debanding/dithering resolution contracts. Ray
-Tracing, adaptive-sampling and lightweight depth-usability resolvers are kept
-in opt-in modules imported only by their measured consumer sets.
+chromatic-aberration and debanding/dithering resolution contracts. Ray Tracing,
+adaptive-sampling and lightweight depth-usability resolvers are kept in opt-in
+modules imported only by their measured consumer sets.
 
 ===============================================================================*/
 /*

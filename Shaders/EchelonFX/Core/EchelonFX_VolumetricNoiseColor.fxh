@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,9 +22,8 @@ SOFTWARE.
 
 EchelonFX | Volumetric Noise and Ambient Sampling
 
-Hashing, value noise, and the 9-tap ambient scene estimate shared by
-Volumetric Dust and Virtual Lights.
-
+Hashing, value noise, and the 9-tap ambient scene estimate shared by Volumetric
+Dust and Virtual Lights.
 
 Include this header after EchelonFX_VolumetricCore.fxh.
 

@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -4444,29 +4444,30 @@ technique EchelonFX_AdaptiveLens <
         "*                  EchelonFX | Adaptive Lens                   *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Adds lens dirt, optical flares, anamorphic streaks,        *\n"
-        "*   tracked light shafts and adaptive vignette to bright scene *\n"
-        "*   content.                                                   *\n"
+        "*  Adds lens dirt, optical flares, anamorphic streaks, light   *\n"
+        "*  shafts, and a content-aware vignette.                       *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Lens Dirt: ambient dirt diffuses scene light through a    *\n"
-        "*    selected texture; dirt modulation adds a localized grime  *\n"
-        "*    overlay.                                                  *\n"
+        "*  1. Lens Dirt: Diffuses bright scene content through a       *\n"
+        "*     selected dirt texture; Dirt Modulation adds a separate   *\n"
+        "*     grime overlay.                                           *\n"
         "*                                                              *\n"
-        "* 2. Flare Systems: Ghost and Chapman flares, plus the         *\n"
-        "*    separate Anamorphic Flares path, shape bright-source      *\n"
-        "*    artifacts and streaks.                                    *\n"
+        "*  2. Ghost / Chapman Flare: Generates lens-flare ghosts       *\n"
+        "*     around bright scene sources.                             *\n"
         "*                                                              *\n"
-        "* 3. Light Shafts and Vignette: track bright sources for       *\n"
-        "*    radial scattering and adapt edge darkening to image       *\n"
-        "*    content.                                                  *\n"
+        "*  3. Anamorphic Flares: Adds directional streaks through the  *\n"
+        "*     separate anamorphic flare system.                        *\n"
+        "*                                                              *\n"
+        "*  4. Light Shafts: Tracks bright sources and adds radial,     *\n"
+        "*     depth-aware light scattering.                            *\n"
+        "*                                                              *\n"
+        "*  5. Vignette: Shapes edge darkening with image-aware         *\n"
+        "*     controls.                                                *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Enable Adaptive Lens is the master switch. Individual      *\n"
-        "*   modules are controlled in their Lens Dirt, Lens Flare,     *\n"
-        "*   Light Shafts and Vignette groups.                          *\n"
-        "****************************************************************\n"
-    ;
+        "*  There is no single effect-level Implementation selector.    *\n"
+        "*  Enable and tune each module in its own group.               *\n"
+        "****************************************************************\n";
     ui_category_order = "Adaptive Lens\0Lens Dirt\0Lens Flare\0Lens Vignette\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Relief
 
-Creates embossed and height-field relief effects from screen-space color
-and depth cues.
+Creates embossed and height-field relief effects from screen-space color and
+depth cues.
 
 ===============================================================================*/
 
@@ -937,27 +937,30 @@ technique EchelonFX_Relief <
         "*                      EchelonFX | Relief                      *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Creates screen-space relief by converting image or depth   *\n"
-        "*   gradients into directional shading and height-based        *\n"
-        "*   displacement.                                              *\n"
+        "*  Creates screen-space relief by converting image or depth    *\n"
+        "*  gradients into directional shading and height-based         *\n"
+        "*  displacement.                                               *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Directional Emboss: applies a directional gradient        *\n"
-        "*    response. Smart Emboss: weights the relief by local       *\n"
-        "*    contrast.                                                 *\n"
+        "*  1. Directional Emboss: Applies a directional gradient       *\n"
+        "*     response to the image.                                   *\n"
         "*                                                              *\n"
-        "* 2. Color-Derived Relief: derives surface gradients from      *\n"
-        "*    image color. Depth-Gradient Relief: derives them from     *\n"
-        "*    scene depth.                                              *\n"
+        "*  2. Smart Emboss (Contrast-Weighted): Weights the            *\n"
+        "*     directional relief response by local contrast.           *\n"
         "*                                                              *\n"
-        "* 3. Parallax Height Relief: offsets screen-space sampling     *\n"
-        "*    along a height field to create a parallax-style response. *\n"
+        "*  3. Color-Derived Relief: Derives surface gradients from     *\n"
+        "*     screen-space image color.                                *\n"
+        "*                                                              *\n"
+        "*  4. Depth-Gradient Relief: Derives surface gradients from    *\n"
+        "*     scene depth.                                             *\n"
+        "*                                                              *\n"
+        "*  5. Parallax Height Relief: Offsets screen-space sampling    *\n"
+        "*     along a height field.                                    *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Depth-Gradient Relief requires usable game depth. Other    *\n"
-        "*   methods derive their relief from screen-space image data.  *\n"
-        "****************************************************************\n"
-    ;
+        "*  Depth-Gradient Relief requires usable game depth. Other     *\n"
+        "*  methods derive relief from screen-space image data.         *\n"
+        "****************************************************************\n";
     ui_category_order = "Relief\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

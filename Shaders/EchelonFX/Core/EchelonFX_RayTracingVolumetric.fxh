@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -25,8 +25,7 @@ EchelonFX | Ray-Tracing Volumetric Extensions
 Optional volumetric march, Henyey-Greenstein phase, path-tracing, and hybrid
 estimators. Only Volumetric Dust and Volumetric Fog consume this module; the
 base ray-tracing core deliberately excludes these routines so AO, GI,
-Reflections, and Virtual Lights do not parse unused volumetric
-implementations.
+Reflections, and Virtual Lights do not parse unused volumetric implementations.
 
 ===============================================================================*/
 

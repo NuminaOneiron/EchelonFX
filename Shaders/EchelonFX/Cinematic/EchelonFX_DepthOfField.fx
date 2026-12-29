@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -2128,32 +2128,33 @@ technique EchelonFX_DepthOfField <
         "*                  EchelonFX | Depth of Field                  *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Uses scene depth to blur objects outside the focus range   *\n"
-        "*   and shape out-of-focus highlights.                         *\n"
+        "*  Uses scene depth and a focal plane to blur near and far     *\n"
+        "*  objects while shaping out-of-focus highlights.              *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Fast Defocus: compact blur gather.                        *\n"
+        "*  1. Fast Defocus: Uses a compact blur gather for a low-cost  *\n"
+        "*     defocus response.                                        *\n"
         "*                                                              *\n"
-        "* 2. Foreground/Background Separated: filters near and far     *\n"
-        "*    layers independently.                                     *\n"
+        "*  2. Foreground/Background Separated: Filters near and far    *\n"
+        "*     depth layers independently to reduce cross-layer         *\n"
+        "*     bleeding.                                                *\n"
         "*                                                              *\n"
-        "* 3. Soft Circle of Confusion: varies blur smoothly with       *\n"
-        "*    distance from the focal plane.                            *\n"
+        "*  3. Soft Circle of Confusion: Varies blur smoothly with      *\n"
+        "*     distance from the focal plane.                           *\n"
         "*                                                              *\n"
-        "* 4. Polygonal Bokeh: shapes blur using polygonal aperture     *\n"
-        "*    samples.                                                  *\n"
+        "*  4. Polygonal Bokeh: Shapes out-of-focus highlights with a   *\n"
+        "*     polygonal aperture pattern.                              *\n"
         "*                                                              *\n"
-        "* 5. Anamorphic Bokeh: stretches highlights along an           *\n"
-        "*    anamorphic axis.                                          *\n"
+        "*  5. Anamorphic Bokeh: Stretches the aperture response along  *\n"
+        "*     an anamorphic axis.                                      *\n"
         "*                                                              *\n"
-        "* 6. Physically-based Bokeh: uses an aperture-weighted sample  *\n"
-        "*    pattern to shape out-of-focus highlights.                 *\n"
+        "*  6. Physically-based Bokeh: Uses an aperture-weighted        *\n"
+        "*     sample pattern to shape defocused highlights.            *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Requires usable game depth. Use Autofocus to track a scene *\n"
-        "*   point, or disable it and set Focus Distance manually.      *\n"
-        "****************************************************************\n"
-    ;
+        "*  Requires usable game depth. Use Autofocus to track a scene  *\n"
+        "*  point, or disable it and set Focus Distance manually.       *\n"
+        "****************************************************************\n";
     ui_category_order = "Depth of Field\0Focus System\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

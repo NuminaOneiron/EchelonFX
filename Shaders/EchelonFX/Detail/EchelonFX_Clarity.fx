@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -683,24 +683,23 @@ technique EchelonFX_Clarity <
         "*                     EchelonFX | Clarity                      *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Enhances local contrast and midtone detail with selectable *\n"
-        "*   spatial processing methods.                                *\n"
+        "*  Enhances local contrast and midtone detail with selectable  *\n"
+        "*  spatial processing methods.                                 *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Blend-Curve Clarity: shapes local contrast with a         *\n"
-        "*    blend-curve response.                                     *\n"
+        "*  1. Blend-Curve Clarity: Shapes local contrast with a        *\n"
+        "*     blend-curve response.                                    *\n"
         "*                                                              *\n"
-        "* 2. Midtone-Keyed Gather: concentrates the detail response    *\n"
-        "*    around midtone regions.                                   *\n"
+        "*  2. Midtone-Keyed Gather: Concentrates the detail response   *\n"
+        "*     around midtone regions.                                  *\n"
         "*                                                              *\n"
-        "* 3. Octave Punch: combines multiple spatial scales to         *\n"
-        "*    strengthen local detail contrast.                         *\n"
+        "*  3. Octave Punch: Combines responses from multiple spatial   *\n"
+        "*     scales to strengthen local detail contrast.              *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Quality changes spatial support and halo suppression; it   *\n"
-        "*   does not change the selected implementation.               *\n"
-        "****************************************************************\n"
-    ;
+        "*  Quality changes spatial support and halo suppression; it    *\n"
+        "*  does not change the selected implementation.                *\n"
+        "****************************************************************\n";
     ui_category_order = "Clarity\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

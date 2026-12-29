@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -23,10 +23,9 @@ SOFTWARE.
 EchelonFX | Camera Projection
 
 Resolves Framework or local field-of-view settings and converts them into
-aspect-correct view-space tangent pairs for lighting and volumetric
-consumers.
+aspect-correct view-space tangent pairs for lighting and volumetric consumers.
 
-=============================================================================*/
+===============================================================================*/
 
 /*
  * Shared camera projection resolver for the EchelonFX lighting and

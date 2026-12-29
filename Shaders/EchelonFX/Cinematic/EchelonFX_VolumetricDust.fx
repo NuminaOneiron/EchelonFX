@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -2887,29 +2887,40 @@ technique EchelonFX_VolumetricDust <
         "*                 EchelonFX | Volumetric Dust                  *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Renders depth-aware dust haze and animated motes, with     *\n"
-        "*   optional scene-light scattering.                           *\n"
+        "*  Renders depth-aware dust haze and animated motes, with      *\n"
+        "*  optional scene-light scattering.                            *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Dust Haze: renders a continuous dust-density field along  *\n"
-        "*    the view ray.                                             *\n"
+        "*  1. Dust Haze: Renders a continuous dust-density field       *\n"
+        "*     along the view ray.                                      *\n"
         "*                                                              *\n"
-        "* 2. Dust Motes: renders animated particle-like motes with     *\n"
-        "*    separate motion and lifecycle controls.                   *\n"
+        "*  2. Dust Motes: Renders animated particle-like motes with    *\n"
+        "*     separate motion and lifecycle controls.                  *\n"
         "*                                                              *\n"
-        "* 3. Haze + Motes (Composite): combines both components in one *\n"
-        "*    shared volume march.                                      *\n"
+        "*  3. Haze + Motes (Composite): Combines haze and motes in     *\n"
+        "*     one shared volume march.                                 *\n"
         "*                                                              *\n"
-        "* 4. Ray-Traced Lighting: Screen-Space Path March,             *\n"
-        "*    Exponential-Stride Path March, Long-Range Scatter Rays,   *\n"
-        "*    Hybrid Screen-Space + Volumetric, and Volumetric Path     *\n"
-        "*    Tracing.                                                  *\n"
+        "*  4. Screen-Space Path March (Ray Tracing): Traces lighting   *\n"
+        "*     paths using visible screen-space depth and color.        *\n"
+        "*                                                              *\n"
+        "*  5. Exponential-Stride Path March (Ray Tracing): Increases   *\n"
+        "*     ray-step spacing exponentially to extend the path.       *\n"
+        "*                                                              *\n"
+        "*  6. Long-Range Scatter Rays (Ray Tracing): Samples longer    *\n"
+        "*     visibility paths for distant scattering.                 *\n"
+        "*                                                              *\n"
+        "*  7. Hybrid Screen-Space + Volumetric (Ray Tracing):          *\n"
+        "*     Combines screen-space hit checks with volumetric         *\n"
+        "*     sampling.                                                *\n"
+        "*                                                              *\n"
+        "*  8. Volumetric Path Tracing (Ray Tracing): Estimates         *\n"
+        "*     in-volume lighting by sampling along volumetric paths.   *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Requires usable game depth. Ray-traced lighting is         *\n"
-        "*   controlled separately in the Ray Tracing group.            *\n"
-        "****************************************************************\n"
-    ;
+        "*  Requires usable game depth. Ray-traced lighting is          *\n"
+        "*  selected separately in the Ray Tracing group and uses the   *\n"
+        "*  Framework ray-tracing controls.                             *\n"
+        "****************************************************************\n";
     ui_category_order = "Volumetric Dust\0Dust Haze\0Dust Mote\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {

@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -519,28 +519,26 @@ technique EchelonFX_SpatialDenoiser <
         "*                 EchelonFX | Spatial Denoiser                 *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Reduces image noise with spatial filters that balance      *\n"
-        "*   smoothing against local edge and detail preservation.      *\n"
+        "*  Reduces image noise with spatial filters that balance       *\n"
+        "*  smoothing against edge and detail preservation.             *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Cross-Bilateral 5-Tap: filters a compact cross-shaped     *\n"
-        "*    neighborhood using color and depth weights.               *\n"
+        "*  1. Cross-Bilateral 5-Tap: Filters a compact cross-shaped    *\n"
+        "*     neighborhood using color and depth weights.              *\n"
         "*                                                              *\n"
-        "* 2. Atrous-Inspired 9-Tap: applies a dilated, edge-aware      *\n"
-        "*    neighborhood filter.                                      *\n"
+        "*  2. Atrous-Inspired 9-Tap: Applies a dilated, edge-aware     *\n"
+        "*     neighborhood filter.                                     *\n"
         "*                                                              *\n"
-        "* 3. Impulse / Firefly Clamp: limits isolated bright or dark   *\n"
-        "*    outliers.                                                 *\n"
+        "*  3. Impulse / Firefly Clamp: Limits isolated bright or dark  *\n"
+        "*     outliers.                                                *\n"
         "*                                                              *\n"
-        "* 4. Variance-Guided Adaptive Filter: adjusts filtering using  *\n"
-        "*    local variance and edge information.                      *\n"
+        "*  4. Variance-Guided Adaptive Filter: Adjusts filtering       *\n"
+        "*     using local variance and edge information.               *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Depth- and normal-aware weighting are optional controls.   *\n"
-        "*   Enable them only when the corresponding scene buffers are  *\n"
-        "*   usable.                                                    *\n"
-        "****************************************************************\n"
-    ;
+        "*  Depth- and normal-aware weighting are optional. Enable      *\n"
+        "*  them only when the corresponding scene buffers are usable.  *\n"
+        "****************************************************************\n";
     // Enforce the category display order so the primary group leads and the
     // spatial-only effect carries no Motion Vectors group (ReShade sorts
     // categories alphabetically by default; this annotation overrides that

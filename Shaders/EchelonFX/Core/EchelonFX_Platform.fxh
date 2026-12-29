@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -24,10 +24,10 @@ EchelonFX | Platform
 
 The platform capability contract: the single source of truth for renderer
 identity, device-feature gates and the canonical color-space constants every
-EchelonFX capability consumes. Compute, storage, 3D textures and
-half-precision capabilities are not uniformly available across the nine
-compile targets, so the capability macros below let device-specific paths
-compile everywhere with a pixel-shader fallback.
+EchelonFX capability consumes. Compute, storage, 3D textures and half-precision
+capabilities are not uniformly available across the nine compile targets, so
+the capability macros below let device-specific paths compile everywhere with a
+pixel-shader fallback.
 
 ===============================================================================*/
 /*

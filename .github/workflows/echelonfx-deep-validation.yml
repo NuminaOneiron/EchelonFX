@@ -174,6 +174,8 @@ jobs:
 
           run_audit python Harness/scripts/audit-echelonfx-ui.py --self-test
           run_audit python Harness/scripts/audit-echelonfx-ui.py --root .
+          run_audit python Harness/scripts/validate_echelonfx_presentation.py --self-test
+          run_audit python Harness/scripts/validate_echelonfx_presentation.py --root .
           run_audit python Harness/scripts/echelonfx_validate.py .
           run_audit python Harness/scripts/echelonfx_validate.py --self-test
           run_audit python Harness/scripts/refresh-echelonfx-golden.py --self-test

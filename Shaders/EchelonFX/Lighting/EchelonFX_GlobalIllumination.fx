@@ -3,8 +3,8 @@
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
 |  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/ | (_) | | | | _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -3660,12 +3660,55 @@ technique EchelonFX_GlobalIllumination <
     enabled = false;
     ui_label = "EchelonFX | Global Illumination";
     ui_tooltip =
-        "Adds screen-space indirect diffuse lighting from visible\n"
-        "scene colour and depth. Choose a deterministic gather or a\n"
-        "ray-marched estimator; Quality sets sample budgets and\n"
-        "Resolution selects the estimator grid. Results are limited\n"
-        "to visible on-screen geometry and the active depth region;\n"
-        "temporal modes need valid Framework motion data.";
+        "****************************************************************\n"
+        "*               EchelonFX | Global Illumination                *\n"
+        "*                                                              *\n"
+        "* Description:                                                 *\n"
+        "*  Adds indirect diffuse lighting from visible scene color     *\n"
+        "*  and depth using screen-space gathers or optional            *\n"
+        "*  ray-traced estimators.                                      *\n"
+        "*                                                              *\n"
+        "* Implementations:                                             *\n"
+        "*  1. Fast Neighborhood: Gathers nearby scene color with a     *\n"
+        "*     compact neighborhood search.                             *\n"
+        "*                                                              *\n"
+        "*  2. Depth-Weighted Gather: Weights gathered lighting by      *\n"
+        "*     receiver and sample depth.                               *\n"
+        "*                                                              *\n"
+        "*  3. Diffuse Color Bleed: Transfers diffuse scene color from  *\n"
+        "*     nearby visible surfaces.                                 *\n"
+        "*                                                              *\n"
+        "*  4. Edge-Aware Clamped Gather: Clamps gathered radiance      *\n"
+        "*     while preserving depth edges.                            *\n"
+        "*                                                              *\n"
+        "*  5. Multi-Scale Edge-Aware Indirect: Combines edge-aware     *\n"
+        "*     gathers across multiple spatial scales.                  *\n"
+        "*                                                              *\n"
+        "*  6. Light-Source Emitter Gather: Uses bright visible         *\n"
+        "*     emitters to estimate diffuse contribution.               *\n"
+        "*                                                              *\n"
+        "*  7. Diffuse Rays (Ray Tracing): Traces diffuse rays to       *\n"
+        "*     estimate indirect illumination.                          *\n"
+        "*                                                              *\n"
+        "*  8. Diffuse Rays + Hit Bounce (Ray Tracing): Adds a          *\n"
+        "*     hit-point bounce to the diffuse ray estimate.            *\n"
+        "*                                                              *\n"
+        "*  9. Temporal Diffuse Rays (Ray Tracing): Accumulates         *\n"
+        "*     diffuse ray estimates using validated history.           *\n"
+        "*                                                              *\n"
+        "*  10. Glossy VNDF Rays (Ray Tracing): Samples glossy          *\n"
+        "*     directions using a visible-normal distribution.          *\n"
+        "*                                                              *\n"
+        "*  11. Two-Bounce Diffuse Path Tracing (Ray Tracing): Traces   *\n"
+        "*     a two-bounce path for indirect diffuse lighting.         *\n"
+        "*                                                              *\n"
+        "* Usage:                                                       *\n"
+        "*  Screen-Space Indirect Lighting is a separate stage and can  *\n"
+        "*  run independently of the selected GI gather. Ray-traced     *\n"
+        "*  modes require the Framework Ray Tracing service.            *\n"
+        "*  Screen-space methods are limited to visible scene data;     *\n"
+        "*  temporal modes require valid motion data.                   *\n"
+        "****************************************************************\n";
     ui_category_order = "Global Illumination\0Indirect Lighting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {

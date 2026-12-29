@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -4887,28 +4887,34 @@ technique EchelonFX_Reflections <
         "*                   EchelonFX | Reflections                    *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Reconstructs reflections by tracing the visible scene      *\n"
-        "*   depth and color, with traversal methods for different step *\n"
-        "*   patterns and surface roughness.                            *\n"
+        "*  Reconstructs reflections by tracing visible scene depth     *\n"
+        "*  and color with selectable traversal and rough-surface       *\n"
+        "*  methods.                                                    *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Linear Trace SSR: uses a deterministic linear depth       *\n"
-        "*    march. Exponential Trace SSR: increases the spacing       *\n"
-        "*    between depth steps.                                      *\n"
+        "*  1. Linear Trace SSR: Uses a deterministic linear depth      *\n"
+        "*     march.                                                   *\n"
         "*                                                              *\n"
-        "* 2. Stochastic SSR: samples visible GGX surface normals.      *\n"
-        "*    Adaptive Thickness SSR: varies the hit search thickness.  *\n"
+        "*  2. Exponential Trace SSR: Increases the spacing between     *\n"
+        "*     depth steps.                                             *\n"
         "*                                                              *\n"
-        "* 3. Glossy Blend SSR: supports rough reflection lobes. Hi-Z   *\n"
-        "*    Conservative SSR: traverses a per-effect hierarchical     *\n"
-        "*    min-depth pyramid.                                        *\n"
+        "*  3. Stochastic SSR: Samples visible surface directions       *\n"
+        "*     using a GGX visible-normal distribution.                 *\n"
+        "*                                                              *\n"
+        "*  4. Adaptive Thickness SSR: Adapts the hit-search thickness  *\n"
+        "*     during traversal.                                        *\n"
+        "*                                                              *\n"
+        "*  5. Glossy Blend SSR: Supports broader reflection lobes on   *\n"
+        "*     rough surfaces.                                          *\n"
+        "*                                                              *\n"
+        "*  6. Hi-Z Conservative SSR: Traverses a per-effect            *\n"
+        "*     hierarchical min-depth pyramid.                          *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Requires scene color and usable depth. Screen-space        *\n"
-        "*   reflections cannot show hidden or off-screen geometry.     *\n"
-        "*   Temporal reuse requires valid motion data.                 *\n"
-        "****************************************************************\n"
-    ;
+        "*  Requires scene color and usable depth. Screen-space         *\n"
+        "*  reflections cannot show hidden or off-screen geometry.      *\n"
+        "*  Temporal reuse requires valid motion data.                  *\n"
+        "****************************************************************\n";
     ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {

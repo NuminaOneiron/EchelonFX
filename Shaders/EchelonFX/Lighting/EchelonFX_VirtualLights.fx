@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -3690,29 +3690,30 @@ technique EchelonFX_VirtualLights <
         "*                  EchelonFX | Virtual Lights                  *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Adds up to three independently configured screen-space     *\n"
-        "*   lights with optional depth-based visibility and volumetric *\n"
-        "*   light scattering.                                          *\n"
+        "*  Adds up to three configurable screen-space lights with      *\n"
+        "*  optional depth-based visibility and volumetric scattering.  *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Virtual Light Sources: configure up to three lights       *\n"
-        "*    independently, each with position, color, intensity, size *\n"
-        "*    and animation controls.                                   *\n"
+        "*  1. Virtual Light Sources: Configure up to three lights      *\n"
+        "*     independently, including position, color, intensity,     *\n"
+        "*     size, and animation.                                     *\n"
         "*                                                              *\n"
-        "* 2. Binary Occlusion Rays: use a low-cost hard visibility     *\n"
-        "*    test. Standard Ray Tracing: adds partial attenuation for  *\n"
-        "*    thin and shallow blockers.                                *\n"
+        "*  2. Binary Occlusion Rays (Ray Tracing): Uses a low-cost     *\n"
+        "*     hard visibility test.                                    *\n"
         "*                                                              *\n"
-        "* 3. Volumetric Raymarching: gathers in-scattered scene light  *\n"
-        "*    along the visibility ray.                                 *\n"
+        "*  3. Standard Ray Tracing (Light-Shaft Occlusion): Adds       *\n"
+        "*     partial visibility attenuation for thin and shallow      *\n"
+        "*     blockers.                                                *\n"
+        "*                                                              *\n"
+        "*  4. Volumetric Raymarching (Ray Tracing): Samples            *\n"
+        "*     in-scattered light along the visibility ray.             *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Ray-based visibility requires usable game depth and the    *\n"
-        "*   Framework Ray Tracing control. Each light's shafts are     *\n"
-        "*   driven by Shaft Intensity; a value above zero enables that *\n"
-        "*   light's shaft contribution.                                *\n"
-        "****************************************************************\n"
-    ;
+        "*  Ray-based visibility requires usable game depth and the     *\n"
+        "*  Framework Ray Tracing control. A light's shaft              *\n"
+        "*  contribution is enabled by setting its Shaft Intensity      *\n"
+        "*  above zero; there is no separate shaft-enable switch.       *\n"
+        "****************************************************************\n";
     ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,11 +22,10 @@ SOFTWARE.
 
 EchelonFX | Ray Tracing
 
-The shared ray-tracing machinery of the Lighting effects: the stochastic
-jitter source, cosine-hemisphere ray generation, view-space and
-surface-normal reconstruction, the shared bounded screen-space ray marches
-and the single temporal-validation chain every temporal ray-tracing
-implementation consumes.
+The shared ray-tracing machinery of the Lighting effects: the stochastic jitter
+source, cosine-hemisphere ray generation, view-space and surface-normal
+reconstruction, the shared bounded screen-space ray marches and the single
+temporal-validation chain every temporal ray-tracing implementation consumes.
 
 ===============================================================================*/
 

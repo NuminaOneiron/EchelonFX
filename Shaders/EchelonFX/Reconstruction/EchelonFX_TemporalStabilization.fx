@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Temporal Stabilization
 
-Stabilizes detail by reprojecting validated frame history, or generates
-motion blur from the published motion field.
+Stabilizes detail by reprojecting validated frame history, or generates motion
+blur from the published motion field.
 
 ===============================================================================*/
 
@@ -1076,27 +1076,26 @@ technique EchelonFX_TemporalStabilization <
         "*              EchelonFX | Temporal Stabilization              *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Uses frame-to-frame motion data to stabilize image detail  *\n"
-        "*   through history reuse or generate motion blur.             *\n"
+        "*  Uses frame-to-frame motion data to stabilize image detail   *\n"
+        "*  through history reuse or to generate motion blur.           *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Temporal Stabilization: reprojects and validates          *\n"
-        "*    previous-frame color to reduce shimmer and temporal       *\n"
-        "*    noise.                                                    *\n"
+        "*  1. Temporal Stabilization: Reprojects and validates         *\n"
+        "*     previous-frame color to reduce shimmer and temporal      *\n"
+        "*     noise.                                                   *\n"
         "*                                                              *\n"
-        "* 2. Motion Blur (Estimated Flow): samples along the published *\n"
-        "*    motion field to create a motion streak.                   *\n"
+        "*  2. Motion Blur (Estimated Flow): Samples along the          *\n"
+        "*     published motion field to create motion streaks.         *\n"
         "*                                                              *\n"
-        "* 3. Filtered Motion Blur: applies filtered motion sampling    *\n"
-        "*    with shutter and sample controls.                         *\n"
+        "*  3. Filtered Motion Blur: Applies filtered motion sampling   *\n"
+        "*     with shutter and sample controls.                        *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Temporal Stabilization requires valid published motion     *\n"
-        "*   data. The two blur modes use motion vectors without        *\n"
-        "*   history reprojection; depth rejection is optional and      *\n"
-        "*   requires usable game depth.                                *\n"
-        "****************************************************************\n"
-    ;
+        "*  Temporal Stabilization requires valid published motion      *\n"
+        "*  data. The two blur modes use motion vectors without         *\n"
+        "*  history reprojection; depth rejection is optional and       *\n"
+        "*  requires usable game depth.                                 *\n"
+        "****************************************************************\n";
     // Enforce the category display order so the primary group leads, the
     // consumer-side Motion Vectors group sits between the primary group and
     // the Debanding & Dithering group, and Debug stays last (ReShade sorts

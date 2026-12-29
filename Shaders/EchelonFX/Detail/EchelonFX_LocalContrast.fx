@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Local Contrast
 
-Enhances local contrast with edge-aware, noise-aware, and multiscale
-processing methods.
+Enhances local contrast with edge-aware, noise-aware, and multiscale processing
+methods.
 
 ===============================================================================*/
 
@@ -1014,30 +1014,36 @@ technique EchelonFX_LocalContrast <
         "*                  EchelonFX | Local Contrast                  *\n"
         "*                                                              *\n"
         "* Description:                                                 *\n"
-        "*   Enhances local contrast and detail with adaptive           *\n"
-        "*   neighborhood, edge, noise and exposure-aware methods.      *\n"
+        "*  Enhances local contrast and detail with adaptive            *\n"
+        "*  neighborhood, edge, noise, and exposure-aware methods.      *\n"
         "*                                                              *\n"
         "* Implementations:                                             *\n"
-        "* 1. Local Contrast: increases local luminance separation.     *\n"
-        "*    Contrast-Adaptive Detail Clamp: limits detail gain near   *\n"
-        "*    high-contrast transitions.                                *\n"
+        "*  1. Local Contrast: Increases local luminance separation     *\n"
+        "*     around image details.                                    *\n"
         "*                                                              *\n"
-        "* 2. Noise-Aware Detail Recovery: adapts detail gain to local  *\n"
-        "*    noise. Amplitude-Gated Contrast: gates enhancement by     *\n"
-        "*    local signal amplitude.                                   *\n"
+        "*  2. Contrast-Adaptive Detail Clamp: Limits detail gain near  *\n"
+        "*     strong contrast transitions.                             *\n"
         "*                                                              *\n"
-        "* 3. Edge-Protective Kuwahara: uses sector-based edge-aware    *\n"
-        "*    filtering. Adaptive Block-Range Normalization: remaps     *\n"
-        "*    local minimum and maximum bounds.                         *\n"
+        "*  3. Noise-Aware Detail Recovery: Adapts detail gain to       *\n"
+        "*     estimated local noise.                                   *\n"
         "*                                                              *\n"
-        "* 4. Exposure-Fusion Contrast: combines local contrast         *\n"
-        "*    responses from exposure-weighted scene samples.           *\n"
+        "*  4. Amplitude-Gated Contrast: Gates enhancement according    *\n"
+        "*     to local signal amplitude.                               *\n"
+        "*                                                              *\n"
+        "*  5. Edge-Protective Kuwahara: Uses sector-based filtering    *\n"
+        "*     while protecting detected edges.                         *\n"
+        "*                                                              *\n"
+        "*  6. Adaptive Block-Range Normalization: Remaps local         *\n"
+        "*     luminance using measured block minimum and maximum       *\n"
+        "*     values.                                                  *\n"
+        "*                                                              *\n"
+        "*  7. Exposure-Fusion Contrast: Combines local contrast        *\n"
+        "*     responses from exposure-weighted scene samples.          *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*   Adaptive Block-Range Normalization uses local minimum and  *\n"
-        "*   maximum bounds, not histogram equalization.                *\n"
-        "****************************************************************\n"
-    ;
+        "*  Adaptive Block-Range Normalization uses local minimum and   *\n"
+        "*  maximum bounds, not histogram equalization.                 *\n"
+        "****************************************************************\n";
     ui_category_order = "Local Contrast\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

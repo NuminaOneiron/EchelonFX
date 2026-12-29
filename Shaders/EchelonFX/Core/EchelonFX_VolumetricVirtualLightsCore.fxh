@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,9 +22,8 @@ SOFTWARE.
 
 EchelonFX | Volumetric Virtual Lights Core
 
-Virtual Lights-only surface-response helper. It modulates light emission by
-the receiving surface reflectance and is parsed only by Virtual Lights.
-
+Virtual Lights-only surface-response helper. It modulates light emission by the
+receiving surface reflectance and is parsed only by Virtual Lights.
 
 Include this header after EchelonFX_VolumetricCore.fxh.
 

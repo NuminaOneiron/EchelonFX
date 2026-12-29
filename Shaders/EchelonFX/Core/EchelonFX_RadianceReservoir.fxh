@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -26,8 +26,8 @@ Shared screen-space radiance reuse contract for compatible lighting effects.
 The current implementation is a conservative radiance-estimate reservoir: it
 aggregates the current estimator, depth-compatible neighboring estimates, and
 validated motion-reprojected history. It is not a full path-level ReSTIR
-implementation because ReShade effects do not expose renderer sampling PDFs,
-a complete material buffer, or off-screen scene geometry.
+implementation because ReShade effects do not expose renderer sampling PDFs, a
+complete material buffer, or off-screen scene geometry.
 
 ===============================================================================*/
 
