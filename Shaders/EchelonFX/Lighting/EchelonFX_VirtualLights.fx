@@ -318,10 +318,10 @@ uniform float  EFX_VL_Light1Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 uniform float  EFX_VL_Light1Size        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Light Size"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's core radius (the tight disc around the source\n"
         "point), in fractions of the screen's larger dimension and\n"
-        "scaled by the Positioning Scale. 0 (the default) keeps the\n"
-        "default rendering (no hard core - the glow is the pure\n"
-        "Bloom halo); 0.05 = a small sun-like disc; 0.5 = a huge\n"
-        "core."; > = 0.0;
+        "scaled by the Positioning Scale. 0 (the default) adds no\n"
+        "hard core, so the light is the Bloom halo alone (raise\n"
+        "Scattering Intensity above 0 for that halo to emit); 0.05\n"
+        "= a small sun-like disc; 0.5 = a huge core."; > = 0.0;
 
 uniform float  EFX_VL_Light1Softness    < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The light's edge softness (penumbra). 0 = hard edge; 1.0 =\n"
@@ -742,10 +742,10 @@ uniform float  EFX_VL_Light2Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 uniform float  EFX_VL_Light2Size        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Light Size"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's core radius (the tight disc around the source\n"
         "point), in fractions of the screen's larger dimension and\n"
-        "scaled by the Positioning Scale. 0 (the default) keeps the\n"
-        "default rendering (no hard core - the glow is the pure\n"
-        "Bloom halo); 0.05 = a small sun-like disc; 0.5 = a huge\n"
-        "core."; > = 0.0;
+        "scaled by the Positioning Scale. 0 (the default) adds no\n"
+        "hard core, so the light is the Bloom halo alone (raise\n"
+        "Scattering Intensity above 0 for that halo to emit); 0.05\n"
+        "= a small sun-like disc; 0.5 = a huge core."; > = 0.0;
 
 uniform float  EFX_VL_Light2Softness    < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The light's edge softness (penumbra). 0 = hard edge; 1.0 =\n"
@@ -1170,10 +1170,10 @@ uniform float  EFX_VL_Light3Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 uniform float  EFX_VL_Light3Size        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Light Size"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's core radius (the tight disc around the source\n"
         "point), in fractions of the screen's larger dimension and\n"
-        "scaled by the Positioning Scale. 0 (the default) keeps the\n"
-        "default rendering (no hard core - the glow is the pure\n"
-        "Bloom halo); 0.05 = a small sun-like disc; 0.5 = a huge\n"
-        "core."; > = 0.0;
+        "scaled by the Positioning Scale. 0 (the default) adds no\n"
+        "hard core, so the light is the Bloom halo alone (raise\n"
+        "Scattering Intensity above 0 for that halo to emit); 0.05\n"
+        "= a small sun-like disc; 0.5 = a huge core."; > = 0.0;
 
 uniform float  EFX_VL_Light3Softness    < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The light's edge softness (penumbra). 0 = hard edge; 1.0 =\n"
@@ -2419,7 +2419,10 @@ void EFX_VL_EvaluateLight(
         ? saturate(animInt * spatial * occ * lumResponse * ambientBoost
                    * falloff * depthBand * atmosFade)
         : 0.0;
-    presenceOut = weight;
+    // Presence marks pixels that actually emit: a light whose core and halo
+    // are both zero (Light Size 0 and Scattering Intensity 0) must not open
+    // the local CA / grain / artistic-blend region around an invisible source.
+    presenceOut = (max(coreMask, haloSoft * max(scattering, 0.0) * max(glow, 0.0)) > 0.0) ? weight : 0.0;
     // The halo carries the in-scattered glow energy: Scattering Intensity
     // (the atmospheric medium's response, which also scales the volumetric
     // in-scatter below) times the light's independent Glow multiplier (the
@@ -2851,8 +2854,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // Fetch the optional lens profile only after the region bypass. Override
     // off never reads it, and out-of-range pixels in normal output never pay
     // the control-texture fetch.
-    const float3 caLens     = (effectActive && depthState.usable && caMode == 5 && EFX_FWActive)
-        ? EFX_Kernel_Texel(3).yzw : EFX_KERNEL_CA_LENS;
+    // EFX_CA_Fringe ignores the lens-shape parameter (the profile's amplitudes
+    // are fixed), so no control-texel fetch is needed for it.
+    const float3 caLens     = EFX_KERNEL_CA_LENS;
 
     // The ray/step contract: the local override routes the implementation's
     // own uniforms; otherwise the framework's shared Ray Tracing values apply
@@ -2902,9 +2906,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // (uniform-coherent - the three per-light blends ride the same
     // environment chroma), skipped entirely otherwise (the ring's 8 marginal
     // fetches never execute).
-    const bool anyAmbientColor = (EFX_VL_Light1AmbientColorResponse > 0.0)
-                              || (EFX_VL_Light2AmbientColorResponse > 0.0)
-                              || (EFX_VL_Light3AmbientColorResponse > 0.0);
+    const bool anyAmbientColor = (EFX_VL_Light1Enable && EFX_VL_Light1AmbientColorResponse > 0.0)
+                              || (EFX_VL_Light2Enable && EFX_VL_Light2AmbientColorResponse > 0.0)
+                              || (EFX_VL_Light3Enable && EFX_VL_Light3AmbientColorResponse > 0.0);
     float3 envChroma = 0.0.xxx;
     float envLuma = 0.0;
     if (anyAmbientColor)
@@ -2923,12 +2927,12 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // Zero-spread highlights consume the same cache; wider per-light radii
     // fetch their own samples inside the evaluator.
     const bool anyZeroSpreadHighlights =
-        ((EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0)
-            && EFX_VL_Light1HighlightSpread <= 0.0)
-        || ((EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0)
-            && EFX_VL_Light2HighlightSpread <= 0.0)
-        || ((EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0)
-            && EFX_VL_Light3HighlightSpread <= 0.0);
+        (EFX_VL_Light1Enable && ((EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0)
+            && EFX_VL_Light1HighlightSpread <= 0.0))
+        || (EFX_VL_Light2Enable && ((EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0)
+            && EFX_VL_Light2HighlightSpread <= 0.0))
+        || (EFX_VL_Light3Enable && ((EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0)
+            && EFX_VL_Light3HighlightSpread <= 0.0));
     const int highlightCacheQuality = anyZeroSpreadHighlights ? quality : 0;
     EFX_Highlight_EdgeCache highlightEdgeCache;
     highlightEdgeCache.axialDepths = 0.0.xxxx;
@@ -2996,9 +3000,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     const bool anyPresetChroma = (EFX_VL_Light1ColorPreset == EFX_PRESET_CHROMA)
                               || (EFX_VL_Light2ColorPreset == EFX_PRESET_CHROMA)
                               || (EFX_VL_Light3ColorPreset == EFX_PRESET_CHROMA);
-    const bool anyAdaptation = (EFX_VL_Light1ColorAdaptation > 0.0)
-                            || (EFX_VL_Light2ColorAdaptation > 0.0)
-                            || (EFX_VL_Light3ColorAdaptation > 0.0);
+    const bool anyAdaptation = (EFX_VL_Light1Enable && EFX_VL_Light1ColorAdaptation > 0.0)
+                            || (EFX_VL_Light2Enable && EFX_VL_Light2ColorAdaptation > 0.0)
+                            || (EFX_VL_Light3Enable && EFX_VL_Light3ColorAdaptation > 0.0);
     const float3 lightLocalChroma = anyPresetChroma ? EFX_VCore_LocalChroma(src.rgb) : 1.0.xxx;
     const float3 lightEnvChroma = anyAdaptation ? EFX_VCore_DominantChroma(uv, src.rgb) : 1.0.xxx;
     const float3 light1Color = EFX_ResolveColorPreset(EFX_VL_Light1ColorPreset, float3(1.0, 0.85, 0.6),
@@ -3149,7 +3153,11 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             EFX_VL_FOVSource, EFX_VL_FieldOfView, EFX_VL_FieldOfViewAxis,
             rtState.enabled ? EFX_VL_RTImplementation : 0,
             marchSteps,
-            rtState.rayLength,
+            // The shared ray length applies only while the Framework RT master
+            // (or the local override) enables ray tracing; otherwise the
+            // evaluator falls back to its unit-length binary march on
+            // shaft/highlight pixels only.
+            rtState.enabled ? rtState.rayLength : 0.0,
             EFX_VL_RTStepLength,
             jitterPhase,
             EFX_VL_RTOcclusionBias,

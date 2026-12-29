@@ -5928,7 +5928,9 @@ def validate(root: Path) -> dict[str, Any]:
             bypass_pos = vl_body.find("if (!(region > 0.0) && debugMode < 2)")
             rt_pos = vl_body.find("EFX_Kernel_RTState(EFX_VL_OverrideRT")
             adaptive_pos = vl_body.find("EFX_Kernel_AdaptiveSamplingState(EFX_VL_OverrideAS")
-            ca_lens_pos = vl_body.find("EFX_Kernel_Texel(3).yzw")
+            # The local CA sample is anchored on the fringe evaluation itself (the
+            # CA core ignores the lens-shape parameter, so no texel-3 fetch exists).
+            ca_lens_pos = vl_body.find("EFX_CA_Fringe(")
             light_eval_pos = vl_body.find("EFX_VL_EvaluateLight(")
             check(
                 region_pos >= 0 and region_pos < bypass_pos < rt_pos < adaptive_pos < light_eval_pos
