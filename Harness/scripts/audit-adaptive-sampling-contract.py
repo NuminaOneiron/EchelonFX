@@ -114,8 +114,14 @@ def audit(root: Path) -> int:
         branched = (effect == "GlobalIllumination" and "float4 EFX_FW6AS = 0.0.xxxx;" in source and
                     f"[branch] if (!{override} && EFX_FWActive)" in flat and
                     "EFX_FW6AS = EFX_Kernel_Texel(6);" in source)
+        # Ambient Occlusion guards the texel-6 read behind the same uniform branch
+        # (the local-override and framework-off routes skip the fetch).
+        ao_gated = (effect == "AmbientOcclusion" and
+                    "float4 EFX_FW6AS = 0.0.xxxx;" in source and
+                    f"[branch] if (!{override} && EFX_FWActive)" in flat and
+                    "EFX_FW6AS = EFX_Kernel_Texel(6);" in source)
         require("EFX_Kernel_AdaptiveSamplingState(" in source and "EFX_FW9AS)" in flat and
-                (direct or lazy or cached or branched),
+                (direct or lazy or cached or branched or ao_gated),
                 f"{effect}: shared adaptive resolver must remain wired")
         require(not any(t in source for t in ("EFX_PerceptualBudget", "perceptualSalience",
                                               "perceptualBudgetStrength", "EFX_FW15AS", "Texel(15)")),
