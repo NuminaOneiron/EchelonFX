@@ -703,6 +703,15 @@ uniform float EFX_AL_GhostColorBoost < __UNIFORM_SLIDER_FLOAT1 ui_category = "Le
         "(the field's luminance is preserved; only the chroma\n"
         "spread around it grows)."; > = 0.0;
 
+uniform float EFX_AL_GhostDispersion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Ghost Dispersion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Spectral dispersion across each ghost: the red and blue\n"
+        "samples are drawn slightly farther from and closer to the\n"
+        "flare center than the green one, so ghosts gain a chromatic\n"
+        "fringe that grows with their distance from the source (the\n"
+        "lateral chromatic aberration of a real lens). 0 (the default)\n"
+        "keeps single-sample ghosts; higher values widen the\n"
+        "separation. Costs two extra fetches per ghost above 0."; > = 0.0;
+
 uniform int EFX_AL_FlareChapmanHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Chapman Flare"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure chapman flare."; > = 0;
@@ -2892,7 +2901,26 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
                 // blend is capped at the source color itself: an unclamped
                 // factor above 1 extrapolated past it and could drive a
                 // channel negative on saturated sources.
-                float3 ghostSource = EFX_SampleColor(lfcoord.xy).rgb;
+                float3 ghostSource;
+#if __RENDERER__ == 0x9000
+                [flatten]
+#else
+                [branch]
+#endif
+                if (EFX_AL_GhostDispersion > 0.0)
+                {
+                    // Spectral dispersion: the red and blue samples sit farther
+                    // from and closer to the flare center than the green one;
+                    // the separation scales with the ghost's own radial offset.
+                    const float2 dispersion = (lfcoord.xy - 0.5) * EFX_AL_GhostDispersion * 0.06;
+                    ghostSource = float3(EFX_SampleColor(lfcoord.xy + dispersion).r,
+                                        EFX_SampleColor(lfcoord.xy).g,
+                                        EFX_SampleColor(lfcoord.xy - dispersion).b);
+                }
+                else
+                {
+                    ghostSource = EFX_SampleColor(lfcoord.xy).rgb;
+                }
                 lenstemp1 = lerp(dot(ghostSource, 0.333).xxx, ghostSource, min(ghostBoost * 0.6, 1.0));
                 if (i == 12) ghostDupSample = lenstemp1;
             }
