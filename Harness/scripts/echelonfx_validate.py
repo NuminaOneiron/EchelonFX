@@ -7079,7 +7079,7 @@ def validate(root: Path) -> dict[str, Any]:
             # resolved depth region through the shared scoped helper.
             check("float ddScope = 1.0;" in src
                   and "if (debugMode < 11 || debugMode > 13)" in src
-                  and "ddScope = saturate(dofPresence * ddDepthRegion);" in src
+                  and "ddScope = saturate(dofPresence * depthRegion);" in src
                   and "EFX_Kernel_DebandDitherScoped(" in src,
                   f"{eid}: DD diagnostics must remain full-frame while normal local DD is restricted to the depth-gated defocus region")
             # Edge-aware lift gating + exact coarse texel pin (regression): the lift

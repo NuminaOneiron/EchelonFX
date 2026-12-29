@@ -160,7 +160,8 @@ uniform int EFX_DOF_BokehHighlightsHeader < ui_type = "radio"; ui_category = "De
 
 uniform float EFX_DOF_BokehThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Luminance above which highlight-aware bokeh weighting\n"
-        "begins, in scene-referred units (every tap at or above 1.0\n"
+        "begins, in scene-referred units (Polygonal, Anamorphic and\n"
+        "Physically-based Bokeh; every tap at or above 1.0\n"
         "counts as a full highlight, so HDR highlights saturate the\n"
         "gate): taps brighter than this contribute proportionally\n"
         "more energy, the classic photographic bokeh behavior."; > = 0.7;
@@ -175,11 +176,11 @@ uniform float EFX_DOF_BokehIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "De
         "Physically-based Bokeh."; > = 0.4;
 
 uniform float EFX_DOF_BokehScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Scale"; ui_min = 0.5; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
-        "Uniform scale on the gather radius of the shaped-aperture\n"
-        "bokeh implementations: multiplies the circle-of-confusion\n"
-        "radius so every bokeh shape grows (or shrinks below 1.0)\n"
-        "in both axes without changing the focus solve or the field\n"
-        "classification."; > = 1.0;
+        "Uniform scale on the gather radius of every implementation:\n"
+        "multiplies the circle-of-confusion radius so the bokeh\n"
+        "disc grows (or shrinks below 1.0) in both axes without\n"
+        "changing the focus solve or the field classification.\n"
+        "1.0 leaves the radius untouched."; > = 1.0;
 
 uniform int EFX_DOF_BokehTintMode < ui_category = "Depth of Field"; ui_label = "Bokeh Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
@@ -280,9 +281,14 @@ uniform float EFX_DOF_ForegroundHoleFill < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "For depth-aware implementations, gathers nearby background\n"
         "taps behind blurred foreground silhouettes. The fill is\n"
         "composited beneath the near layer to reduce edge shrinkage.\n"
+        "Needs Near-Field Blur above 0 (the fill backs the near layer);\n"
         "0 disables the additional gather."; > = 0.0;
 uniform float EFX_DOF_TapJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Ring Tap Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scatters each ring tap by a per-pixel, per-tap hash offset\n"
+        "(axial/diagonal ladder: Fast Defocus, Foreground/Background\n"
+        "Separated, Soft Circle of Confusion, Physically-based Bokeh\n"
+        "with the Circle shape; the polygon and anamorphic ladders\n"
+        "keep their fixed kernels). The offset is\n"
         "bounded to half the ring spacing, so the few-tap rings of\n"
         "the lower quality tiers read as a smooth disc instead of\n"
         "a visible ring structure. 0 (the default) keeps the fixed\n"
@@ -794,7 +800,8 @@ float EFX_DOF_LadderExpected(int quality)
     return e;
 }
 
-// Shared axial/diagonal tap ladder (implementations 0, 1, 3 and 4). The
+// Shared axial/diagonal tap ladder (implementations 0, 1, 2 and 5 with the
+// Circle shape). The
 // center tap is consumed by the caller through EFX_DOF_AccumulateCenter (its
 // color/depth texels are already fetched); this ladder contributes the rings.
 // Taps grow monotonically with quality: 4 (Performance), 8 (Balanced), 12
@@ -808,6 +815,8 @@ void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, ino
     const int ringCount = (quality >= 3) ? 5
                         : (quality >= 2) ? 3
                         : (quality >= 1) ? 2 : 1;
+    // Loop-invariant hash coordinate of the opt-in tap jitter.
+    const float2 jitterPixel = uv * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
     [loop]
     for (int ring = 0; ring < 5; ++ring)
     {
@@ -847,7 +856,6 @@ void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, ino
                 // rings scatter into a disc while staying centered on average.
                 [branch] if (EFX_DOF_TapJitter > 0.0)
                 {
-                    float2 jitterPixel = uv * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
                     float2 tapSalt = float2((float)ring * 4.0 + (float)tap,
                                             (float)ring * 7.0 - (float)tap * 3.0) * 17.0;
                     direction += (float2(EFX_Deband_Hash12(jitterPixel + tapSalt),
@@ -908,9 +916,9 @@ float EFX_DOF_ApertureWindow(float ringFraction)
 // Combined with the existing ring-fraction form (which models the
 // aperture's own radial darkening), this produces the cat's-eye at the
 // screen edges where real lenses show it. Bit-identical at OpticalVignette
-// 0 (the default). The 1.0 floor on the result keeps the cat's-eye from
-// inverting at extreme settings; the 0.25 floor matches the aperture
-// window's minimum so the outer ring stays at the same minimum brightness.
+// 0 (the default). The 0.25 floor on the result keeps the cat's-eye from
+// inverting at extreme settings and matches the aperture window's minimum,
+// so the outer ring stays at the same minimum brightness.
 // The pixel-invariant part of the optical-vignette response (the
 // cosine-fourth field factor and the squared field radius), hoisted out of
 // the per-ring evaluation: every ring of a layer pixel reads the same
@@ -1061,8 +1069,7 @@ float EFX_DOF_PolygonExpected(int quality)
 // The anamorphic ladder distributes four angularly spaced taps over
 // each active ring. The caller passes the area-preserving per-axis stretch
 // in px and the radial-alignment rotation in rot; each unit-circle tap is
-// rotated before its pixel-scale transform is applied. Keeping rotation in
-// the tap sweep preserves the intended ellipse at every radial angle.
+// scaled by the per-axis stretch and then rotated into the radial frame.
 // Ring radii and weights mirror EFX_DOF_Ladder, so
 // EFX_DOF_LadderExpected remains the coverage normalizer.
 void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
@@ -1196,12 +1203,10 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // controlled by Far Blur.
     float radius = EFX_DOF_MaxRadius * centerCoC * max(EFX_DOF_Aperture, 0.0)
                  * ((nearLayer || fillOnly) ? saturate(EFX_DOF_NearBlur) : saturate(EFX_DOF_FarBlur));
-    // Bokeh Scale: the shaped-aperture bokeh implementations (Polygonal,
-    // Anamorphic and Physically-based) scale the gather radius uniformly in
-    // both axes so the bokeh shapes enlarge (or shrink below 1.0) without
-    // touching the focus solve or the field classification.
-    if (EFX_DOF_Implementation == 3 || EFX_DOF_Implementation == 4 || EFX_DOF_Implementation == 5)
-        radius *= max(EFX_DOF_BokehScale, 0.05);
+    // Bokeh Scale: every implementation scales its gather radius uniformly in
+    // both axes so the bokeh disc enlarges (or shrinks below 1.0) without
+    // touching the focus solve or the field classification (1.0 is exact).
+    radius *= max(EFX_DOF_BokehScale, 0.05);
     // Zero-radius exact bypass: with the aperture closed (Aperture 0), the
     // radius ceiling at 0 or a field multiplier at 0 no blur radius exists, so
     // the kernel cannot produce defocus. Without this guard the half-texel
@@ -1594,10 +1599,9 @@ float4 EFX_DOF_FocusDebug(float2 uv, float focus, float depth)
 // The shared framework CA (EFX_CA_Fringe) applies a radially-symmetric
 // displacement about the screen center. Real cinema lenses show an
 // implementation-specific fringe response: the cheap Fast Defocus carries a
-// minimal low-cost fringe, FG/BG Separated lenses show more longitudinal
-// chromatic shift at the near-focus side (where the magnification asymmetry
-// is largest), Polygonal Bokeh concentrates its fringe at the aperture
-// polygon's vertex edges, Anamorphic Bokeh stretches its fringe along the
+// minimal low-cost fringe, FG/BG Separated keeps the standard far-field
+// fringe, Polygonal Bokeh raises its fringe with the circle of confusion
+// (the defocus rim), Anamorphic Bokeh stretches its fringe along the
 // horizontal squeeze axis (the cylindrical-element direction, the same axis
 // as the classic horizontal "blue streak" of anamorphic flares), and the
 // thin-lens Physically-based Bokeh inherits its physical radial falloff from
@@ -1861,8 +1865,14 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     if (EFX_DOF_EdgeAwareLift && cocGate > 0.0)
     {
         float2 liftTexel = rcp(float2((BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
-        nearLayer.rgb = EFX_BilateralUpsample(uv, depth, EFX_DOF_NearLayerSampler, liftTexel, EFX_DOF_LiftDepthThreshold);
-        farLayer.rgb = EFX_BilateralUpsample(uv, depth, EFX_DOF_FarLayerSampler, liftTexel, EFX_DOF_LiftDepthThreshold);
+        // Lift only a layer that carries a field: a zero-multiplier pass holds
+        // zeros, which the substitution above replaced with the sharp source.
+        const bool farFillActive = EFX_DOF_Implementation != 0
+            && EFX_DOF_ForegroundHoleFill > 0.0 && EFX_DOF_NearBlur > 0.0;
+        if (EFX_DOF_NearBlur > 0.0)
+            nearLayer.rgb = EFX_BilateralUpsample(uv, depth, EFX_DOF_NearLayerSampler, liftTexel, EFX_DOF_LiftDepthThreshold);
+        if (EFX_DOF_FarBlur > 0.0 || farFillActive)
+            farLayer.rgb = EFX_BilateralUpsample(uv, depth, EFX_DOF_FarLayerSampler, liftTexel, EFX_DOF_LiftDepthThreshold);
     }
 
     float3 defocused;
@@ -1934,7 +1944,9 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // more, so the band's soft feather narrows slightly at its very edge -
     // strictly inside-band fringing, the documented intent.)
     float fieldBlur = lerp(saturate(EFX_DOF_FarBlur), saturate(EFX_DOF_NearBlur), nearW);
-    const float defocusGate = saturate(cocGate * coverage * fieldBlur);
+    // Strength is the master mix: the fringe, grain and deband scope follow
+    // it exactly as the blur does (1 keeps the unscaled gate).
+    const float defocusGate = saturate(cocGate * coverage * fieldBlur * saturate(EFX_DOF_Strength));
     const float depthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
     const float fringeGate = depthRegion * defocusGate;
     // Defocus presence is shared by local post-process overrides and artistic
@@ -1956,14 +1968,13 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // OverrideCA is on - the framework CA path is unchanged when off):
     //   Fast Defocus (0): CA * 0.5 - minimal low-cost radial shift on the
     //     cheap mode (the cheapest implementation carries the cheapest fringe).
-    //   FG/BG Separated (1): standard-strength CA; the gate below confines
-    //     the fringe to the far field, leaving near-field blur unfringed.
+    //   FG/BG Separated (1): standard-strength CA; the shared gate confines
+    //     the fringe to the far field for every implementation, so near-field
+    //     blur is never fringed.
     //   Soft CoC (2): standard CA at the defocus edges (the baseline).
-    //   Polygonal Bokeh (3): CA * 1.2, concentrated at the polygon-vertex
-    //     edges (the high-CoC mask emphasizes the defocus rim where the
-    //     aperture polygon's vertices form and the chromatic fringe is most
-    //     visible; the existing cocGate x coverage x fieldBlur fringe gate
-    //     already confines the fringe to that rim).
+    //   Polygonal Bokeh (3): CA * 1.2 with the Blade Edge Gain ramped by the
+    //     circle of confusion, so the fringe strengthens toward the defocus
+    //     rim (the cocGate x coverage x fieldBlur gate confines it there).
     //   Anamorphic Bokeh (4): directional CA stretched horizontally to match
     //     the anamorphic squeeze direction; the EFX_DOF_AnamorphicFringe
     //     helper applies a horizontal-only displacement (the cylindrical-
@@ -2084,8 +2095,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             float ddScope = 1.0;
             if (debugMode < 11 || debugMode > 13)
             {
-                const float ddDepthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
-                ddScope = saturate(dofPresence * ddDepthRegion);
+                ddScope = saturate(dofPresence * depthRegion);
             }
             finalColor = EFX_Kernel_DebandDitherScoped(
                 finalColor, uv, pos.xy, ddState, debugMode, 11, ddScope);
