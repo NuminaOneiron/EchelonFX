@@ -50,8 +50,8 @@ sampler2D EFX_DOF_CoCTileSampler { Texture = EFX_DOF_CoCTileTex; AddressU = CLAM
 // Persistent focus state (cross-frame): current frame state and the previous
 // frame store. Unpooled by policy - pooled storage is shared scratch, this is
 // deterministic frame data exactly like the temporal-stabilization history.
-texture2D EFX_DOF_FocusTex      { Width = 1; Height = 1; Format = RGBA16F; };
-texture2D EFX_DOF_FocusStoreTex { Width = 1; Height = 1; Format = RGBA16F; };
+texture2D EFX_DOF_FocusTex      < pooled = false; > { Width = 1; Height = 1; Format = RGBA16F; };
+texture2D EFX_DOF_FocusStoreTex < pooled = false; > { Width = 1; Height = 1; Format = RGBA16F; };
 sampler2D EFX_DOF_FocusSampler      { Texture = EFX_DOF_FocusTex; };
 sampler2D EFX_DOF_FocusStoreSampler { Texture = EFX_DOF_FocusStoreTex; };
 
@@ -223,6 +223,14 @@ uniform float EFX_DOF_BokehRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dep
         "shape): rotates the bokeh shape and its highlight\n"
         "clusters. The gather cost is unchanged. Ignored by the\n"
         "other implementations."; > = 0.0;
+
+uniform float EFX_DOF_BladeCurvature < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Blade Curvature"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Polygonal Bokeh (and Physically-based Bokeh with a\n"
+        "non-Circle shape): rounds the aperture polygon's corners\n"
+        "toward its inscribed circle the way curved diaphragm\n"
+        "blades do. 0 keeps the sharp polygon (the default);\n"
+        "1.0 gives a fully rounded shape. Ignored by the Circle\n"
+        "shape and the other implementations."; > = 0.0;
 
 uniform bool EFX_DOF_UseFASTCircleSampling < ui_category = "Depth of Field"; ui_label = "FAST Circle Sampling"; ui_tooltip =
         "Use EA's UniformCircle FAST samples for circular Polygonal\n"
@@ -957,6 +965,12 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
     const float rotation = radians(EFX_DOF_BokehRotation);
     const float TWO_PI = 6.2831853;
     const float apothemCos = cos(3.14159265 / (float)vertexCount);
+    // Blade Curvature rounds the polygon's corners by moving the vertex
+    // taps toward the inscribed circle (the edge midpoints already sit on
+    // it). At 0 the multiplier is exactly 1.0 (the sharp polygon); the Circle
+    // shape has no blades and keeps its ring radius.
+    const float bladeRadiusScale = circle
+        ? 1.0 : lerp(1.0, apothemCos, saturate(EFX_DOF_BladeCurvature));
 
     // Keep these loops rolled and statically bounded. Expanding the
     // polygon trigonometry and accumulation body would create an oversized
@@ -1012,7 +1026,7 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
                         else
 #endif
                         {
-                            sampleUV = uv + px * (float2(cos(angle), sin(angle)) * ringFraction);
+                            sampleUV = uv + px * (float2(cos(angle), sin(angle)) * (ringFraction * bladeRadiusScale));
                         }
                     }
                     EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);

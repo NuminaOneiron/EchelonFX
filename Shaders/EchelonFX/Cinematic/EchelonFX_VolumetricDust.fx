@@ -104,10 +104,11 @@ uniform int EFX_Dust_Implementation < ui_category = "Volumetric Dust"; ui_label 
 uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Base volume-march quality is 8/12/16/20 steps. When motes are\n"
         "enabled, particle-aware coverage may raise the shared march to\n"
-        "at most 48 steps for smoother particle integration; haze-only\n"
-        "keeps the base ladder. The Ray Tracing budget remains 2/2/3/4\n"
-        "rays and 3/4/6/8 steps. Global follows the shared Framework\n"
-        "quality level.\n"; > = 1;
+        "at most 48 steps, with a finer coverage step per higher tier\n"
+        "for smoother particle integration; haze-only keeps the base\n"
+        "ladder. The Ray Tracing budget remains 2/2/3/4 rays and\n"
+        "3/4/6/8 steps. Global follows the shared Framework quality\n"
+        "level.\n"; > = 1;
 uniform int EFX_Dust_Resolution <
     ui_category = "Volumetric Dust";
     ui_label = "Resolution";
@@ -792,9 +793,9 @@ uniform float EFX_Dust_Mote_WanderSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 // 4. Blending (centralized EchelonFX blending + standardized local override)
 //    Override region-scoping: when Override Blending Mode is enabled, the
 //    blend mode and opacity are restricted to the areas where volumetric
-//    dust is active (the dust presence factor). When the Override setting is
-//    disabled, the global full-screen settings from EchelonFX_Framework.fx
-//    apply (the dust presence factor is unused).
+//    dust is active (the dust presence factor); the same presence scoping
+//    applies whenever the resolved mode is an artistic one, including a
+//    Framework-published mode. Normal mode uses the depth region only.
 // ===========================================================================
 uniform bool  EFX_Dust_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
@@ -1740,10 +1741,9 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // Core/EchelonFX_RayTracingSpatial.fxh): one tangent pair for every consumer
     // (the element march's haze and mote sample positions AND the path-
     // traced layer's rays all reconstruct through the same aspect-corrected
-    // pair). The Camera Field of View resolves through the shared Ray
-    // Tracing contract (the Ray Tracing group's override while 'Override
-    // Ray Tracing' is on, the framework global otherwise - one camera, one
-    // FOV per effect).
+    // pair). The Camera Field of View follows the FOV Source control (the
+    // framework FOV or the custom one) independently of the Ray Tracing
+    // override - one camera, one FOV per effect).
     float tanV, tanH;
     EFX_Dust_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
     const int positionSpace = (EFX_Dust_PositionSpace >= 0 && EFX_Dust_PositionSpace <= 3) ? EFX_Dust_PositionSpace : 0;
@@ -1931,7 +1931,13 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
             moteBaseSize * smallestDepthScale, 0.1);
         const float tierStepScale = lerp(0.38, 0.28,
                                          saturate((float)quality / 3.0));
-        const float targetMoteStep = max(smallestMoteCell * tierStepScale, 0.75);
+        // The floor bounds the coverage step per tier: Performance marches
+        // coarser than a mote cell (cheaper), Quality and Ultra finer than the
+        // default's 0.75, so the tiers stay monotonic at every depth (the
+        // 48-step cap bounds the far field). At the default mote size the cell
+        // term sits under every floor, so the floor is the tier's coverage step.
+        const float tierStepFloor = (quality == 0) ? 1.5 : ((quality == 2) ? 0.6 : ((quality == 3) ? 0.5 : 0.75));
+        const float targetMoteStep = max(smallestMoteCell * tierStepScale, tierStepFloor);
         const int moteCoverageSteps = min(
             int(ceil(marchDistance / targetMoteStep)), 48);
         stepCount = max(requestedSteps, moteCoverageSteps);
@@ -2285,11 +2291,15 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         const float2 pxPT = ReShade::PixelSize;
         // The RT phase-shaped implementations fold both elements'
         // anisotropies into their phase response (the shared layer
-        // illuminates both systems), weighted by each element's deployed
-        // strength so an undeployed element's slider cannot steer the phase.
-        const float rtAnisoWeight = hazeStrength + moteStrength;
+        // illuminates both systems), weighted by each deployed element's
+        // strength (deployed = positive strength AND positive density) so an
+        // undeployed or density-neutralized element's slider cannot steer the
+        // phase.
+        const float hazePhaseWeight = hazeConfiguredEnabled ? hazeStrength : 0.0;
+        const float motePhaseWeight = moteEvalEnabled ? moteStrength : 0.0;
+        const float rtAnisoWeight = hazePhaseWeight + motePhaseWeight;
         const float rtAnisotropy = (rtAnisoWeight > EFX_EPSILON)
-            ? (hazeStrength * EFX_Dust_Haze_Anisotropy + moteStrength * EFX_Dust_Mote_Anisotropy) / rtAnisoWeight
+            ? (hazePhaseWeight * EFX_Dust_Haze_Anisotropy + motePhaseWeight * EFX_Dust_Mote_Anisotropy) / rtAnisoWeight
             : 0.5 * (EFX_Dust_Haze_Anisotropy + EFX_Dust_Mote_Anisotropy);
         // Phase gate for the single-scatter march (implementations 0-2): the
         // same HG response the haze light receives (screen-luminance phase
@@ -2320,7 +2330,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                     uv + float2(cos(anchorAngle) * pxPT.x, sin(anchorAngle) * pxPT.y) * anchorDist);
             }
             // The estimator dispatch (the shared estimator family in
-            // Core/EchelonFX_RayTracing.fxh): implementations 0-2 share
+            // Core/EchelonFX_RayTracingVolumetric.fxh): implementations 0-2 share
             // the single-scatter march core (they differ only in their
             // stride schedule and reach); implementation 3 runs the
             // volumetric path tracer (the bounded multiple-scattering
@@ -2417,11 +2427,9 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     float3 rawDust = dustResult + src.rgb * (1.0 - dustAmount);
     float4 raw = float4(rawDust, src.a);
     float region = EFX_Kernel_DepthGateD(dustDepth, depthState, 1.0);
-    // Presence-scaling override pattern: when the Override settings are
-    // enabled, their effects are restricted to the areas where volumetric
-    // dust is active (the dust presence factor). When the Override settings
-    // are disabled, the global full-screen settings from
-    // EchelonFX_Framework.fx apply (the dustPresence factor is unused).
+    // Presence scaling: every artistic blend mode - the local Override's or
+    // a Framework-published one - is restricted to the areas where dust is
+    // active (the dust presence factor); Normal mode uses the depth region.
     float dustPresence = saturate(dustAmount * 4.0);
     // Keep opacity independent from dust presence. The raw layer already
     // contains extinction; artistic blend modes fold presence into the region

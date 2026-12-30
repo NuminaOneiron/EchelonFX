@@ -319,7 +319,8 @@ uniform float EFX_Fog_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "Shapes the contrast of the base scene-driven fog\n"
         "illumination after the Brightness Threshold gate. Below 1\n"
         "flattens the response; above 1 makes bright regions\n"
-        "contribute more strongly and dim regions less.\n"
+        "contribute more strongly and dim regions less. Visibly\n"
+        "used only while Color Scattering is above 0.\n"
         ""; > = 1.0;
 uniform int EFX_Fog_LightingCurve < ui_category = "Volumetric Fog"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
         "Direct Contrast keeps the linear transfer. Smooth S-Curve\n"
@@ -338,14 +339,16 @@ uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "in-scattering builds toward the far end of the fog span\n"
         "(Fog Start -> Fog End), following aerial perspective\n"
         "(atmosphere accumulates with distance), while the\n"
-        "extinction body keeps its shape. 0 (the default) keeps the\n"
-        "glow depth-uniform.\n"
+        "extinction body keeps its shape. Needs Color Scattering\n"
+        "above 0. 0 (the default) keeps the glow depth-uniform.\n"
         ""; > = 0.0;
 
 uniform float EFX_Fog_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
         "The Henyey-Greenstein phase function asymmetry parameter.\n"
         "Positive values produce forward-scattering; negative\n"
-        "values produce back-scattering; 0 = isotropic.\n"
+        "values produce back-scattering; 0 = isotropic. Shapes the\n"
+        "Ray Tracing layer's phase and the fog light's, the latter\n"
+        "only while Color Scattering is above 0.\n"
         ""; > = 0.0;
 
 uniform float EFX_Fog_GlowGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Glow Gain"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
@@ -1445,7 +1448,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         // Use the same extinction convention as Distance Fog: the call site passes the
         // plain density*spanPos' product; the shared core extinction term
         // (EFX_VCore_ExtinctionTerm, the canonical exponential-extinction
-        // implementation in EchelonFX_Common.fxh) performs the natural-
+        // implementation in EchelonFX_VolumetricFogCore.fxh) performs the natural-
         // to-base-2 conversion internally.
         float spanPos = saturate((fogDepth - fogStart) / fogSpan);
         fogAmount = EFX_VCore_ExtinctionTerm(pow(spanPos, fogCurve) * density);
@@ -1495,7 +1498,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     float3 ptLight = 0.0.xxx;
     float ptOcclusion = 0.0;
     // Activity gate: the collected light joins the composite only through
-    // saturate(fogAmount * strength), so at fogAmount 0 (the near-field band
+    // saturate(fogAmount * 2.0), so at fogAmount 0 (the near-field band
     // before Fog Start, or a fully-adapted-away scene luminance) the rays
     // were provably discarded work - up to 4 rays x 8 steps x 2 fetches per
     // pixel across the entire near field. The gate folds the whole block out
@@ -1746,7 +1749,14 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // Scattered model adds its diffused scene light on top, so bright sources
     // genuinely glow through the haze.
     if (EFX_Fog_Implementation == 3)
-        fogColor = saturate(fogColor + scatteringColor * saturate(EFX_Fog_ColorScattering) * max(EFX_Fog_GlowGain, 0.0) * max(EFX_Fog_Visibility, 0.0) * fogLightResponse);
+    {
+        const float3 glow = scatteringColor * saturate(EFX_Fog_ColorScattering)
+            * max(EFX_Fog_GlowGain, 0.0) * max(EFX_Fog_Visibility, 0.0) * fogLightResponse;
+        // Only a nonzero glow is clamped into range: with the glow off the fog
+        // color is left unclamped exactly like the other density models.
+        if (any(glow != 0.0))
+            fogColor = saturate(fogColor + glow);
+    }
     // The path-traced layer's collected radiance is independent of the
     // base scene-light tint chain and adds to every density model, including
     // Scattered. Its own strength and the resolved fog opacity are the only

@@ -1976,15 +1976,20 @@ float EFX_VL_OcclusionMarch(
             else
             {
                 // The shell-blocked estimators: a blocker deeper than the
-                // shell in front of the ray point fully occludes (the binary
-                // deep-blocker guarantee); inside the shell band the shared
-                // EFX_RT_ShellBlocker contract returns the partial
-                // transmittance for thin occluders and shallow grazers. The
-                // shell value must survive the binary test's 2% self-occlusion
-                // bias, so the full block is keyed on the shell depth itself.
+                // shell in front of the ray point fully occludes; inside the
+                // shell band the shared EFX_RT_ShellBlocker contract returns
+                // the partial transmittance for thin occluders and shallow
+                // grazers. The shell depth is the self-occlusion guard here,
+                // so the full block is keyed on it rather than on the binary
+                // test's 2% bias: keying on both would leave every occluder
+                // between the shell and the bias fully transparent while a
+                // thinner one inside the shell still shaded partially. A
+                // zero shell is the documented hard test (binary only).
                 const float toward = samplePos.z - sceneDepth;
                 const float shell = EFX_RT_ShellBlocker(samplePos.z, sceneDepth, thickness);
-                blocked = (binary && toward >= thickness) ? 1.0 : shell;
+                blocked = (thickness > EFX_EPSILON)
+                    ? ((toward >= thickness) ? 1.0 : shell)
+                    : (binary ? 1.0 : 0.0);
             }
             blockedSum += blocked;
             if (impl == 2)
@@ -2104,7 +2109,9 @@ int EFX_VL_ResolvedResolution()
 {
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
-    const float4 fw8 = EFX_Kernel_Texel(8);
+    // The framework resolution is consumed only while Resolution is Global.
+    const float4 fw8 = (frameworkActive && EFX_VL_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
+        ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     return EFX_Kernel_Resolution(EFX_VL_Resolution, frameworkActive, (int)fw8.y);
 }
 
@@ -2401,6 +2408,7 @@ void EFX_VL_EvaluateLight(
                                     opticalDepth, marchGlow);
     visibilityOut = occ;
 
+    // Scene response (THIS light's own, the former shared "Virtual Lights:
     // Scene Response" section dissolved into the per-light Lighting
     // configurations): the brightness gate, the ambient-lift boost and the
     // Henyey-Greenstein phase shaping resolve from THIS light's own
@@ -2736,11 +2744,13 @@ float4 EFX_VL_AnchorSavePS(float4 pos : SV_Position) : SV_Target
 // ===========================================================================
 // Main pixel shader
 // ===========================================================================
-void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out float compositeDepth)
+void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out float compositeDepth,
+                           out float4 sampledSource)
 {
     float4 src = EFX_SampleColor(uv);
     compositeOut = src;
     compositeDepth = 1.0;
+    sampledSource = src;
 
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
@@ -2855,10 +2865,6 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
                                        depthState.cull, depthState.usable, fw9);
         return;
     }
-
-    // Fetch the optional lens profile only after the region bypass. Override
-    // off never reads it, and out-of-range pixels in normal output never pay
-    // the control-texture fetch.
 
     // The ray/step contract: the local override routes the implementation's
     // own uniforms; otherwise the framework's shared Ray Tracing values apply
@@ -3017,7 +3023,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // Reconstruct only radial source gathers; all receiver-sensitive work below
     // continues to run on the original full-resolution grid.
     const int shaftResolution = EFX_Kernel_Resolution(
-        EFX_VL_Resolution, EFX_FWActive, (int)EFX_Kernel_Texel(8).y);
+        EFX_VL_Resolution, EFX_FWActive,
+        (int)((EFX_FWActive && EFX_VL_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
+            ? EFX_Kernel_Texel(8).y : 0.0));
     const bool requestCoarseShafts = debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE
         && (shaftResolution == EFX_KERNEL_RESOLUTION_HALF
             || shaftResolution == EFX_KERNEL_RESOLUTION_QUARTER);
@@ -3471,8 +3479,8 @@ void EFX_VL_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
     float4 finalEffect;
     float centerDepth;
-    EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth);
-    const float4 source = EFX_SampleColor(uv);
+    float4 source;
+    EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth, source);
     const float3 contribution = finalEffect.rgb - source.rgb;
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_VL_Debug, frameworkActive, (int)fw2.a);
@@ -3661,8 +3669,17 @@ void EFX_VL_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
     const float4 settings0 = frameworkActive ? EFX_Kernel_Texel(13) : 0.0.xxxx;
-    const float depth = EFX_SampleDepth(uv);
-    const float3 receiverNormal = EFX_VL_USRRNormalAt(uv);
+    // Lazy fetches: depth and normal are read only for a texel that can
+    // become a history record (HLSL && does not short-circuit, so the gate
+    // is an explicit branch).
+    float depth = 0.0;
+    float3 receiverNormal = 0.0.xxx;
+    [branch] if (EFX_VL_FrameCount > 0 && frameworkActive && settings0.x > 0.5
+        && current.a > 0.0 && state.a > 0.0 && weight > 0.0)
+    {
+        depth = EFX_SampleDepth(uv);
+        receiverNormal = EFX_VL_USRRNormalAt(uv);
+    }
     const bool valid = EFX_VL_FrameCount > 0 && frameworkActive && settings0.x > 0.5
         && current.a > 0.0 && state.a > 0.0 && weight > 0.0
         && depth < 0.99999 && dot(receiverNormal, receiverNormal) > 1.0e-4;

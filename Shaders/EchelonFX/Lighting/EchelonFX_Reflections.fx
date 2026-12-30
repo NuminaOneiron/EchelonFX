@@ -662,7 +662,9 @@ uniform int EFX_SSR_ConeTracing <
         "roughness-derived level-of-detail: a hit at distance d\n"
         "with roughness r reads the mip level of its cone footprint\n"
         "(the physically correct blur for rough reflections, which\n"
-        "a mirror never triggers).\n"
+        "a mirror never triggers). The pyramid is published by the\n"
+        "Global Illumination technique: it must be enabled and run\n"
+        "before this effect, or hits keep full-resolution color.\n"
         "";
 > = 0;
 uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
@@ -1805,6 +1807,7 @@ struct EFX_SSR_TraceResult
     float  hit;
     float  skyFallback;
     float  miss;
+    float  exhausted;        // the march ran and found no hit (environment fill eligible)
 };
 
 EFX_SSR_TraceResult EFX_SSR_TraceResultEmpty()
@@ -1820,11 +1823,16 @@ EFX_SSR_TraceResult EFX_SSR_TraceResultEmpty()
     result.hit = 0.0;
     result.skyFallback = 0.0;
     result.miss = 1.0;
+    result.exhausted = 0.0;
     return result;
 }
 
 void EFX_SSR_TraceResultFinalize(inout EFX_SSR_TraceResult result)
 {
+    // Finalize runs only after a march, so a miss here is an exhausted ray -
+    // unlike the empty results of rejected receivers, depth bypasses and
+    // confidence-culled hits, which never reach this line.
+    result.exhausted = (result.miss > 0.5) ? 1.0 : 0.0;
     result.radiance = max(result.radiance, 0.0.xxx);
     result.confidence = saturate(result.confidence);
     result.hitUV = EFX_ClampUV(result.hitUV);
@@ -2063,7 +2071,8 @@ EFX_SSR_TraceResult EFX_SSR_TraceAdaptiveThickness(EFX_SSR_TraceSetup s, float2 
         s.normal + float3((noise * 2.0 - 1.0) * (s.roughness * s.scatterScale * SSR_ADAPTIVE_JITTER_SCALE), 0.0),
         s.normal);
     float3 rayDir = reflect(-s.viewDir, jitterN);
-    result.rayDir = rayDir;
+    // A jittered direction that dips under the surface falls back to the
+    // mirror direction.
     if (dot(rayDir, s.normal) < 0.0) rayDir = mirrorDir;
 
     // REFERENCE: r.origin += r.direction * (0.0005 + (depth * 0.02)).
@@ -2072,6 +2081,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceAdaptiveThickness(EFX_SSR_TraceSetup s, float2 
     // This projection's normal points toward the camera, which is exactly the
     // reference's convention, so the test ports verbatim.
     if (dot(s.viewDir, s.normal) > SSR_ADAPTIVE_HEAD_ON_LIMIT || rayDir.z < 0.0) return result;
+    // The sky fallback tests the direction actually marched; a rejected ray
+    // publishes none (the setup's mirror direction stands in for it).
+    result.rayDir = rayDir;
 
     float3 endPos = origin + rayDir * maxDist;
     float2 startUV = EFX_SSR_ViewSpaceToUV(origin, s.tanV, s.tanH);
@@ -2293,7 +2305,11 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
                     }
                     hitColor = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource, s.normal);
                     // REFERENCE: hitColor.a = 1 - (i / 32) - the distance proxy.
-                    hitAlpha = 1.0 - (float)i / max((float)s.maxSteps, 1.0);
+                    // Normalized by the reference's fixed 32-step budget rather
+                    // than the tier's step count, so the same hit fades the same
+                    // at every tier and whenever the adaptive policy cuts the
+                    // budget (the stride does not depend on the step count).
+                    hitAlpha = saturate(1.0 - (float)i * (1.0 / 32.0));
                     hitDistance = length(rayPos - s.startPos);
                     break;
                 }
@@ -3836,11 +3852,12 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
         if (traced.hit > 0.0)
             ssrCurrentHitUV = traced.hitUV;
 
-        // Environment fill for exhausted/missed rays. Applied only for an
-        // explicit exhausted-ray miss - never for a depth bypass or a rejected
-        // receiver - so a black environment stays neutral without hiding whether
-        // the trace executed.
-        if (traced.miss > 0.0 && traced.skyFallback <= 0.0 && any(EFX_SSR_EnvironmentColor > 0.0))
+        // Environment fill. Applied only for an explicit exhausted-ray miss -
+        // never for a depth bypass, a rejected receiver or a confidence-culled
+        // hit - so a black environment stays neutral and the Confidence
+        // Threshold still removes the reflections it culls.
+        if (traced.miss > 0.0 && traced.exhausted > 0.0
+            && traced.skyFallback <= 0.0 && any(EFX_SSR_EnvironmentColor > 0.0))
         {
             payload = EFX_SSR_EnvironmentColor;
             // An explicit environment fill is a deliberate replacement, so it gets
@@ -4240,16 +4257,27 @@ float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate,
 
 // ===========================================================================
 
-float EFX_SSR_RoughFilterKernelPixels(float receiverDepth)
+// The spatial filter follows the roughness the cores actually traced with:
+// the mirror-only lineages' shared Roughness is compensated (their default
+// traces pure mirrors), so a mirror is never filtered for a roughness it
+// does not have. Filter Radius keeps its own scale in the kernel.
+float EFX_SSR_FilterRoughness(float3 traceNormal)
+{
+    float roughness=saturate(EFX_SSR_Roughness+EFX_SSR_SurfaceRoughness*(1.0-abs(traceNormal.z)));
+    if(EFX_SSR_Implementation==1||EFX_SSR_Implementation==2||EFX_SSR_Implementation==3||EFX_SSR_Implementation==5)
+        roughness=saturate((roughness-SSR_ROUGHNESS_SHARED_DEFAULT)/(1.0-SSR_ROUGHNESS_SHARED_DEFAULT));
+    return roughness;
+}
+float EFX_SSR_RoughFilterKernelPixels(float receiverDepth,float filterRoughness)
 {
     const float boundary=EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation);
     const float halfBoundary=max(boundary*0.5,1.0e-4);
     const float depthWiden=1.0+3.0*saturate((receiverDepth-halfBoundary)/halfBoundary);
-    return clamp((2.5*EFX_SSR_Roughness+2.0*EFX_SSR_FilterRadius)*depthWiden,0.0,8.0);
+    return clamp((2.5*filterRoughness+2.0*EFX_SSR_FilterRadius)*depthWiden,0.0,8.0);
 }
-float EFX_SSR_RoughFilterStrength()
+float EFX_SSR_RoughFilterStrength(float filterRoughness)
 {
-    return saturate(0.25+0.75*saturate(EFX_SSR_Roughness*2.0));
+    return saturate(0.25+0.75*saturate(filterRoughness*2.0));
 }
 int EFX_SSR_ResolveRoughResolution(bool frameworkActive)
 {
@@ -4351,11 +4379,12 @@ void EFX_SSR_RoughFilterEstimatePS(float4 pos:SV_Position,float2 uv:TEXCOORD,
     float4 traceMeta;
     const float4 source=EFX_SSR_SampleTracePayload(sampleUV,traceMeta);
     if(source.a<=1.0e-5){radianceOut=0.0.xxxx;return;}
-    const float kernelPixels=EFX_SSR_RoughFilterKernelPixels(receiverDepth);
-    if(kernelPixels<=0.4){radianceOut=0.0.xxxx;return;}
     const float3 centerNormal=all(abs(traceMeta.xy)<=1.5)?EFX_RT_OctDecode(traceMeta.xy):0.0.xxx;
+    const float filterRoughness=EFX_SSR_FilterRoughness(centerNormal);
+    const float kernelPixels=EFX_SSR_RoughFilterKernelPixels(receiverDepth,filterRoughness);
+    if(kernelPixels<=0.4){radianceOut=0.0.xxxx;return;}
     const float3 filtered=EFX_SSR_SpatialFilter(sampleUV,source.rgb,receiverDepth,kernelPixels,
-        EFX_SSR_RoughFilterStrength(),EFX_SSR_NormalAwareFilter, centerNormal);
+        EFX_SSR_RoughFilterStrength(filterRoughness),EFX_SSR_NormalAwareFilter, centerNormal);
     radianceOut=float4(filtered*source.a,source.a);
 }
 void EFX_SSR_RoughFilterHalfPS(float4 pos:SV_Position,float2 uv:TEXCOORD,
@@ -4408,14 +4437,16 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
         // The spatial filter is shared by all implementations. Filter Radius
         // controls tap spacing independently of Roughness, which controls the
         // filter blend. A zero radius returns the center sample without taps.
-        // Roughness broadens the spatial filter to smooth the fixed per-pixel
-        // ray pattern when temporal accumulation is disabled. Filter Radius
+        // The traced roughness broadens the spatial filter to smooth the fixed
+        // per-pixel ray pattern when temporal accumulation is disabled. Filter Radius
         // adds an independent user scale; both controls remain neutral at zero.
         // Distant receivers correlate with distant hits, and distant hits
         // jump more pixels per camera delta. Widen the kernel with receiver
         // depth so distant reflections get spatially stabilized without
         // forcing the user to raise Roughness or FilterRadius globally.
-        const float kernelPixels = EFX_SSR_RoughFilterKernelPixels(depth);
+        const float3 filterNormal = all(abs(traceMeta.xy) <= 1.5) ? EFX_RT_OctDecode(traceMeta.xy) : 0.0.xxx;
+        const float filterRoughness = EFX_SSR_FilterRoughness(filterNormal);
+        const float kernelPixels = EFX_SSR_RoughFilterKernelPixels(depth, filterRoughness);
         if (kernelPixels > 0.4)
         {
             float4 coarseFiltered=float4(0.0,0.0,0.0,-1.0);
@@ -4440,7 +4471,7 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
                 const float3 traceNormal = all(abs(traceMeta.xy)<=1.5)
                     ? EFX_RT_OctDecode(traceMeta.xy) : 0.0.xxx;
                 payload=EFX_SSR_SpatialFilter(uv,payload,depth,kernelPixels,
-                    EFX_SSR_RoughFilterStrength(),EFX_SSR_NormalAwareFilter, traceNormal);
+                    EFX_SSR_RoughFilterStrength(filterRoughness),EFX_SSR_NormalAwareFilter, traceNormal);
             }
         }
         if (dot(payload, payload) > 0.0)
@@ -4597,12 +4628,13 @@ float4 EFX_SSR_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     float4 stored = EFX_SSR_SampleTracePayload(uv, traceMeta);
     // Same-depth ghost clamp (the shared EFX_RT_TemporalStoreClamp). The 0.0001
     // floor marks valid history data so a fully-dark reflection keeps a nonzero
-    // seed: the composite multiplies history by Fresnel x depth fade x intensity,
-    // so a zero seed would stay permanently dark.
-    // The neighborhood clamp shapes payload that a LATER frame can consume
+    // seed for the temporal blend (a zero seed would stay permanently dark).
+    // The neighborhood clamp shapes payload that a LATER frame consumes
     // through the temporal blend; with Temporal Accumulation off (or a zero
     // History Weight) the blend weight is exactly 0 and the nine-tap clamp is
-    // dead work on every pixel (the stored payload feeds only that blend).
+    // dead work on every pixel, so the verbatim form is stored instead. The
+    // GI cross-effect bounce reads this history as a bus and bounds the
+    // payload on its own side, so it never relies on the clamp.
     // Bypassed pixels (sky, out of range, Strength 0, Surface-Target gated)
     // and diagnostic frames join the guard: their stored payload is discarded
     // and the tag poisoned below, so the clamp is equally unobservable there

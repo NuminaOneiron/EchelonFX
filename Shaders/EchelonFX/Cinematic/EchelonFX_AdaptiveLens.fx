@@ -126,9 +126,12 @@ uniform bool EFX_AL_Enable < ui_category = "Adaptive Lens"; ui_label = "Enable A
         "bypassed; Framework-wide processing remains unchanged.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_AL_Quality < ui_category = "Adaptive Lens"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Controls sampling quality for this effect. Higher tiers increase\n"
-        "sample density or filter detail where supported, at higher\n"
-        "GPU cost. Global follows Framework Quality; when Framework is\n"
+        "Controls sampling quality for this effect. Higher tiers\n"
+        "increase the shaft resolve's march taps and the dirt\n"
+        "modulation mask's sampling; the ghost, Chapman,\n"
+        "anamorphic streak, ambient dirt and vignette subgroups\n"
+        "keep their fixed sampling at every tier.\n"
+        "Global follows Framework Quality; when Framework is\n"
         "inactive, Global falls back to Balanced."; > = 1;
 
 uniform float EFX_AL_DirtPresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Dirt Presence Gain"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
@@ -442,10 +445,10 @@ uniform float3 EFX_AL_SpriteTint < ui_category = "Lens Flare"; ui_label = "Sprit
 uniform float EFX_AL_SpriteCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Sprite CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-feature chromatic-aberration fringe for the Ghost\n"
         "and Chapman flare field only (not the shafts or the\n"
-        "anamorphic streak). Needs an active Chromatic Aberration\n"
-        "mode with non-zero strength (the local Override or the\n"
-        "Framework's) and a visible Ghost or Chapman field.\n"
-        "0 (the default) = no displaced-source fetch."; > = 0.0;
+        "anamorphic streak). Requires Override Chromatic\n"
+        "Aberration with an active mode and a visible Ghost or\n"
+        "Chapman field. 0 (the default) = no displaced-source\n"
+        "fetch."; > = 0.0;
 
 uniform float EFX_AL_StarburstPulsation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Pulsation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Amplitude of the starburst brightness pulsation: the slow\n"
@@ -562,7 +565,8 @@ uniform float EFX_AL_ShaftOcclusionThickness < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "visible depth the shared depth-shell contract still counts\n"
         "it. Thin occluders (fences, wires) need a thickness to\n"
         "shadow the shafts at all. While the Framework runs, the\n"
-        "depth march follows its Enable Ray Tracing master switch."; > = 0.02;
+        "depth march follows its Enable Ray Tracing master switch\n"
+        "(Ray Length and Jitter Pattern do not apply to it)."; > = 0.02;
 
 uniform float EFX_AL_ShaftOcclusionDensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Occlusion Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Distance falloff of the Shaft Depth Occlusion gather\n"
@@ -1574,7 +1578,8 @@ float3 EFX_AL_SpriteCell(float2 uv, int cell)
 // logic resolved on EACH flare category's OWN sprite collection: the four
 // base cells at cellBase..cellBase+3 (the chroma pair by the category
 // field's warmth, the veil/core pair by its brightness, mixed by the radial
-// position), the category's scenario-extension cell at cellBase+12 (an
+// position), the category's scenario-extension cell (12 + cellBase / 4:
+// cells 12-14, one per sprite family - an
 // extreme-brightness condition), and the shared dim-light veil (cell 15)
 // anchoring faint fields to a neutral overlay. There is no toggle: the
 // adaptation is inherent to the framework. Six cell taps per category.
@@ -1649,13 +1654,13 @@ float3 EFX_AL_SpriteMask(float2 uv, int cellBase, float3 field)
 // diffused flare buffer): the rays ADD light to the scene along the radial
 // streak paths, faithfully reproducing the tracking reference's behavior (NOT a
 // multiplicative enhancement of the flare field - the streaks land on the
-// scene, not the flare). The Shaft Near Depth Floor gates the
-// shafts by the pixel's linearized depth (the caller-provided pixelDepth -
-// the composite hoists one EFX_SampleDepth fetch shared between this helper
-// and its region gate, independent of the effect-wide Depth Layer system and
-// Override Depth Buffer)
-// so subtitles, near-plane UI and other sub-floor content do not receive shaft
-// light; 0 disables the gate. Shaft Clarity increases the prominence of
+// scene, not the flare). The caller-provided pixelDepth (the composite hoists
+// one EFX_SampleDepth fetch shared between this helper and its region gate,
+// independent of the effect-wide Depth Layer system and Override Depth Buffer)
+// feeds the core's gates; the near-depth floor is passed as 0 here, so the
+// diffuse shafts are never depth-gated - the EFX_AL_ShaftNearDepthFloor
+// control gates only the light-facing highlight boost, and 0 disables that
+// gate. Shaft Clarity increases the prominence of
 // light shafts around objects that occlude the flare sprite by boosting
 // intensity at depth-discontinuity edges. Shaft Response modulates that edge
 // boost with the Pulsation, Flickering and Range animation signals so the
@@ -2082,7 +2087,7 @@ float3 EFX_AL_GetDnB(float2 coords)
 // TWO-LEVEL defocused pre-gated Chapman source field (the ChapmanSource pass
 // output below: the light field in RGB, the heavy defocus field in alpha).
 // Channel c at sample_center + sample_vector * distortion.c - the same
-// min-channel bounds-check quirk as the verbatim fetch - and each channel
+// max-channel bounds-check quirk as the verbatim fetch - and each channel
 // lerps its light-field value toward the heavy-field value by the melt
 // factor. The melt is the chain's physical defocus progression: each
 // successive internal reflection lands farther from the sensor's focal
@@ -2681,8 +2686,8 @@ void EFX_AL_AnamSoftPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, ou
 // structured sources physically correct: point sources bead normally while
 // extended structure (a neon sign's letters) melts progressively into the
 // soft chromatic blobs real lens ghosts are made of, instead of refracting
-// as a march of readable phantom copies. Writes into AnamTexA - free
-// between the anamorphic cross-section pass and FlarePS. Disabled
+// as a march of readable phantom copies. Writes into FlareTex2 - free
+// until FlarePS reads it. Disabled
 // categories write zero (the runtime-if pattern).
 void EFX_AL_ChapmanSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 srcOut : SV_Target)
 {
@@ -3456,14 +3461,21 @@ void EFX_AL_MotionHistoryPS(float4 vpos : SV_Position, float2 texcoord : TEXCOOR
 
 // The coarse pass writes thresholded HDR source energy and fetches depth only
 // when enabled optical, occlusion or highlight controls require it.
+// The shaft-tracking activity predicate shared by the coarse, track, resolve
+// and history-save passes (one definition so the saved history can never claim
+// trust for a frame whose tracking never ran).
+bool EFX_AL_ShaftTrackingActive()
+{
+    return EFX_AL_Enable && EFX_AL_UseFlareSprite && EFX_AL_UseFlareShafts
+        && EFX_AL_LightShaftIntensity > 0.0 && EFX_AL_ShaftTrackingStrength > 0.0
+        && ((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
+            || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0));
+}
+
 void EFX_AL_ShaftCoarsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 coarseOut : SV_Target)
 {
     coarseOut = 0.0.xxxx;
-    if (!EFX_AL_Enable || !EFX_AL_UseFlareSprite || !EFX_AL_UseFlareShafts
-        || EFX_AL_LightShaftIntensity <= 0.0 || EFX_AL_ShaftTrackingStrength <= 0.0
-        || clamp(EFX_AL_ShaftSourceMode, 0, 2) == 2
-        || !((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
-             || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)))
+    if (!EFX_AL_ShaftTrackingActive() || clamp(EFX_AL_ShaftSourceMode, 0, 2) == 2)
         return;
 
     const float3 sceneRadiance = max(EFX_SampleColor(texcoord).rgb, 0.0);
@@ -3497,27 +3509,28 @@ void EFX_AL_ShaftCoarsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD,
 void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 pivotOut : SV_Target)
 {
     pivotOut = float4(0.5, 0.5, 1.0, 0.0);
-    if (!EFX_AL_Enable || !EFX_AL_UseFlareSprite || !EFX_AL_UseFlareShafts
-        || EFX_AL_LightShaftIntensity <= 0.0 || EFX_AL_ShaftTrackingStrength <= 0.0
-        || !((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
-             || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)))
+    if (!EFX_AL_ShaftTrackingActive())
         return;
 
     const float4 storedPivot = tex2Dlod(
         EFX_AL_ShaftPivotHistSampler, float4(0.5, 0.5, 0.0, 0.0));
-    // The history carries the frame tag of the frame that wrote it. Reject
+    // The history carries a signed frame tag: the magnitude is the tag of the
+    // frame that wrote it, the sign says whether its position is trustworthy
+    // (a valid source, or a position held from a trusted record). Reject
     // anything other than the immediately previous frame (the technique was
     // toggled off and on, or a preset reloaded): a stale pivot would steer the
     // tracking prior and the smoothing toward an unrelated light source.
-    // The tag is always >= 1, so the downstream "> 0" history tests keep
-    // their meaning once a stale record is zeroed here.
-    const bool pivotHistoryFresh = abs(storedPivot.w
+    // The tag is always >= 1, so a stale record is zeroed here and the
+    // downstream "> 0" history tests keep their meaning.
+    const bool pivotHistoryFresh = abs(abs(storedPivot.w)
         - EFX_FrameTag(EFX_PreviousFrameIndex(EFX_AL_FrameCount))) < 0.25;
-    const float4 previousPivot = pivotHistoryFresh ? storedPivot : 0.0.xxxx;
+    const float4 previousPivot = pivotHistoryFresh
+        ? float4(storedPivot.xyz, storedPivot.w > 0.0 ? 1.0 : 0.0) : 0.0.xxxx;
     const int sourceMode = clamp(EFX_AL_ShaftSourceMode, 0, 2);
     float2 pivot = 0.5.xx;
     float sourceDepth = 0.0;
     float sourceScore = 0.0;
+    bool heldFromTrusted = false;
     if (sourceMode == 2)
     {
         pivot = EFX_LightShaft_SourceUV(
@@ -3573,30 +3586,42 @@ void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     {
         pivot = previousPivot.xy;
         sourceDepth = previousPivot.z;
+        heldFromTrusted = true;
     }
     // The depth travels with the pivot: a source-less frame keeps the last
     // valid depth so the next valid pivot is not damped toward the near plane.
-    pivotOut = float4(pivot, sourceDepth, sourceValid);
+    // w carries the source validity (1 = shafts render, 0 = none) and, for a
+    // held position, the trust of the record it was held from (-1): consumers
+    // test w > 0, and the history save signs its tag by w != 0.
+    pivotOut = float4(pivot, sourceDepth, sourceValid > 0.0 ? 1.0 : (heldFromTrusted ? -1.0 : 0.0));
 }
 
 void EFX_AL_ShaftSavePivotPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 saveOut : SV_Target)
 {
+    const float tag = EFX_FrameTag(EFX_AL_FrameCount);
+    // A frame whose tracking did not run stores a zero tag: the record goes
+    // stale, so tracking restarts without a false prior instead of reading a
+    // center sentinel as a previously valid pivot.
+    if (!EFX_AL_ShaftTrackingActive())
+    {
+        saveOut = float4(0.5, 0.5, 1.0, 0.0);
+        return;
+    }
     // The pivot is persistent even when the current frame has no light source;
     // only the current pivot's w flag controls whether shafts are rendered.
-    // The history's w channel stores the writing frame's tag for the
-    // freshness check in the tracking pass.
-    const float4 pivotData = tex2D(EFX_AL_ShaftPivotSampler, float2(0.5, 0.5));
-    saveOut = float4(pivotData.xy, pivotData.z, EFX_FrameTag(EFX_AL_FrameCount));
+    // The history's w channel stores the signed tag: positive while the
+    // position is trustworthy (a valid source this frame, or a position held
+    // from a trusted record), negative while it is only the center sentinel.
+    const float4 pivotData = tex2Dlod(EFX_AL_ShaftPivotSampler, float4(0.5, 0.5, 0.0, 0.0));
+    const bool trusted = pivotData.w != 0.0;
+    saveOut = float4(pivotData.xy, pivotData.z, trusted ? tag : -tag);
 }
 
 
 void EFX_AL_ShaftResolvePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 shaftOut : SV_Target)
 {
     shaftOut = float4(0.0.xxx, 1.0);
-    if (!EFX_AL_Enable || !EFX_AL_UseFlareSprite || !EFX_AL_UseFlareShafts
-        || EFX_AL_LightShaftIntensity <= 0.0 || EFX_AL_ShaftTrackingStrength <= 0.0
-        || !((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
-             || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)))
+    if (!EFX_AL_ShaftTrackingActive())
         return;
 
     const float4 pivotData = tex2Dlod(
@@ -3779,33 +3804,12 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // diagnostics 11-13 still compute it.
     const int caMode = EFX_Kernel_PickI(EFX_AL_OverrideCA, EFX_AL_CA, EFX_FWActive, (int)EFX_FW1.z, EFX_KERNEL_CA_MODE);
     const float caStrength = EFX_Kernel_PickF(EFX_AL_OverrideCA, EFX_AL_CAStrength, EFX_FWActive, EFX_FW1.w, EFX_KERNEL_CA_STRENGTH);
-    // The shared CA lens amplitudes are fixed at 1.0 in this profile. The
-    // Framework control slot therefore carries a sentinel, not a tunable
-    // amplitude. Forward the shared constant instead of fetching a value
-    // that cannot affect the displacement.
-    // CA Spread (framework global on control texel 9): per-effect overrides
-    // reroute only the style and strength, so the spread always comes from
-    // the framework when it is active. The fallback (1.0 spread) preserves
-    // the shipped calibrated displacement when the framework is not
-    // running.
-    // Local CA Spread override: when Override CA is enabled,
-    // the local EFX_AL_CASpread slider replaces the framework global (the
-    // 1.0 default preserves the framework's neutral pass-through so a fresh
-    // install is bit-identical to the resolved value at neutral spread).
-    // When Override CA is off, the framework-resolved value applies
-    // unchanged (the default behavior). The resolved caSpread is passed
-    // to every EFX_CA_Fringe / EFX_CA_Source call below (the per-feature
-    // CA blocks and the linear-HDR composite-tail fringe) and to the
-    // per-feature additive CA enhancements (Sprite, Anamorphic, Vignette).
-    // The texel-9 fetch carries the mirrored OverrideCA gate: EFX_FW9CA.x is
-    // read only inside the !OverrideCA branch of caSpread below, so the
-    // override-on configuration never reads the texel (bit-identical; one
-    // control fetch saved per pixel while the local spread slider rules).
-    const bool caNeedsFrameworkSpread = !EFX_AL_OverrideCA && caMode > 0 && EFX_FWActive;
-    if (caNeedsFrameworkSpread && !screenshotStateNeeded)
-        fw9 = EFX_Kernel_Texel(9);
-    const float4 EFX_FW9CA = caNeedsFrameworkSpread ? fw9 : float4(1.0, 0.0, 0.0, 0.0);
-    const float caSpread = EFX_AL_OverrideCA ? max(EFX_AL_CASpread, 0.0) : EFX_FW9CA.x;
+    // CA Spread: the per-feature CA enhancements and the composite-tail fringe
+    // all run under the local Override, so the spread is the local slider while
+    // the override is on and the neutral 1.0 otherwise (the Framework's
+    // global CA covers the frame in that case; its spread texel is never read
+    // here, so the fetch is skipped).
+    const float caSpread = EFX_AL_OverrideCA ? max(EFX_AL_CASpread, 0.0) : 1.0;
 
     // Source mask: bounded read of existing scene luminance. Computed once;
     // consumed by the modulation dirt layer (Layer B) - both the source-mask

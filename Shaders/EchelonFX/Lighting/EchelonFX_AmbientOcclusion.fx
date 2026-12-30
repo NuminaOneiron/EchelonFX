@@ -2011,7 +2011,10 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                 // to a view-space reach at the receiver depth and scaled by
                 // the Ray Length multiplier (the documented mapping; the
                 // radius control's deterministic meaning is unchanged).
-                float radiusUV = EFX_AO_RadiusUV(centerDepth, positionSpace);
+                // The quality tier scales the march reach exactly as it
+                // scales the deterministic estimators' sampling radius.
+                float radiusUV = EFX_AO_RadiusUV(centerDepth, positionSpace)
+                    * EFX_QualityScale(quality);
                 float rayLen = radiusUV * 2.0 * tanV * max(centerDepth, 0.02) * rtState.rayLength;
                 // reference ray/step ladder: power-of-2 ray counts (1/2/4/8) exploit
                 // the R2 stratification of EFX_RT_SampleXi at dyadic sample
@@ -2155,6 +2158,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                         // empty-space leaps that pass it stay single-fetch
                         // like the reference (its leap precedes the sceneDepth
                         // fetch).
+
                         float hzMaxThickness = max(hzRayPos.z * EFX_AO_HiZThickness, 1.0e-3);
                         float hzFloorDiff = hzRayPos.z - hzDepth;
                         // First-sample self-intersection guard (the shared Hi-Z
@@ -3089,16 +3093,17 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 
 
 // ---------------------------------------------------------------------------
-// Composite pass: applies the Strength mapping to the stored payload (the
-
-// already carries it bit-exactly), routes the result through the shared
-// blending / Debanding & Dithering contracts, and
-// renders the shared and effect-specific debug views.
+// Composite pass: applies the Strength / Intensity mapping to the stored
+// estimate, routes the result through the shared blending / Debanding &
+// Dithering contracts, and renders the shared and effect-specific debug
+// views. The sampled source is handed back so the caller does not re-fetch it.
 // ---------------------------------------------------------------------------
-void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
+void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut,
+                           out float4 sampledSource)
 {
     float4 src = EFX_SampleColor(uv);
     compositeOut = src;
+    sampledSource = src;
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
@@ -3408,8 +3413,8 @@ void EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
     float4 finalEffect;
-    EFX_AO_CompositeBody(pos, uv, finalEffect);
-    const float4 source = EFX_SampleColor(uv);
+    float4 source;
+    EFX_AO_CompositeBody(pos, uv, finalEffect, source);
     const float3 contribution = finalEffect.rgb - source.rgb;
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, frameworkActive, (int)fw2.a);

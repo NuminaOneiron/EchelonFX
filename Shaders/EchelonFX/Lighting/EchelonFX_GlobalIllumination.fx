@@ -1096,11 +1096,18 @@ float3 EFX_SSGI_HistoryBounceSample(float2 hitUV, float hitDepth,
         const float expectedEpoch = EFX_FrameEpoch(previousFrame);
         const float4 frameMeta = tex2Dlod(
             EFX_SSGI_GatherFrameMetaPoint, float4(0.5, 0.5, 0.0, 0.0));
+        // Channel B records the estimator that wrote the history: the
+        // deterministic gather publishes its Positioning Space (0-3) and a
+        // ray-traced frame publishes -1. Bounce reuse is a scaled additive
+        // term, not a temporal blend, so history from either estimator is
+        // accepted; anything else is an unread or foreign record.
+        const bool estimatorMatches = abs(frameMeta.b - (float)positionSpace) < 0.25
+            || abs(frameMeta.b + 1.0) < 0.25;
         const bool frameMetaValid = !(
             frameMeta.a < 0.5
             || abs(frameMeta.r - expectedTag) >= 0.25
             || abs(frameMeta.g - expectedEpoch) >= 0.25
-            || abs(frameMeta.b - (float)positionSpace) >= 0.25);
+            || !estimatorMatches);
         if (frameMetaValid)
         {
             const float4 motion = EFX_Motion_Sample(hitUV);
@@ -2347,12 +2354,13 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // -------------------------------------------------------------
             // Light-Source Emitter Gather (the linear-trace SSGI lineage):
             // sampled neighbors whose luminance clears the Emitter
-            // Threshold act as light emitters and contribute their ABSOLUTE
-            // radiance (color x luminance - the reference's brightness-
-            // squared energy form), scaled by the soft bilateral depth
-            // weight and a radial falloff across the disc; the estimate is
-            // the plain mean over the taps, so non-emitter taps contribute
-            // exactly zero instead of re-normalizing the result.
+            // Threshold act as light emitters and contribute their scene-mip
+            // outgoing radiance (the prefiltered color, not multiplied by
+            // luminance again; see the emission below), scaled by the soft
+            // bilateral depth weight and a radial falloff across the disc;
+            // the estimate is the plain mean over the taps, so non-emitter
+            // taps contribute exactly zero instead of re-normalizing the
+            // result.
             // A deterministic 12-direction ring uses golden-ratio radial
             // placement. Receiver normals and bilateral depth weights shape
             // valid emitter taps; region gating is applied before accumulation.
@@ -2451,10 +2459,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // color*luma squared source brightness and suppressed normal emitters.
                     float3 radiance = EFX_SSGI_ApplyColorBleed(
                         filteredNeighbor, EFX_SSGI_ColorBleed) * 1.5;
-// Emitter source calibration is applied before Diffuse Gain; Diffuse Gain is
-// applied once to the completed indirect field so all GI estimators share one
-// multiplier.
-radiance = EFX_SSGI_ApplyDiffuseBounce(
+                    // Emitter source calibration is applied before Diffuse
+                    // Gain; Diffuse Gain is applied once to the completed
+                    // indirect field so all GI estimators share one multiplier.
+                    radiance = EFX_SSGI_ApplyDiffuseBounce(
                         radiance, emitterUV, uv, centerDepth, neighborDepth,
                         EFX_SSGI_DiffuseBounce);
                     // The contribution cap bounds primary and secondary source
@@ -2665,13 +2673,13 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
         float3 ssilTangent, ssilBitangent;
         EFX_RT_TangentFrame(giNormal, ssilTangent, ssilBitangent);
         float ssilJitter = EFX_RT_JitterEx(pos.xy, rtState.temporalJitter, rtState.jitterPattern);
-        // Quality-scaled ray and step counts. Both axes are strictly monotonic
-        // across the ladder (rays 4/8/12/16, steps 6/10/14/20) so every quality
-        // tier meaningfully increases both the angular resolution and the
-        // radial fidelity - the reference dense hemisphere at Ultra (16 rays x 20
-        // steps = 320 march samples) reduces per-pixel variance ~4x vs the
-
-        // R2 stratification of EFX_RT_SampleXi well-stratified at every level.
+        // Quality-scaled requested ray and step counts. Both axes are strictly
+        // monotonic across the ladder (rays 4/8/12/16, steps 6/10/14/20), so
+        // every quality tier increases both the angular resolution and the
+        // radial fidelity. The combined march budget below caps the ray
+        // count after the primary RT march is paid for: without primary RT
+        // the tiers resolve to 4/6/9/12 rays (steps unchanged); the primary
+        // RT's share of the budget can starve SSIL further (down to none).
         int ssilRays = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));
         int ssilSteps = (quality == 0) ? 6 : ((quality == 1) ? 10 : ((quality == 2) ? 14 : 20));
         // SSIL density is rounded to a whole-ray count before adaptive
@@ -2686,8 +2694,10 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
             : ((quality == 1) ? 64 : ((quality == 2) ? 128 : 256));
         const int remainingMarchBudget = max(
             combinedMarchBudget - primaryRTWork, 0);
-        // SSIL may be fully starved when primary RT consumes the tier budget.
-        // Do not force a one-ray minimum that would exceed the combined cap.
+        // The combined cap keeps the per-pixel march work (primary RT + SSIL)
+        // bounded per tier: 32/64/128/256 samples. SSIL may be fully starved
+        // when primary RT consumes the tier budget; no one-ray minimum is
+        // forced that would exceed the combined cap.
         // The remaining budget is nonnegative and the step count is at
         // least one. Float division followed by int conversion therefore has
         // the same positive-domain truncation as integer division, while

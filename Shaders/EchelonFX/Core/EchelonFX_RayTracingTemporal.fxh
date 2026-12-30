@@ -135,11 +135,11 @@ static const float2 EFX_RT_TEMPORAL_CLAMP_OFFSETS[9] = {
 // estimate is already cleaner. Callers gate the call on their temporal
 // implementation being active - non-temporal configurations store the
 // default verbatim form (they never read the history back, so the clamp
-// would be dead cost) - with one documented exception: effects whose
-// history doubles as a cross-effect bus (the Reflection radiance history
-// the GI multi-bounce reads) keep the clamp unconditional, because the bus
-// payload is consumed by other effects regardless of the writer's own
-// temporal configuration. All fetches are tex2Dlod-based (the shared
+// would be dead cost). A history that doubles as a cross-effect bus (the
+// Reflection radiance history the GI cross-effect bounce reads) follows the
+// same rule: bus readers bound the stored payload on their own side and
+// never depend on the writer's clamp having run. All fetches are
+// tex2Dlod-based (the shared
 // no-implicit-derivative policy). For the AO layout the neighborhood's
 // green channel carries the region factor - its range is irrelevant because
 // the AO caller clamps the scalar occlusion through the .r component.

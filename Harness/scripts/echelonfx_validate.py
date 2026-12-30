@@ -1830,7 +1830,7 @@ def validate(root: Path) -> dict[str, Any]:
         "rtState.enabled ? EFX_VL_RTImplementation : 0" in vl_source_for_selectors
         and "if (impl == 0)" in vl_march_body
         and "blocked = binary ? 1.0 : 0.0;" in vl_march_body
-        and "blocked = (binary && toward >= thickness) ? 1.0 : shell;" in vl_march_body
+        and re.search(r"blocked = \(thickness > EFX_EPSILON\)\s*\? \(\(toward >= thickness\) \? 1\.0 : shell\)\s*: \(binary \? 1\.0 : 0\.0\);", vl_march_body) is not None
         and "if (impl == 2)" in vl_march_body
         and "if (blocked < 1.0)" in vl_march_body
         and "pathTransmittance *= stepT * (1.0 - blocked);" in vl_march_body
@@ -2621,22 +2621,26 @@ def validate(root: Path) -> dict[str, Any]:
     ao_path = group / "Lighting" / "EchelonFX_AmbientOcclusion.fx"
     ao_source = ao_path.read_text(encoding="utf-8") if ao_path.is_file() else ""
     ao_composite_body = _function_body_text(ao_source, "EFX_AO_CompositeBody")
-    check("void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)" in ao_source
+    check("void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut,\n                           out float4 sampledSource)" in ao_source
+          and "sampledSource = src;" in (ao_composite_body or "")
           and ao_composite_body is not None
           and "compositeOut = src;" in ao_composite_body
           and "compositeOut = EFX_DebugOutput(" in ao_composite_body
           and re.search(r"(?m)^\s*return\s+[^;]+;", ao_composite_body) is None
-          and "EFX_AO_CompositeBody(pos, uv, finalEffect);" in ao_source,
+          and "EFX_AO_CompositeBody(pos, uv, finalEffect, source);" in ao_source
+          and "const float4 source = EFX_SampleColor(uv);" not in (_function_body_text(ao_source, "EFX_AO_USRRLayerPS") or ""),
           "Ambient Occlusion composite must initialize its output and avoid a return-value temporary (FXC X4000 regression)")
 
     vl_composite_body = _function_body_text(virtual_lights_source, "EFX_VL_CompositeBody")
-    check("void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out float compositeDepth)" in virtual_lights_source
+    check("void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out float compositeDepth,\n                           out float4 sampledSource)" in virtual_lights_source
+          and "sampledSource = src;" in (vl_composite_body or "")
           and vl_composite_body is not None
           and "compositeOut = src;" in vl_composite_body
           and ("compositeOut = EFX_DebugOutput(" in vl_composite_body
                or "compositeOut = EFX_DebugOutputCached(" in vl_composite_body)
           and re.search(r"(?m)^\s*return\s+[^;]+;", vl_composite_body) is None
-          and "EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth);" in virtual_lights_source,
+          and "EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth, source);" in virtual_lights_source
+          and "const float4 source = EFX_SampleColor(uv);" not in (_function_body_text(virtual_lights_source, "EFX_VL_USRRLayerPS") or ""),
           "Virtual Lights composite must initialize its output and avoid a return-value temporary (FXC X4000 regression)")
 
     # Diffusion's canonical gather contract is asserted once below. Keep the
@@ -3893,7 +3897,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and re.search(r"uniform\s+int\s+EFX_VL_Resolution\b[\s\S]*?>\s*=\s*3\s*;", src) is not None,
                   f"{eid}: shaft source resolution must expose Full/Half/Quarter/Global and default to Framework Global")
             check("EFX_VL_ResolvedResolution()" in src
-                  and "const float4 fw8 = EFX_Kernel_Texel(8);" in src
+                  and "const float4 fw8 = (frameworkActive && EFX_VL_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)\n        ? EFX_Kernel_Texel(8) : 0.0.xxxx;" in src
                   and "return EFX_Kernel_Resolution(EFX_VL_Resolution, frameworkActive, (int)fw8.y);" in src,
                   f"{eid}: shaft-source resolution must use the shared Framework/global selector and Framework Resolution channel")
             check("EFX_VL_ShaftEstimateHalfPS" in src and "EFX_VL_ShaftEstimateQuarterPS" in src
@@ -5721,10 +5725,10 @@ def validate(root: Path) -> dict[str, Any]:
                           and "float2 EFX_VL_USRRNormalPS(" not in src,
                           "Virtual Lights: publish contribution and receiver normals in one MRT pass; reconstruct normals only for valid reservoir contributors")
             usrr_layer_gates = {
-                "EchelonFX_AmbientOcclusion": ("EFX_AO_USRRLayerPS", "EFX_AO_CompositeBody(pos, uv, finalEffect);"),
+                "EchelonFX_AmbientOcclusion": ("EFX_AO_USRRLayerPS", "EFX_AO_CompositeBody(pos, uv, finalEffect, source);"),
                 "EchelonFX_GlobalIllumination": ("EFX_SSGI_USRRLayerPS", "EFX_SSGI_CompositePS(pos, uv);"),
                 "EchelonFX_Reflections": ("EFX_SSR_USRRLayerPS", "EFX_SSR_CompositeBody(pos, uv);"),
-                "EchelonFX_VirtualLights": ("EFX_VL_USRRLayerPS", "EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth);"),
+                "EchelonFX_VirtualLights": ("EFX_VL_USRRLayerPS", "EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth, source);"),
                 "EchelonFX_VolumetricFog": ("EFX_Fog_USRRLayerPS", "EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer);"),
                 "EchelonFX_VolumetricDust": ("EFX_Dust_USRRLayerPS", "EFX_Dust_CompositeCore("),
             }
@@ -7053,7 +7057,7 @@ def validate(root: Path) -> dict[str, Any]:
             # filter on the shared frametime source.
             for focus_tex in ("EFX_DOF_FocusTex", "EFX_DOF_FocusStoreTex"):
                 focus_decl = re.search(r"texture2D\s+" + focus_tex + r"\s*(?:<[^>]*>)?\s*\{[^}]*\}", src, re.S)
-                check(focus_decl is not None and "pooled" not in focus_decl.group(0), f"{eid}: focus-state texture {focus_tex} must be declared unpooled (deterministic cross-frame data)")
+                check(focus_decl is not None and "pooled = false" in focus_decl.group(0), f"{eid}: focus-state texture {focus_tex} must be declared explicitly unpooled (ReShade pools unannotated textures; this is deterministic cross-frame data)")
             check('uniform int EFX_DOF_FrameCount < source = "framecount"; hidden = true; >;' in src, f"{eid}: framecount source missing (focus-state tag validity)")
             check('uniform float EFX_DOF_FrameTime < source = "frametime"; hidden = true; >;' in src, f"{eid}: frametime source missing (frame-rate-independent focus smoothing)")
             check('uniform float2 EFX_DOF_MousePoint < source = "mousepoint"; hidden = true; >;' in src, f"{eid}: mousepoint source missing (mouse-driven focus)")

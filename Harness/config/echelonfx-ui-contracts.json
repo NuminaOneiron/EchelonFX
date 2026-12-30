@@ -1,6 +1,5 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "c12c5dff8b2d7a164d74eec64dd740a5c0752572",
   "description": "Reviewed top-level UI category and subgroup contract for every shipped EchelonFX effect. Update only alongside an intentional UI/source change.",
   "effects": {
     "Core/EchelonFX_Framework.fx": {
@@ -1714,6 +1713,7 @@
               "controls": [
                 "Bokeh Shape",
                 "Bokeh Rotation (Degrees)",
+                "Blade Curvature",
                 "FAST Circle Sampling",
                 "Optical Vignette",
                 "Spherical Aberration"

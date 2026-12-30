@@ -2237,10 +2237,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     lens_pixel_body = braced_body(lens, lens_pixel_start) if lens_pixel_start >= 0 else ""
     check(
         "screenshotStateNeeded" in lens_pixel_body
-        and "EFX_FW9CA = caNeedsFrameworkSpread ? fw9" in lens_pixel_body
+        and "const float caSpread = EFX_AL_OverrideCA ? max(EFX_AL_CASpread, 0.0) : 1.0;" in lens_pixel_body
+        and "caNeedsFrameworkSpread" not in lens_pixel_body
         and "EFX_DebugOutputCached(" in lens_pixel_body
         and "EFX_Kernel_Texel(9).w" not in lens_pixel_body,
-        "Adaptive Lens must reuse Framework texel 9 across screenshot, CA spread and debug output",
+        "Adaptive Lens must reuse Framework texel 9 across screenshot and debug output and keep CA spread local",
     )
     scoped_start = kernel.find("float4 EFX_Kernel_DebandDitherScoped(")
     scoped_body = braced_body(kernel, scoped_start) if scoped_start >= 0 else ""
@@ -2355,9 +2356,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     vignette_meta_body = braced_body(lens, vignette_meta_start) if vignette_meta_start >= 0 else ""
     check(
         "shaftOut = float4(0.0.xxx, 1.0);" in shaft_resolve_ps_body
-        and shaft_resolve_ps_body.find("EFX_AL_LightShaftIntensity <= 0.0")
+        and shaft_resolve_ps_body.find("EFX_AL_ShaftTrackingActive()")
             < shaft_resolve_ps_body.find("EFX_SampleDepth(texcoord)")
-        and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_resolve_ps_body
         and "const bool depthNeeded = EFX_AL_ShaftOcclusionThickness > 0.0" in shaft_resolve_ps_body
         and "abs(EFX_AL_ShaftAnisotropy) > 1.0e-5" in shaft_resolve_ps_body
         and "EFX_AL_ShaftExtinction > 0.0" in shaft_resolve_ps_body
@@ -2389,8 +2389,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_AL_ShaftManualY" in shaft_track_body
         and "sourceMode == 2" in shaft_track_body
         and "EFX_AL_ShaftPivotHistSampler" in shaft_track_body
-        and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_track_body
-        and "pivotOut = float4(pivot, sourceDepth, sourceValid);" in shaft_track_body
+        and "EFX_AL_ShaftTrackingActive()" in shaft_track_body
+        and "pivotOut = float4(pivot, sourceDepth, sourceValid > 0.0 ? 1.0 : (heldFromTrusted ? -1.0 : 0.0));" in shaft_track_body
         and "EFX_Motion_" not in shaft_track_body
         and "historyMeta" not in shaft_track_body
         and "weightedPosition" not in shaft_track_body,
@@ -2440,8 +2440,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             "EFX_AL_ShaftAnisotropy", "EFX_AL_ShaftBrightSourceExtinction",
             "EFX_AL_ShaftExtinction",
         ))
-        and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_coarse_body
-        and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_resolve_ps_body
+        and "EFX_AL_ShaftTrackingActive()" in shaft_coarse_body
+        and "EFX_AL_ShaftTrackingActive()" in shaft_resolve_ps_body
         and "EFX_AL_ShaftTrackingStrength > 0.0" in lens
         and "EFX_AL_ShaftBrightSourceExtinction" in shaft_coarse_body
         and "EFX_LightShaft_ApplyBrightSourceExtinction(" in shaft_coarse_body,
@@ -2741,6 +2741,22 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
     shaft_track_start = lens.find("void EFX_AL_ShaftTrackPS(")
     shaft_track_body = braced_body(lens, shaft_track_start) if shaft_track_start >= 0 else ""
+
+    tracking_active_start = lens.find("bool EFX_AL_ShaftTrackingActive()")
+    tracking_active_body = braced_body(lens, tracking_active_start) if tracking_active_start >= 0 else ""
+    shaft_save_start = lens.find("void EFX_AL_ShaftSavePivotPS(")
+    shaft_save_body = braced_body(lens, shaft_save_start) if shaft_save_start >= 0 else ""
+    check(
+        "EFX_AL_ShaftTrackingStrength > 0.0" in tracking_active_body
+        and "EFX_AL_LightShaftIntensity > 0.0" in tracking_active_body
+        and "EFX_AL_ShaftTrackingActive()" in shaft_save_body
+        and "trusted ? tag : -tag" in shaft_save_body
+        and "pivotData.w != 0.0" in shaft_save_body
+        and "EFX_AL_ShaftPivotHistSampler" not in shaft_save_body
+        and "storedPivot.w > 0.0 ? 1.0 : 0.0" in shaft_track_body
+        and "abs(abs(storedPivot.w)" in shaft_track_body,
+        "Adaptive Lens pivot history must sign its tag by position trust and save only while tracking is active",
+    )
     check(
         "if (score > bestScore)" in shaft_track_body
         and "pivot = cellUV;" in shaft_track_body
@@ -2748,7 +2764,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_LightShaft_TrackingPriorWeight(" in shaft_track_body
         and "EFX_LightShaft_SmoothPivot(" in shaft_track_body
         and "EFX_AL_ShaftPivotHistSampler" in shaft_track_body
-        and "EFX_AL_ShaftTrackingStrength <= 0.0" in shaft_track_body
+        and "EFX_AL_ShaftTrackingActive()" in shaft_track_body
         and "EFX_Motion_" not in shaft_track_body
         and "historyMeta" not in shaft_track_body
         and "weightedPosition" not in shaft_track_body,
