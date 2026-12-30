@@ -789,10 +789,14 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     int debugMode = EFX_Kernel_Debug(EFX_TAA_Debug, EFX_FWActive, (int)EFX_FW2.a);
     // The shared screenshot guard (EFX_DebugOutput collapses views 2 and up to
     // Normal during a capture) also has to cover this effect's own early-return
-    // diagnostic views, so it is applied to debugMode here.
+    // diagnostic views, so it is applied to debugMode here. The capture flag
+    // is fetched once and handed to the final debug compositor, which would
+    // otherwise re-fetch the same texel.
+    float4 fw9 = float4(1.0, 0.0, 0.5, 0.0);
     [branch] if (debugMode >= 2 && EFX_FWActive)
     {
-        if (EFX_Kernel_Texel(9).w > 0.5)
+        fw9 = EFX_Kernel_Texel(9);
+        if (fw9.w > 0.5)
             debugMode = 0;
     }
     // Debanding & Dithering resolution through the shared kernel contract
@@ -1074,9 +1078,9 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         if (weight <= 0.0) return float4(1.0, 0.5, 0.0, 1.0);
         return float4(0.0, 1.0, 0.0, 1.0);
     }
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+                           depthState.cull, depthState.usable, fw9);
 }
 
 technique EchelonFX_TemporalStabilization <

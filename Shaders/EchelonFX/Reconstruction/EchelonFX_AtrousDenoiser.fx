@@ -61,58 +61,58 @@ uniform int EFX_ATR_Quality < ui_category = "Multi-Pass Atrous"; ui_label = "Qua
         "Quality the 5x5 binomial kernel (24 taps) at 0.92, Ultra\n"
         "the 7x7 binomial kernel (48 taps) at 1.0. Wider kernels\n"
         "suppress lower-frequency noise per iteration at a\n"
-        "proportionally higher per-pass cost.\n"; > = 1;
+        "proportionally higher per-pass cost."; > = 1;
 uniform bool EFX_ATR_UseDepth < ui_category = "Multi-Pass Atrous"; ui_label = "Enable Depth-Aware Weighting"; ui_tooltip =
         "When valid depth is available, reject neighbors across\n"
         "depth discontinuities through the plain depth-difference\n"
         "stop (one depth fetch per tap plus the center).\n"
         "Independent of Normal-Aware Weighting below, which keys on\n"
-        "depth availability alone.\n"; > = true;
+        "depth availability alone."; > = true;
 uniform float EFX_ATR_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Overall blend from the source to the reconstructed result.\n"
         "0 preserves the input; Debug View 6 still computes its edge\n"
         "response analysis on demand. The per-iteration blend is\n"
-        "controlled by Quality and the optional final refinement.\n"; > = 0.65;
+        "controlled by Quality and the optional final refinement."; > = 0.65;
 uniform float EFX_ATR_FinalIterationStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Final Iteration Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Optional full-resolution à-trous refinement at 4x the base\n"
         "dilation. 0 disables its 8-48 neighbor taps and preserves\n"
         "the existing two-iteration output. Higher values blend\n"
-        "more of the final edge-aware refinement; Ultra costs most.\n"; > = 0.0;
+        "more of the final edge-aware refinement; Ultra costs most."; > = 0.0;
 uniform float EFX_ATR_ColorSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Color Edge Protection"; ui_min = 1.0; ui_max = 64.0; ui_step = 1.0; ui_tooltip =
         "Higher values reject color-dissimilar neighbors more\n"
         "strongly (50 percent weight at a luma difference of\n"
-        "1/value).\n"; > = 24.0;
+        "1/value)."; > = 24.0;
 uniform float EFX_ATR_DepthSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Depth Edge Protection"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
         "Higher values reject depth-dissimilar neighbors more\n"
         "strongly (50 percent weight at a RELATIVE depth difference\n"
         "of 1/value - |dz|/z against the pixel's own depth, the\n"
         "family convention; the adjacent Normal Edge Protection is\n"
         "the one that works in absolute normalized units). Requires\n"
-        "Enable Depth-Aware Weighting.\n"; > = 52.0;
+        "Enable Depth-Aware Weighting."; > = 52.0;
 uniform bool EFX_ATR_NormalAware < ui_category = "Multi-Pass Atrous"; ui_label = "Enable Normal-Aware Weighting"; ui_tooltip =
         "When usable depth is available, estimates surface tilt\n"
         "from the depth gradient and rejects neighbors that do not\n"
         "lie on that plane. Improves sloped-edge and silhouette\n"
         "preservation. Costs four additional gradient depth fetches\n"
         "per pass, plus per-tap depth fetches when the basic depth\n"
-        "stop is off; independent of Enable Depth-Aware Weighting.\n"; > = false;
+        "stop is off; independent of Enable Depth-Aware Weighting."; > = false;
 uniform float EFX_ATR_NormalSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Normal Edge Protection"; ui_min = 0.0; ui_max = 32.0; ui_step = 0.5; ui_tooltip =
         "Higher values reject neighbors that deviate more from the\n"
         "center's plane (50 percent weight at a deviation of\n"
         "1/value in normalized depth). Active only while Enable\n"
-        "Normal-Aware Weighting is on.\n"; > = 8.0;
+        "Normal-Aware Weighting is on."; > = 8.0;
 uniform bool EFX_ATR_VarianceGuided < ui_category = "Multi-Pass Atrous"; ui_label = "Enable Variance-Guided Filtering"; ui_tooltip =
         "Modulates the per-pass blend by the local luma variance of\n"
         "the kernel taps: low-variance regions get up to 15 percent\n"
         "stronger smoothing, high-variance regions up to 30 percent\n"
-        "weaker to preserve detail. No extra texture fetches.\n"; > = false;
+        "weaker to preserve detail. No extra texture fetches."; > = false;
 uniform float EFX_ATR_MomentClamp < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Moment Output Clamp"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Anti-overshoot guard: clamps the final filtered result\n"
         "into the source pixel's own 3x3 neighborhood [min, max]\n"
         "box, widened by 25 percent of the range per unit, so a\n"
         "wide-dilation iteration cannot ring past the signal its\n"
         "neighborhood carries. 0 disables it; active values add 9\n"
-        "fetches. Skipped at Strength 0.\n"; > = 0.0;
+        "fetches. Skipped at Strength 0."; > = 0.0;
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:
 // each effect declares its own hidden source uniforms - ReShade merges nothing;
 // bufready_depth is silently dropped on ReShade 5.0+, so EFX_ATR_DepthAvailable is
@@ -124,47 +124,47 @@ uniform bool  EFX_ATR_DepthAvailable < source = "bufready_depth"; hidden = true;
 uniform bool EFX_ATR_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "When enabled, local settings apply only within this\n"
         "effect's active Framework depth region. Otherwise, the\n"
-        "full-screen Framework settings apply.\n";  ui_category_closed = 1;> = false;
+        "full-screen Framework settings apply.";  ui_category_closed = 1;> = false;
 uniform int EFX_ATR_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Debanding applied to this effect's output: Off costs\n"
         "nothing; Standard runs one neighborhood pass at the\n"
         "resolved sampling quality; Advanced adds a second pass at\n"
         "doubled radius for wider banding steps. Applies only while\n"
-        "'Override Debanding & Dithering' is enabled.\n"; > = 0;
+        "'Override Debanding & Dithering' is enabled."; > = 0;
 uniform float EFX_ATR_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "How far neighborhood samples within the detection\n"
         "threshold pull this effect's output toward the local\n"
         "average (0 = no change, 1 = full pull). Applies only while\n"
-        "'Override Debanding & Dithering' is enabled.\n"; > = 0.75;
+        "'Override Debanding & Dithering' is enabled."; > = 0.75;
 uniform float EFX_ATR_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Maximum distance, in LSB units of the output bit depth,\n"
         "for a neighborhood sample to count as banding evidence;\n"
         "larger differences are preserved as detail. Applies only\n"
-        "while 'Override Debanding & Dithering' is enabled.\n"; > = 1.0;
+        "while 'Override Debanding & Dithering' is enabled."; > = 1.0;
 uniform int EFX_ATR_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Tap count of the debanding neighborhood: Performance and\n"
         "Balanced sample 4 taps in one iteration, Quality and Ultra\n"
         "run two iterations (8 taps) with Ultra fading acceptance\n"
         "smoothly. Global follows the shared quality level of\n"
         "'EchelonFX | Framework'. Applies only while 'Override\n"
-        "Debanding & Dithering' is enabled.\n"; > = 4;
+        "Debanding & Dithering' is enabled."; > = 4;
 uniform int EFX_ATR_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
         "Dither added to this effect's output after debanding: Off,\n"
         "Ordered (deterministic 8x8 Bayer) or Blue Noise\n"
         "(high-pass-ranked blue-noise tile). Both are temporally\n"
         "stable and bounded to half an LSB of the output bit depth.\n"
         "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled.\n"; > = 0;
+        "enabled."; > = 0;
 uniform float EFX_ATR_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Dither amplitude: 1.0 is the full +/-0.5 LSB of the output\n"
         "bit depth. Applies only while 'Override Debanding &\n"
-        "Dithering' is enabled.\n"; > = 1.0;
+        "Dithering' is enabled."; > = 1.0;
 uniform int EFX_ATR_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
         "Bit depth the debanding threshold and dither amplitude\n"
         "refer to: Auto uses the back-buffer depth (10 bits on\n"
         "HDR10 encodings, FP16 precision on scRGB); the manual\n"
         "entries override the detection. Applies only while\n"
-        "'Override Debanding & Dithering' is enabled.\n"; > = 0;
+        "'Override Debanding & Dithering' is enabled."; > = 0;
 
 uniform int EFX_ATR_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Final Weight / Edge Response\0Step 1\0Step 2\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
         "Diagnostic views. 0-5 shared: Normal, Split Screen A/B\n"
@@ -172,7 +172,7 @@ uniform int EFX_ATR_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_t
         "Difference, Signed Contribution, Depth Buffer. 6 Final\n"
         "Weight / Edge Response (1 minus 8x the largest tap luma\n"
         "difference). 7 Step 1 buffer, 8 Step 2 buffer\n"
-        "(half-resolution).\n";  ui_category_closed = 1;> = 0;
+        "(half-resolution).";  ui_category_closed = 1;> = 0;
 
 float EFX_ATR_Weight(float centerLuma, float neighborLuma, float centerDepth, float neighborDepth, float kernelWeight, bool depthValid)
 {
@@ -239,7 +239,7 @@ float EFX_ATR_QualityScale(int quality)
 void EFX_ATR_ResolvePass(out float4 fw0, out float4 fw1, out float4 fw2,
                          out bool frameworkActive,
                          out int quality, out int debugMode, out bool depthValid,
-                         out bool depthUsable)
+                         out bool depthUsable, out float4 screenshotState)
 {
     fw0 = EFX_Kernel_Texel(0);
     fw1 = EFX_Kernel_Texel(1);
@@ -255,10 +255,14 @@ void EFX_ATR_ResolvePass(out float4 fw0, out float4 fw1, out float4 fw2,
     debugMode = EFX_Kernel_Debug(EFX_ATR_Debug, frameworkActive, (int)fw2.a);
     // The shared screenshot guard (EFX_DebugOutput collapses views 2 and up to
     // Normal during a capture) also has to cover the step-preview returns, so
-    // it is applied to debugMode here.
+    // it is applied to debugMode here. The capture flag is returned to the
+    // caller so the final debug compositor reuses it instead of re-fetching
+    // the same texel.
+    screenshotState = float4(1.0, 0.0, 0.5, 0.0);
     [branch] if (debugMode >= 2 && frameworkActive)
     {
-        if (EFX_Kernel_Texel(9).w > 0.5)
+        screenshotState = EFX_Kernel_Texel(9);
+        if (screenshotState.w > 0.5)
             debugMode = 0;
     }
     // The basic relative-depth stop follows Enable Depth-Aware Weighting.
@@ -452,9 +456,11 @@ float4 EFX_ATR_FilterStep2(float2 uv, float dilation, int quality, bool depthVal
 
 float4 EFX_ATR_Step1(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    float4 fw0, fw1, fw2; bool active; int q, dbg; bool dv;
-    bool duv;
-    EFX_ATR_ResolvePass(fw0, fw1, fw2, active, q, dbg, dv, duv);
+    float4 fw0, fw1, fw2;
+    int q, dbg;
+    bool active, dv, duv;
+    float4 unusedScreenshotState;
+    EFX_ATR_ResolvePass(fw0, fw1, fw2, active, q, dbg, dv, duv, unusedScreenshotState);
     // If-guarded center depth (the depth fetch folds out of the
     // depth-unusable path instead of always issuing and selecting).
     float centerDepth = 0.0;
@@ -470,9 +476,11 @@ float4 EFX_ATR_Step1(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 }
 float4 EFX_ATR_Step2(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    float4 fw0, fw1, fw2; bool active; int q, dbg; bool dv;
-    bool duv;
-    EFX_ATR_ResolvePass(fw0, fw1, fw2, active, q, dbg, dv, duv);
+    float4 fw0, fw1, fw2;
+    int q, dbg;
+    bool active, dv, duv;
+    float4 unusedScreenshotState;
+    EFX_ATR_ResolvePass(fw0, fw1, fw2, active, q, dbg, dv, duv, unusedScreenshotState);
     // If-guarded center depth (see the Step1 pass).
     float centerDepth = 0.0;
     const bool tapsNeeded = EFX_ATR_Strength > 0.0 || dbg == 6;
@@ -492,7 +500,8 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     int resolvedQuality, debugMode;
     bool EFX_FWActive, fwDepthValid;
     bool fwDepthUsable;
-    EFX_ATR_ResolvePass(EFX_FW0, EFX_FW1, EFX_FW2, EFX_FWActive, resolvedQuality, debugMode, fwDepthValid, fwDepthUsable);
+    float4 atrScreenshotState;
+    EFX_ATR_ResolvePass(EFX_FW0, EFX_FW1, EFX_FW2, EFX_FWActive, resolvedQuality, debugMode, fwDepthValid, fwDepthUsable, atrScreenshotState);
     // Step-buffer previews return before the composite's own framework
     // resolution: the depth-state resolver (with its internal baseline
     // texel fetch) and the Debanding & Dithering texel pair are dead under
@@ -567,9 +576,9 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     if (debugMode != 6)
         if (EFX_ATR_OverrideDD || (debugMode >= 9 && debugMode <= 11))
             finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, region);
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, filtered.aaa, uv, EFX_FWActive,
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, filtered.aaa, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+                               depthState.cull, depthState.usable, atrScreenshotState);
 }
 
 technique EchelonFX_AtrousDenoiser <
