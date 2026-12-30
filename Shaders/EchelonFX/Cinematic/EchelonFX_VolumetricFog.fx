@@ -1040,7 +1040,12 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // contract — the fog can't run without depth, so the Color / Animation
     // / Motion diagnostics are the truthful zero readout, not the source frame
     // the kernel's EFX_DebugOutput fall-through would render).
-    if (!depthState.usable)
+    // [branch] on the bypass exits below: the guard conditions are
+    // uniform-coherent, and without the explicit attribute fxc flattens the
+    // conditional returns, speculatively evaluating the debug dispatcher on
+    // the normal path and merging the return paths into a potentially
+    // uninitialized value (warning X4000).
+    [branch] if (!depthState.usable)
     {
         // View 13 (Path-Traced Light) joins the zero window here and in the
         // strength/density bypass below: the RT layer cannot run without
@@ -1082,7 +1087,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // composite-masked contribution math (bit-identical fast path to the
     // source; debug 6-9 keep their zero diagnostic readout through the
     // exemption). The strength-zero gate is uniform-coherent (per draw).
-    if (strength <= 0.0 || (density <= 0.0 && EFX_Fog_Humidity <= 0.0))
+    [branch] if (strength <= 0.0 || (density <= 0.0 && EFX_Fog_Humidity <= 0.0))
     {
         // The own-diagnostic views 6-9 bypass the composite entirely and
         // return their (zero) diagnostic signal directly: the fog
@@ -1870,7 +1875,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // RGB is physical scattering; A is opacity (one minus transmittance).
     // Publish before regional blending and post-processing.
     physicalLayerOut = float4(max(fogColor, 0.0.xxx), saturate(fogAmount));
-    if (physicalOnly)
+    [branch] if (physicalOnly)
         return physicalLayerOut;
 
     // -------------------------------------------------------------------------
@@ -1879,7 +1884,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // -------------------------------------------------------------------------
     // Effect-specific diagnostics return their signal directly before the
     // final blend and local Debanding/Dithering stages.
-    if (debugMode >= 6 && debugMode <= 9)
+    [branch] if (debugMode >= 6 && debugMode <= 9)
     {
         float3 diagnostic = (debugMode == 6) ? fogAmount.xxx
                           : (debugMode == 7) ? fogColor

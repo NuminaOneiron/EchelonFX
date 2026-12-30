@@ -1130,13 +1130,18 @@ def gi_gather_smoothness_contract_issues(source: str) -> list[str]:
     code = strip_comments(source)
     body = shader_function_body(code, "EFX_SSGI_SmoothGatherRadiance")
     issues: list[str] = []
+    # Single-exit contract: the result is pre-initialized to the pass-through
+    # color and only overwritten inside the [branch]-guarded filter, so the
+    # zero-strength path both skips the mip fetch and keeps a defined value
+    # (the guard also prevents fxc's flatten-of-return X4000 lowering).
     required = (
         "const float strength = saturate(smoothness);",
-        "if (strength > 0.0)",
+        "[branch] if (strength > 0.0)",
         "const float filterWeight = strength * skyConfidence * depthConfidence;",
         "const float mipLevel = 2.0 * strength;",
-        "return lerp(fullResolutionColor, mipRadiance, filterWeight);",
-        "return fullResolutionColor;",
+        "result = lerp(fullResolutionColor, mipRadiance, filterWeight);",
+        "float3 result = fullResolutionColor;",
+        "return result;",
     )
     if (
         not body
@@ -1327,7 +1332,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "return lerp(0.99999, EFX_RT_SKY_Z, saturate(EFX_AO_IndoorOutdoor));"
                 in ao_sky_threshold
                 and "if (receiverDepth >= EFX_AO_SkyDepthThreshold()) return;" in ao_sky_estimate
-                and ao_sky_estimate.count("(bentNormalPublished && all(abs(bentOut) > 1.5))") == 2
+                and ao_sky_estimate.count("(bentNormalPublished && all(abs(bentOut) > 1.5))") == 1
                 and "depth < EFX_AO_SkyDepthThreshold()" in ao_sky_normal
                 and "centerDepth >= EFX_AO_SkyDepthThreshold()" in ao_sky_resolve
                 and ao_sky_resolve.count("depth < EFX_AO_SkyDepthThreshold()") == 4

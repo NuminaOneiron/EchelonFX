@@ -120,8 +120,14 @@ def audit(root: Path) -> int:
                     "float4 EFX_FW6AS = 0.0.xxxx;" in source and
                     f"[branch] if (!{override} && EFX_FWActive)" in flat and
                     "EFX_FW6AS = EFX_Kernel_Texel(6);" in source)
+        # Reflections adopted the sibling GI/AO lazy form (Task 1's texel-fetch
+        # gating): same zero-initialized texel 6 behind the uniform branch.
+        ssr_gated = (effect == "Reflections" and
+                     "float4 EFX_FW6AS = 0.0.xxxx;" in source and
+                     f"[branch] if (!{override} && EFX_FWActive)" in flat and
+                     "EFX_FW6AS = EFX_Kernel_Texel(6);" in source)
         require("EFX_Kernel_AdaptiveSamplingState(" in source and "EFX_FW9AS)" in flat and
-                (direct or lazy or cached or branched or ao_gated),
+                (direct or lazy or cached or branched or ao_gated or ssr_gated),
                 f"{effect}: shared adaptive resolver must remain wired")
         require(not any(t in source for t in ("EFX_PerceptualBudget", "perceptualSalience",
                                               "perceptualBudgetStrength", "EFX_FW15AS", "Texel(15)")),

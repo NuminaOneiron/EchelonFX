@@ -1643,7 +1643,12 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_Dust_OverrideAS, EFX_Dust_SamplingPolicy, EFX_Dust_TargetFrameTimeMs, EFX_Dust_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
     const int samplingPolicyResolved = adaptiveState.policy;
 
-    if (!depthState.usable)
+    // [branch] on the bypass exits below: the guard conditions are
+    // uniform-coherent, and without the explicit attribute fxc flattens the
+    // conditional returns, speculatively evaluating the debug dispatcher on
+    // the normal path and merging the return paths into a potentially
+    // uninitialized value (warning X4000).
+    [branch] if (!depthState.usable)
     {
         // The dust effect-specific diagnostic views (6-11) bypass the
         // composite entirely and return their zero diagnostic signal
@@ -1714,7 +1719,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // their zero diagnostic signal).
     const bool anyActive = (hazeStrength > 0.0 && hazeDensity > 0.0) ||
                            (moteStrength > 0.0 && moteDensity > 0.0);
-    if (!anyActive)
+    [branch] if (!anyActive)
     {
         if (debugMode >= 6 && debugMode <= 11)
             return float4(0.0.xxx, 1.0);
@@ -2221,7 +2226,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         }
     }
 
-    if (hazeOnlyEstimate)
+    [branch] if (hazeOnlyEstimate)
     {
         // Store final tinted haze radiance plus transmittance. Reapplying the
         // haze palette after reconstruction would double-tint the payload.
@@ -2464,7 +2469,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     else if (debugMode == 9) diagnostic = hazeSubsystemColor;    // Haze Subsystem
     else if (debugMode == 10) diagnostic = moteSubsystemColor;   // Mote Subsystem
     else if (debugMode == 11) diagnostic = ptDustLight;          // Path-Traced Light
-    if (debugMode >= 6 && debugMode <= 11)
+    [branch] if (debugMode >= 6 && debugMode <= 11)
         return float4(diagnostic, 1.0);
 
     // Apply extinction to the source once, then add the haze/mote and

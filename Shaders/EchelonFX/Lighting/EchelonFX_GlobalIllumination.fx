@@ -1407,8 +1407,17 @@ float3 EFX_SSGI_SmoothGatherRadiance(float3 fullResolutionColor,
                                      float sampleDepth,
                                      float smoothness)
 {
+    // Single-exit form with an explicit [branch]: the previous conditional
+    // return (fetch and return lerp inside the if, fall-through return after)
+    // lowers to flatten semantics under fxc, which evaluates the mip fetch
+    // speculatively and merges the two return paths into a potentially
+    // uninitialized value (warning X4000). The branch keeps the fetch off the
+    // zero-smoothness path - implementing the documented no-extra-fetch
+    // contract - and the pre-initialized result gives every path a defined
+    // value.
+    float3 result = fullResolutionColor;
     const float strength = saturate(smoothness);
-    if (strength > 0.0)
+    [branch] if (strength > 0.0)
     {
         const float skyConfidence = saturate(
             (EFX_RT_SKY_Z - max(receiverDepth, sampleDepth)) * 12.5);
@@ -1418,9 +1427,9 @@ float3 EFX_SSGI_SmoothGatherRadiance(float3 fullResolutionColor,
         const float mipLevel = 2.0 * strength;
         const float3 mipRadiance = tex2Dlod(
             EFX_RT_SceneMipsLinear, float4(sampleUV, 0.0, mipLevel)).rgb;
-        return lerp(fullResolutionColor, mipRadiance, filterWeight);
+        result = lerp(fullResolutionColor, mipRadiance, filterWeight);
     }
-    return fullResolutionColor;
+    return result;
 }
 
 // Optional diffuse transfer shared by the six deterministic gather
@@ -1435,8 +1444,14 @@ float3 EFX_SSGI_ApplyDiffuseBounce(float3 radiance,
                                   float sampleDepth,
                                   float bounce)
 {
+    // Single-exit form with an explicit [branch] for the same reason as
+    // EFX_SSGI_SmoothGatherRadiance above: the conditional return lowers to a
+    // speculative flatten of the mip fetch under fxc and merges into a
+    // potentially uninitialized return value (warning X4000). The branch also
+    // keeps the documented zero-bounce fast path free of the extra fetch.
+    float3 result = radiance;
     const float strength = saturate(bounce / 1.5);
-    if (strength > 0.0)
+    [branch] if (strength > 0.0)
     {
         const float skyConfidence = saturate(
             (EFX_RT_SKY_Z - max(receiverDepth, sampleDepth)) * 12.5);
@@ -1451,9 +1466,9 @@ float3 EFX_SSGI_ApplyDiffuseBounce(float3 radiance,
             tex2Dlod(EFX_RT_SceneMipsLinear, float4(sampleUV, 0.0, bounceLod)).rgb,
             EFX_SSGI_ColorBleed);
         const float bounceWeight = strength * skyConfidence * depthConfidence;
-        return lerp(radiance, broadRadiance, bounceWeight);
+        result = lerp(radiance, broadRadiance, bounceWeight);
     }
-    return radiance;
+    return result;
 }
 
 // Estimate pass: computes the current-frame indirect estimate (deterministic
@@ -3066,35 +3081,43 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         return 0.0.xxxx;
     }
 
+    // Single dispatch of the estimator core. The previous fallback ladder
+    // called EFX_SSGI_EstimateCore once per bail-out branch (three inline
+    // copies of the full estimator pipeline per compiled pass); funneling
+    // every bail-out into one call keeps the compiled pass to a single copy
+    // while preserving the gate order, the gate inputs and the outputs
+    // bit-for-bit.
     const int resolution = EFX_SSGI_ResolvedResolution();
-    if (resolution == EFX_KERNEL_RESOLUTION_FULL)
-        return EFX_SSGI_EstimateCore(pos, uv);
-
-    const float receiverDepth = EFX_SampleDepth(uv);
-    // A valid coarse estimate can cover nearby geometry and sky in the same
-    // footprint. Never lift that geometry's radiance onto a sky receiver.
-    if (receiverDepth >= EFX_RT_SKY_Z)
-        return 0.0.xxxx;
-    if (resolution == EFX_KERNEL_RESOLUTION_HALF)
+    bool evaluateCore = (resolution == EFX_KERNEL_RESOLUTION_FULL);
+    float4 reconstructed = 0.0.xxxx;
+    if (!evaluateCore)
     {
-        const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2,
-                                              (BUFFER_HEIGHT + 1) / 2));
-        const float4 reconstructed = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
-            EFX_SSGI_TemporalHalfPoint, EFX_SSGI_HalfDepthGuidePoint,
-            coarseTexel, 0.02);
+        const float receiverDepth = EFX_SampleDepth(uv);
+        // A valid coarse estimate can cover nearby geometry and sky in the same
+        // footprint. Never lift that geometry's radiance onto a sky receiver.
+        if (receiverDepth >= EFX_RT_SKY_Z)
+            return 0.0.xxxx;
+        if (resolution == EFX_KERNEL_RESOLUTION_HALF)
+        {
+            const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2,
+                                                  (BUFFER_HEIGHT + 1) / 2));
+            reconstructed = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
+                EFX_SSGI_TemporalHalfPoint, EFX_SSGI_HalfDepthGuidePoint,
+                coarseTexel, 0.02);
+        }
+        else
+        {
+            const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 3) / 4,
+                                                  (BUFFER_HEIGHT + 3) / 4));
+            reconstructed = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
+                EFX_SSGI_TemporalQuarterPoint, EFX_SSGI_QuarterDepthGuidePoint,
+                coarseTexel, 0.02);
+        }
         // Reevaluate only receivers whose coarse footprint had no compatible
         // depth support; this preserves thin silhouettes and disocclusions.
-        return (reconstructed.a < 0.0)
-            ? EFX_SSGI_EstimateCore(pos, uv) : reconstructed;
+        evaluateCore = (reconstructed.a < 0.0);
     }
-
-    const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 3) / 4,
-                                          (BUFFER_HEIGHT + 3) / 4));
-    const float4 reconstructed = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
-        EFX_SSGI_TemporalQuarterPoint, EFX_SSGI_QuarterDepthGuidePoint,
-        coarseTexel, 0.02);
-    return (reconstructed.a < 0.0)
-        ? EFX_SSGI_EstimateCore(pos, uv) : reconstructed;
+    return evaluateCore ? EFX_SSGI_EstimateCore(pos, uv) : reconstructed;
 }
 
 float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
@@ -3158,15 +3181,21 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_SSGI_OverrideGrain, EFX_SSGI_Grain, EFX_SSGI_GrainAmount, EFX_SSGI_GrainSize,
                                                             EFX_SSGI_GrainAnchor, EFX_SSGI_GrainShadowReach, EFX_SSGI_GrainHighlightReach,
                                                             EFX_SSGI_GrainDecorrelation, EFX_SSGI_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
-    if (!depthState.usable)
+    // The three diagnostic/bypass exits below use explicit [branch] guards:
+    // without them fxc flattens the conditional returns, speculatively
+    // evaluating the debug dispatcher (and this view's neighborhood depth
+    // fetches) on the normal path and merging the paths into a potentially
+    // uninitialized return value (warning X4000). All three conditions are
+    // uniform-coherent, so the branches cost nothing at runtime.
+    [branch] if (!depthState.usable)
         return EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound, depthState.cull, depthState.usable);
     // Read the estimate payload once; the effect-specific diagnostic views
     // and the normal composite path share this sample.
     float4 stored = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    if (debugMode == 6)
+    [branch] if (debugMode == 6)
         return float4(stored.rgb, 1.0);
-    if (debugMode == 7)
+    [branch] if (debugMode == 7)
     {
         // Indoor/Outdoor classifier diagnostic: visualizes the shared
         // EFX_IndoorFactor + EFX_EnvironmentOpenness probe that drives the

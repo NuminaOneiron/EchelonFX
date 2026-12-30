@@ -3062,46 +3062,48 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         return;
     }
 
+    // Single dispatch of the estimator core. The previous fallback ladder
+    // called EFX_AO_EstimateCore once per bail-out branch (three inline
+    // copies of the full estimator pipeline per compiled pass); funneling
+    // every bail-out into one call keeps the compiled pass to a single copy
+    // while preserving the gate order, the gate inputs and the outputs
+    // bit-for-bit.
     const int resolution = EFX_AO_ResolvedResolution();
-    if (resolution == EFX_KERNEL_RESOLUTION_FULL)
+    bool evaluateCore = (resolution == EFX_KERNEL_RESOLUTION_FULL);
+    if (!evaluateCore)
     {
-        EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);
-        return;
-    }
-    const float receiverDepth = EFX_SampleDepth(uv);
-    // A coarse AO estimate can contain nearby geometry within a footprint
-    // that also covers sky. Keep that estimate off sky receiver pixels.
-    if (receiverDepth >= EFX_AO_SkyDepthThreshold())
-        return;
-    const bool bentNormalPublished = EFX_AO_BentNormalPublished();
-    if (resolution == EFX_KERNEL_RESOLUTION_HALF)
-    {
-        const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2,
-                                              (BUFFER_HEIGHT + 1) / 2));
-        payloadOut = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
-            EFX_AO_TemporalHalfPoint, EFX_AO_HalfDepthGuidePoint,
-            coarseTexel, 0.02);
-        bentOut = EFX_AO_BilateralUpsampleBent(uv, receiverDepth,
-            EFX_AO_BentNormalsHalfPoint, EFX_AO_HalfDepthGuidePoint,
-            coarseTexel, 0.02);
-        // Keep thin silhouettes and disocclusions on the original estimator.
-        if (payloadOut.a < 0.0
-            || (bentNormalPublished && all(abs(bentOut) > 1.5)))
+        const float receiverDepth = EFX_SampleDepth(uv);
+        // A coarse AO estimate can contain nearby geometry within a footprint
+        // that also covers sky. Keep that estimate off sky receiver pixels.
+        if (receiverDepth >= EFX_AO_SkyDepthThreshold()) return;
+        const bool bentNormalPublished = EFX_AO_BentNormalPublished();
+        if (resolution == EFX_KERNEL_RESOLUTION_HALF)
         {
-            EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);
+            const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2,
+                                                  (BUFFER_HEIGHT + 1) / 2));
+            payloadOut = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
+                EFX_AO_TemporalHalfPoint, EFX_AO_HalfDepthGuidePoint,
+                coarseTexel, 0.02);
+            bentOut = EFX_AO_BilateralUpsampleBent(uv, receiverDepth,
+                EFX_AO_BentNormalsHalfPoint, EFX_AO_HalfDepthGuidePoint,
+                coarseTexel, 0.02);
         }
-        return;
+        else
+        {
+            const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 3) / 4,
+                                                  (BUFFER_HEIGHT + 3) / 4));
+            payloadOut = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
+                EFX_AO_TemporalQuarterPoint, EFX_AO_QuarterDepthGuidePoint,
+                coarseTexel, 0.02);
+            bentOut = EFX_AO_BilateralUpsampleBent(uv, receiverDepth,
+                EFX_AO_BentNormalsQuarterPoint, EFX_AO_QuarterDepthGuidePoint,
+                coarseTexel, 0.02);
+        }
+        // Keep thin silhouettes and disocclusions on the original estimator.
+        evaluateCore = (payloadOut.a < 0.0
+            || (bentNormalPublished && all(abs(bentOut) > 1.5)));
     }
-    const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 3) / 4,
-                                          (BUFFER_HEIGHT + 3) / 4));
-    payloadOut = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
-        EFX_AO_TemporalQuarterPoint, EFX_AO_QuarterDepthGuidePoint,
-        coarseTexel, 0.02);
-    bentOut = EFX_AO_BilateralUpsampleBent(uv, receiverDepth,
-        EFX_AO_BentNormalsQuarterPoint, EFX_AO_QuarterDepthGuidePoint,
-        coarseTexel, 0.02);
-    if (payloadOut.a < 0.0
-        || (bentNormalPublished && all(abs(bentOut) > 1.5)))
+    if (evaluateCore)
     {
         EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);
     }
