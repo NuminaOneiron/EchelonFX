@@ -119,33 +119,100 @@ def selected_implementation_options(source: str) -> list[str]:
     return list(dict.fromkeys(selected))
 
 def validate_tooltip(path: Path, source: str) -> list[str]:
+    """Standard main-tooltip layout: a 64-column title banner (border /
+    interior spacer / centered title / interior spacer / border), then
+    plain-text sections - Description, Implementations (numbered items
+    separated by blank lines) and Usage - each wrapping within 62 columns,
+    and a final 64-column border line."""
     errors: list[str] = []
     label, decoded, extraction_error = extract_tooltip(source)
     if extraction_error:
         return [issue(path, extraction_error)]
     assert label is not None and decoded is not None
     lines = decoded.splitlines()
-    if not lines or lines[0] != "*" * TOOLTIP_WIDTH:
+    border = "*" * TOOLTIP_WIDTH
+    spacer = "*" + " " * INNER_WIDTH + "*"
+
+    if not lines or lines[0] != border:
         errors.append(issue(path, "tooltip top border must be 64 asterisks"))
-    if not lines or lines[-1] != "*" * TOOLTIP_WIDTH:
+        return errors
+    if lines[-1] != border:
         errors.append(issue(path, "tooltip bottom border must be 64 asterisks"))
-    if lines and lines[0] != lines[-1]:
+    if lines[0] != lines[-1]:
         errors.append(issue(path, "tooltip top and bottom borders do not match"))
-    for index, line in enumerate(lines, 1):
-        if len(line) != TOOLTIP_WIDTH:
-            errors.append(issue(path, f"tooltip line {index} is {len(line)} columns, expected {TOOLTIP_WIDTH}"))
-        if not line.startswith("*") or not line.endswith("*"):
-            errors.append(issue(path, f"tooltip line {index} is missing its side borders"))
-        if "\t" in line:
-            errors.append(issue(path, f"tooltip line {index} contains a tab"))
-    if len(lines) > 2 and lines[1] != "*" + " " * INNER_WIDTH + "*":
+    if len(lines) < 14:
+        errors.append(issue(path, f"tooltip is too short for the banner + sections layout ({len(lines)} lines)"))
+        return errors
+    for index in range(5):
+        if len(lines[index]) != TOOLTIP_WIDTH or not (lines[index].startswith("*") and lines[index].endswith("*")):
+            errors.append(issue(path, f"tooltip banner line {index + 1} must be exactly {TOOLTIP_WIDTH} asterisk-bordered columns"))
+            return errors
+    if lines[1] != spacer:
         errors.append(issue(path, "tooltip banner is missing its top interior spacer"))
-    if len(lines) > 2 and lines[2][1:-1] != label.center(INNER_WIDTH):
+    if lines[3] != spacer:
+        errors.append(issue(path, "tooltip banner is missing its bottom interior spacer"))
+    if lines[2][1:-1] != label.center(INNER_WIDTH):
         errors.append(issue(path, "tooltip title is not horizontally centered"))
-    if not any(line.startswith("* Description:") for line in lines):
-        errors.append(issue(path, "tooltip is missing the Description section"))
-    if not any(line.startswith("* Implementations:") for line in lines):
-        errors.append(issue(path, "tooltip is missing the Implementations section"))
+    if any("\t" in line for line in lines):
+        errors.append(issue(path, "tooltip contains a tab character"))
+    if lines[5] != "":
+        errors.append(issue(path, "a blank line must follow the tooltip banner box"))
+
+    try:
+        description_index = lines.index("Description:")
+        implementations_index = lines.index("Implementations:")
+        usage_index = lines.index("Usage:")
+    except ValueError as missing:
+        errors.append(issue(path, f"tooltip is missing a required section header: {missing}"))
+        return errors
+    if not (6 <= description_index < implementations_index < usage_index < len(lines) - 1):
+        errors.append(issue(path, "section headers must appear in order: Description, Implementations, Usage"))
+        return errors
+    if description_index != 6 or lines[implementations_index - 1] != "" \
+            or lines[usage_index - 1] != "" or lines[-2] != "":
+        errors.append(issue(path, "each tooltip section must be separated by a blank line"))
+
+    def section_text(start: int, stop: int) -> list[str]:
+        return [line for line in lines[start + 1: stop] if line]
+
+    for line in section_text(description_index, implementations_index) \
+            + section_text(usage_index, len(lines) - 1):
+        if len(line) > INNER_WIDTH:
+            errors.append(issue(path, f"tooltip section line is {len(line)} columns, expected at most {INNER_WIDTH}"))
+        if line != line.strip():
+            errors.append(issue(path, "tooltip section line has leading or trailing whitespace"))
+    if not section_text(description_index, implementations_index):
+        errors.append(issue(path, "tooltip Description section is empty"))
+    if not section_text(usage_index, len(lines) - 1):
+        errors.append(issue(path, "tooltip Usage section is empty"))
+
+    blocks: list[list[str]] = []
+    block: list[str] = []
+    for line in lines[implementations_index + 1: usage_index - 1]:
+        if not line:
+            if block:
+                blocks.append(block)
+                block = []
+        else:
+            block.append(line)
+    if block:
+        blocks.append(block)
+    if not blocks:
+        errors.append(issue(path, "tooltip Implementations section is empty"))
+    for position, block in enumerate(blocks, 1):
+        match = re.match(r"^(\d+)\.\s", block[0])
+        if not match or int(match.group(1)) != position:
+            errors.append(issue(path, f"implementation item {position} must be numbered sequentially"))
+            continue
+        for line in block:
+            if len(line) > INNER_WIDTH:
+                errors.append(issue(path, f"implementation item {position} line is {len(line)} columns, expected at most {INNER_WIDTH}"))
+        for line in block[1:]:
+            if not line.startswith(" "):
+                errors.append(issue(path, f"implementation item {position} continuation line must be indented"))
+            elif line[:len(match.group(0))].strip():
+                errors.append(issue(path, f"implementation item {position} continuation is not aligned under its text"))
+
     for option in selected_implementation_options(source):
         if normalize_text(option) not in normalize_text(decoded):
             errors.append(issue(path, f"main tooltip does not document selector option: {option}"))
@@ -262,9 +329,11 @@ def self_test() -> int:
     assert catalog_item_errors("- **EFX_Test_Combo** — **Mode**: no list here.\n", items) == []
     good = ["*" * 64, "*" + " " * INNER_WIDTH + "*",
             "*" + "EchelonFX | Test".center(INNER_WIDTH) + "*",
-            "*" + " Description:".ljust(INNER_WIDTH) + "*",
-            "*" + " Implementations:".ljust(INNER_WIDTH) + "*", "*" * 64]
-    assert all(len(line) == TOOLTIP_WIDTH for line in good)
+            "*" + " " * INNER_WIDTH + "*", "*" * 64, "",
+            "Description:", "A synthetic test effect.", "",
+            "Implementations:", "1. Alpha: first response.", "", "2. Beta: second response.", "",
+            "Usage:", "Enable it when testing.", "", "*" * 64]
+    assert all(len(line) == TOOLTIP_WIDTH for line in good[:5])
     assert good[1] == "*" + " " * INNER_WIDTH + "*"
     assert good[2][1:-1] == "EchelonFX | Test".center(INNER_WIDTH)
     assert good[0] == good[-1]
@@ -272,6 +341,7 @@ def self_test() -> int:
     assert malformed[0] != malformed[-1]
     malformed_title = list(good); malformed_title[2] = "* EchelonFX | Test".ljust(63) + "*"
     assert malformed_title[2][1:-1] != "EchelonFX | Test".center(INNER_WIDTH)
+    assert normalize_text("first response") in normalize_text("\n".join(good))
     print("EchelonFX presentation validator self-test passed")
     return 0
 

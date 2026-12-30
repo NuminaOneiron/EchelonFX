@@ -236,28 +236,34 @@ def tooltip_text(annotation: str | None) -> str | None:
 
 
 def is_effect_tooltip_banner(value: str | None, label: str) -> bool:
-    """Check the centered 64-column EchelonFX technique-tooltip format."""
+    """Check the standardized EchelonFX technique-tooltip format: a
+    64-column title banner (border / interior spacer / centered title /
+    interior spacer / border), plain-text Description / Implementations
+    (numbered items) / Usage sections, and a final border line
+    (identical to validate_echelonfx_presentation)."""
     if value is None:
         return False
     lines = value.splitlines()
-    if len(lines) < 9:
+    border = "*" * 64
+    spacer = "*" + " " * 62 + "*"
+    if len(lines) < 14:
         return False
-    if lines[0] != "*" * 64 or lines[-1] != "*" * 64:
+    if lines[0] != border or lines[4] != border or lines[-1] != border:
         return False
-    # Standard layout: border, one blank interior spacer, then the centered title
-    # (identical to validate_echelonfx_presentation).
-    if lines[1] != "*" + " " * 62 + "*" or lines[2] != "*" + label.center(62) + "*":
+    if lines[1] != spacer or lines[3] != spacer:
         return False
-    if any(len(line) != 64 or "\t" in line for line in lines):
+    if lines[2] != "*" + label.center(62) + "*":
         return False
-    if not all(line.startswith("*") and line.endswith("*") for line in lines):
+    if any(len(line) > 64 for line in lines) or any("\t" in line for line in lines):
         return False
-    inner = [line[1:-1].strip() for line in lines]
+    if lines[5] != "":
+        return False
+    flat = [line.strip() for line in lines]
     return (
-        "Description:" in inner
-        and "Implementations:" in inner
-        and "Usage:" in inner
-        and any(re.match(r"^\d+\.\s", line) for line in inner)
+        "Description:" in flat
+        and "Implementations:" in flat
+        and "Usage:" in flat
+        and any(re.match(r"^\d+\.\s", line) for line in flat)
     )
 
 
