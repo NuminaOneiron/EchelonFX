@@ -9,12 +9,13 @@ Effect-source baseline reviewed: `8c9e25c3a794013d67a4ec6b00263a8f2219781a`. Sub
 `EchelonFX_Framework.fx` directly includes:
 
 - `EchelonFX_Kernel.fxh`
-- `EchelonFX_AdaptiveSampling.fxh`
 - `EchelonFX_ChromaticAberration.fxh`
 - `EchelonFX_FilmGrain.fxh`
 - `EchelonFX_Motion.fxh`
 
-The Kernel then includes ReShade's `ReShade.fxh`, `ReShadeUI.fxh`, and `EchelonFX_Common.fxh`; Common includes `EchelonFX_Platform.fxh`, which also consumes `ReShade.fxh). Shared motion, film-grain and reservoir headers reuse the same Kernel/Common/Framework contracts rather than recreating those services.
+The Framework does **not** directly include `EchelonFX_AdaptiveSampling.fxh`. Adaptive sampling is an effect-local dependency included directly by Volumetric Fog, Volumetric Dust, Global Illumination, Ambient Occlusion and Reflections.
+
+The Kernel directly includes ReShade's `ReShade.fxh`, `ReShadeUI.fxh`, and `EchelonFX_Common.fxh`; Common includes `EchelonFX_Platform.fxh`, which also consumes `ReShade.fxh`. Motion includes ReShade, ReShadeUI and Common; Film Grain includes Common, Kernel and Linear HDR; Chromatic Aberration and Detail Analysis include Common. This keeps shared service dependencies explicit rather than treating effect-local sampling helpers as Framework services.
 
 Every reviewed effect that exposes a Quality selector uses the ordered tiers `Performance`, `Balanced`, `Quality`, `Ultra`, `Global`. The shared Global path is resolved through the Framework/Kernel contract. Resolution selectors, where present, use `Full`, `Half`, `Quarter`, `Global`. Effects without an Implementation selector are identified explicitly below.
 
@@ -162,6 +163,17 @@ The Detail family shares the Kernel, quality scaling and film-grain integration.
 - Direct includes: `EchelonFX_Kernel.fxh`, `EchelonFX_DepthUsable.fxh`, `EchelonFX_Neighborhood.fxh`.
 
 The Reconstruction family uses the shared Kernel, Neighborhood moments/filter helpers, usable-depth contract and Motion validity/temporal helpers. The temporal resolve is the only member without an Implementation selector; its control surface selects quality and history/motion policies instead.
+
+## Latest branch validation snapshot
+
+At branch head `bc443b548a28abefa70030f9ac74ba561bcad7b7`:
+
+- The integrated shader validation compiled `6,183/6,183` selector/quality permutations across nine targets; all `2,748/2,748` required-target cases passed, with no required or informational compile failures.
+- The integrated validator reported `6,407 passed, 0 failed` checks across the 21 effect/framework entries.
+- Family source audits passed: Cinematic `485`, Lighting `847`, Color `271`, Detail `1,489`, Reconstruction `511` checks. The UI audit passed for 21 effects, 1,597 visible controls and 95 radio subgroups.
+- The deep-validation workflow was **not fully green**: its source-presentation inventory reported two catalog-header mismatches after the catalog-generation step. The shader-harness workflow also failed the generated-catalog freshness gate; its Vulkan chain step was skipped as a consequence, so no fresh GPU-chain pass is claimed. The Windows GPU-report verifier self-test also failed and remains a separate harness issue.
+
+These figures are validation evidence for the recorded branch snapshot, not a claim that shader image quality or real-game performance was measured. Static audits and compilation cannot substitute for in-game captures and GPU timing on target hardware.
 
 ## Cross-cutting findings and validation evidence
 
