@@ -518,14 +518,22 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     const bool ddApply = EFX_Sharp_OverrideDD && EFX_Sharp_Strength > 0.0 && opacity > 0.0
                      && debugMode != 6;
     const bool ddNeeded = ddPreview || ddApply;
-    // The Framework DD texels are consumed only while the override is off (the
-    // kernel resolves local values under the override); an explicit branch
-    // skips the fetches otherwise.
+    // The Framework DD texels: every texel-5 field resolves from the local
+    // controls while the override is on, but texel 4.w carries the shared
+    // sampling-quality tier that a local Global sampling selection follows
+    // through the kernel's two-hop resolution - so texel 4 is also fetched
+    // while the override runs with Sampling at Global. Texel 5 is read only
+    // by the override-off diagnostic preview of the framework stage.
+    const bool ddLocalGlobalSampling = EFX_Sharp_OverrideDD
+        && clamp(EFX_Sharp_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
     float4 EFX_FW4 = 0.0.xxxx;
     float4 EFX_FW5 = 0.0.xxxx;
-    [branch] if (ddNeeded && !EFX_Sharp_OverrideDD)
+    [branch] if (ddNeeded && (!EFX_Sharp_OverrideDD || ddLocalGlobalSampling))
     {
         EFX_FW4 = EFX_Kernel_Texel(4);
+    }
+    [branch] if (ddNeeded && !EFX_Sharp_OverrideDD)
+    {
         EFX_FW5 = EFX_Kernel_Texel(5);
     }
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Sharp_OverrideDD, EFX_Sharp_DebandMode, EFX_Sharp_DebandStrength, EFX_Sharp_DebandThreshold, EFX_Sharp_DebandSampling, EFX_Sharp_DitherMode, EFX_Sharp_DitherStrength, EFX_Sharp_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
@@ -576,12 +584,11 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // Edge Protection controls the nonnegative edge gate; 0.5 is the
     // reference setting (coefficient 0.7), and 0 disables gating.
     float edgeCoeff = max(0.0, 0.7 + (EFX_Sharp_EdgeProtection - 0.5) * 4.0);
-    // Center-anchored envelope fallback for the bypass above (the shared
-    // fetch overwrites both when it runs; the fallback keeps the envelope at
-    // zero width so the anti-ringing clamp stays exactly neutral on the
-    // bypassed zero residual).
-    float lumaMin = lumaC;
-    float lumaMax = lumaC;
+    // The envelope, high-pass and local-contrast terms are assigned by the
+    // shared fetch below (the Strength-0 and view-6 bypasses return before
+    // this point, so a fallback initializer is dead here).
+    float lumaMin = 0.0;
+    float lumaMax = 0.0;
     float3 highPass = 0.0.xxx;
     float localContrast = 0.0;
     float3 residual = 0.0;
@@ -1040,17 +1047,15 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         residual *= saturate(1.0 - localContrast * edgeCoeff);
     }
 
-    // Shared anti-ringing: hard-clamp the residual to the local luma
-    // envelope scaled by lerp(2.0, 0.5, AntiRinging) (0 = loose, 1 = tight).
-    // RCAS (mode 6) bypasses both shared limiters: its clip-solved lobe
-    // already bounds the resolved pixel to the display range by construction,
-    // and re-limiting an already-solved response would only mute it (its
-    // built-in noise gate covers the halo/noise axis natively).
+    // Shared anti-ringing: hard-clamp the residual symmetrically to the
+    // local luma envelope scaled by lerp(2.0, 0.5, AntiRinging) (0 = loose,
+    // 1 = tight). RCAS (mode 6) bypasses both shared limiters: its
+    // clip-solved lobe already bounds the resolved pixel to the display
+    // range by construction, and re-limiting an already-solved response
+    // would only mute it (its built-in noise gate covers the halo/noise
+    // axis natively).
     if (EFX_Sharp_Implementation != 6)
     {
-        // Shared anti-ringing: hard-clamp the residual symmetrically to the
-        // local luma envelope scaled by lerp(2.0, 0.5, AntiRinging) (0 = loose,
-        // 1 = tight).
         float ringLimit = ring * lerp(2.0, 0.5, EFX_Sharp_AntiRinging);
         residual = clamp(residual, -ringLimit, ringLimit);
 

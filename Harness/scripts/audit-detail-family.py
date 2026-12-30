@@ -649,10 +649,20 @@ def audit(root: Path) -> tuple[int, list[str]]:
                 and f"EFX_Kernel_Texel({slot})" not in composite,
                 f"{family}: Framework grain control texel {slot} is never read under the local override and must not be fetched",
             )
+        # Texel 4.w carries the shared sampling tier a local Global sampling
+        # selection follows (the kernel's two-hop resolution), so texel 4 is
+        # fetched under the override too when Sampling is Global; texel 5's
+        # fields all resolve locally and are fetched only for the override-off
+        # preview of the framework stage.
         ck(
-            "[branch]if(ddNeeded&&!" + prefix + "OverrideDD){EFX_FW4=EFX_Kernel_Texel(4);EFX_FW5=EFX_Kernel_Texel(5);}"
+            "constboolddLocalGlobalSampling=" + prefix + "OverrideDD"
+            "&&clamp(" + prefix + "DebandSampling,0,EFX_QUALITY_GLOBAL)==EFX_QUALITY_GLOBAL;"
+            in compact(composite)
+            and "[branch]if(ddNeeded&&(!" + prefix + 'OverrideDD||ddLocalGlobalSampling)){EFX_FW4=EFX_Kernel_Texel(4);}'
+            in compact(composite)
+            and "[branch]if(ddNeeded&&!" + prefix + 'OverrideDD){EFX_FW5=EFX_Kernel_Texel(5);}'
             in compact(composite),
-            f"{family}: Framework DD texels must be fetched only while the override is off and a preview needs them",
+            f"{family}: texel 4 must also be fetched under the override for a Global sampling tier; texel 5 only for the override-off preview",
         )
         ck(
             compact(composite).count("EFX_DebugOutputCached(") == 2

@@ -441,14 +441,22 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     const bool ddApply = EFX_Clarity_OverrideDD && EFX_Clarity_Strength > 0.0 && opacity > 0.0
                      && (debugMode < 6 || debugMode > 8);
     const bool ddNeeded = ddPreview || ddApply;
-    // The Framework DD texels are consumed only while the override is off (the
-    // kernel resolves local values under the override); an explicit branch
-    // skips the fetches otherwise.
+    // The Framework DD texels: every texel-5 field resolves from the local
+    // controls while the override is on, but texel 4.w carries the shared
+    // sampling-quality tier that a local Global sampling selection follows
+    // through the kernel's two-hop resolution - so texel 4 is also fetched
+    // while the override runs with Sampling at Global. Texel 5 is read only
+    // by the override-off diagnostic preview of the framework stage.
+    const bool ddLocalGlobalSampling = EFX_Clarity_OverrideDD
+        && clamp(EFX_Clarity_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
     float4 EFX_FW4 = 0.0.xxxx;
     float4 EFX_FW5 = 0.0.xxxx;
-    [branch] if (ddNeeded && !EFX_Clarity_OverrideDD)
+    [branch] if (ddNeeded && (!EFX_Clarity_OverrideDD || ddLocalGlobalSampling))
     {
         EFX_FW4 = EFX_Kernel_Texel(4);
+    }
+    [branch] if (ddNeeded && !EFX_Clarity_OverrideDD)
+    {
         EFX_FW5 = EFX_Kernel_Texel(5);
     }
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Clarity_OverrideDD, EFX_Clarity_DebandMode, EFX_Clarity_DebandStrength, EFX_Clarity_DebandThreshold, EFX_Clarity_DebandSampling, EFX_Clarity_DitherMode, EFX_Clarity_DitherStrength, EFX_Clarity_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);

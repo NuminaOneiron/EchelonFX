@@ -129,9 +129,11 @@ uniform float EFX_LC_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Balances fine texture against broader tonal structure.\n"
         "Each implementation applies the control to its own detail\n"
-        "or analysis range. At the Performance tier Local Contrast\n"
-        "runs its analysis on the axial taps only, so it has no\n"
-        "Detail response there.\n"
+        "or analysis range. The guided Local Contrast mode runs\n"
+        "an axial-only analysis at Performance and has no Detail\n"
+        "response there; the other modes keep their own\n"
+        "(clamp-margin, noise-gate, Kuwahara, block-range,\n"
+        "fusion-prior) response.\n"
         "";
 > = 0.5;
 
@@ -505,14 +507,22 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const bool ddApply = EFX_LC_OverrideDD && EFX_LC_Strength > 0.0 && opacity > 0.0
                      && debugMode != 6;
     const bool ddNeeded = ddPreview || ddApply;
-    // The Framework DD texels are consumed only while the override is off (the
-    // kernel resolves local values under the override); an explicit branch
-    // skips the fetches otherwise.
+    // The Framework DD texels: every texel-5 field resolves from the local
+    // controls while the override is on, but texel 4.w carries the shared
+    // sampling-quality tier that a local Global sampling selection follows
+    // through the kernel's two-hop resolution - so texel 4 is also fetched
+    // while the override runs with Sampling at Global. Texel 5 is read only
+    // by the override-off diagnostic preview of the framework stage.
+    const bool ddLocalGlobalSampling = EFX_LC_OverrideDD
+        && clamp(EFX_LC_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
     float4 EFX_FW4 = 0.0.xxxx;
     float4 EFX_FW5 = 0.0.xxxx;
-    [branch] if (ddNeeded && !EFX_LC_OverrideDD)
+    [branch] if (ddNeeded && (!EFX_LC_OverrideDD || ddLocalGlobalSampling))
     {
         EFX_FW4 = EFX_Kernel_Texel(4);
+    }
+    [branch] if (ddNeeded && !EFX_LC_OverrideDD)
+    {
         EFX_FW5 = EFX_Kernel_Texel(5);
     }
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_LC_OverrideDD, EFX_LC_DebandMode, EFX_LC_DebandStrength, EFX_LC_DebandThreshold, EFX_LC_DebandSampling, EFX_LC_DitherMode, EFX_LC_DitherStrength, EFX_LC_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
@@ -982,8 +992,8 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     if (debugMode != 6)
         {
 
-            // here: the Strength-0/debug-6 bypass above already returned, and
-            // view 6 never reaches the DD stage.)
+            // The Strength-0 and view-6 paths returned above, so view 6 never
+            // reaches this stage.
             if (EFX_LC_OverrideDD)
             {
                 // Override Debanding & Dithering ON: the shared stage is restricted to
