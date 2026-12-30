@@ -40,7 +40,7 @@ Contrast and Sharpening.
 // never reverse or collide (degenerate thresholds are normalized the same
 // way the shared depth band mask normalizes its bounds). Consumers bind
 // their own threshold uniforms through this shared core (Local Contrast's
-// pair Sharpening's opt-in one opt-in pair).
+// threshold pair; Sharpening's opt-in pair, disabled by default).
 float EFX_ToneGate(float luma, float highlightThreshold, float shadowThreshold)
 {
     float hiGate = (highlightThreshold >= 1.0)

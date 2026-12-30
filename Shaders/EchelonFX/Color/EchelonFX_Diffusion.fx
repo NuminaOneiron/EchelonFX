@@ -543,8 +543,13 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // effect-specific early returns or the shared DD previews. The fetch runs
     // only while a diagnostic view is selected (the composite path pays
     // nothing); with the framework inactive the guard is inert.
-    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
-        debugMode = 0;
+    float4 fw9 = float4(1.0, 0.0, 0.5, 0.0);
+    [branch] if (debugMode >= 2 && EFX_FWActive)
+    {
+        fw9 = EFX_Kernel_Texel(9);
+        if (fw9.w > 0.5)
+            debugMode = 0;
+    }
     // DD texels 4/5 are fetched only when a local override or an on-demand
     // shared diagnostic consumes them. Local grain always uses this effect's
     // own controls when enabled; when disabled, Framework has already applied
@@ -587,9 +592,9 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
         // Framework diagnostic preview when the local override is disabled.
         if (!EFX_Diffusion_OverrideDD && debugMode >= 9 && debugMode <= 11)
             finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
-        return EFX_DebugOutput(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
-                               depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
+        return EFX_DebugOutputCached(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+                                     depthState.layer, depthState.nearBound, depthState.farBound,
+                                     depthState.cull, depthState.usable, fw9);
     }
 
     // The composite depth gate fetches depth once. No per-tap depth
@@ -898,9 +903,9 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
                        : float3(0.55, 1.00, 0.75);
         return float4(uv.y > 0.92 ? idColor : saturate(diffusion * 0.4), 1.0);
     }
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
-                           depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+                                 depthState.layer, depthState.nearBound, depthState.farBound,
+                                 depthState.cull, depthState.usable, fw9);
 }
 
 technique EchelonFX_Diffusion <

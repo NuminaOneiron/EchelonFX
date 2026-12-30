@@ -494,9 +494,11 @@ uniform int EFX_AL_FlareShaftsHeader < ui_type = "radio"; ui_category = "Lens Fl
         "below configure flare shafts."; > = 0;
 
 uniform bool EFX_AL_UseFlareShafts < ui_category = "Lens Flare"; ui_label = "Enable Flare Shafts"; ui_tooltip =
-        "Master switch for shafts and shaft highlights. Off skips\n"
-        "their sampling and compositing; the other flare types\n"
-        "remain independent."; > = true;
+        "Master switch for shafts and shaft highlights. Requires an\n"
+        "active Ghost or Chapman flare field (the shafts ride that\n"
+        "flare's tracked light; the anamorphic streak has its own\n"
+        "diffraction system). Off skips their sampling and\n"
+        "compositing; the other flare types remain independent."; > = true;
 
 uniform float EFX_AL_LightShaftIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "The shaft screen-blend strength between the scene image\n"
@@ -1573,7 +1575,8 @@ float EFX_AL_HaloPattern(float2 uv, int geometry, int rays, float rotation)
     return result;
 }
 
-// One 4x4 atlas cell fetch (cells 480x270). The half-texel inset keeps
+// One 4x4 atlas cell fetch (cells 480x270). The 2-atlas-texel inset
+// (0.5/480 of a cell that spans 0.25 of the atlas = 0.5/1920 * 2) keeps
 // linear filtering from bleeding across the cell boundary. Sampled .rgb only.
 float3 EFX_AL_SpriteCell(float2 uv, int cell)
 {
@@ -3760,13 +3763,23 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     if (screenshotStateNeeded && fw9.w > 0.5)
         debugMode = 0;
     // Resolve the DD state before the master-off early return so diagnostic
-    // routing stays consistent. Framework texels are read only for a global
-    // diagnostic preview; local Override DD uses its uniforms, and normal
-    // output inherits the Framework's earlier full-screen processing.
-    const bool ddNeeded = !EFX_AL_OverrideDD && EFX_FWActive
-                       && (debugMode >= 11 && debugMode <= 13);
+    // routing stays consistent. Framework texel 4 feeds the global diagnostic
+    // preview and the local override's Global sampling entry (see below);
+    // normal output inherits the Framework's earlier full-screen processing.
+    // Texel 4 is needed for the override-off shared preview AND under the
+    // override while the local Sampling Quality is Global (the resolver's
+    // two-hop reads the framework's sampling tier from texel 4.w in that
+    // combination, so zeroing it would silently demote the local Global
+    // entry to the Performance tier). Texel 5 is never consumed under the
+    // override (every texel-5 field routes to the local controls).
+    const bool ddLocalGlobalSampling = EFX_AL_OverrideDD && EFX_FWActive
+        && clamp(EFX_AL_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
+    const bool ddNeeded = EFX_FWActive
+        && ((!EFX_AL_OverrideDD && (debugMode >= 11 && debugMode <= 13))
+            || ddLocalGlobalSampling);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW5 = (ddNeeded && !EFX_AL_OverrideDD)
+                   ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_AL_OverrideDD, EFX_AL_DebandMode, EFX_AL_DebandStrength, EFX_AL_DebandThreshold, EFX_AL_DebandSampling, EFX_AL_DitherMode, EFX_AL_DitherStrength, EFX_AL_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Master-Enable fast path: when Enable is off, every lens layer gate
     // (dirt, vignette, flare, shafts and sprite CA) is disabled. The presence

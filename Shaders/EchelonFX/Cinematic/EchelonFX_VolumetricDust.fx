@@ -291,6 +291,20 @@ uniform float EFX_Dust_Haze_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "produce a brighter, more luminous haze; 0 = the haze is\n"
         "dark (only extinction, no glow).\n"
         ""; > = 0.0;
+uniform float EFX_Dust_MultiScatter < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Dust Haze"; ui_label = "Multi-Scatter Energy"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_tooltip =
+        "Returns the energy higher-order scattering adds in dense\n"
+        "media (the production multi-scatter octave compensation):\n"
+        "thick haze and dense mote clouds stay bright and\n"
+        "translucent instead of going dark and muddy as optical\n"
+        "depth grows. Scales each element's scattering radiance\n"
+        "by a tapered aggregate of higher-order scattering built\n"
+        "from its own resolved optical depth - no extra samples.\n"
+        "Applies to both the haze and the mote elements.\n"
+        "0 (the default) keeps the single-scattering result exactly.\n"
+        "";
+> = 0.0;
 
 uniform float EFX_Dust_Haze_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The scene luminance threshold that illuminates the haze:\n"
@@ -1562,13 +1576,24 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const int   debugMode = EFX_Kernel_Debug(EFX_Dust_Debug, EFX_FWActive, (int)EFX_FW2.a);
     debugModeOut = debugMode;
 
-    // Framework DD controls are read only for a global diagnostic preview.
-    // A local override resolves directly from its uniforms; normal output
-    // already inherits the Framework's full-screen DebandDither pass.
-    const bool ddNeeded = !EFX_Dust_OverrideDD && EFX_FWActive
-                       && (debugMode >= 12 && debugMode <= 14);
+    // Framework DD controls: texel 4 feeds the shared diagnostic preview and
+    // the local override's Global sampling entry (see below); texel 5 feeds
+    // the override-off preview only. Normal output already inherits the
+    // Framework's full-screen DebandDither pass.
+    // Texel 4 is needed for the override-off shared preview AND under the
+    // override while the local Sampling Quality is Global (the resolver's
+    // two-hop reads the framework's sampling tier from texel 4.w in that
+    // combination, so zeroing it would silently demote the local Global
+    // entry to the Performance tier). Texel 5 is never consumed under the
+    // override (every texel-5 field routes to the local controls).
+    const bool ddLocalGlobalSampling = EFX_Dust_OverrideDD && EFX_FWActive
+        && clamp(EFX_Dust_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
+    const bool ddNeeded = EFX_FWActive
+        && ((!EFX_Dust_OverrideDD && (debugMode >= 12 && debugMode <= 14))
+            || ddLocalGlobalSampling);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW5 = (ddNeeded && !EFX_Dust_OverrideDD)
+                   ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     // Only the local grain override is consumed by this effect. Framework-
     // global grain is applied by the Framework pass, so leave the unused
     // global grain control inputs neutral rather than reading extra texels.
@@ -2389,9 +2414,31 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const float hazeAmount = EFX_VCore_OpacityFromTransmittance(hazeTransmittance);
     const float moteAmount = EFX_VCore_OpacityFromTransmittance(moteTransmittance);
 
-    // Per-element scattering contributions (radiance * visibility).
-    const float3 hazeScatter = max(hazeRadiance * hazeVisibility, 0.0.xxx);
-    const float3 moteScatter = max(moteRadiance * moteVisibility, 0.0.xxx);
+    // Per-element scattering contributions (radiance * visibility), with the
+    // opt-in multi-scatter energy compensation: each element's radiance is
+    // scaled by the tapered higher-order aggregate E(tau) of its own
+    // resolved optical depth (tau = -ln(transmittance)), the same octave
+    // form Volumetric Fog applies - thick haze and dense mote clouds stay
+    // bright and translucent instead of going dark and muddy. Extinction is
+    // untouched; 0 keeps E = 1 exactly.
+    float multiScatterGainHaze = 1.0;
+    float multiScatterGainMote = 1.0;
+    [branch] if (EFX_Dust_MultiScatter > 0.0)
+    {
+        const float amount = saturate(EFX_Dust_MultiScatter);
+        const float tauHaze = -log2(max(hazeTransmittance, 1.0e-4)) * 0.6931471805599453;
+        const float tauMote = -log2(max(moteTransmittance, 1.0e-4)) * 0.6931471805599453;
+        const float octaveH1 = 1.0 - exp2(-tauHaze * 0.5 * 1.4426950408889634);
+        const float octaveH2 = 1.0 - exp2(-tauHaze * 0.25 * 1.4426950408889634);
+        const float octaveH3 = 1.0 - exp2(-tauHaze * (1.0 / 6.0) * 1.4426950408889634);
+        multiScatterGainHaze = 1.0 + amount * (0.30 * octaveH1 + 0.12 * octaveH2 + 0.05 * octaveH3);
+        const float octaveM1 = 1.0 - exp2(-tauMote * 0.5 * 1.4426950408889634);
+        const float octaveM2 = 1.0 - exp2(-tauMote * 0.25 * 1.4426950408889634);
+        const float octaveM3 = 1.0 - exp2(-tauMote * (1.0 / 6.0) * 1.4426950408889634);
+        multiScatterGainMote = 1.0 + amount * (0.30 * octaveM1 + 0.12 * octaveM2 + 0.05 * octaveM3);
+    }
+    const float3 hazeScatter = max(hazeRadiance * hazeVisibility * multiScatterGainHaze, 0.0.xxx);
+    const float3 moteScatter = max(moteRadiance * moteVisibility * multiScatterGainMote, 0.0.xxx);
     // Combined dust result: the haze and mote radiances are added
     // additively to the scene (each element's own palette tints its own
     // radiance; the elements stay distinct through their structure). The

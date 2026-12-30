@@ -202,17 +202,33 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const int blendMode = 0; // Normal
     const float opacity = 1.0;
     const int quality = EFX_Kernel_Quality(EFX_DN_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
-    const int debugMode = EFX_Kernel_Debug(EFX_DN_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    int debugMode = EFX_Kernel_Debug(EFX_DN_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    // Screenshot guard (the shared EFX_DebugOutput contract applied to this
+    // effect's own early-return diagnostic paths and the shared DD previews
+    // below): while ReShade captures a screenshot, every diagnostic view (2
+    // and above) collapses to Normal for this frame, so no diagnostic can
+    // leak into a screenshot. The capture state is fetched once and handed
+    // to the final debug compositor (the cached form skips the wrapper's
+    // second fetch); with the framework inactive the guard is inert.
+    float4 fw9 = float4(1.0, 0.0, 0.5, 0.0);
+    [branch] if (debugMode >= 2 && EFX_FWActive)
+    {
+        fw9 = EFX_Kernel_Texel(9);
+        if (fw9.w > 0.5)
+            debugMode = 0;
+    }
     // Debanding & Dithering resolution through the shared kernel contract
-    // Pooled Debanding & Dithering control-texel fetches: texels 4/5 are
-    // consumed only while Override DD is enabled or a shared DD diagnostic
-    // view is selected, so their fetches fold into that condition
-    // (bit-identical: the state the skipped fetches would resolve is never
-    // consumed - the composite path applies no local DD while the override
-    // is off).
+    // Pooled Debanding & Dithering control-texel fetches: texel 4 is
+    // consumed while Override DD is enabled (its Global sampling entry
+    // resolves through the framework tier in texel 4.w) or a shared DD
+    // diagnostic view is selected. Texel 5 is consumed only by the
+    // override-off preview (every texel-5 field routes to the local
+    // controls under the override), so its fetch folds into that condition
+    // (bit-identical: the state the skipped fetch would resolve is never
+    // consumed).
     const bool ddNeeded = EFX_DN_OverrideDD || (debugMode >= 7 && debugMode <= 9);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW5 = (ddNeeded && !EFX_DN_OverrideDD) ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_DN_OverrideDD, EFX_DN_DebandMode, EFX_DN_DebandStrength, EFX_DN_DebandThreshold, EFX_DN_DebandSampling, EFX_DN_DitherMode, EFX_DN_DitherStrength, EFX_DN_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     float dilation = (quality == 0) ? 1.0 : ((quality == 1) ? 1.25 : ((quality == 2) ? 2.0 : 3.0));
     // A zero-strength resolve is the identity, so neighbor color/depth
@@ -507,9 +523,9 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // the response - view 6 is the only consumer and keeps the analysis
     // fetches alive through the predicate.)
     float3 diagnosticOut = (debugMode == 6) ? diagnostic : 0.0.xxx;
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, diagnosticOut, uv, EFX_FWActive,
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, diagnosticOut, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+                           depthState.cull, depthState.usable, fw9);
 }
 
 technique EchelonFX_SpatialDenoiser <

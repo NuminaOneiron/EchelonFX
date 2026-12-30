@@ -244,6 +244,20 @@ uniform float EFX_TAA_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motio
         "removes the history entirely), so fast pans do not smear\n"
         "into trails while slow motion keeps the full history\n"
         "weight. 0 disables it."; > = 0.0;
+uniform bool EFX_TAA_VelocityReject < ui_category = "Motion Vectors"; ui_label = "Velocity Rejection"; ui_tooltip =
+        "Rejects history whose motion vector at the reprojected\n"
+        "position disagrees with the current pixel's own vector\n"
+        "(parallax-aware rejection): a fast-moving silhouette can\n"
+        "pass the color and depth checks with a same-colored\n"
+        "surface moving at a different speed, and this rejects\n"
+        "exactly those ghosts. Needs valid published motion.\n"
+        ""; > = false;
+uniform float EFX_TAA_VelocityRejectThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Velocity Rejection Threshold"; ui_min = 0.25; ui_max = 8.0; ui_step = 0.25; ui_tooltip =
+        "Motion-vector disagreement, in pixels per frame, at which\n"
+        "the history is fully rejected. Below it the history weight\n"
+        "fades proportionally. Only active while Velocity Rejection\n"
+        "is enabled.\n"
+        ""; > = 2.0;
 uniform bool EFX_TAA_DisocclusionRescue < ui_category = "Motion Vectors"; ui_label = "Disocclusion Rescue"; ui_tooltip =
         "Pixels with an invalid published vector (typically just\n"
         "revealed as an occluder moves away) borrow the valid\n"
@@ -670,6 +684,25 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // the base history weighting unchanged.
     if (EFX_TAA_MotionDecay > 0.0)
         historyWeight *= 1.0 - saturate(EFX_Motion_VelocityPixels(motion) / EFX_RT_TEMPORAL_MOTION_PIXELS) * EFX_TAA_MotionDecay;
+    // Opt-in velocity-dilated history rejection (parallax-aware): the motion
+    // field at the REPROJECTED position must agree with the current pixel's
+    // own vector - a same-colored surface moving at a different speed is not
+    // the same surface, and exactly those fast-silhouette ghosts slip past
+    // the color/depth checks. One extra motion-field fetch, only while the
+    // toggle is on and the history is otherwise accepted; an invalid vector
+    // at the reprojected position leaves the weight untouched (the
+    // disocclusion rescue and color/depth checks own that case).
+    [branch] if (EFX_TAA_VelocityReject && historyWeight > 0.0)
+    {
+        float4 previousMotion = EFX_Motion_Sample(previousUV);
+        if (EFX_Motion_IsValid(previousMotion))
+        {
+            float2 deltaPixels = (motion.rg - previousMotion.rg)
+                               * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+            historyWeight *= 1.0 - saturate(length(deltaPixels)
+                                            / max(EFX_TAA_VelocityRejectThreshold, 0.25));
+        }
+    }
     // Inverse-luminance history weighting (opt-in, the
     // temporal-supersampling lineage). Applied last so it
     // modulates the final history contribution: a stale bright history pixel
@@ -808,7 +841,10 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // is off).
     const bool ddNeeded = EFX_TAA_OverrideDD || (debugMode >= 12 && debugMode <= 14);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    // Texel 5 is consumed only by the override-off preview (every texel-5
+    // field routes to the local controls under the override), so its fetch
+    // folds into that condition.
+    float4 EFX_FW5 = (ddNeeded && !EFX_TAA_OverrideDD) ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_TAA_OverrideDD, EFX_TAA_DebandMode, EFX_TAA_DebandStrength, EFX_TAA_DebandThreshold, EFX_TAA_DebandSampling, EFX_TAA_DitherMode, EFX_TAA_DitherStrength, EFX_TAA_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Views 6-11 are the effect-specific returns below (the raw layer is
     // their passthrough base); the shared DD views 12-14 fall through to the

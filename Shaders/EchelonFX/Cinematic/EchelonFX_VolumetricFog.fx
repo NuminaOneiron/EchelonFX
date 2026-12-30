@@ -240,6 +240,27 @@ uniform float EFX_Fog_FogHeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumet
         "opacity is masked; density, depth and camera\n"
         "projection remain unchanged.\n"
         ""; > = 0.0;
+uniform float EFX_Fog_HeightFalloff < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Volumetric Fog"; ui_label = "Height Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01;
+    ui_tooltip =
+        "World-anchored height gradient: the fog decays\n"
+        "exponentially above the camera-relative Height\n"
+        "Offset, so the fog band stays anchored to the world\n"
+        "horizon when the camera pitches (unlike Fog Height,\n"
+        "the display-fixed opacity mask). One slider unit\n"
+        "halves the fog per 0.5 camera-relative height units.\n"
+        "0 (the default) disables the gradient entirely.\n"
+        "";
+> = 0.0;
+uniform float EFX_Fog_HeightOffset < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Volumetric Fog"; ui_label = "Height Offset"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01;
+    ui_tooltip =
+        "Camera-relative view-space height the Height Falloff\n"
+        "gradient starts from: positive values lift the fog\n"
+        "band above the camera, negative values keep fog below\n"
+        "it. Only active while Height Falloff is above 0.\n"
+        "";
+> = 0.0;
 
 uniform float EFX_Fog_FogCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Curve"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Shape of the extinction response. 1 = linear. Above 1\n"
@@ -294,6 +315,18 @@ uniform float EFX_Fog_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volume
         "Intensity above 0 or both Glow Gain and Visibility above\n"
         "0.\n"
         ""; > = 0.0;
+uniform float EFX_Fog_MultiScatter < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Volumetric Fog"; ui_label = "Multi-Scatter Energy"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_tooltip =
+        "Returns the energy higher-order scattering adds in dense\n"
+        "media (the production multi-scatter octave compensation):\n"
+        "thick fog stays bright and translucent instead of going\n"
+        "dark and muddy as optical depth grows. Scales the fog\n"
+        "light by a tapered aggregate of higher-order scattering\n"
+        "built from the resolved optical depth - no extra samples.\n"
+        "0 (the default) keeps the single-scattering result exactly.\n"
+        "";
+> = 0.0;
 uniform float EFX_Fog_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The scene-luminance threshold used by the base fog-light\n"
         "response. Scene pixels brighter than this threshold\n"
@@ -772,8 +805,8 @@ uniform float EFX_Fog_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "Frame budget (milliseconds) at which the frame-time guard\n"
         "starts reducing the Scattered Fog sample count and the Ray\n"
         "Tracing path-march budgets; requires the Frame-Time Guard\n"
-        "or Hybrid Adaptive policy (through the override, or the\n"
-        "selecting this effect).\n"
+        "or Hybrid Adaptive policy override, or the framework's\n"
+        "policy selecting this effect).\n"
         ""; > = 16.7;
 uniform float EFX_Fog_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Lower bound on the Scattered Fog and Ray Tracing\n"
@@ -933,13 +966,24 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     const float opacity = EFX_Kernel_PickF(EFX_Fog_OverrideBlend, EFX_Fog_Opacity, EFX_FWActive, EFX_FW2.y, EFX_KERNEL_OPACITY);
     const int quality = EFX_Kernel_Quality(EFX_Fog_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     const int debugMode = EFX_Kernel_Debug(EFX_Fog_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    // Framework DD controls are loaded only for the shared diagnostic
-    // preview. The local override resolves from its own uniforms; normal
-    // output inherits the Framework's earlier full-screen DD pass.
-    const bool ddNeeded = !EFX_Fog_OverrideDD && EFX_FWActive
-                       && (debugMode >= 10 && debugMode <= 12);
+    // Framework DD controls: texel 4 feeds the shared diagnostic preview and
+    // the local override's Global sampling entry (see below); texel 5 feeds
+    // the override-off preview only. Normal output inherits the Framework's
+    // earlier full-screen DD pass.
+    // Texel 4 is needed for the override-off shared preview AND under the
+    // override while the local Sampling Quality is Global (the resolver's
+    // two-hop reads the framework's sampling tier from texel 4.w in that
+    // combination, so zeroing it would silently demote the local Global
+    // entry to the Performance tier). Texel 5 is never consumed under the
+    // override (every texel-5 field routes to the local controls).
+    const bool ddLocalGlobalSampling = EFX_Fog_OverrideDD && EFX_FWActive
+        && clamp(EFX_Fog_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
+    const bool ddNeeded = EFX_FWActive
+        && ((!EFX_Fog_OverrideDD && (debugMode >= 10 && debugMode <= 12))
+            || ddLocalGlobalSampling);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW5 = (ddNeeded && !EFX_Fog_OverrideDD)
+                   ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     // Adaptive Sampling policy uses the same enum mapping locally and in the
     // Framework. Inherited mode resolves the global master switch and policy;
     // local override selects the effect's policy directly.
@@ -1339,6 +1383,20 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
             saturate(fogHeight * (1.0 + fogHeightBoundaryOffset)), EFX_EPSILON);
         fogHeightMask = smoothstep(0.0, fadeEnd, saturate(uv.y));
     }
+
+    // Opt-in world-anchored height falloff: unlike the display-fixed mask
+    // above, the exponential gradient keys on the pixel's view-space height
+    // (reconstructed from the positioning block's tanV and the fog depth
+    // already held), so the fog band stays anchored to the world horizon
+    // when the camera pitches. One falloff unit halves the fog per 0.5
+    // camera-relative height units above the offset; 0 is an exact bypass.
+    float fogHeightFalloffMask = 1.0;
+    [flatten] if (EFX_Fog_HeightFalloff > 0.0)
+    {
+        const float viewHeight = (1.0 - 2.0 * uv.y) * tanV * fogDepth;
+        const float aboveOffset = max(viewHeight - EFX_Fog_HeightOffset, 0.0);
+        fogHeightFalloffMask = exp2(-max(EFX_Fog_HeightFalloff, 0.0) * aboveOffset * 2.0);
+    }
  
 
     if (EFX_Fog_Implementation == 1)
@@ -1476,10 +1534,29 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // neutral 1.0 factor, bit-identical.
     fogAmount = saturate(fogAmount * EFX_VCore_SceneLumaAdapt(EFX_VCore_ToneMappedLuma(lumaC),
                                                                EFX_Fog_SceneLuminanceAdaptation));
-    // Apply Fog Height to the resolved opacity shared by all density models.
-    // Later lighting and compositing consume this masked value; density,
-    // depth, reconstructed positions and camera projection stay unchanged.
-    fogAmount *= fogHeightMask;
+    // Opt-in multi-scatter energy (the production multi-scatter octave
+    // compensation): single-scattering in-scatter falls behind extinction as
+    // optical depth grows, so dense fog goes dark and muddy. The tapered
+    // aggregate of three higher-order octaves E(tau) = 1 + sum a_n (1 -
+    // 2^(-b_n tau)) restores that energy to the fog light (extinction
+    // untouched); tau derives from the resolved model extinction (the
+    // height mask below is an artistic opacity mask, not physical
+    // extinction, so the gain resolves before it). 0 keeps E = 1 exactly.
+    float multiScatterGain = 1.0;
+    [branch] if (EFX_Fog_MultiScatter > 0.0 && fogAmount > 0.0)
+    {
+        const float opticalDepth = -log2(max(1.0 - fogAmount, 1.0e-4)) * 0.6931471805599453;
+        const float octave1 = 1.0 - exp2(-opticalDepth * 0.5 * 1.4426950408889634);
+        const float octave2 = 1.0 - exp2(-opticalDepth * 0.25 * 1.4426950408889634);
+        const float octave3 = 1.0 - exp2(-opticalDepth * (1.0 / 6.0) * 1.4426950408889634);
+        multiScatterGain = 1.0 + saturate(EFX_Fog_MultiScatter)
+                         * (0.30 * octave1 + 0.12 * octave2 + 0.05 * octave3);
+    }
+    // Apply Fog Height and the optional world-anchored height falloff to the
+    // resolved opacity shared by all density models. Later lighting and
+    // compositing consume this masked value; density, depth, reconstructed
+    // positions and camera projection stay unchanged.
+    fogAmount *= fogHeightMask * fogHeightFalloffMask;
 
     // -------------------------------------------------------------------------
     // Ray Tracing layer the screen-space path-traced fog light.
@@ -1701,6 +1778,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     }
 
     float3 fogColor = EFX_Fog_ResolveColor(uv, src.rgb);
+    fogColor *= multiScatterGain;
     // Ambient environmental coloration (the centralized shared source): a
     // bounded wide-radius ambient estimate — the shared
     // EFX_VCore_AmbientColorLayered core (an 8-tap coarse ring at 0.3 x

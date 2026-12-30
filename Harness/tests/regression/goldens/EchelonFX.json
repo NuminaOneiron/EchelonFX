@@ -54,6 +54,7 @@
     "EFX_AA_Debug",
     "EFX_AA_DepthAvailable",
     "EFX_AA_DepthAware",
+    "EFX_AA_DiagonalRefinement",
     "EFX_AA_DitherMode",
     "EFX_AA_DitherStrength",
     "EFX_AA_EdgeResponseFloor",
@@ -255,6 +256,7 @@
     "EFX_AL_VignetteSoftness",
     "EFX_AL_VignetteStrength",
     "EFX_AO_AdaptiveFeedback",
+    "EFX_AO_AlbedoBounce",
     "EFX_AO_Bias",
     "EFX_AO_Blend",
     "EFX_AO_CameraProjectionHeader",
@@ -398,6 +400,7 @@
     "EFX_Bloom_HighlightTint",
     "EFX_Bloom_Implementation",
     "EFX_Bloom_Intensity",
+    "EFX_Bloom_KarisAverage",
     "EFX_Bloom_Knee",
     "EFX_Bloom_MaxBrightness",
     "EFX_Bloom_Opacity",
@@ -428,6 +431,7 @@
     "EFX_Clarity_DepthFar",
     "EFX_Clarity_DepthLayer",
     "EFX_Clarity_DepthNear",
+    "EFX_Clarity_DetailSigmoid",
     "EFX_Clarity_DitherMode",
     "EFX_Clarity_DitherStrength",
     "EFX_Clarity_EdgeProtection",
@@ -517,6 +521,7 @@
     "EFX_ColorTone_LUTDomain",
     "EFX_ColorTone_LUTInterpolation",
     "EFX_ColorTone_LUTProfile",
+    "EFX_ColorTone_LUTReferenceWhite",
     "EFX_ColorTone_LUTSource",
     "EFX_ColorTone_LUTStrength",
     "EFX_ColorTone_LabA",
@@ -830,6 +835,7 @@
     "EFX_Dust_Mote_WindSpeed",
     "EFX_Dust_Mote_WindStrength",
     "EFX_Dust_Mote_WindTurbulence",
+    "EFX_Dust_MultiScatter",
     "EFX_Dust_Opacity",
     "EFX_Dust_OutputBitDepth",
     "EFX_Dust_OverrideAS",
@@ -908,6 +914,8 @@
     "EFX_Fog_GrainHighlightReach",
     "EFX_Fog_GrainShadowReach",
     "EFX_Fog_GrainSize",
+    "EFX_Fog_HeightFalloff",
+    "EFX_Fog_HeightOffset",
     "EFX_Fog_Humidity",
     "EFX_Fog_Implementation",
     "EFX_Fog_LightPulseHeader",
@@ -916,6 +924,7 @@
     "EFX_Fog_LightingCurve",
     "EFX_Fog_LightingHeader",
     "EFX_Fog_MinimumBudgetRatio",
+    "EFX_Fog_MultiScatter",
     "EFX_Fog_Opacity",
     "EFX_Fog_OrganicBoundariesHeader",
     "EFX_Fog_OutputBitDepth",
@@ -1398,6 +1407,7 @@
     "EFX_Sharp_GrainHighlightReach",
     "EFX_Sharp_GrainShadowReach",
     "EFX_Sharp_GrainSize",
+    "EFX_Sharp_HaloCancellation",
     "EFX_Sharp_HighlightThreshold",
     "EFX_Sharp_Implementation",
     "EFX_Sharp_Intensity",
@@ -1452,6 +1462,8 @@
     "EFX_TAA_ShimmerReduction",
     "EFX_TAA_UseDepth",
     "EFX_TAA_VarianceClamp",
+    "EFX_TAA_VelocityReject",
+    "EFX_TAA_VelocityRejectThreshold",
     "EFX_TAA_YCoCgResolveClamp",
     "EFX_USRR_FrameTimeMs",
     "EFX_VL_AtmosphericPerspective",
@@ -1774,6 +1786,10 @@
     {
       "n": "EFX_AA_DepthAware",
       "d": "true"
+    },
+    {
+      "n": "EFX_AA_DiagonalRefinement",
+      "d": "false"
     },
     {
       "n": "EFX_AA_DitherMode",
@@ -2795,6 +2811,10 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_AO_AlbedoBounce",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_AO_Bias",
       "d": "0.003"
     },
@@ -3514,7 +3534,7 @@
         "Signed Contribution",
         "Depth Buffer",
         "Extracted Highlights",
-        "Wide Bloom Scale",
+        "Bloom Buffer (Wide Scale)",
         "Implementation Identifier",
         "Banding Detection",
         "Debanding Contribution",
@@ -3651,6 +3671,10 @@
     {
       "n": "EFX_Bloom_Intensity",
       "d": "1.05"
+    },
+    {
+      "n": "EFX_Bloom_KarisAverage",
+      "d": "false"
     },
     {
       "n": "EFX_Bloom_Knee",
@@ -3843,6 +3867,10 @@
     },
     {
       "n": "EFX_Clarity_DepthNear",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Clarity_DetailSigmoid",
       "d": "0.0"
     },
     {
@@ -4389,6 +4417,10 @@
       "i": [
         "EFX_CATALOG_LUT_ITEMS"
       ]
+    },
+    {
+      "n": "EFX_ColorTone_LUTReferenceWhite",
+      "d": "1.0"
     },
     {
       "n": "EFX_ColorTone_LUTSource",
@@ -6072,6 +6104,10 @@
       "d": "0.35"
     },
     {
+      "n": "EFX_Dust_MultiScatter",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_Dust_Opacity",
       "d": "1.0"
     },
@@ -6522,6 +6558,14 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_Fog_HeightFalloff",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Fog_HeightOffset",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_Fog_Humidity",
       "d": "0.0"
     },
@@ -6563,6 +6607,10 @@
     {
       "n": "EFX_Fog_MinimumBudgetRatio",
       "d": "0.5"
+    },
+    {
+      "n": "EFX_Fog_MultiScatter",
+      "d": "0.0"
     },
     {
       "n": "EFX_Fog_Opacity",
@@ -9344,6 +9392,10 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_Sharp_HaloCancellation",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_Sharp_HighlightThreshold",
       "d": "1.0"
     },
@@ -9645,6 +9697,14 @@
     {
       "n": "EFX_TAA_VarianceClamp",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_TAA_VelocityReject",
+      "d": "false"
+    },
+    {
+      "n": "EFX_TAA_VelocityRejectThreshold",
+      "d": "2.0"
     },
     {
       "n": "EFX_TAA_YCoCgResolveClamp",
@@ -11123,7 +11183,7 @@
   "metrics": {
     "totalPasses": 155,
     "totalSamplesPerPixel": 1283,
-    "estimatedAluWeight": 21677,
+    "estimatedAluWeight": 21754,
     "maxTechniqueSamplesPerPixel": 344
   }
 }

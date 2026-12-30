@@ -219,6 +219,18 @@ uniform float EFX_Sharp_AntiHaloing < __UNIFORM_SLIDER_FLOAT1
         "bounded by construction).\n"
         "";
 > = 0.5;
+uniform float EFX_Sharp_HaloCancellation < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Sharpening"; ui_label = "Halo Cancellation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Cancels the halo skirt of the sharpening residual with a\n"
+        "coarse negative lobe built from the wide band mean the\n"
+        "analysis already gathers (no extra samples). The window\n"
+        "restricts the cancellation to weak residuals - where\n"
+        "halos live - so strong edge response passes untouched.\n"
+        "0 is off. Needs Quality or Ultra; RCAS ignores it (its\n"
+        "lobe is solved bounded).\n"
+        "";
+> = 0.0;
 uniform float EFX_Sharp_DepthEdgeMask < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Depth-Edge Mask"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Depth-gradient silhouette mask: suppresses sharpening at\n"
         "depth discontinuities (object silhouette edges) to prevent\n"
@@ -1067,6 +1079,20 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         // surrounding detail energy.
         float haloLimit = lerp(0.25, 0.02, EFX_Sharp_AntiHaloing) * (0.25 + localContrast);
         residual *= saturate(haloLimit / (abs(residual) + 1.0e-4));
+
+        // Opt-in halo cancellation: subtracts a coarse negative lobe from the
+        // residual, built from the ring-2/3 dilated band mean the Quality and
+        // Ultra gathers already hold in registers (zero extra fetches). The
+        // saturate(1 - |residual|/tau) window restricts the cancellation to
+        // weak residuals - the halo skirt deposited around edges - so strong
+        // edge acutance passes untouched. 0 (the default) is an exact no-op;
+        // below Quality the dilated band does not exist, so the control is
+        // documented and gated to Quality and Ultra only.
+        if (EFX_Sharp_HaloCancellation > 0.0 && quality >= 2)
+        {
+            const float3 cancelWindow = saturate(1.0 - abs(residual) / 0.25);
+            residual -= EFX_Sharp_HaloCancellation * cancelWindow * (c - dilatedAverage);
+        }
     }
 
     // High axial-contrast suppression (the neural-sharpening reference

@@ -1683,11 +1683,17 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // effect's own early-return diagnostic paths): while ReShade captures a
     // screenshot, every diagnostic view (2 and above) collapses to Normal for
     // this frame, so no diagnostic can leak into a screenshot through the
-    // effect-specific early returns or the shared DD previews. The fetch runs
-    // only while a diagnostic view is selected (the composite path pays
-    // nothing); with the framework inactive the guard is inert.
-    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
-        debugMode = 0;
+    // effect-specific early returns or the shared DD previews. The capture
+    // state is fetched once and handed to every debug compositor call below
+    // (the cached form skips the wrapper's second fetch); with the framework
+    // inactive the guard is inert.
+    float4 fw9 = float4(1.0, 0.0, 0.5, 0.0);
+    [branch] if (debugMode >= 2 && EFX_FWActive)
+    {
+        fw9 = EFX_Kernel_Texel(9);
+        if (fw9.w > 0.5)
+            debugMode = 0;
+    }
     const int blendMode = EFX_Kernel_PickI(EFX_DOF_OverrideBlend, EFX_DOF_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
     const float opacity = EFX_Kernel_PickF(EFX_DOF_OverrideBlend, EFX_DOF_Opacity, EFX_FWActive, EFX_FW2.y, EFX_KERNEL_OPACITY);
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_DOF_OverrideDepth, EFX_DOF_DepthLayer, EFX_DOF_DepthNear, EFX_DOF_DepthFar, EFX_DOF_DepthCull, EFX_DOF_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
@@ -1732,14 +1738,23 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // path while producing the exact same state the preview consumed
             // before.
             const bool ddGlobalPreview = !EFX_DOF_OverrideDD && EFX_FWActive;
-            float4 EFX_FW4DD = ddGlobalPreview ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
+            // Under the override, texel 4 stays reachable while the local
+            // Sampling Quality is Global: the resolver's two-hop reads the
+            // framework's sampling tier from texel 4.w in that combination,
+            // so zeroing it would silently demote the local Global entry to
+            // the Performance tier. Texel 5 is never consumed under the
+            // override (every texel-5 field routes to the local controls).
+            const bool ddLocalGlobalSampling = EFX_DOF_OverrideDD && EFX_FWActive
+                && clamp(EFX_DOF_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
+            float4 EFX_FW4DD = (ddGlobalPreview || ddLocalGlobalSampling)
+                             ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
             float4 EFX_FW5DD = ddGlobalPreview ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
             const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_DOF_OverrideDD, EFX_DOF_DebandMode, EFX_DOF_DebandStrength, EFX_DOF_DebandThreshold, EFX_DOF_DebandSampling, EFX_DOF_DitherMode, EFX_DOF_DitherStrength, EFX_DOF_OutputBitDepth, EFX_FWActive, EFX_FW4DD, EFX_FW5DD, (int)EFX_FW2.z);
             finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 11);
         }
-        return EFX_DebugOutput(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
-                               depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
+        return EFX_DebugOutputCached(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+                                     depthState.layer, depthState.nearBound, depthState.farBound,
+                                     depthState.cull, depthState.usable, fw9);
     }
     if (!depthState.usable)
     {
@@ -1770,14 +1785,23 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // path above: texels 4/5 fetched only inside the diagnostic
             // branch, bit-identical state).
             const bool ddGlobalPreview = !EFX_DOF_OverrideDD && EFX_FWActive;
-            float4 EFX_FW4DD = ddGlobalPreview ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
+            // Under the override, texel 4 stays reachable while the local
+            // Sampling Quality is Global: the resolver's two-hop reads the
+            // framework's sampling tier from texel 4.w in that combination,
+            // so zeroing it would silently demote the local Global entry to
+            // the Performance tier. Texel 5 is never consumed under the
+            // override (every texel-5 field routes to the local controls).
+            const bool ddLocalGlobalSampling = EFX_DOF_OverrideDD && EFX_FWActive
+                && clamp(EFX_DOF_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
+            float4 EFX_FW4DD = (ddGlobalPreview || ddLocalGlobalSampling)
+                             ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
             float4 EFX_FW5DD = ddGlobalPreview ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
             const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_DOF_OverrideDD, EFX_DOF_DebandMode, EFX_DOF_DebandStrength, EFX_DOF_DebandThreshold, EFX_DOF_DebandSampling, EFX_DOF_DitherMode, EFX_DOF_DitherStrength, EFX_DOF_OutputBitDepth, EFX_FWActive, EFX_FW4DD, EFX_FW5DD, (int)EFX_FW2.z);
             passColor = EFX_Kernel_DebandDither(passColor, uv, pos.xy, ddState, debugMode, 11);
         }
-        return EFX_DebugOutput(src, src, passColor, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
-                               depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
+        return EFX_DebugOutputCached(src, src, passColor, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
+                                     depthState.layer, depthState.nearBound, depthState.farBound,
+                                     depthState.cull, depthState.usable, fw9);
     }
 
     // Resolve local CA only while its override is enabled. When the override
@@ -1786,13 +1810,21 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     const int caMode = EFX_DOF_OverrideCA ? clamp(EFX_DOF_CA, 0, 5) : 0;
     const float caStrength = EFX_DOF_OverrideCA ? saturate(EFX_DOF_CAStrength) : 0.0;
     const float caSpread = EFX_DOF_OverrideCA ? max(EFX_DOF_CASpread, 0.0) : 0.0;
-    // Global DD controls are needed only for a Framework diagnostic preview.
-    // With local Override DD enabled, the resolver reads local uniforms;
-    // normal output inherits the Framework's already-applied full-screen pass.
-    const bool ddNeeded = !EFX_DOF_OverrideDD && EFX_FWActive
-                       && (debugMode >= 11 && debugMode <= 13);
+    // Global DD controls: with the local override off they feed only the
+    // Framework diagnostic preview (normal output inherits the Framework's
+    // already-applied full-screen pass). Texel 4 is needed for that preview
+    // AND under the override while the local Sampling Quality is Global (the
+    // resolver's two-hop reads the framework's sampling tier from texel 4.w
+    // in that combination). Texel 5 is never consumed under the override
+    // (every texel-5 field routes to the local controls through PickI/PickF).
+    const bool ddLocalGlobalSampling = EFX_DOF_OverrideDD && EFX_FWActive
+        && clamp(EFX_DOF_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
+    const bool ddNeeded = EFX_FWActive
+        && ((!EFX_DOF_OverrideDD && (debugMode >= 11 && debugMode <= 13))
+            || ddLocalGlobalSampling);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW5 = (ddNeeded && !EFX_DOF_OverrideDD)
+                   ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     // The Debanding & Dithering resolver intentionally receives the RAW
     // framework quality texel value ((int)EFX_FW2.z), not a locally resolved
     // quality: the resolver performs the documented two-hop Sampling-quality
@@ -2128,9 +2160,9 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     }
 
     float3 cocDebug = float3(coc, nearW, saturate(abs(signedCoC) * 4.0));
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, cocDebug, uv, EFX_FWActive,
-                           depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, cocDebug, uv, EFX_FWActive,
+                                 depthState.layer, depthState.nearBound, depthState.farBound,
+                                 depthState.cull, depthState.usable, fw9);
 }
 
 technique EchelonFX_DepthOfField <

@@ -113,6 +113,15 @@ uniform int EFX_ColorTone_LUTDomain < ui_category = "LUTs"; ui_label = "LUT Doma
         "default): out-of-range energy collapses into the cube\n"
         "boundary.\n"
         ""; > = 0;
+uniform float EFX_ColorTone_LUTReferenceWhite < __UNIFORM_SLIDER_FLOAT1 ui_category = "LUTs"; ui_label = "LUT Reference White"; ui_min = 0.25; ui_max = 8.0; ui_step = 0.05; ui_tooltip =
+        "Scene-referred white the LUT input is anchored at:\n"
+        "1.0 (the default) maps display white to the cube's top\n"
+        "corner, exactly the existing behavior; higher values\n"
+        "let above-white HDR content use the LUT's full tonal\n"
+        "range instead of clamping into its edge, so the grade\n"
+        "keeps shaping highlight headroom. The domain handling\n"
+        "modes key on the same anchor.\n"
+        ""; > = 1.0;
 uniform int EFX_ColorTone_LUTInterpolation < ui_category = "LUTs"; ui_label = "LUT Interpolation Quality"; ui_type = "combo"; ui_items = "Match quality tier\0Force linear (trilinear)\0Force point (nearest)\0Sharpened (trilinear + nearest)\0"; ui_tooltip =
         "Match quality uses point sampling at Performance and\n"
         "trilinear sampling above it. Force Linear or Point overrides\n"
@@ -875,7 +884,14 @@ float3 EFX_ColorTone_ApplyLUT(float3 color, int dispatchQuality)
             q = max(q, 1);
         else if (EFX_ColorTone_LUTInterpolation == 2)
             q = 0;
-        const float3 inDomain = saturate(color);
+        // Scene-referred reference white: the LUT input is scaled by 1/ref
+        // before the fetch, so above-white HDR content maps into the cube's
+        // full range instead of clamping into its edge (1.0 keeps the
+        // original input domain bit-identically; the outside tests and the
+        // extrapolation excess below key on the same anchor).
+        const float refWhite = max(EFX_ColorTone_LUTReferenceWhite, 0.05);
+        const float3 inDomain = (refWhite == 1.0)
+            ? saturate(color) : saturate(color / refWhite);
         float3 lut = EFX_ColorTone_LUTFetch(
             inDomain, (uint)EFX_ColorTone_LUTProfile, q, false);
         if (sharpened)
@@ -887,11 +903,17 @@ float3 EFX_ColorTone_ApplyLUT(float3 color, int dispatchQuality)
                 inDomain, (uint)EFX_ColorTone_LUTProfile, q, true);
             lut = lerp(lut, nearestLut, 0.5);
         }
-        const float outside = max(max(color.r, max(color.g, color.b)) - 1.0, 0.0);
+        const float outside = max(max(color.r, max(color.g, color.b)) - refWhite, 0.0);
         if (EFX_ColorTone_LUTDomain == 1)
             lut = lerp(lut, color, saturate(outside * 2.0));
         else if (EFX_ColorTone_LUTDomain == 2)
-            lut += max(color, 0.0) - inDomain;
+        {
+            // The extrapolation excess is measured against the same anchor:
+            // the LUT result covers [0, refWhite], so the above-anchor excess
+            // re-adds on top of the scaled result (identical to the original
+            // form at refWhite = 1.0).
+            lut = lut * refWhite + max(color, 0.0) - inDomain * refWhite;
+        }
         result = lerp(color, lut, saturate(EFX_ColorTone_LUTStrength));
     }
     return result;
@@ -910,8 +932,10 @@ float3 EFX_ColorTone_Hable(float3 x, float A, float B, float C, float D, float E
 // linear sRGB. The shared working-domain helper approximates linear sRGB for
 // LDR and preserves linear scRGB, but leaves PQ/HLG in encoded Rec.2020 form;
 // the matrix path is therefore not colorimetrically valid for PQ/HLG inputs.
-// The curve includes its own 0.18 middle-gray key; the shared white-point
-// control does not re-key this operator. Film Look remains a separate stage.
+// The curve's sigmoid window is anchored at a 0.18 middle-gray key
+// internally; the shared Middle Gray and White Point staging below scales
+// the input into that window exactly like every other operator. Film Look
+// remains a separate stage.
 static const float3x3 EFX_ColorTone_AgXInset = float3x3(
     0.85662715331598305, 0.095121240538158805, 0.0482516061458583,
     0.13731897292984699, 0.76124199060259101, 0.101439036467562,
@@ -1459,8 +1483,13 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // effect-specific early returns or the shared DD previews. The fetch runs
     // only while a diagnostic view is selected (the composite path pays
     // nothing); with the framework inactive the guard is inert.
-    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
-        debugMode = 0;
+    float4 fw9 = float4(1.0, 0.0, 0.5, 0.0);
+    [branch] if (debugMode >= 2 && EFX_FWActive)
+    {
+        fw9 = EFX_Kernel_Texel(9);
+        if (fw9.w > 0.5)
+            debugMode = 0;
+    }
     // DD texels 4/5 are fetched only when a local override or an on-demand
     // shared diagnostic consumes them. Local grain uses this effect's own
     // controls when enabled; otherwise Framework has already applied its
@@ -1608,7 +1637,11 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // Grain presence: applied exactly once (the helper keys it on the blend
     // mode - under the artistic modes the composite's region term already
     // carries the presence, so the delta must not pre-scale by it again).
-    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_ColorTone_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_ColorTone_Timer * 0.001, debugMode);
+    // The neutral path composites at region 0 (the grain delta is discarded
+    // there), so the synthesis is skipped entirely while neutral - the same
+    // skip HDR applies. The effect-specific debug views keep the full path.
+    float3 grainDelta = ctNeutral ? 0.0.xxx
+        : EFX_Kernel_FilmGrainDelta(EFX_ColorTone_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_ColorTone_Timer * 0.001, debugMode);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
     // The shared Debanding & Dithering contract: with Override DD
     // ON, the LOCAL systems are scoped to the color-tone presence (the
@@ -1659,10 +1692,10 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     float3 idColor = (EFX_ColorTone_Implementation == 1) ? float3(1.0, 1.0, 1.0)
                    : (EFX_ColorTone_Implementation == 2) ? float3(1.0, 0.70, 0.30)
                    : float3(0.25, 0.25, 0.25);
-    return EFX_DebugOutput(src, raw, finalColor, debugMode,
-                           uv.y > 0.92 ? idColor : saturate(max(postLUT, 0.0) * 0.4), uv, EFX_FWActive,
-                           depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode,
+                                 uv.y > 0.92 ? idColor : saturate(max(postLUT, 0.0) * 0.4), uv, EFX_FWActive,
+                                 depthState.layer, depthState.nearBound, depthState.farBound,
+                                 depthState.cull, depthState.usable, fw9);
 }
 
 technique EchelonFX_ColorTone <

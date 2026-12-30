@@ -129,8 +129,11 @@ sampler2D EFX_VL_QuarterLight3SourcePoint
 // copies it back (the suite's pivot-tracker ping-pong - a pass never samples
 // its own render target).
 // ===========================================================================
-texture EFX_VL_AnchorTex < pooled = true; > { Width = 3; Height = 1; Format = RGBA16F; };
-texture EFX_VL_AnchorHistTex { Width = 3; Height = 1; Format = RGBA16F; };
+// RGBA32F: .z packs the positioning space (x4096) with the 11-bit frame
+// tag (both exact in fp32; fp16 exact integers stop at 2048) and .a carries
+// the epoch term of the suite-wide tag AND epoch freshness contract.
+texture EFX_VL_AnchorTex < pooled = true; > { Width = 3; Height = 1; Format = RGBA32F; };
+texture EFX_VL_AnchorHistTex { Width = 3; Height = 1; Format = RGBA32F; };
 sampler2D EFX_VL_AnchorSampler { Texture = EFX_VL_AnchorTex; AddressU = Clamp; AddressV = Clamp; };
 sampler2D EFX_VL_AnchorHistSampler { Texture = EFX_VL_AnchorHistTex; AddressU = Clamp; AddressV = Clamp; };
 
@@ -2672,9 +2675,17 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
             ? EFX_Spatial_HybridScreenAnchor(basePos, baseAnchorDepth, tanV, tanH)
             : viewAnchorUV);
     const int previousFrame = EFX_PreviousFrameIndex(EFX_VL_FrameCount);
+    // Tag AND epoch freshness (the suite-wide history contract): the tag
+    // alone re-matches every EFX_FRAME_TAG_PERIOD frames, which would
+    // resurrect an anchor record left behind when this effect was disabled
+    // for exactly that window; the epoch term closes it. .z packs the
+    // stored space (x4096) with the tag; .a carries the epoch.
+    const float storedSpace = floor(old.z * (1.0 / 4096.0));
+    const float storedTag = old.z - storedSpace * 4096.0;
     const bool anchorHistoryFresh = EFX_VL_FrameCount > 1
-        && abs(old.a - EFX_FrameTag(previousFrame)) < 0.25
-        && abs(old.b - (float)space) < 0.25;
+        && abs(storedTag - EFX_FrameTag(previousFrame)) < 0.25
+        && abs(old.a - EFX_FrameEpoch(previousFrame)) < 0.25
+        && abs(storedSpace - (float)space) < 0.25;
     const float2 accumulatedOffset = anchorHistoryFresh ? old.xy : 0.0.xx;
     const float2 anchorUV = EFX_ClampUV(baseAnchorUV + accumulatedOffset);
     const float anchorDepth = (space == 0 || space == 3)
@@ -2729,7 +2740,10 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
             accumulatedOffset, motion.rg * motionWeight, motionTrusted, response,
             anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH);
     }
-    return float4(acc, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
+    // .z packs space (x4096) + tag; .a carries the epoch (exact in fp32 -
+    // see the texture declaration above).
+    return float4(acc, (float)space * 4096.0 + EFX_FrameTag(EFX_VL_FrameCount),
+                  EFX_FrameEpoch(EFX_VL_FrameCount));
 }
 
 // ===========================================================================
@@ -2780,10 +2794,19 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // Only override-off diagnostic previews need the Framework DD control pair.
     // Local override mode reads local sliders; normal override-off output has
     // already inherited the Framework's full-screen processing.
+    // Texel 4 feeds the override-off shared preview AND the local override's
+    // Global sampling entry (the resolver's two-hop reads the framework
+    // sampling tier from texel 4.w in that combination, so zeroing it would
+    // silently demote the local Global entry to the Performance tier). Texel
+    // 5 is never consumed under the override (every texel-5 field routes to
+    // the local controls).
+    const bool ddLocalGlobalSampling = EFX_VL_OverrideDD && EFX_FWActive
+        && clamp(EFX_VL_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
     const bool ddNeedsFramework = !EFX_VL_OverrideDD
         && (debugMode >= 10 && debugMode <= 12)
         && (!effectActive || depthState.usable);
-    float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4) : 0.0.xxxx;
+    float4 EFX_FW4 = (ddNeedsFramework || ddLocalGlobalSampling)
+                   ? EFX_Kernel_Texel(4) : 0.0.xxxx;
     float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5) : 0.0.xxxx;
     // FilmGrainDelta is an exact zero with Override Film Grain off. With the
     // override on, GrainState is resolved entirely from local controls.
@@ -3032,7 +3055,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     float3 coarseShaftSource1 = 0.0.xxx;
     float3 coarseShaftSource2 = 0.0.xxx;
     float3 coarseShaftSource3 = 0.0.xxx;
-    bool coarseShaftSourcesValid = false;
+    bool coarseShaft1Valid = false;
+    bool coarseShaft2Valid = false;
+    bool coarseShaft3Valid = false;
     if (requestCoarseShafts)
     {
         float4 reconstructed1, reconstructed2, reconstructed3;
@@ -3050,14 +3075,19 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             reconstructed2 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_QuarterLight2SourcePoint, EFX_VL_QuarterDepthGuidePoint, coarseTexel, 0.02);
             reconstructed3 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_QuarterLight3SourcePoint, EFX_VL_QuarterDepthGuidePoint, coarseTexel, 0.02);
         }
-        coarseShaftSourcesValid = reconstructed1.a >= 0.0
-            && reconstructed2.a >= 0.0 && reconstructed3.a >= 0.0;
-        if (coarseShaftSourcesValid)
-        {
+        // Per-light validity: one light's disocclusion sentinel (a negative
+        // alpha from the bilateral upsample) must not force the full-res
+        // shaft gather for the other lights whose coarse footprints are
+        // valid.
+        coarseShaft1Valid = reconstructed1.a >= 0.0;
+        coarseShaft2Valid = reconstructed2.a >= 0.0;
+        coarseShaft3Valid = reconstructed3.a >= 0.0;
+        if (coarseShaft1Valid)
             coarseShaftSource1 = reconstructed1.rgb;
+        if (coarseShaft2Valid)
             coarseShaftSource2 = reconstructed2.rgb;
+        if (coarseShaft3Valid)
             coarseShaftSource3 = reconstructed3.rgb;
-        }
     }
 
     // The three lights: one identical implementation, three parameter sets.
@@ -3101,6 +3131,8 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
         float3 evaluatedGlow = 0.0.xxx;
         const float3 selectedCoarseShaftSource = lightIndex == 0
             ? coarseShaftSource1 : (lightIndex == 1 ? coarseShaftSource2 : coarseShaftSource3);
+        const bool selectedCoarseShaftValid = lightIndex == 0
+            ? coarseShaft1Valid : (lightIndex == 1 ? coarseShaft2Valid : coarseShaft3Valid);
         EFX_VL_EvaluateLight(
             lightIndex, selectedEnable,
             clamp((lightIndex == 0 ? EFX_VL_Light1Space
@@ -3112,7 +3144,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             (lightIndex == 0 ? EFX_VL_Light1Size : (lightIndex == 1 ? EFX_VL_Light2Size : EFX_VL_Light3Size)),
             (lightIndex == 0 ? EFX_VL_Light1Bloom : (lightIndex == 1 ? EFX_VL_Light2Bloom : EFX_VL_Light3Bloom)),
             (lightIndex == 0 ? EFX_VL_Light1Scale : (lightIndex == 1 ? EFX_VL_Light2Scale : EFX_VL_Light3Scale)),
-            selectedCoarseShaftSource, coarseShaftSourcesValid,
+            selectedCoarseShaftSource, selectedCoarseShaftValid,
             (lightIndex == 0 ? EFX_VL_Light1Softness : (lightIndex == 1 ? EFX_VL_Light2Softness : EFX_VL_Light3Softness)),
             (lightIndex == 0 ? EFX_VL_Light1Luminescence : (lightIndex == 1 ? EFX_VL_Light2Luminescence : EFX_VL_Light3Luminescence)),
             (lightIndex == 0 ? EFX_VL_Light1Attenuation : (lightIndex == 1 ? EFX_VL_Light2Attenuation : EFX_VL_Light3Attenuation)),

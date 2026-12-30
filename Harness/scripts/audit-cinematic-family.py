@@ -1183,7 +1183,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             height_uniform = uniforms.get("EFX_Fog_FogHeight")
             fog_height_pos = code.find("uniform float EFX_Fog_FogHeight")
             fog_curve_pos = code.find("uniform float EFX_Fog_FogCurve")
-            fog_height_mask_pos = code.find("fogAmount *= fogHeightMask;")
+            fog_height_mask_pos = code.find("fogAmount *= fogHeightMask * fogHeightFalloffMask;")
             scene_adapt_pos = code.find("fogAmount = saturate(fogAmount * EFX_VCore_SceneLumaAdapt")
             ray_trace_pos = code.find("float3 ptLight =")
             check(
@@ -1200,7 +1200,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "if (fogHeight > 0.0)" in code
                 and "fogHeight * (1.0 + fogHeightBoundaryOffset)" in code
                 and "fogHeightMask = smoothstep(0.0, fadeEnd, saturate(uv.y));" in code
-                and "fogAmount *= fogHeightMask;" in code
+                and "fogHeightFalloffMask = 1.0" in code
+                and "fogAmount *= fogHeightMask * fogHeightFalloffMask;" in code
                 and scene_adapt_pos >= 0 and fog_height_mask_pos > scene_adapt_pos
                 and ray_trace_pos > fog_height_mask_pos,
                 "Fog Height must fade from clear at the top to full fog below its boundary, preserving the zero default",
@@ -3053,11 +3054,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         ("VolumetricDust", dust, "EFX_Dust_", 12, 14),
     ):
         check(
-            f"ddNeeded = !{prefix}OverrideDD && EFX_FWActive" in source
-            and f"(debugMode >= {low} && debugMode <= {high})" in source
+            f"ddNeeded = EFX_FWActive" in source
+            and f"(!{prefix}OverrideDD && (debugMode >= {low} && debugMode <= {high}))" in source
+            and f"clamp({prefix}DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;" in source
+            and "|| ddLocalGlobalSampling);" in source
             and "ddNeeded ? EFX_Kernel_Texel(4)" in source
-            and "ddNeeded ? EFX_Kernel_Texel(5)" in source,
-            f"{name}: global DD texels should load only for Framework diagnostic previews",
+            and f"float4 EFX_FW5 = (ddNeeded && !{prefix}OverrideDD)" in source,
+            f"{name}: global DD texels should load only for Framework diagnostic previews while keeping texel 4 reachable for the local override's Global sampling entry",
         )
         check(
             f"rtControlsNeeded = !{prefix}OverrideRT && EFX_FWActive" in source
@@ -3074,14 +3077,21 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
     check(
         "ddGlobalPreview = !EFX_DOF_OverrideDD && EFX_FWActive" in dof
-        and "ddGlobalPreview ? EFX_Kernel_Texel(4)" in dof
+        and "(ddGlobalPreview || ddLocalGlobalSampling)" in dof
         and "ddGlobalPreview ? EFX_Kernel_Texel(5)" in dof
-        and "ddNeeded = !EFX_DOF_OverrideDD && EFX_FWActive" in dof,
-        "Depth of Field global DD controls should load only for Framework previews",
+        and "clamp(EFX_DOF_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;" in dof
+        and "ddNeeded = EFX_FWActive" in dof
+        and "ddNeeded ? EFX_Kernel_Texel(4)" in dof
+        and "float4 EFX_FW5 = (ddNeeded && !EFX_DOF_OverrideDD)" in dof,
+        "Depth of Field global DD controls should load only for Framework previews while keeping texel 4 reachable for the local override's Global sampling entry",
     )
     check(
-        "ddNeeded = !EFX_AL_OverrideDD && EFX_FWActive" in lens,
-        "Adaptive Lens global DD controls should load only for Framework previews",
+        "ddNeeded = EFX_FWActive" in lens
+        and "clamp(EFX_AL_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;" in lens
+        and "|| ddLocalGlobalSampling);" in lens
+        and "ddNeeded ? EFX_Kernel_Texel(4)" in lens
+        and "float4 EFX_FW5 = (ddNeeded && !EFX_AL_OverrideDD)" in lens,
+        "Adaptive Lens global DD controls should load only for Framework previews while keeping texel 4 reachable for the local override's Global sampling entry",
     )
     check(
         "ddScope = (debugMode >= 11 && debugMode <= 13)" in lens

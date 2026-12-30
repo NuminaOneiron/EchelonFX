@@ -3084,8 +3084,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
 
     // ---- The still-going-into-the-scene fallback ----------------------------
     // REFERENCE: `if (incrementVector.z > 0 && inScreen(...)) accept` -
-    // UNCONDITIONAL on any crossing; a bisection gate
-    // deviation that emptied the screen edges). A ray that leaves the screen
+    // UNCONDITIONAL on any crossing; a bisection gate in the former
+    // implementation introduced the deviation that emptied the screen
+    // edges). A ray that leaves the screen
     // while still travelling into the scene reflects the exit region instead
     // of nothing, which is what makes the reference's edges read complete.
     // The gate reads the ray direction itself: a Hi-Z skip zeroes the
@@ -3514,7 +3515,14 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
     // carries the framework's global Adaptive Sampling master switch. Without
     // the local override, a framework switch that is off resolves the policy
     // to Fixed Quality (0); without the framework the local selection applies.
-    float4 EFX_FW6AS = EFX_Kernel_Texel(6);
+    // Lazy texel 6 (the sibling GI/AO form): the adaptive-sampling resolver
+    // never reads it under the local override or without the framework, so
+    // the fetch folds into that predicate.
+    float4 EFX_FW6AS = 0.0.xxxx;
+    [branch] if (!EFX_SSR_OverrideAS && EFX_FWActive)
+    {
+        EFX_FW6AS = EFX_Kernel_Texel(6);
+    }
     float4 EFX_FW9AS = 0.0.xxxx;
     // The minimum-budget channel (texel 9.y) is consumed only by
     // Frame-Time Guard and Hybrid Adaptive (policy 2/3). Fixed Quality
@@ -4414,9 +4422,20 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
     // local controls, and override-off processing is already full-screen.
     float4 EFX_FW10 = 0.0.xxxx;
     float4 EFX_FW11 = 0.0.xxxx;
-    const bool ddNeedsFramework = !EFX_SSR_OverrideDD
+    // Texel 4 feeds the override-off shared preview AND the local override's
+    // Global sampling entry (the resolver's two-hop reads the framework
+    // sampling tier from texel 4.w in that combination, so zeroing it would
+    // silently demote the local Global entry to the Performance tier). Texel
+    // 5 is never consumed under the override (every texel-5 field routes to
+    // the local controls). The EFX_FWActive term keeps both fetches off when
+    // the framework is not running (the resolver falls back to the shipped
+    // defaults either way).
+    const bool ddLocalGlobalSampling = EFX_SSR_OverrideDD && EFX_FWActive
+        && clamp(EFX_SSR_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
+    const bool ddNeedsFramework = !EFX_SSR_OverrideDD && EFX_FWActive
         && (debugMode >= 7 && debugMode <= 9);
-    float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4) : 0.0.xxxx;
+    float4 EFX_FW4 = (ddNeedsFramework || ddLocalGlobalSampling)
+                   ? EFX_Kernel_Texel(4) : 0.0.xxxx;
     float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5) : 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_SSR_OverrideGrain, EFX_SSR_Grain, EFX_SSR_GrainAmount, EFX_SSR_GrainSize,
                                                             EFX_SSR_GrainAnchor, EFX_SSR_GrainShadowReach, EFX_SSR_GrainHighlightReach,

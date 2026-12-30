@@ -710,7 +710,9 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // quadrant proxy, Balanced and above evaluate the canonical
         // quadrant variance over all four members), widens the variance
         // support (the ring-1 luma span joins at Quality) and sharpens the
-        // sector weighting (sector exponent +2 at Ultra).
+        // sector selectivity (the sector exponent rises with Intensity and
+        // +2 at Ultra; the calibrated variance scale keeps every exponent
+        // in its discriminative range).
         float3 qNE, qSE, qSW, qNW;
         float vNE, vSE, vSW, vNW;
         // Variance terms are explicit squared differences (d * d):
@@ -776,11 +778,21 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             vSW += ring1Span * ring1Span * 0.25;
             vNW += ring1Span * ring1Span * 0.25;
         }
+        // Sector-variance calibration: SDR quadrant variance is bounded
+        // (four [0,1] luma taps give var <= 0.25, ~0.44 with the ring-support
+        // term), so the raw values sit far below the rcp(1 + v^exp) knee and
+        // the weights collapsed to a uniform mean (the edge-protective
+        // selectivity the implementation is named after was inert). Scaling
+        // the variance into the knee's discriminative range (a hard SDR edge
+        // quadrant lands at ~1.5, ~3.5 with ring support) restores flat-
+        // sector dominance; a flat quadrant (var 0) still weighs exactly 1,
+        // and extended-range HDR variance simply saturates the weight to ~0.
+        const float vSectorScale = 8.0;
         float sectorExp = lerp(2.0, 6.0, EFX_LC_Intensity) + ((quality >= 3) ? 2.0 : 0.0);
-        float wNE = rcp(1.0 + pow(max(vNE, 0.0), sectorExp));
-        float wSE = rcp(1.0 + pow(max(vSE, 0.0), sectorExp));
-        float wSW = rcp(1.0 + pow(max(vSW, 0.0), sectorExp));
-        float wNW = rcp(1.0 + pow(max(vNW, 0.0), sectorExp));
+        float wNE = rcp(1.0 + pow(max(vNE * vSectorScale, 0.0), sectorExp));
+        float wSE = rcp(1.0 + pow(max(vSE * vSectorScale, 0.0), sectorExp));
+        float wSW = rcp(1.0 + pow(max(vSW * vSectorScale, 0.0), sectorExp));
+        float wNW = rcp(1.0 + pow(max(vNW * vSectorScale, 0.0), sectorExp));
         float wSum = wNE + wSE + wSW + wNW;
         float3 kuwahara = (qNE * wNE + qSE * wSE + qSW * wSW + qNW * wNW) / max(wSum, EFX_EPSILON);
         // Detail-driven detail-source band blend: below the neutral point the

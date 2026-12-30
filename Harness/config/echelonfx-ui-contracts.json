@@ -229,6 +229,7 @@
                 "Source Ambient Removal",
                 "Dark-Region AO Attenuation",
                 "Multi-Bounce Interreflection",
+                "Albedo Bounce Compensation",
                 "Response Gamma"
               ]
             }
@@ -1905,6 +1906,8 @@
                 "Fog Start",
                 "Fog End",
                 "Fog Height",
+                "Height Falloff",
+                "Height Offset",
                 "Fog Curve",
                 "Edge Protection",
                 "Humidity"
@@ -1914,6 +1917,7 @@
               "title": "Volumetric Fog : Lighting",
               "controls": [
                 "Scattering Intensity",
+                "Multi-Scatter Energy",
                 "Brightness Threshold",
                 "Luminance Response",
                 "Lighting Contrast",
@@ -2174,6 +2178,7 @@
               "title": "Dust Haze : Lighting",
               "controls": [
                 "Scattering Intensity",
+                "Multi-Scatter Energy",
                 "Brightness Threshold",
                 "Luminance Response",
                 "Lighting Contrast",
@@ -2415,7 +2420,8 @@
                 "Symmetric Gaussian Sampling",
                 "Blur Intensity",
                 "Bloom Curve Spread",
-                "Edge Protection"
+                "Edge Protection",
+                "Karis Average"
               ]
             },
             {
@@ -2556,6 +2562,7 @@
             "LUT Selection",
             "LUT Strength",
             "LUT Domain Handling",
+            "LUT Reference White",
             "LUT Interpolation Quality",
             "LUT Source"
           ],
@@ -3000,6 +3007,7 @@
                 "Midtone Range Low",
                 "Midtone Range High",
                 "Halo Balance",
+                "Detail Sigmoid",
                 "Edge Protection"
               ]
             }
@@ -3292,6 +3300,7 @@
                 "Edge Protection",
                 "Anti-Ringing",
                 "Anti-Haloing",
+                "Halo Cancellation",
                 "Depth-Edge Mask",
                 "Depth-Edge Sensitivity",
                 "Firefly Suppression"
@@ -3413,6 +3422,7 @@
             "Strength",
             "Edge Response Floor",
             "Subpixel Accuracy",
+            "Diagonal Refinement",
             "Depth-Aware Edge Gating",
             "Neighborhood Clip"
           ],
@@ -3533,6 +3543,8 @@
             "History Clamp",
             "Motion-Aligned Clamp Box",
             "Motion Decay",
+            "Velocity Rejection",
+            "Velocity Rejection Threshold",
             "Disocclusion Rescue"
           ],
           "sections": []

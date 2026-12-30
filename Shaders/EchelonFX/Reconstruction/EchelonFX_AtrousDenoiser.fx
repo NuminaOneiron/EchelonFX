@@ -527,7 +527,10 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // is off).
     const bool ddNeeded = EFX_ATR_OverrideDD || (debugMode >= 9 && debugMode <= 11);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    // Texel 5 is consumed only by the override-off preview (every texel-5
+    // field routes to the local controls under the override), so its fetch
+    // folds into that condition.
+    float4 EFX_FW5 = (ddNeeded && !EFX_ATR_OverrideDD) ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_ATR_OverrideDD, EFX_ATR_DebandMode, EFX_ATR_DebandStrength, EFX_ATR_DebandThreshold, EFX_ATR_DebandSampling, EFX_ATR_DitherMode, EFX_ATR_DitherStrength, EFX_ATR_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // The final filter iteration and the region gate share one center-depth
     // sample. With the optional iteration disabled, only an active depth

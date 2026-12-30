@@ -2512,7 +2512,7 @@ def validate(root: Path) -> dict[str, Any]:
           and "float4(payload, region, shadowVisibility, aoRTGate)" in ao_source
           and "shadowContributionActive" in ao_source
           and "aoPayloadActive" in ao_source
-          and "float4 raw = float4(src.rgb * (1.0 - ao) * shadowVisibility, src.a);" in ao_source,
+          and "float4 raw = float4(src.rgb * (1.0 - aoColor) * shadowVisibility, src.a);" in ao_source,
           "AO and Shadow Casting must publish and composite independent contribution channels")
     check("rtBentAccum += rayDir * rayVisibility;" in ao_source
           and "bentBus = EFX_RT_OctEncode(stableBent);" in ao_source,
@@ -3861,9 +3861,9 @@ def validate(root: Path) -> dict[str, Any]:
             check(
                 "float3 coarseShaftSource, bool coarseShaftSourceValid" in signature
                 and signature.find("float scale,") < signature.find("float3 coarseShaftSource, bool coarseShaftSourceValid")
-                and call.find("EFX_VL_Light1Scale") < call.find("selectedCoarseShaftSource, coarseShaftSourcesValid")
-                and call.find("selectedCoarseShaftSource, coarseShaftSourcesValid") < call.find("EFX_VL_Light1Softness"),
-                f"{eid}: coarse shaft source arguments must match the evaluator declaration directly after light scale")
+                and call.find("EFX_VL_Light1Scale") < call.find("selectedCoarseShaftSource, selectedCoarseShaftValid")
+                and call.find("selectedCoarseShaftSource, selectedCoarseShaftValid") < call.find("EFX_VL_Light1Softness"),
+                f"{eid}: coarse shaft source arguments must match the evaluator declaration directly after light scale (per-light validity - one light's disocclusion sentinel must not force the full-res gather for the others)")
             check("EFX_Kernel_DebandDitherScoped(" in src
                   and "debugMode, 10, saturate(region * lightPresence))" in src,
                   f"{eid}: local DD must be scoped to active light contribution")
@@ -6550,8 +6550,9 @@ def validate(root: Path) -> dict[str, Any]:
             # the untouched source in EVERY blend mode.
             check("float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoWorkActive ? 1.0 : 0.0));" in src,
                   f"{eid}: the region gate must fold the uniform-coherent activity half into the presence factor so the stored region is zero wherever the effect cannot contribute, and must consume the pre-sampled centerDepth (the DepthGateD form - the estimate pass already holds the pixel depth, the uv form would re-fetch the same texel)")
-            check("float4 raw = float4(src.rgb * (1.0 - ao) * shadowVisibility, src.a);" in src,
-                  f"{eid}: the composite must reconstruct the raw layer from the stored payload (a zero payload multiplies nothing - bit-exact neutral output)")
+            check("float4 raw = float4(src.rgb * (1.0 - aoColor) * shadowVisibility, src.a);" in src
+                  and "float3 aoColor = ao.xxx;" in src,
+                  f"{eid}: the composite must reconstruct the raw layer from the stored payload (a zero payload multiplies nothing - bit-exact neutral output; the optional albedo-bounce fit widens the scalar payload to per-channel aoColor behind its default-off branch)")
             check("float payload = ao;" in src,
                   f"{eid}: all RT implementations route through the temporal chain now, so the estimate always stores the pre-Strength occlusion (the composite applies Strength uniformly - bit-identical to the former temporal-only pre-Strength store + non-temporal Strength-scaled store at default)")
             check("if (aoWorkActive && region > 0.0)" in src,
@@ -6599,8 +6600,8 @@ def validate(root: Path) -> dict[str, Any]:
             # The primary group carries the user-specified literal name (the
             # The exact parent category spelling is part of the public UI;
             # the catalog category must mirror it.
-            check(src.count('ui_category = "Ambient Occlusion"') == 30,
-                  f"{eid}: the Ambient Occlusion parent category must contain its 29 current declarations, including Resolution and the four reviewed subgroups")
+            check(src.count('ui_category = "Ambient Occlusion"') == 31,
+                  f"{eid}: the Ambient Occlusion parent category must contain its 30 current declarations, including Resolution and the four reviewed subgroups")
             # Albedo modulation regression pin: the Luminance Protection slider (the
             # dh_uber_rt lineage) must be present as an opt-in control (default
             # 0 = bit-identical) and the composite must reduce the occlusion

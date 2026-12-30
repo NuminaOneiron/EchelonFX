@@ -119,6 +119,18 @@ uniform float EFX_Clarity_HaloBalance < __UNIFORM_SLIDER_FLOAT1 ui_category = "C
         "shipped character; the mask stays exactly neutral at\n"
         "uniform areas for every setting).\n"
         ""; > = 0.5;
+uniform float EFX_Clarity_DetailSigmoid < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Clarity"; ui_label = "Detail Sigmoid"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Compresses the clarity deviation through a soft sigmoid:\n"
+        "identical to the linear response for subtle detail,\n"
+        "smoothly saturated for large deviations, so high\n"
+        "Strength stays free of clipping and the harsh\n"
+        "over-processed look. 0 is off (the shipped linear\n"
+        "response). Blend-Curve Clarity needs no sigmoid (its\n"
+        "soft-light response is bounded by construction).\n"
+        "";
+> = 0.0;
 uniform float EFX_Clarity_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Reduces gather weights across strong color or depth edges\n"
         "to limit halo bleed and preserve silhouettes. The depth-edge\n"
@@ -327,10 +339,26 @@ float EFX_Clarity_MidKey(float luma)
     float lowEdge0 = max(lo - 0.2 * lo, 1.0e-4);
     float lowEdge1 = max(lo + 0.2 * lo, lowEdge0 + 1.0e-6);
     float lowMask = (lo <= 0.0) ? 1.0 : smoothstep(lowEdge0, lowEdge1, luma);
-    float highEdge0 = max(hi - 0.2 * hi, 1.0e-4);
-    float highEdge1 = max(min(hi + 0.2 * hi, 1.0), highEdge0 + 1.0e-6);
+    // The high feather shrinks near white (min(0.2 * hi, 1.0 - hi)) so the
+    // bound stays the ramp's half-opacity point for every hi < 1.0; a
+    // clamped upper edge would compress the ramp against white and fade the
+    // mask early (0.29 instead of 0.5 at the bound for hi = 0.9).
+    float hiFeather = min(0.2 * hi, 1.0 - hi);
+    float highEdge0 = max(hi - hiFeather, 1.0e-4);
+    float highEdge1 = max(hi + hiFeather, highEdge0 + 1.0e-6);
     float highMask = (hi >= 1.0) ? 1.0 : 1.0 - smoothstep(highEdge0, highEdge1, luma);
     return saturate(lowMask * highMask);
+}
+
+// Opt-in deviation sigmoid: the soft-clipper form d / sqrt(1 + (d/B)^2) has
+// a unit slope at zero (subtle detail keeps its exact linear response) and
+// saturates smoothly at +/-B, bounding large deviations so high Strength
+// cannot drive the luma toward clip. 0 keeps the linear deviation exactly.
+float EFX_Clarity_DeviationSigmoid(float deviation, float strength)
+{
+    const float bound = 0.2;
+    const float shaped = deviation * rsqrt(1.0 + (deviation / bound) * (deviation / bound));
+    return lerp(deviation, shaped, saturate(strength));
 }
 
 // Quintic smoothstep response curve (the polynomial form - never a pow on a
@@ -547,7 +575,8 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         float bandDisagreement = abs(coarseLuma - fineLuma);
         float guidedA = deviation / (deviation + bandDisagreement * 4.0 + 1.0e-4);
         float suppression = exp2(-bandDisagreement * 6.0) * guidedA;
-        outLuma = lumaC + EFX_Clarity_Strength * midKey * suppression * responseGain * (shapedMask - 0.5);
+        outLuma = lumaC + EFX_Clarity_Strength * midKey * suppression * responseGain
+                 * EFX_Clarity_DeviationSigmoid(shapedMask - 0.5, EFX_Clarity_DetailSigmoid);
     }
     else
     {
@@ -584,7 +613,8 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
             // (lumaC - band) / 2 around the exact-neutral 0.5), scaled by
             // Strength, the shared Intensity response scale and the
             // midtone key.
-            outLuma = lumaC + EFX_Clarity_Strength * midKey * responseGain * (shapedMask - 0.5);
+            outLuma = lumaC + EFX_Clarity_Strength * midKey * responseGain
+                     * EFX_Clarity_DeviationSigmoid(shapedMask - 0.5, EFX_Clarity_DetailSigmoid);
         }
         else
         {

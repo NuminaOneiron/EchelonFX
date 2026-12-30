@@ -405,6 +405,7 @@ def hybrid_anchor_contract_issues(source: str) -> list[str]:
         "if (space == 0 || space == 3)",
         "anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH",
         "EFX_FrameTag(EFX_VL_FrameCount)",
+        "EFX_FrameEpoch(EFX_VL_FrameCount)",
     )
     return [fragment for fragment in required if fragment not in code]
 
@@ -1306,7 +1307,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "float4(payload, region, shadowVisibility, aoRTGate)" in ao_separation_code
                 and "shadowContributionActive ? saturate(stored4.b) : 1.0" in ao_separation_code
                 and "aoPayloadActive ? saturate(stored4.a) : 1.0" in ao_separation_code
-                and "float4 raw = float4(src.rgb * (1.0 - ao) * shadowVisibility, src.a);" in ao_separation_code
+                and "float4 raw = float4(src.rgb * (1.0 - aoColor) * shadowVisibility, src.a);" in ao_separation_code
                 and "ao = saturate(payload * aoRTGate * EFX_AO_Strength);" in ao_separation_code,
                 f"{effect_id}: Shadow Casting activation and compositing must be independent of AO Strength, Intensity and Implementation",
             )
@@ -1810,8 +1811,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 "float3 coarseShaftSource, bool coarseShaftSourceValid" in signature
                 and signature.find("float scale,") < signature.find("float3 coarseShaftSource, bool coarseShaftSourceValid")
-                and call.find("EFX_VL_Light1Scale") < call.find("selectedCoarseShaftSource, coarseShaftSourcesValid")
-                and call.find("selectedCoarseShaftSource, coarseShaftSourcesValid") < call.find("EFX_VL_Light1Softness"),
+                and call.find("EFX_VL_Light1Scale") < call.find("selectedCoarseShaftSource, selectedCoarseShaftValid")
+                and call.find("selectedCoarseShaftSource, selectedCoarseShaftValid") < call.find("EFX_VL_Light1Softness"),
                 "Virtual Lights coarse shaft source arguments must match the EvaluateLight signature immediately after light scale",
             )
             check(
@@ -2060,11 +2061,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check(
         "const bool ddNeedsFramework = !EFX_SSGI_OverrideDD && EFX_FWActive" in gi_code
         and "depthState.usable && debugMode >= 8 && debugMode <= 10;" in gi_code
-        and "float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4)" in gi_code
+        and "const bool ddLocalGlobalSampling = EFX_SSGI_OverrideDD && EFX_FWActive" in gi_code
+        and "clamp(EFX_SSGI_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;" in gi_code
+        and "float4 EFX_FW4 = (ddNeedsFramework || ddLocalGlobalSampling)" in gi_code
         and "float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5)" in gi_code
         and "float4 EFX_FW4 = EFX_Kernel_Texel(4);" not in gi_code
         and "float4 EFX_FW5 = EFX_Kernel_Texel(5);" not in gi_code,
-        "Global Illumination must fetch Framework Debanding/Dithering controls only for valid shared diagnostic previews",
+        "Global Illumination must fetch Framework Debanding/Dithering controls only for valid shared diagnostic previews, while keeping texel 4 reachable for the local override's Global sampling entry",
     )
 
     # The Framework owns the full-screen defaults inherited by the local
@@ -3387,7 +3390,8 @@ def self_test() -> int:
                     motion.rg, motionTrusted, response, anchorUV, anchorDepth,
                     mouseOffsetPerDepth, tanV, tanH);
             }
-            return float4(acc, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
+            return float4(acc, (float)space * 4096.0 + EFX_FrameTag(EFX_VL_FrameCount),
+                          EFX_FrameEpoch(EFX_VL_FrameCount));
         }
     '''
     expect(not hybrid_anchor_contract_issues(hybrid_anchor_sample),

@@ -1718,12 +1718,11 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // The ray-traced estimator's gate sits at the march's sky escape
         // (EFX_RT_SKY_Z): a receiver at or beyond it would only trace rays
         // that sky-escape - correct but wasted work - so the RT branch hands
-        // those receivers to the deterministic gather below (its own
-
-        // pass the gather's bilateral test, so the ring reads mostly-sky
-        // radiance there, and the temporal implementations resolve that
-        // gather estimate non-temporally in this narrow band - the
-        // documented convergence exception).
+        // those receivers to the deterministic gather below (its own ring
+        // taps still pass the gather's bilateral test, so the ring reads
+        // mostly-sky radiance there, and the temporal implementations
+        // resolve that gather estimate non-temporally in this narrow band -
+        // the documented convergence exception).
         //
         int primaryRTWork = 0;
         if (giEstimatorActive && rtEnableResolved && centerDepth < EFX_RT_SKY_Z)
@@ -1751,8 +1750,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // (the lattice's optimal stratification points), so each tier's
             // added rays halve the per-pixel variance instead of just adding
             // one more direction. Step counts 8/12/16/24 keep the front-load
-            // near-origin density while extending the far reach at Ultra for
-
+            // near-origin density while extending the far reach at Ultra
+            // (the two-bounce secondary march below derives its own budget
+            // from the same ladder at one-third the count).
             const bool rtPathMode = (EFX_SSGI_RTImplementation == 4);
             int rtRays = (quality == 0) ? 1 : ((quality == 1) ? 2 : ((quality == 2) ? 4 : 8));
             // Reuse the original clamped ray-count denominator for both
@@ -1884,11 +1884,11 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // normal (toward -z), and EFX_RT_MarchView marches a
                     // direction toward the camera plane until it crosses it,
                     // so the valid lobe is the one above THAT hemisphere. The
-
-                    // it rejected the physically valid toward-camera lobe and
-                    // kept back-facing rays. Test the geometric hemisphere
-                    // instead and fall back to the cosine direction only when
-                    // the sample drops below the surface.
+                    // former cosine-hemisphere sample here rejected the
+                    // physically valid toward-camera lobe and kept
+                    // back-facing rays. Test the geometric hemisphere instead
+                    // and fall back to the cosine direction only when the
+                    // sample drops below the surface.
                     float3 viewDir = EFX_SafeNormalize(giPosC);
                     float roughProxy = saturate(EFX_SSGI_RTRoughness
                         + 0.75 * saturate(EFX_SSGI_GatherScatter)
@@ -3133,9 +3133,18 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // Framework DD controls are needed only for the shared DD diagnostic
     // preview. Normal output already inherits the Framework's full-screen
     // pass; the local override resolves from this effect's own uniforms.
+    // Texel 4 feeds the override-off shared preview AND the local override's
+    // Global sampling entry (the resolver's two-hop reads the framework
+    // sampling tier from texel 4.w in that combination, so zeroing it would
+    // silently demote the local Global entry to the Performance tier). Texel
+    // 5 is never consumed under the override (every texel-5 field routes to
+    // the local controls).
+    const bool ddLocalGlobalSampling = EFX_SSGI_OverrideDD && EFX_FWActive
+        && clamp(EFX_SSGI_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
     const bool ddNeedsFramework = !EFX_SSGI_OverrideDD && EFX_FWActive
         && depthState.usable && debugMode >= 8 && debugMode <= 10;
-    float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4) : 0.0.xxxx;
+    float4 EFX_FW4 = (ddNeedsFramework || ddLocalGlobalSampling)
+                   ? EFX_Kernel_Texel(4) : 0.0.xxxx;
     float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5) : 0.0.xxxx;
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_SSGI_OverrideDD, EFX_SSGI_DebandMode, EFX_SSGI_DebandStrength, EFX_SSGI_DebandThreshold, EFX_SSGI_DebandSampling, EFX_SSGI_DitherMode, EFX_SSGI_DitherStrength, EFX_SSGI_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Lazy grain texels: provably dead in BOTH override states (the suite-

@@ -200,7 +200,8 @@ modules imported only by their measured consumer sets.
  *             the chromatic-aberration fringe, 0-2, default 1.0), the
  *             framework's Adaptive Sampling global defaults in .y (Minimum
  *             Sample Budget Ratio) and .z (Skip Low Depth-Weight Color,
- *             reserved: no consumer yet),
+ *             consumed by Global Illumination's low depth-weight color-tap
+ *             rejection),
  *             published alongside the per-effect Adaptive Sampling contract,
  *             and the screenshot guard in .w: 1.0 only while ReShade is
  *             capturing a screenshot ('screenshot' special uniform), consumed

@@ -1307,8 +1307,13 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // effect-specific early returns or the shared DD previews. The fetch runs
     // only while a diagnostic view is selected (the composite path pays
     // nothing); with the framework inactive the guard is inert.
-    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
-        debugMode = 0;
+    float4 fw9 = float4(1.0, 0.0, 0.5, 0.0);
+    [branch] if (debugMode >= 2 && EFX_FWActive)
+    {
+        fw9 = EFX_Kernel_Texel(9);
+        if (fw9.w > 0.5)
+            debugMode = 0;
+    }
     // DD texels 4/5 are fetched only when a local override or an on-demand
     // shared diagnostic consumes them. Local grain always uses this effect's
     // own controls when enabled; when disabled, Framework has already applied
@@ -1498,10 +1503,10 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
                    : (EFX_HDR_Implementation == 1) ? float3(0.40, 1.00, 0.50)
                    : (EFX_HDR_Implementation == 2) ? float3(1.00, 0.50, 0.85)
                    : float3(1.0, 1.0, 1.0);
-    return EFX_DebugOutput(src, raw, finalColor, debugMode,
-                           uv.y > 0.92 ? idColor : saturate(max(postImpl, 0.0) * 0.4), uv, EFX_FWActive,
-                           depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode,
+                                 uv.y > 0.92 ? idColor : saturate(max(postImpl, 0.0) * 0.4), uv, EFX_FWActive,
+                                 depthState.layer, depthState.nearBound, depthState.farBound,
+                                 depthState.cull, depthState.usable, fw9);
 }
 
 technique EchelonFX_HDR <

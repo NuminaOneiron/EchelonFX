@@ -154,6 +154,15 @@ uniform float EFX_Bloom_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "gather and the Dual-Filter upsample apply no firefly\n"
         "weighting. 0 disables both forms of rejection.\n"
         ""; > = 0.3;
+uniform bool EFX_Bloom_KarisAverage < ui_category = "Bloom"; ui_label = "Karis Average"; ui_tooltip =
+        "Weights every bloom downsample tap by 1/(1+luminance)\n"
+        "(the Karis average) instead of the Edge Protection\n"
+        "firefly curve, so one flickering supra-threshold\n"
+        "highlight (a sun glint, a flash, bright UI) cannot\n"
+        "dominate the blur-chain averages and pulse the bloom\n"
+        "core frame to frame. Off keeps the firefly-weighted\n"
+        "average unchanged.\n"
+        ""; > = false;
 uniform int EFX_Bloom_HighlightExtractionHeader < ui_type = "radio"; ui_category = "Bloom"; ui_label = " "; ui_text = "\nBloom : Highlight Extraction"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below decide what enters the bloom chain - the luminance\n"
@@ -420,7 +429,7 @@ uniform int EFX_Bloom_OutputBitDepth < ui_category = "Debanding & Dithering"; ui
         "while 'Override Debanding & Dithering' is enabled.\n"
         ""; > = 0;
 
-uniform int EFX_Bloom_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Extracted Highlights\0Wide Bloom Scale\0Implementation Identifier\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
+uniform int EFX_Bloom_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Extracted Highlights\0Bloom Buffer (Wide Scale)\0Implementation Identifier\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
         "Diagnostic views; 0-5 are the shared EchelonFX debug views\n"
         "(Normal, Split Screen A/B against the framework-captured\n"
         "pristine frame, Raw Effect, Absolute Difference, Signed\n"
@@ -467,6 +476,12 @@ float EFX_Bloom_GaussianWeight(float tap, float sigma)
 // base weight. Per-tap depth rejection remains disabled for Bloom.
 float EFX_Bloom_FireflyCoeff()
 {
+    // Karis average (opt-in): the full 1/(1+luma) tap weighting of the
+    // bright-pass downsample lineage - one flickering outlier self-attenuates
+    // before it ever enters the blur chain. Off keeps the Edge Protection
+    // firefly curve bit-identically.
+    if (EFX_Bloom_KarisAverage)
+        return 1.0;
     return saturate(EFX_Bloom_EdgeProtection) * 0.5;
 }
 
@@ -819,8 +834,13 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // effect-specific early returns or the shared DD previews. The fetch runs
     // only while a diagnostic view is selected (the composite path pays
     // nothing); with the framework inactive the guard is inert.
-    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
-        debugMode = 0;
+    float4 fw9 = float4(1.0, 0.0, 0.5, 0.0);
+    [branch] if (debugMode >= 2 && EFX_FWActive)
+    {
+        fw9 = EFX_Kernel_Texel(9);
+        if (fw9.w > 0.5)
+            debugMode = 0;
+    }
     // DD texels 4/5 are fetched only when a local override or an on-demand
     // shared diagnostic consumes them. Local grain always uses this effect's
     // own controls when enabled; when disabled, Framework has already applied
@@ -863,9 +883,9 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // Framework diagnostic preview when the local override is disabled.
         if (!EFX_Bloom_OverrideDD && debugMode >= 9 && debugMode <= 11)
             finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
-        return EFX_DebugOutput(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
-                               depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
+        return EFX_DebugOutputCached(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+                                     depthState.layer, depthState.nearBound, depthState.farBound,
+                                     depthState.cull, depthState.usable, fw9);
     }
 
     // Sample depth only when the resolved composite gate needs it. Bloom
@@ -1000,7 +1020,6 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     float3 contribution = bloom * EFX_Bloom_Intensity * EFX_Bloom_Strength * sceneScale;
     float4 raw = float4(src.rgb + contribution, src.a);
 
-    float3 fringeDelta = 0.0.xxx;
     float region = EFX_Kernel_DepthGateD(chainDepth, depthState, 1.0);
     // Bloom-presence scoping (the suite-wide rule, centralized in
     // EFX_CompositeScoping): the presence scopes the composite REGION under
@@ -1024,7 +1043,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // mode - under the artistic modes the composite's region term already
     // carries the presence, so the delta must not pre-scale by it again).
     float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Bloom_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_Bloom_Timer * 0.001, debugMode);
-    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);
+    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
 
     // Shared Debanding & Dithering stage: debanding first, dithering last,
     // applied to the composite output exactly once. The buffer diagnostics
@@ -1070,9 +1089,9 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // runs only while that view is selected instead of on every composite
     // pixel.
     float3 diagnostic = (debugMode == 6) ? saturate(EFX_Bloom_Extract(src.rgb) * 2.0) : 0.0.xxx;
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, diagnostic, uv, EFX_FWActive,
-                           depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, diagnostic, uv, EFX_FWActive,
+                                 depthState.layer, depthState.nearBound, depthState.farBound,
+                                 depthState.cull, depthState.usable, fw9);
 }
 
 technique EchelonFX_Bloom <

@@ -2538,7 +2538,7 @@
           "dimensionType": "fixed2d",
           "width": 3,
           "height": 1,
-          "format": "RGBA16F",
+          "format": "RGBA32F",
           "pooled": true,
           "firstPass": 0,
           "lastPass": 4,
@@ -2549,11 +2549,11 @@
           "dimensionType": "fixed2d",
           "width": 3,
           "height": 1,
-          "format": "RGBA16F",
+          "format": "RGBA32F",
           "pooled": false,
           "firstPass": 0,
           "lastPass": 1,
-          "purpose": "Persistent three-light world-anchor history. The anchor update reads the previous frame and the anchor-save pass writes the next state. Never pooled."
+          "purpose": "Persistent three-light world-anchor history. The anchor update reads the previous frame and the anchor-save pass writes the next state; .z packs space (x4096) with the frame tag and .a carries the epoch term of the tag AND epoch freshness contract (both exact in fp32). Never pooled."
         },
         {
           "name": "EchelonFX_VL_USRR_History",

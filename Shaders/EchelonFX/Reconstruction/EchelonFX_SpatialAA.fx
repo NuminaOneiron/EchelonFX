@@ -62,6 +62,14 @@ uniform float EFX_AA_SubpixelMix < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatia
         "exactly neutral at every tier and 1 is the full response\n"
         "at maximum Strength. 0.5 is the default operating point.\n"
         "Other implementations ignore this control."; > = 0.5;
+uniform bool EFX_AA_DiagonalRefinement < ui_category = "Spatial Anti-Aliasing"; ui_label = "Diagonal Refinement"; ui_tooltip =
+        "Reconstructs near-diagonal staircase edges along their dominant\n"
+        "diagonal (the FSR-EASU/SGSR lineage): when a diagonal gradient\n"
+        "dominates both axial gradients, the resolve blends toward the\n"
+        "diagonal pair that runs ALONG the edge instead of across it.\n"
+        "Consumed by the Directional 8-Tap implementation at Balanced\n"
+        "quality and above; the other implementations ignore it.\n"
+        ""; > = false;
 uniform bool EFX_AA_DepthAware < ui_category = "Spatial Anti-Aliasing"; ui_label = "Depth-Aware Edge Gating"; ui_tooltip =
         "When valid depth is available, suppresses edge detection\n"
         "across depth discontinuities so foreground silhouettes do\n"
@@ -228,17 +236,33 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const int blendMode = 0; // Normal
     const float opacity = 1.0;
     const int quality = EFX_Kernel_Quality(EFX_AA_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
-    const int debugMode = EFX_Kernel_Debug(EFX_AA_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    int debugMode = EFX_Kernel_Debug(EFX_AA_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    // Screenshot guard (the shared EFX_DebugOutput contract applied to this
+    // effect's own early-return diagnostic paths and the shared DD previews
+    // below): while ReShade captures a screenshot, every diagnostic view (2
+    // and above) collapses to Normal for this frame, so no diagnostic can
+    // leak into a screenshot. The capture state is fetched once and handed
+    // to the final debug compositor (the cached form skips the wrapper's
+    // second fetch); with the framework inactive the guard is inert.
+    float4 fw9 = float4(1.0, 0.0, 0.5, 0.0);
+    [branch] if (debugMode >= 2 && EFX_FWActive)
+    {
+        fw9 = EFX_Kernel_Texel(9);
+        if (fw9.w > 0.5)
+            debugMode = 0;
+    }
     // Debanding & Dithering resolution through the shared kernel contract
-    // Pooled Debanding & Dithering control-texel fetches: texels 4/5 are
-    // consumed only while Override DD is enabled or a shared DD diagnostic
-    // view is selected, so their fetches fold into that condition
-    // (bit-identical: the state the skipped fetches would resolve is never
-    // consumed - the composite path applies no local DD while the override
-    // is off).
+    // Pooled Debanding & Dithering control-texel fetches: texel 4 is
+    // consumed while Override DD is enabled (its Global sampling entry
+    // resolves through the framework tier in texel 4.w) or a shared DD
+    // diagnostic view is selected. Texel 5 is consumed only by the
+    // override-off preview (every texel-5 field routes to the local
+    // controls under the override), so its fetch folds into that condition
+    // (bit-identical: the state the skipped fetch would resolve is never
+    // consumed).
     const bool ddNeeded = EFX_AA_OverrideDD || (debugMode >= 7 && debugMode <= 9);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW5 = (ddNeeded && !EFX_AA_OverrideDD) ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_AA_OverrideDD, EFX_AA_DebandMode, EFX_AA_DebandStrength, EFX_AA_DebandThreshold, EFX_AA_DebandSampling, EFX_AA_DitherMode, EFX_AA_DitherStrength, EFX_AA_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Depth-aware edge gating: every implementation optionally consults the
     // shared depth-presence verdict to suppress edge
@@ -371,6 +395,30 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             float cornerWeight = saturate(min(horizontalGradient, verticalGradient) / max(EFX_AA_Threshold, EFX_EPSILON));
             float qualityWeight = (quality == 1) ? 0.35 : ((quality == 2) ? 0.40 : 0.45);
             average = lerp(directional, diagonal, cornerWeight * qualityWeight);
+            // Opt-in diagonal refinement (the FSR-EASU/SGSR lineage): when a
+            // diagonal gradient dominates both axial gradients, the edge runs
+            // near 45 degrees and the axial resolve reconstructs ACROSS the
+            // contour; blend toward the diagonal pair that runs ALONG the
+            // edge instead (the pair whose own luma difference is smallest -
+            // the low-gradient diagonal is the edge direction).
+            [branch] if (EFX_AA_DiagonalRefinement)
+            {
+                const float lNE = EFX_Luma(ne), lNW = EFX_Luma(nw);
+                const float lSE = EFX_Luma(se), lSW = EFX_Luma(sw);
+                const float diagNESW = abs(lNE - lSW);
+                const float diagNWSE = abs(lNW - lSE);
+                const float axialMax = max(horizontalGradient, verticalGradient);
+                const float diagMax = max(diagNESW, diagNWSE);
+                if (diagMax > axialMax && diagMax > EFX_EPSILON)
+                {
+                    // A large NE<->SW gradient means the edge runs NW-SE, so
+                    // average the NW/SE pair (and symmetrically).
+                    const float3 alongEdge = (diagNESW >= diagNWSE)
+                        ? (nw + se) * 0.5 : (ne + sw) * 0.5;
+                    const float diagDominance = diagMax / max(diagMax + axialMax, EFX_EPSILON);
+                    average = lerp(average, alongEdge, diagDominance * 0.85);
+                }
+            }
         }
     }
     else if (EFX_AA_Implementation == 4)
@@ -568,9 +616,9 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     if (debugMode != 6)
         if (EFX_AA_OverrideDD || (debugMode >= 7 && debugMode <= 9))
             finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 7, region);
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, edge.xxx, uv, EFX_FWActive,
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, edge.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+                           depthState.cull, depthState.usable, fw9);
 }
 
 technique EchelonFX_SpatialAA <

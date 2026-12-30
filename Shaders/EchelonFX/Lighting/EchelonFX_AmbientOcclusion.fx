@@ -441,6 +441,16 @@ uniform float EFX_AO_MultiBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambien
         "local sky visibility. 0 (the default) keeps the single-\n"
         "bounce result; 1 applies the full bounce compensation.\n"
         ""; > = 0.0;
+uniform float EFX_AO_AlbedoBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Albedo Bounce Compensation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Lifts and tints occlusion by the surface's own color\n"
+        "(the multi-bounce interreflection fit): saturated\n"
+        "surfaces interreflect, so their ambient occlusion is\n"
+        "both lighter and hue-shifted instead of uniformly\n"
+        "darkened by white single-bounce AO. The source pixel\n"
+        "stands in for the albedo (the standard post-process\n"
+        "form). 0 (the default) keeps white single-bounce\n"
+        "occlusion; 1 applies the full multi-bounce fit.\n"
+        ""; > = 0.0;
 uniform float EFX_AO_ResponseGamma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Response Gamma"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Response curve of the final occlusion for every\n"
         "implementation: positive values thin faint occlusion\n"
@@ -498,7 +508,7 @@ uniform float EFX_AO_Penumbra < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Ca
 // Tier 2 opt-in shadow-march cores (the shared EchelonFX_RayTracing.fxh
 // foundation set): the view-space march (EFX_RT_ScreenShadowMarch over the
 // shared EFX_RT_ShellBlocker contract) is the SIGMA/RTGI-lineage upgrade of
-
+// the shipped march, and the shared blue-noise rank offset
 // (EFX_RT_BNRankOffset) decorrelates its stride sampling spatially and
 // temporally. All three cores default OFF (the shipped screen-space march
 // and its interleaved-gradient dither stay authoritative).
@@ -1051,6 +1061,12 @@ bool EFX_AO_EstimatorBypassed()
 bool EFX_AO_SmoothedNormalConsumed()
 {
     if (EFX_AO_NormalSmoothing <= 0.0)
+        return false;
+    // The smoothed normals are read only by a running estimator; a bypassed
+    // estimator (no AO, no shadows, no raw-AO diagnostic) must not run the
+    // full-screen normal prepass (the same fold EFX_AO_PyramidConsumed
+    // applies to the mip-0 pyramid half of the pass).
+    if (EFX_AO_EstimatorBypassed())
         return false;
     if (EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8)
         return true;
@@ -2147,11 +2163,11 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                         // gates a mip-0 true-surface fetch, and the thickness
                         // window anchors to the CURRENT march position's view
                         // depth (the reference's maxThickness = currentPos.z *
-
-                        // (centerDepth * fraction) narrowed the band for
-                        // deeper-going rays as their z grew past it and widened
-                        // it for shallower-going rays - the opposite of the
-                        // reference's position-anchored form. The true-surface
+                        // fraction; the former shipped form, centerDepth *
+                        // fraction, narrowed the band for deeper-going rays
+                        // as their z grew past it and widened it for
+                        // shallower-going rays - the opposite of the
+                        // reference's position-anchored form). The true-surface
                         // read is gated on the floor test: the true surface is
                         // never shallower than the block minimum, so a non-
                         // positive floor difference can never hit and the
@@ -3134,9 +3150,18 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut,
     // Framework DD controls are needed only for shared diagnostic previews.
     // A local override resolves from local sliders; normal override-off output
     // already inherits the Framework's full-screen DD pass.
-    const bool ddNeedsFramework = !EFX_AO_OverrideDD && depthState.usable
+    // Texel 4 feeds the override-off shared preview AND the local override's
+    // Global sampling entry (the resolver's two-hop reads the framework
+    // sampling tier from texel 4.w in that combination, so zeroing it would
+    // silently demote the local Global entry to the Performance tier). Texel
+    // 5 is never consumed under the override (every texel-5 field routes to
+    // the local controls).
+    const bool ddLocalGlobalSampling = EFX_AO_OverrideDD && EFX_FWActive
+        && clamp(EFX_AO_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
+    const bool ddNeedsFramework = !EFX_AO_OverrideDD && EFX_FWActive && depthState.usable
         && (debugMode >= 8 && debugMode <= 10);
-    float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4) : 0.0.xxxx;
+    float4 EFX_FW4 = (ddNeedsFramework || ddLocalGlobalSampling)
+                   ? EFX_Kernel_Texel(4) : 0.0.xxxx;
     float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5) : 0.0.xxxx;
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_AO_OverrideDD, EFX_AO_DebandMode, EFX_AO_DebandStrength, EFX_AO_DebandThreshold, EFX_AO_DebandSampling, EFX_AO_DitherMode, EFX_AO_DitherStrength, EFX_AO_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // FilmGrainDelta is an exact zero when the local override is off; when
@@ -3280,7 +3305,25 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut,
     }
     // AO Strength/Intensity shape only the AO payload. Shadow visibility is
     // composited independently, so Shadow Casting still works with AO disabled.
-    float4 raw = float4(src.rgb * (1.0 - ao) * shadowVisibility, src.a);
+    // Opt-in albedo-compensated multi-bounce (the Jimenez/Bitetti GTAO
+    // multi-bounce polynomial fit of the infinite-bounce integral): the
+    // per-channel occlusion is lifted and tinted by the receiver's own
+    // albedo, so colored surfaces keep interreflected ambient instead of the
+    // uniform darkening of white single-bounce AO. The source pixel is the
+    // albedo proxy (the standard post-process form); 0 keeps the scalar
+    // single-bounce result bit-identically, and the presence factor below
+    // keeps using the scalar occlusion either way.
+    float3 aoColor = ao.xxx;
+    [branch] if (EFX_AO_AlbedoBounce > 0.0)
+    {
+        const float3 albedo = saturate(src.rgb);
+        const float3 mbA = 2.0404 * albedo - 0.3324;
+        const float3 mbB = -4.7951 * albedo + 0.6417;
+        const float3 mbC = 2.7552 * albedo + 0.6903;
+        const float3 aoMultiBounce = saturate(max(((ao * mbA + mbB) * ao + mbC) * ao, 0.0.xxx));
+        aoColor = lerp(ao.xxx, aoMultiBounce, saturate(EFX_AO_AlbedoBounce));
+    }
+    float4 raw = float4(src.rgb * (1.0 - aoColor) * shadowVisibility, src.a);
     // Either contribution can establish the active region for blending and
     // local grain. AO and Shadow Casting remain independent source terms.
     float aoPresence = saturate(max(ao * 4.0, (1.0 - shadowVisibility) * 4.0));
