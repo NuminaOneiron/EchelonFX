@@ -1,5 +1,5 @@
 {
-  "createdAt": "2026-12-30T14:25:23.651Z",
+  "createdAt": "2026-12-30T15:22:23.490Z",
   "environment": {
     "cpu": "Intel(R) Xeon(R) Processor"
   },
@@ -8,11 +8,11 @@
     "totalPasses": 154,
     "totalTechniques": 21,
     "totalTextureFootprintBytes": 808279324,
-    "estimatedAluWeight": 21687,
+    "estimatedAluWeight": 21667,
     "redundantSampleExpressions": 0,
     "maxTechniqueSamplesPerPixel": 342,
-    "compileTimeMsTotal": 3420,
-    "compileTimeMsMedian": 89,
-    "compileTimeMsMad": 34
+    "compileTimeMsTotal": 3324,
+    "compileTimeMsMedian": 84,
+    "compileTimeMsMad": 30
   }
 }
