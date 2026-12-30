@@ -184,8 +184,8 @@ modules imported only by their measured consumer sets.
  *             the global Ray Tracing master switch in .x (1.0 enabled, 0.0
  *             disabled; also published in texel 5.w for backward compat), the
  *             shared Ray Length multiplier in .y, the shared Camera Field Of
- *             View in .z (degrees, aspect-corrected vertical), and a derived
- *             enabled bit in .w (1 when the Jitter Pattern is not Off).
+ *             View in .z (degrees, aspect-corrected vertical); .w is reserved
+ *             (published 0 - the jitter state resolves from texel 8.x).
  *             Framework-only; the EchelonFX_RayTracingState.fxh resolver fetches
  *             texels 7-8 together.
  *   texel 8 = (JitterPattern, Resolution, Reserved, Reserved) -

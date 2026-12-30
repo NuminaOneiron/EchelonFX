@@ -217,7 +217,7 @@
           "RayTracingEnable",
           "RayLength",
           "CameraFOV",
-          "TemporalJitter"
+          "Reserved"
         ],
         "texel8": [
           "JitterPattern",
@@ -246,7 +246,7 @@
         "texel12": [
           "FrameTag",
           "FrameEpoch",
-          "FreshnessRecordValid",
+          "Reserved",
           "Reserved"
         ],
         "texel13": [

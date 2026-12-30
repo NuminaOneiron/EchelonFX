@@ -4492,9 +4492,9 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: Jitter Pattern must expose Off, Interleaved Gradient and Blue Noise in that order")
             if jitter_prefix is None:
                 check(re.search(r"uniform\s+bool\s+EFX_Framework_TemporalJitter\b", src) is None
-                      and "((EFX_Framework_JitterPattern > 0) ? 1.0 : 0.0)" in src
+                      and re.search(r"EFX_Framework_RayLength,\s*75\.0,\s*0\.0\)", src) is not None
                       and "float(EFX_Framework_JitterPattern)" in src,
-                      f"{eid}: the Framework must publish Jitter Pattern and derive its enabled bit without a separate toggle")
+                      f"{eid}: the Framework must publish Jitter Pattern (texel 8.x) without a separate toggle; texel 7.w stays reserved")
                 rt_state_file = group / "Core" / "EchelonFX_RayTracingState.fxh"
                 rt_state_text = rt_state_file.read_text(encoding="utf-8") if rt_state_file.is_file() else ""
                 check("int localJitterSelection" in rt_state_text

@@ -934,10 +934,10 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     else if (slot == 6) // depth-buffer baseline; independent of presence detection.
         outColor = float4(saturate(EFX_Framework_DepthBaseline / 100.0),
                           float(EFX_Framework_AdaptiveSamplingEnable), float(EFX_Framework_SamplingPolicy), EFX_Framework_TargetFrameTimeMs);
-    else if (slot == 7) // Ray Tracing globals: enable + shared reach, fixed vertical FOV and derived Jitter Pattern state.
+    else if (slot == 7) // Ray Tracing globals: enable + shared reach and the fixed vertical FOV; .w is reserved.
+    // The jitter state resolves from the Jitter Pattern selector in texel 8.x.
         outColor = float4(float(EFX_Framework_RayTracingEnable),
-                          EFX_Framework_RayLength, 75.0,
-                          ((EFX_Framework_JitterPattern > 0) ? 1.0 : 0.0));
+                          EFX_Framework_RayLength, 75.0, 0.0);
     else if (slot == 8) // Jitter Pattern and global internal-resolution default.
         // .x preserves the existing Jitter Pattern selector; .y publishes
         // Full (0), Half (1) or Quarter (2) for effects that support it.
@@ -961,8 +961,8 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // window every grain implementation consumes).
         outColor = float4(EFX_Framework_GrainAnchor, EFX_Framework_GrainShadowReach,
                           EFX_Framework_GrainHighlightReach, EFX_Framework_GrainDecorrelation);
-    else if (slot == 12) // freshness record; index unchanged for every existing consumer.
-        outColor = float4(EFX_FrameTag(EFX_Motion_FrameCount), EFX_FrameEpoch(EFX_Motion_FrameCount), 1.0, 1.0);
+    else if (slot == 12) // freshness record (frame tag + epoch); .z/.w are reserved.
+        outColor = float4(EFX_FrameTag(EFX_Motion_FrameCount), EFX_FrameEpoch(EFX_Motion_FrameCount), 0.0, 0.0);
     else if (slot == 13) // USRR enable, temporal reuse, spatial reuse and spatial radius.
         outColor = float4(EFX_Framework_USRREnable ? 1.0 : 0.0,
                           EFX_Framework_USRRTemporalReuse,
