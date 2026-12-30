@@ -13,7 +13,7 @@ Effect-source baseline reviewed: `8c9e25c3a794013d67a4ec6b00263a8f2219781a`. Sub
 - `EchelonFX_FilmGrain.fxh`
 - `EchelonFX_Motion.fxh`
 
-The Framework does **not** directly include `EchelonFX_AdaptiveSampling.fxh`. Adaptive sampling is an effect-local dependency included directly by Volumetric Fog, Volumetric Dust, Global Illumination, Ambient Occlusion and Reflections.
+The Framework does **not** directly include `EchelonFX_AdaptiveSampling.fxh`. Adaptive sampling is an effect-local dependency included directly by Volumetric Fog, Volumetric Dust, Global Illumination, Ambient Occlusion, Reflections and Virtual Lights.
 
 The Kernel directly includes ReShade's `ReShade.fxh`, `ReShadeUI.fxh`, and `EchelonFX_Common.fxh`; Common includes `EchelonFX_Platform.fxh`, which also consumes `ReShade.fxh`. Motion includes ReShade, ReShadeUI and Common; Film Grain includes Common, Kernel and Linear HDR; Chromatic Aberration and Detail Analysis include Common. This keeps shared service dependencies explicit rather than treating effect-local sampling helpers as Framework services.
 
