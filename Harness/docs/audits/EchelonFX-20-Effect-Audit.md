@@ -166,6 +166,13 @@ The Reconstruction family uses the shared Kernel, Neighborhood moments/filter he
 
 ## Latest branch validation snapshot
 
+At branch head `da779ee5` (the 2026-12-31 fresh-eyes re-audit: two texel-4 guard fixes per effect family below, the VL anchor epoch term, per-light coarse shaft validity, SpatialAA/Denoiser screenshot guards, the fetch-once and neutral-path skips, the Kuwahara sector-variance calibration, the Clarity midtone feather fix, and nine opt-in default-off upgrades - Sharpening Halo Cancellation, Clarity Detail Sigmoid, AO Albedo Bounce Compensation, Fog/Dust Multi-Scatter Energy, Fog Height Falloff, Temporal Stabilization Velocity Rejection, Bloom Karis Average, ColorTone LUT Reference White, SpatialAA Diagonal Refinement):
+
+- The integrated shader validation compiled `6,183/6,183` selector/quality permutations across nine targets; all `2,748/2,748` required-target cases passed, with no required or informational compile failures and zero warnings.
+- The integrated validator reported `6,418+ passed, 0 failed` checks across the 21 effect/framework entries; the family audits passed (Cinematic `485`, Lighting `847`, Color `271`, Detail `1,489`, Reconstruction `511`); the UI audit passed for 21 effects and 1,609 documented controls; the presentation validation passed (71 source headers, 21 main tooltips, 2 generated catalog headers).
+- Regression goldens, performance thresholds (ALU weight 21,754; samples/passes unchanged at 1,283/155) and the full stress scenario set PASS against the refreshed structural golden (1,686 uniforms, 170 textures).
+- These figures are validation evidence for the recorded branch snapshot, not a claim that shader image quality or real-game performance was measured. Static audits and compilation cannot substitute for in-game captures and GPU timing on target hardware.
+
 At branch head `bc443b548a28abefa70030f9ac74ba561bcad7b7`:
 
 - The integrated shader validation compiled `6,183/6,183` selector/quality permutations across nine targets; all `2,748/2,748` required-target cases passed, with no required or informational compile failures.
