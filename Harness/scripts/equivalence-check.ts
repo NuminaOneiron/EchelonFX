@@ -29,6 +29,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFile } from 'node:child_process';
 import { loadConfigs } from '../tools/harness/src/config.ts';
+import { resolveTool } from '../tools/harness/src/platform.ts';
 
 function parseArgs(): { base: string | null; head: string | null; files: string[]; includes: string[]; group: string | null; selfTest: boolean } {
   const args = process.argv.slice(2);
@@ -79,7 +80,7 @@ async function main(): Promise<number> {
   const { base, head, files, includes, group, selfTest } = parseArgs();
   if (selfTest) return selfTestSuite();
   const cfg = loadConfigs(undefined);
-  const fxc = path.join(cfg.root, 'tools', 'bin', 'reshade-fxc');
+  const fxc = resolveTool(cfg.root, 'reshade-fxc') ?? path.join(cfg.root, 'tools', 'bin', 'reshade-fxc');
   if (!fs.existsSync(fxc)) {
     console.error(`error: vendored compiler not found at ${fxc}`);
     return 3; // environment missing (exit-code contract: 3 = environment)
@@ -164,7 +165,7 @@ async function main(): Promise<number> {
 function selfTestSuite(): number {
   const assertions: [string, boolean][] = [];
   const cfg = loadConfigs(undefined);
-  const fxc = path.join(cfg.root, 'tools', 'bin', 'reshade-fxc');
+  const fxc = resolveTool(cfg.root, 'reshade-fxc') ?? path.join(cfg.root, 'tools', 'bin', 'reshade-fxc');
   assertions.push(['vendored compiler present', fs.existsSync(fxc)]);
   void assertions; // async body below cannot run in this sync suite; see note
   // Note: the full prove loop needs async (execFile); the pure parts

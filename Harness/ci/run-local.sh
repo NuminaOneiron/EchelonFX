@@ -95,17 +95,42 @@ if [ -z "$PYTHON_BIN" ]; then
   exit 1
 fi
 echo "== EchelonFX catalog tool (standalone, no dependencies) =="
-CATALOG_TOOL="$ROOT/tools/bin/efx_catalog"
-if [ ! -x "$CATALOG_TOOL" ]; then
+# Resolve the tool the way the harness does: a binary that reports the source
+# tool version declared in effect-catalog.json, from the gitignored
+# per-platform directory first and then the tracked tools/bin copy. When
+# neither reports that version, build it into the per-platform directory; the
+# tracked copy is never overwritten, so a stale checkout stays clean.
+_harness_platform_id() {
+  local os_name arch
+  os_name="$(uname -s | tr '[:upper:]' '[:lower:]')"
+  case "$(uname -m)" in
+    x86_64|amd64) arch="x64" ;;
+    aarch64|arm64) arch="arm64" ;;
+    *) arch="$(uname -m | tr '[:upper:]' '[:lower:]')" ;;
+  esac
+  printf '%s-%s' "$os_name" "$arch"
+}
+PLATFORM_BIN_DIR="$ROOT/tools/bin/$(_harness_platform_id)"
+EXPECTED_CATALOG_VERSION="$("$PYTHON_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))["catalogTool"]["toolVersion"])' "$ROOT/../Shaders/EchelonFX/effect-catalog.json")"
+reports_catalog_version() { [ -x "$1" ] && [ "$("$1" --version 2>/dev/null)" = "efx_catalog $EXPECTED_CATALOG_VERSION" ]; }
+CATALOG_TOOL=""
+for _candidate in "$PLATFORM_BIN_DIR/efx_catalog" "$ROOT/tools/bin/efx_catalog"; do
+  if reports_catalog_version "$_candidate"; then CATALOG_TOOL="$_candidate"; break; fi
+done
+if [ -z "$CATALOG_TOOL" ]; then
+  mkdir -p "$PLATFORM_BIN_DIR"
   for _CC in cc gcc clang; do
     if command -v "$_CC" >/dev/null 2>&1; then
-      "$_CC" -std=c99 -O2 -D_DEFAULT_SOURCE -Wno-format-truncation -o "$CATALOG_TOOL" "$ROOT/tools/native/efx_catalog/efx_catalog.c" && break
+      "$_CC" -std=c99 -O2 -D_DEFAULT_SOURCE -Wno-format-truncation -o "$PLATFORM_BIN_DIR/efx_catalog" "$ROOT/tools/native/efx_catalog/efx_catalog.c" && break
     fi
   done
-fi
-if [ ! -x "$CATALOG_TOOL" ]; then
-  echo "error: could not build the efx_catalog tool (no C compiler found)." >&2
-  exit 1
+  if reports_catalog_version "$PLATFORM_BIN_DIR/efx_catalog"; then
+    CATALOG_TOOL="$PLATFORM_BIN_DIR/efx_catalog"
+    echo "built efx_catalog $EXPECTED_CATALOG_VERSION -> $CATALOG_TOOL"
+  else
+    echo "error: could not build the efx_catalog tool (no C compiler found or wrong version)." >&2
+    exit 1
+  fi
 fi
 "$CATALOG_TOOL" --root "$ROOT/.." --self-test
 # --root takes the CODEBASE root (the directory holding Shaders/ and

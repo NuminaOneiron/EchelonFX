@@ -49,6 +49,7 @@ import * as path from 'node:path';
 import { execFile } from 'node:child_process';
 import { loadConfigs } from '../tools/harness/src/config.ts';
 import { discoverGroups } from '../tools/harness/src/sandbox.ts';
+import { resolveTool } from '../tools/harness/src/platform.ts';
 import { parseModule } from '../tools/harness/src/fxlang.ts';
 
 export interface PipelineResult {
@@ -202,7 +203,7 @@ async function main(): Promise<number> {
   if (selfTest) return selfTestSuite();
   const cfg = loadConfigs(undefined);
   const harnessRoot = cfg.root;
-  const fxc = fxcArg ?? path.join(harnessRoot, 'tools', 'bin', 'reshade-fxc');
+  const fxc = fxcArg ?? resolveTool(harnessRoot, 'reshade-fxc') ?? path.join(harnessRoot, 'tools', 'bin', 'reshade-fxc');
   const spirvVal = resolveSpirvVal(harnessRoot, svArg);
   const glslang = resolveGlslang(harnessRoot, glArg);
   const hasSpirv = validatorDisposition(spirvVal) === 'RUN';
@@ -393,7 +394,7 @@ function resolveGlslang(harnessRoot: string, explicit: string | null): string {
 function selfTestSuite(): number {
   const assertions: [string, boolean][] = [];
   const cfg = loadConfigs(undefined);
-  const fxc = path.join(cfg.root, 'tools', 'bin', process.platform === 'win32' ? 'reshade-fxc.exe' : 'reshade-fxc');
+  const fxc = resolveTool(cfg.root, 'reshade-fxc') ?? path.join(cfg.root, 'tools', 'bin', process.platform === 'win32' ? 'reshade-fxc.exe' : 'reshade-fxc');
   const spirvVal = resolveSpirvVal(cfg.root, null);
   const glslang = resolveGlslang(cfg.root, null);
   const absent = path.join(os.tmpdir(), 'efx-backend-cross-validate', 'missing-validator');

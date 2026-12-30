@@ -77,26 +77,67 @@ cannot be verified in this sandbox, and no replacement (e.g. bit-pattern
 checks) can be proven output-identical here. Candidates are printed for
 review but do not fail the gate; recorded in docs/LIMITATIONS.md.
 """
-import os, re, subprocess, sys
+import os, platform, re, subprocess, sys
 from typing import NoReturn
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SHADERS = os.path.join(ROOT, "Shaders")
 
 
-def compiler_path(root: str, platform_name: str | None = None) -> str:
-    """Resolve the platform-specific ReShade compiler staged by build scripts.
+def _platform_id(current_platform: str) -> str:
+    """The harness per-platform tool directory name (e.g. linux-x64, win32-x64)."""
+    machine = platform.machine().lower()
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64"}.get(machine, machine)
+    os_name = "win32" if current_platform == "nt" else ("darwin" if sys.platform == "darwin" else "linux")
+    return f"{os_name}-{arch}"
 
-    Linux publishes the ELF binary without a suffix; the Windows build emits
-    reshade-fxc.exe. Prefer the exact Windows path so a checked-in Linux ELF
-    with the extensionless name is never passed to CreateProcess.
+
+def compiler_path(root: str, platform_name: str | None = None) -> str:
+    """Resolve the platform-specific ReShade compiler.
+
+    Mirrors the harness resolver: the HARNESS_FXC override, then the gitignored
+    per-platform directory (tools/bin/<platform>-<arch>/, where the harness and
+    the setup scripts stage fresh builds), then the tracked tools/bin copy. The
+    Windows build emits reshade-fxc.exe, so a checked-in Linux ELF with the
+    extensionless name is never passed to CreateProcess. The first candidate
+    that exists and is executable wins; the tracked copy is the fallback so a
+    missing binary still yields a path the self-healing build can write.
     """
     current_platform = platform_name or os.name
     executable = "reshade-fxc.exe" if current_platform == "nt" else "reshade-fxc"
-    return os.path.join(root, "Harness", "tools", "bin", executable)
+    bin_dir = os.path.join(root, "Harness", "tools", "bin")
+    override = os.environ.get("HARNESS_FXC")
+    if override and os.path.isfile(override):
+        return override
+    staged = os.path.join(bin_dir, _platform_id(current_platform), executable)
+    tracked = os.path.join(bin_dir, executable)
+    if os.path.isfile(staged) and os.access(staged, os.X_OK):
+        return staged
+    return tracked
 
 
 FXC = compiler_path(ROOT)
+
+
+def ensure_compiler() -> "NoReturn | None":
+    """Build the vendored compiler once when the resolved path cannot run.
+
+    A POSIX checkout can carry the tracked binary without its executable bit.
+    The native build script (the same one scripts/setup.sh runs) produces a
+    runnable binary at that path; without a C++20 compiler the audit stops with
+    an actionable message instead of a PermissionError traceback.
+    """
+    global FXC
+    if os.access(FXC, os.X_OK):
+        return None
+    if os.name == "nt":
+        sys.exit(f"error: the ReShade FX compiler is missing or not runnable at {FXC}. Run Harness/tools/native/reshade-fxc/build.ps1 first.")
+    build = os.path.join(ROOT, "Harness", "tools", "native", "reshade-fxc", "build.sh")
+    print(f"note: {FXC} is not executable; building it with {build}")
+    built = subprocess.run(["bash", build], capture_output=True, text=True)
+    if built.returncode != 0 or not os.access(FXC, os.X_OK):
+        sys.exit(f"error: could not build the ReShade FX compiler (a C++20 compiler is required). Build output:\n{built.stdout[-800:]}{built.stderr[-800:]}")
+    return None
 
 def _reshade_version_macro():
     """Derive the --reshade-version macro (e.g. 60800 for 6.8.0) from the
@@ -492,6 +533,7 @@ def main():
     if "--help" in args or "-h" in args:
         print(USAGE)
         sys.exit(0)
+    ensure_compiler()
     if "--self-test" in args:
         if len(args) != 1:
             fail_usage("--self-test must be the only argument")
