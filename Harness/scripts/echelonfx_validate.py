@@ -2608,7 +2608,7 @@ def validate(root: Path) -> dict[str, Any]:
         )
         check(
             re.search(
-                r"#if\s+__RENDERER__\s*==\s*0x9000\s*\n\s*\[unroll\]\s*\n\s*#else\s*\n\s*\[loop\]\s*\n\s*#endif\s*\n\s*for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*19\s*;\s*(?:\+\+\s*i|i\s*\+\+)\s*\)",
+                r"#if\s+EFX_API_D3D9\s*\n\s*\[unroll\]\s*\n\s*#else\s*\n\s*\[loop\]\s*\n\s*#endif\s*\n\s*for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*19\s*;\s*(?:\+\+\s*i|i\s*\+\+)\s*\)",
                 adaptive_lens_source,
             ) is not None,
             "Adaptive Lens ghost sampling must use a runtime loop on SM4+ while retaining D3D9 constant-index unrolling",
@@ -2724,7 +2724,7 @@ def validate(root: Path) -> dict[str, Any]:
           and "const int halationGatherCount = (spectral > 0.0) ? 3 : 1;" in diffusion_composite
           and "if (gatherIndex < gatherCount)" not in diffusion_composite
           and "if (channel < halationGatherCount)" not in diffusion_composite
-          and "float3 softWash = 0.0.xxx;" in diffusion_composite,
+          and "float3 tightWash = 0.0.xxx;" in diffusion_composite,
           "Diffusion must share full/half-radius and flat/spectral gathers with quality-bounded rolled loops")
     check("EFX_Diffusion_Amount > 0.0" in diffusion_master
           and "EFX_Diffusion_UseHalation && EFX_Diffusion_HalationStrength > 0.0" in diffusion_master

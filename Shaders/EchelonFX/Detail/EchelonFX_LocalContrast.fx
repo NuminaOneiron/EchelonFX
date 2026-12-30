@@ -33,8 +33,9 @@ methods.
 #include "../Core/EchelonFX_DetailAnalysis.fxh"
 
 // Low-resolution block statistics for the Adaptive Block-Range Normalization
-// implementation (4): R = block min luma, G = block max luma (B/A unused,
-// both written as zero in this profile).
+// implementation (4): R = block min luma, G = block max luma, B unused; the
+// neutral sentinel written while the statistics are not needed is 0.5 in
+// R/G/B with A = 1.
 
 // Fixed quarter-resolution storage; the analyzed block size is a
 // runtime loop scaled by the Quality selector, so quality does not change
@@ -128,7 +129,9 @@ uniform float EFX_LC_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Balances fine texture against broader tonal structure.\n"
         "Each implementation applies the control to its own detail\n"
-        "or analysis range.\n"
+        "or analysis range. At the Performance tier Local Contrast\n"
+        "runs its analysis on the axial taps only, so it has no\n"
+        "Detail response there.\n"
         "";
 > = 0.5;
 
@@ -385,11 +388,7 @@ float EFX_LC_ToneGate(float lumaCenter)
     return EFX_ToneGate(lumaCenter, EFX_LC_HighlightThreshold, EFX_LC_ShadowThreshold);
 }
 
-// Local Contrast and Sharpening share the quality-scaled ring neighborhood.
- // The helper returns sampled colors and per-band means so callers can reuse
- // taps without fetching the same neighborhood twice.
- //
- // Smooth amplitude response: it rises from the near-noise floor (1/255)
+// Smooth amplitude response: it rises from the near-noise floor (1/255)
  // to a peak around 7/255, then eases to half gain by 21/255. The smooth
  // falloff avoids a hard response change in textured regions.
 float EFX_LC_AmplitudeGain(float amplitude, float peak)
@@ -411,23 +410,25 @@ float EFX_LC_AmplitudeGain(float amplitude, float peak)
 // ---------------------------------------------------------------------------
 float4 EFX_LC_StatsPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
+    // The block-range statistics are consumed only by the block-range
+    // normalization implementation; any other selection writes the neutral
+    // sentinel before touching the control texture (the uniform early-out is
+    // hoisted above the fetches).
+    if (EFX_LC_Implementation != 4) return float4(0.5, 0.5, 0.5, 1.0);
     // Texels 0 and 2 are fetched (the kernel-only 0+2 contract for non-depth-
     // resolving passes); texel 1 is not consumed by this pass.
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_LC_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_LC_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    // block-range normalization statistics are consumed only by the block-range normalization implementation.
-    // Strength 0 skips the block scan; diagnostic view 6 keeps it active.
-    // The fixed technique still schedules this quarter-resolution pass, which
+    // Strength 0 skips the block scan; diagnostic view 6 keeps it active. The
+    // fixed technique still schedules this quarter-resolution pass, which
     // writes a neutral sentinel whenever the statistics are not needed.
     if (!(EFX_LC_Strength > 0.0) && debugMode != 6)
         return float4(0.5, 0.5, 0.5, 1.0);
-    if (EFX_LC_Implementation != 4) return float4(0.5, 0.5, 0.5, 1.0);
-    // Resolve the effective quality exactly like the main pass: the trailing
-    // Global entry must follow the framework quality level. (Reading the raw
-    // uniform rendered Global as an extra-superior 12-texel block regardless
-    // of the framework level while the main pass behaved differently.)
+    // Resolve the effective quality exactly like the main pass so the trailing
+    // Global entry follows the framework quality level (reading the raw uniform
+    // would treat Global as an extra tier above Ultra).
     const int statsQuality = EFX_Kernel_Quality(EFX_LC_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     int block = (statsQuality == 3) ? 10
               : ((statsQuality == 2) ? 8
@@ -504,8 +505,16 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const bool ddApply = EFX_LC_OverrideDD && EFX_LC_Strength > 0.0 && opacity > 0.0
                      && debugMode != 6;
     const bool ddNeeded = ddPreview || ddApply;
-    float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    // The Framework DD texels are consumed only while the override is off (the
+    // kernel resolves local values under the override); an explicit branch
+    // skips the fetches otherwise.
+    float4 EFX_FW4 = 0.0.xxxx;
+    float4 EFX_FW5 = 0.0.xxxx;
+    [branch] if (ddNeeded && !EFX_LC_OverrideDD)
+    {
+        EFX_FW4 = EFX_Kernel_Texel(4);
+        EFX_FW5 = EFX_Kernel_Texel(5);
+    }
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_LC_OverrideDD, EFX_LC_DebandMode, EFX_LC_DebandStrength, EFX_LC_DebandThreshold, EFX_LC_DebandSampling, EFX_LC_DitherMode, EFX_LC_DitherStrength, EFX_LC_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Strength-0 exact-identity bypass (the shared Detail contract - Clarity's
     // form, now held by every Detail effect): at Strength 0 the response is
@@ -527,9 +536,9 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float4 bypassColor = src;
         if (debugMode >= 7 && debugMode <= 9)
             bypassColor = EFX_Kernel_DebandDither(bypassColor, uv, pos.xy, ddState, debugMode, 7);
-        return EFX_DebugOutput(src, src, bypassColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+        return EFX_DebugOutputCached(src, src, bypassColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
+                               depthState.cull, depthState.usable, screenshotState);
     }
     float2 px = ReShade::PixelSize * EFX_LC_DetailRadius * EFX_QualityScale(quality);
     float3 c = src.rgb;
@@ -648,7 +657,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // max(., 0.0) is bit-identical at runtime: the guided coefficient is
         // localVar / (localVar + eps) with a positive eps, so 1 - a lies in
         // (0, 1] for every reachable input; the floor only defines the pow at
-        // the fp32 rounding edge (the raw pow produced NaN there).
+        // the fp32 rounding edge (a raw pow there can produce NaN).
         float guidedGate = (EFX_LC_EdgeProtection <= 0.0)
             ? 1.0
             : pow(max(1.0 - guidedA, 0.0), lerp(0.4, 1.6, EFX_LC_Intensity));
@@ -712,10 +721,9 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             // True per-quadrant luma variance: E[x^2] - E[x]^2 over the
             // quadrant's own four members (center, its two axial taps and its
             // diagonal tap - every luma already in registers from the shared
-            // neighborhood fetch). The earlier variance proxy (keyed on
-            // an axial cross difference) biased sector selection toward axial
-            // structures; the canonical quadrant variance treats all
-            // orientations equally and tracks diagonal edges correctly.
+            // neighborhood fetch). The quadrant variance treats all orientations
+            // equally and tracks diagonal edges correctly (an axial-difference
+            // proxy would bias sector selection toward axial structures).
             // E[x^2] - E[x]^2 can round slightly negative on near-constant
             // quadrants in fp32, and pow(negative, exp) is the exact NaN path
             // the comment below warns about - hence the max(var, 0) clamp.
@@ -819,14 +827,14 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // Intensity response scale: the normalization excursion scales around
         // 1.0 (exactly the un-scaled remap at the 0.5 reference).
         // Symmetric regularization of the ratio (the same 0.05 on both
-        // sides) guards the raw lumaC ratio: an asymmetric floor let the
-        // remap below lumaC 0.05 and could invert its direction (a pixel the
-        // remap said to brighten x3 at lumaC 0.01 read 0.73 - darkened). The
-        // symmetric form keeps the exact ratio where lumaC >> 0.05, preserves
-        // the remap's direction everywhere and relaxes smoothly to neutral
-        // (1.0) at black, so sensor noise in crushed shadows is never
-        // amplified by a tiny-denominator gain.
-        float ratio = clamp((outLuma + 0.05) / (lumaC + 0.05), 0.25, 4.0);
+        // sides): it keeps the exact ratio where lumaC >> 0.05, preserves the
+        // remap's direction and relaxes toward neutral (1.0) at black, so
+        // sensor noise in crushed shadows is never amplified by a
+        // tiny-denominator gain. Non-positive luma (out-of-gamut extended-range
+        // pixels) leaves the ratio at 1.0: a zero or negative denominator would
+        // otherwise read NaN or invert the remap.
+        float ratio = (lumaC > 0.0)
+            ? clamp((outLuma + 0.05) / (lumaC + 0.05), 0.25, 4.0) : 1.0;
         ratio = clamp(1.0 + (ratio - 1.0) * responseGain, 0.25, 4.0);
         float3 remapped = c * ratio;
         result = lerp(c, remapped, saturate(amount * 0.5) * toneGate);
@@ -933,9 +941,10 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             }
         }
         float fusedLuma = (weightSum > EFX_EPSILON) ? fuseSum / weightSum : lumaC;
-        // Symmetric ratio regularization (see the block-range normalization branch): direction-
-        // preserving below the 0.05 knee, exactly neutral at black.
-        float ratio = clamp((fusedLuma + 0.05) / (lumaC + 0.05), 0.25, 4.0);
+        // Symmetric ratio regularization (see the block-range normalization branch):
+        // direction-preserving below the 0.05 knee, neutral for non-positive luma.
+        float ratio = (lumaC > 0.0)
+            ? clamp((fusedLuma + 0.05) / (lumaC + 0.05), 0.25, 4.0) : 1.0;
         result = lerp(c, c * ratio, saturate(amount * 0.5) * toneGate);
         diagnostic = saturate((wMax - wMin) * 4.0).xxx;
     }
@@ -954,8 +963,11 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // compositor applies region and opacity exactly once to the grain delta.
     // Build local grain state only when the effect contributes to this pixel.
     const bool grainNeeded = EFX_LC_OverrideGrain && region > 0.0 && opacity > 0.0 && debugMode < 6;
-    float4 EFX_FW10 = grainNeeded ? EFX_Kernel_Texel(10) : 0.0.xxxx;
-    float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : 0.0.xxxx;
+    // The only state that consumes a grain state here is the local override, and
+    // the kernel then resolves every field from the local sliders, so the
+    // Framework grain texels are never read: zeros are passed unconditionally.
+    float4 EFX_FW10 = 0.0.xxxx;
+    float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_LC_OverrideGrain, EFX_LC_Grain, EFX_LC_GrainAmount, EFX_LC_GrainSize,
                                                             EFX_LC_GrainAnchor, EFX_LC_GrainShadowReach, EFX_LC_GrainHighlightReach,
                                                             EFX_LC_GrainDecorrelation, EFX_LC_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
@@ -1001,9 +1013,9 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             // Override OFF, normal output: inherits the framework's full-screen
             // debanding & dithering application (no per-effect re-application).
         }
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, diagnostic, uv, EFX_FWActive,
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, diagnostic, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+                           depthState.cull, depthState.usable, screenshotState);
 }
 
 technique EchelonFX_LocalContrast <

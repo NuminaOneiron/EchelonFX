@@ -105,7 +105,9 @@ uniform int EFX_Relief_SurfaceDetailHeader < ui_type = "radio"; ui_category = "R
 uniform float EFX_Relief_Detail < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Detail"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Balances fine and broad relief detail. Higher values\n"
         "emphasize wider gradients, emboss support, and parallax\n"
-        "surface detail.\n"
+        "surface detail. Color-Derived Relief, Depth-Gradient\n"
+        "Relief and Smart Emboss apply it from the Quality tier\n"
+        "up; Directional Emboss and Parallax at every tier.\n"
         ""; > = 0.5;
 
 uniform float EFX_Relief_HaloGuardLimit < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Halo Guard"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
@@ -132,9 +134,11 @@ uniform float EFX_Relief_LightingAngle < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         ""; > = 0.0;
 
 uniform float EFX_Relief_LightElevation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Light Elevation"; ui_min = 0.1; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
-        "Sets the virtual light's elevation. Lower angles create\n"
-        "stronger raking-light contrast; higher angles produce more\n"
-        "even shading.\n"
+        "Sets the virtual light's elevation for Color-Derived and\n"
+        "Depth-Gradient Relief. Lower angles create stronger\n"
+        "raking-light contrast; higher angles produce more even\n"
+        "shading. Directional Emboss, Smart Emboss and Parallax\n"
+        "keep their own direction terms.\n"
         ""; > = 0.8;
 
 // Directional and smart emboss share the user-controlled Halo Guard limit.
@@ -420,10 +424,10 @@ float2 EFX_Relief_ColorGradient(float2 uv, float2 px, bool depthPresent, float f
     return gradient * weight * gradientScale;
 }
 
-// Edge-aware central differences on the view proxy. Across depth discontinuities
-// the difference that straddles the edge (larger |delta z|) is discarded in favor
-// of the shallower on-surface side, so reconstructed normals never span two
-// surfaces. cross(dx, dy) keeps this file's screen-plane normal convention
+// Edge-aware central differences on the view proxy. Each side is weighted by the
+// inverse of its depth discontinuity, so a difference that straddles a silhouette
+// edge is suppressed smoothly and reconstructed normals never span two surfaces.
+// cross(dx, dy) keeps this file's screen-plane normal convention
 // (z = +1 for front-parallel surfaces), matching the shared light direction and
 // the pre-existing depth-gradient path; the opposite cross order would flip the
 // diffuse response in this y-down proxy. centerDepth is the caller's
@@ -439,19 +443,15 @@ float3 EFX_Relief_DepthNormal(float2 uv, float2 px, float centerDepth, float4 ne
     float3 pD = EFX_Relief_ViewPos(uv - float2(0.0,  px.y), neighborDepth.w);
     float3 dxR = pR - pC; float3 dxL = pC - pL;
     float3 dyU = pU - pC; float3 dyD = pC - pD;
-    // Soft cross-bilateral depth weighting (the state-of-the-art depth-normal
-    // reconstruction methodology): weight each side by the inverse of its
+    // Cross-bilateral depth weighting: weight each side by the inverse of its
     // depth discontinuity magnitude (1 / (1 + |dz| * edgeScale)). When both
-    // sides have similar |dz| (a smooth surface or noisy depth), both
-    // contribute — averaging reduces noise without biasing the normal. When
-    // one side has a much larger |dz| (a silhouette edge), it is suppressed
-    // smoothly instead of being hard-selected against, so the normal
-    // transitions continuously across the edge instead of snapping. This
-    // smooth suppression replaced the hard either/or of the earlier
-    // selection. The edgeScale is calibrated to the view-space z range so
-    // the weight falls to ~0.5 at a depth step of one third the far plane
-    // (a typical silhouette edge), matching the hard selection's behavior at
-    // its threshold while remaining continuous everywhere else.
+    // sides have similar |dz| (a smooth or noisy surface), both contribute and
+    // the average reduces noise without biasing the normal; when one side has
+    // a much larger |dz| (a silhouette edge) it is suppressed continuously
+    // instead of being hard-selected against, so the normal transitions
+    // smoothly across the edge. The edgeScale is calibrated to the view-space
+    // z range so the weight falls to ~0.5 at a depth step of one third the
+    // far plane (a typical silhouette edge).
     float edgeScale = 3.0 / max(RESHADE_DEPTH_LINEARIZATION_FAR_PLANE, 1.0);
     float wR = 1.0 / (1.0 + abs(dxR.z) * edgeScale);
     float wL = 1.0 / (1.0 + abs(dxL.z) * edgeScale);
@@ -542,8 +542,16 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     const bool ddApply = EFX_Relief_OverrideDD && EFX_Relief_Strength > 0.0 && opacity > 0.0
                      && debugMode != 6;
     const bool ddNeeded = ddPreview || ddApply;
-    float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    // The Framework DD texels are consumed only while the override is off (the
+    // kernel resolves local values under the override); an explicit branch
+    // skips the fetches otherwise.
+    float4 EFX_FW4 = 0.0.xxxx;
+    float4 EFX_FW5 = 0.0.xxxx;
+    [branch] if (ddNeeded && !EFX_Relief_OverrideDD)
+    {
+        EFX_FW4 = EFX_Kernel_Texel(4);
+        EFX_FW5 = EFX_Kernel_Texel(5);
+    }
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Relief_OverrideDD, EFX_Relief_DebandMode, EFX_Relief_DebandStrength, EFX_Relief_DebandThreshold, EFX_Relief_DebandSampling, EFX_Relief_DitherMode, EFX_Relief_DitherStrength, EFX_Relief_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     float2 px = ReShade::PixelSize * EFX_Relief_Scale * EFX_QualityScale(quality);
     // Selector flags are uniform for a draw, so these branches never diverge per pixel.
@@ -566,9 +574,9 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         float4 bypassColor = src;
         if (debugMode >= 7 && debugMode <= 9)
             bypassColor = EFX_Kernel_DebandDither(bypassColor, uv, pos.xy, ddState, debugMode, 7);
-        return EFX_DebugOutput(src, src, bypassColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+        return EFX_DebugOutputCached(src, src, bypassColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
+                               depthState.cull, depthState.usable, screenshotState);
     }
     // The residual Strength gate below the bypass: the diagnostic view (6)
     // evaluates every body at its unit-strength readout, exactly as before.
@@ -634,7 +642,8 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
             // slope exactly like the color path's gradient-to-normal gain -
             // the same lerp(0.6, 1.4) mapping, 1.0x at the 0.5 reference, so
             // the shipped default renders bit-identically while the shared
-            // Intensity control shapes the depth path like every sibling. The
+            // Intensity control shapes the depth path like the color-path
+            // gradient gain below. The
             // proxy depth itself is real scene geometry - the gains apply to
             // the reconstructed surface slope only, exactly like a material
             // height-scale on a normal map.
@@ -755,15 +764,15 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         float3 c21 = EFX_SampleColor(uv + float2(o.x, 0.0)).rgb;
         float3 c12 = EFX_SampleColor(uv + float2(0.0, o.y)).rgb;
         float3 c22 = EFX_SampleColor(uv + o).rgb;
-        // Smart-emboss weight floor: identity at the 0.5 Intensity default
-        // (0.3); widened range 0.58..0.02 for a stronger Intensity response (the
-        // 0.5 Intensity default keeps the floor at 0.3 exactly).
-        float weightFloor = max(0.02, 0.3 + (0.5 - EFX_Relief_Intensity) * 0.56);
+        // Smart-emboss weight floor: the per-channel weight every tap pair keeps
+        // at minimum. It grows with the shared Intensity (0.02..0.58 across the
+        // slider) like every other response in this file; 0.5 (the default)
+        // keeps the floor at 0.3 exactly.
+        float weightFloor = max(0.02, 0.3 + (EFX_Relief_Intensity - 0.5) * 0.56);
         float weightGain = lerp(0.75, 3.75, EFX_Relief_Contrast);
 
         // Contrast: the weighted-tap engagement sweeps 0.2..1.0 with the
-        // shared contrast-adaptivity control, 0.6 at the 0.5 reference
-        // (a 20% reduction from the shipped 0.75 default).
+        // shared contrast-adaptivity control, 0.6 at the 0.5 reference.
         float smartWeight = lerp(0.2, 1.0, EFX_Relief_Contrast);
         // Weight-ratio contract: the +0.25 term keeps the denominator strictly
         // positive for every in-contract [0,1] color (>= 0.25). Extended-range
@@ -895,8 +904,11 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // compositor applies region and opacity exactly once to the grain delta.
     // Build local grain state only when the effect contributes to this pixel.
     const bool grainNeeded = EFX_Relief_OverrideGrain && region > 0.0 && opacity > 0.0 && debugMode < 6;
-    float4 EFX_FW10 = grainNeeded ? EFX_Kernel_Texel(10) : 0.0.xxxx;
-    float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : 0.0.xxxx;
+    // The only state that consumes a grain state here is the local override, and
+    // the kernel then resolves every field from the local sliders, so the
+    // Framework grain texels are never read: zeros are passed unconditionally.
+    float4 EFX_FW10 = 0.0.xxxx;
+    float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Relief_OverrideGrain, EFX_Relief_Grain, EFX_Relief_GrainAmount, EFX_Relief_GrainSize,
                                                             EFX_Relief_GrainAnchor, EFX_Relief_GrainShadowReach, EFX_Relief_GrainHighlightReach,
                                                             EFX_Relief_GrainDecorrelation, EFX_Relief_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
@@ -925,9 +937,9 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // With the override off, normal output inherits Framework full-screen processing.
     }
     float3 fallbackDiagnostic = (EFX_Relief_Implementation == 1 && !depthState.usable) ? float3(1.0, 0.0, 1.0) : diagnostic;
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, fallbackDiagnostic, uv, EFX_FWActive,
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, fallbackDiagnostic, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+                           depthState.cull, depthState.usable, screenshotState);
 }
 technique EchelonFX_Relief <
     enabled = false;

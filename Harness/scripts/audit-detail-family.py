@@ -641,12 +641,24 @@ def audit(root: Path) -> tuple[int, list[str]]:
             and grain_predicate in compact(composite),
             f"{family}: local grain must resolve lazily only for a visible composite contribution",
         )
+        # The only grain consumer here is the local override, under which the
+        # kernel never reads the Framework grain texels: zeros are passed.
         for slot in (10, 11):
             ck(
-                f"float4EFX_FW{slot}=grainNeeded?EFX_Kernel_Texel({slot}):0.0.xxxx;"
-                in compact(composite),
-                f"{family}: grain control texel {slot} must be fetched only when local grain contributes",
+                f"float4EFX_FW{slot}=0.0.xxxx;" in compact(composite)
+                and f"EFX_Kernel_Texel({slot})" not in composite,
+                f"{family}: Framework grain control texel {slot} is never read under the local override and must not be fetched",
             )
+        ck(
+            "[branch]if(ddNeeded&&!" + prefix + "OverrideDD){EFX_FW4=EFX_Kernel_Texel(4);EFX_FW5=EFX_Kernel_Texel(5);}"
+            in compact(composite),
+            f"{family}: Framework DD texels must be fetched only while the override is off and a preview needs them",
+        )
+        ck(
+            compact(composite).count("EFX_DebugOutputCached(") == 2
+            and "EFX_DebugOutput(" not in composite,
+            f"{family}: debug compositor calls must reuse the already-resolved screenshot state",
+        )
 
         # DD control textures are needed only by an active local application
         # or an explicit tuning preview. The strength/opacity gates are uniform

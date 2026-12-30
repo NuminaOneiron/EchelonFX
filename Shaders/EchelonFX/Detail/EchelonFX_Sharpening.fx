@@ -124,7 +124,10 @@ uniform float EFX_Sharp_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Balances fine texture against broader detail structures.\n"
         "RCAS ignores this control because its sharpening lobe is\n"
-        "solved separately.\n"
+        "solved separately. At the Performance tier High-Pass Residual,\n"
+        "Adaptive Contrast, Edge-Adaptive Amplification and\n"
+        "Variable-Sigma run an axial-only analysis with no Detail\n"
+        "response.\n"
         "";
 > = 0.5;
 
@@ -153,7 +156,8 @@ uniform float EFX_Sharp_HighlightThreshold < __UNIFORM_SLIDER_FLOAT1
         "soft knee (up to 0.2 wide, clamped to the remaining bright\n"
         "range), protecting blown highlights from amplified ringing\n"
         "- the same BlendIf-style dark/light keying the Local\n"
-        "Contrast effect's threshold pair uses.\n"
+        "Contrast effect's threshold pair uses. 1.0 (the\n"
+        "default) disables the gate.\n"
         "";
 > = 1.0;
 
@@ -180,9 +184,10 @@ uniform float EFX_Sharp_EdgeProtection < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Controls edge gating before the shared limiters. Higher\n"
         "values suppress sharpening near strong edges to reduce\n"
-        "halos and ringing.\n"
-        "RCAS ignores this control (its clip-solved lobe is\n"
-        "bounded by construction).\n"
+        "halos and ringing. Weighted Neural-Style Residual\n"
+        "applies it from Balanced up and Multi-Scale Residual\n"
+        "from Quality up; RCAS ignores it (its clip-solved lobe\n"
+        "is bounded by construction).\n"
         "";
 > = 0.5;
 
@@ -454,11 +459,7 @@ static const float EFX_Sharp_NW[9] = {
 // dense recombination: out = h+ * 1.15 + h- * 0.85  (asymmetric response —
 // bright overshoot damped less than dark undershoot, an empirically robust ratio)
 
-// Sharpening and Local Contrast share the quality-scaled ring neighborhood.
- // Returned tap colors and band means let each implementation reuse samples
- // instead of fetching the same offsets more than once.
- //
- // Bounded nonlinear detail remap against a four-tap axial base.
+// Bounded nonlinear detail remap against a four-tap axial base.
 // The input clamp keeps the sin+tanh curve in a finite operating range.
 float3 EFX_Sharp_LocalDetailRemap(float3 x, float3 gaussian, float strength)
 {
@@ -517,8 +518,16 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     const bool ddApply = EFX_Sharp_OverrideDD && EFX_Sharp_Strength > 0.0 && opacity > 0.0
                      && debugMode != 6;
     const bool ddNeeded = ddPreview || ddApply;
-    float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    // The Framework DD texels are consumed only while the override is off (the
+    // kernel resolves local values under the override); an explicit branch
+    // skips the fetches otherwise.
+    float4 EFX_FW4 = 0.0.xxxx;
+    float4 EFX_FW5 = 0.0.xxxx;
+    [branch] if (ddNeeded && !EFX_Sharp_OverrideDD)
+    {
+        EFX_FW4 = EFX_Kernel_Texel(4);
+        EFX_FW5 = EFX_Kernel_Texel(5);
+    }
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Sharp_OverrideDD, EFX_Sharp_DebandMode, EFX_Sharp_DebandStrength, EFX_Sharp_DebandThreshold, EFX_Sharp_DebandSampling, EFX_Sharp_DitherMode, EFX_Sharp_DitherStrength, EFX_Sharp_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Strength-0 exact-identity bypass (the shared Detail contract - Clarity's
     // form, now held by every Detail effect): at Strength 0 the response is
@@ -538,9 +547,9 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         float4 bypassColor = src;
         if (debugMode >= 7 && debugMode <= 9)
             bypassColor = EFX_Kernel_DebandDither(bypassColor, uv, pos.xy, ddState, debugMode, 7);
-        return EFX_DebugOutput(src, src, bypassColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+        return EFX_DebugOutputCached(src, src, bypassColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
+                               depthState.cull, depthState.usable, screenshotState);
     }
     // Radius scales the analysis offsets; the shared quality scale keeps the
     // Performance footprint tighter (0.75x), Quality broader (1.25x) and
@@ -625,8 +634,8 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     }
     float ring = lumaMax - lumaMin; // local luma envelope shared by anti-ringing and mode 2
     // Ring-mean luma, hoisted once and gated on its only consumers (the
-    // Detail<0.5 broad-band blends of the Neural-Style, Directional and
-    // Multi-Scale Residual implementations) - the ring feeds the luma
+    // Detail<0.5 broad-band blends of the Weighted Neural-Style, Directional
+    // and Laplacian Remap implementations) - the ring feeds the luma
     // product for every implementation while only three of the nine read it
     // (uniform-coherent gate, bit-identical for the consumers).
     float averageLuma = 0.0;
@@ -678,11 +687,9 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         // the luma envelope reads the full ring including diagonals at
         // Quality+), so saturated-chroma edges (equal luma, wide per-channel
         // span) damp instead of fringing; Performance and Balanced keep the
-        // scalar luma envelope (cheaper — the SOTA per-channel form joins at
-        // Quality where the diagonal ring already provides the full 8-tap
-        // neighborhood). The Ultra tier is preserved bit-identically (it was
-        // already per-channel; the Quality promotion makes the SOTA CAS form
-        // reachable at the lower tier without altering Ultra's behavior).
+        // scalar luma envelope (cheaper). The per-channel form joins at
+        // Quality, where the diagonal ring already provides the full 8-tap
+        // neighborhood, and is shared by Quality and Ultra.
         float3 gV;
         if (quality >= 2)
         {
@@ -860,26 +867,23 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         // per-band gains, a residual clamp, an edge-response mask and shadow
         // recovery (residual decomposition methodology, original
         // implementation). The band ladder is quality-scaled and every level
-        // is fed from taps the shared neighborhood already holds (an earlier
-        // design folded the axial
-        // average into the coarse source, which made the coarse band and its
-        // Balanced stage dead at every quality level):
+        // is fed from taps the shared neighborhood already holds:
         //   Performance     - single fine band from the axial mean
-        //   Balanced        - the diagonal ring joins as the coarse band
+        //   Balanced        - the ring-1 mean (axial + diagonal) is the coarse band
         //   Quality / Ultra - fine widens to the full ring-1 mean and the
         //                     coarse band moves to the dilated ring-2/3 mean
         float3 fineMean = axialSum * 0.25;
         float3 coarseMean = fineMean; // Performance: no coarse band
         if (quality >= 1)
         {
-            coarseMean = ring1Average; // Balanced: coarse band = diagonal ring
+            coarseMean = ring1Average; // Balanced: coarse band = ring-1 mean
             if (quality >= 2)
             {
                 // Quality/Ultra fine band: the 1-2-1 binomial (B-spline
                 // order-2) weights on the same ring-1 taps - a properly
-                // tapered kernel (the earlier plain
-                // ring mean's box response has sinc side lobes that aliased
-                // periodic detail (fences, fabric) into moire.
+                // tapered kernel (a plain ring mean's box response has sinc
+                // side lobes that alias periodic detail such as fences or
+                // fabric into moire).
                 fineMean = (axialSum * 2.0 + ne3 + nw3 + se3 + sw3) * (1.0 / 12.0);
                 coarseMean = dilatedAverage;  // Quality: coarse = dilated rings
             }
@@ -1014,8 +1018,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     else if (EFX_Sharp_Implementation == 8 && amountEval > 0.0)
     {
         // Radius and the shared quality scale set the base-tap offsets exactly
-        // like every other implementation (the earlier
-        // fixed ReShade::PixelSize bypassed both). The four taps come from the
+        // like every other implementation. The four taps come from the
         // shared neighborhood fetch above (same gate, same offsets - no
         // duplicate fetches).
         float3 gaussian8 = (w3 + e3 + n3 + s3) * 0.25;
@@ -1047,7 +1050,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     {
         // Shared anti-ringing: hard-clamp the residual symmetrically to the
         // local luma envelope scaled by lerp(2.0, 0.5, AntiRinging) (0 = loose,
-
+        // 1 = tight).
         float ringLimit = ring * lerp(2.0, 0.5, EFX_Sharp_AntiRinging);
         residual = clamp(residual, -ringLimit, ringLimit);
 
@@ -1124,11 +1127,11 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     {
         // Relative driver: the lineage's gradient / chainDepth normalization.
         // Near-field clamp: the relative form diverges as chainDepth -> 0, so
-        // sub-LSB depth jitter on CLOSE smooth surfaces saturated the mask to
-        // full suppression (the documented over-suppression defect). The
-        // driver is capped by an absolute-gradient term: a genuine geometric
-        // boundary still produces a large normalized-depth jump at near
-        // field, while sensor-style jitter does not, so the mask now requires
+        // sub-LSB depth jitter on close smooth surfaces would saturate the mask
+        // to full suppression. The driver is therefore capped by an
+        // absolute-gradient term: a genuine geometric boundary still produces a
+        // large normalized-depth jump at near field while sensor-style jitter
+        // does not, so the mask requires
         // either relative evidence at mid/far range or genuine absolute
         // evidence up close. min() can only lower the driver, so suppression
         // never increases anywhere - mid/far-range behavior where the
@@ -1147,8 +1150,11 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // compositor applies region and opacity exactly once to the grain delta.
     // Build local grain state only when the effect contributes to this pixel.
     const bool grainNeeded = EFX_Sharp_OverrideGrain && region > 0.0 && opacity > 0.0 && debugMode < 6;
-    float4 EFX_FW10 = grainNeeded ? EFX_Kernel_Texel(10) : 0.0.xxxx;
-    float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : 0.0.xxxx;
+    // The only state that consumes a grain state here is the local override, and
+    // the kernel then resolves every field from the local sliders, so the
+    // Framework grain texels are never read: zeros are passed unconditionally.
+    float4 EFX_FW10 = 0.0.xxxx;
+    float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Sharp_OverrideGrain, EFX_Sharp_Grain, EFX_Sharp_GrainAmount, EFX_Sharp_GrainSize,
                                                             EFX_Sharp_GrainAnchor, EFX_Sharp_GrainShadowReach, EFX_Sharp_GrainHighlightReach,
                                                             EFX_Sharp_GrainDecorrelation, EFX_Sharp_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
@@ -1163,8 +1169,8 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     if (debugMode != 6)
         {
 
-            // Strength-0/debug-6 bypass above already returned, and view 6
-            // never reaches the DD stage.)
+            // The Strength-0 and view-6 paths returned above; view 6 never
+            // reaches the DD stage.
             if (EFX_Sharp_OverrideDD)
             {
                 // Override Debanding & Dithering ON: the shared stage is restricted to
@@ -1204,9 +1210,9 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     {
         diagnostic = saturate(length(residual) * 6.0).xxx;
     }
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, diagnostic, uv, EFX_FWActive,
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, diagnostic, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+                           depthState.cull, depthState.usable, screenshotState);
 }
 
 technique EchelonFX_Sharpening <

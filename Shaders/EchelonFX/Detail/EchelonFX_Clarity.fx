@@ -121,8 +121,9 @@ uniform float EFX_Clarity_HaloBalance < __UNIFORM_SLIDER_FLOAT1 ui_category = "C
         ""; > = 0.5;
 uniform float EFX_Clarity_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Reduces gather weights across strong color or depth edges\n"
-        "to limit halo bleed and preserve silhouettes. 0 disables\n"
-        "edge rejection.\n"
+        "to limit halo bleed and preserve silhouettes. The depth-edge\n"
+        "term needs the Quality or Ultra tier and usable depth. 0\n"
+        "disables edge rejection.\n"
         ""; > = 0.3;
 
 // ---------------------------------------------------------------------------
@@ -440,8 +441,16 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     const bool ddApply = EFX_Clarity_OverrideDD && EFX_Clarity_Strength > 0.0 && opacity > 0.0
                      && (debugMode < 6 || debugMode > 8);
     const bool ddNeeded = ddPreview || ddApply;
-    float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
+    // The Framework DD texels are consumed only while the override is off (the
+    // kernel resolves local values under the override); an explicit branch
+    // skips the fetches otherwise.
+    float4 EFX_FW4 = 0.0.xxxx;
+    float4 EFX_FW5 = 0.0.xxxx;
+    [branch] if (ddNeeded && !EFX_Clarity_OverrideDD)
+    {
+        EFX_FW4 = EFX_Kernel_Texel(4);
+        EFX_FW5 = EFX_Kernel_Texel(5);
+    }
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Clarity_OverrideDD, EFX_Clarity_DebandMode, EFX_Clarity_DebandStrength, EFX_Clarity_DebandThreshold, EFX_Clarity_DebandSampling, EFX_Clarity_DitherMode, EFX_Clarity_DitherStrength, EFX_Clarity_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Keep buffer diagnostics available at Strength 0. Normal rendering
     // returns the original source before local gathers or compositing.
@@ -466,9 +475,9 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         // through untouched in normal output (never applied a second time).
         if (debugMode >= 9 && debugMode <= 11)
             finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
-        return EFX_DebugOutput(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+        return EFX_DebugOutputCached(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
+                               depthState.cull, depthState.usable, screenshotState);
     }
 
     const float lumaC = EFX_Luma(src.rgb);
@@ -624,8 +633,11 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // EFX_CompositeMasked applies depth region and opacity exactly once.
     // Build local grain state only when the effect contributes to this pixel.
     const bool grainNeeded = EFX_Clarity_OverrideGrain && region > 0.0 && opacity > 0.0 && debugMode < 6;
-    float4 EFX_FW10 = grainNeeded ? EFX_Kernel_Texel(10) : 0.0.xxxx;
-    float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : 0.0.xxxx;
+    // The only state that consumes a grain state here is the local override, and
+    // the kernel then resolves every field from the local sliders, so the
+    // Framework grain texels are never read: zeros are passed unconditionally.
+    float4 EFX_FW10 = 0.0.xxxx;
+    float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Clarity_OverrideGrain, EFX_Clarity_Grain, EFX_Clarity_GrainAmount, EFX_Clarity_GrainSize,
                                                             EFX_Clarity_GrainAnchor, EFX_Clarity_GrainShadowReach, EFX_Clarity_GrainHighlightReach,
                                                             EFX_Clarity_GrainDecorrelation, EFX_Clarity_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
@@ -670,9 +682,9 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         // debanding & dithering application (no per-effect re-application).
     }
 
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+                           depthState.cull, depthState.usable, screenshotState);
 }
 
 technique EchelonFX_Clarity <
