@@ -262,12 +262,12 @@ uniform int EFX_SSGI_CameraProjectionHeader < ui_type = "radio"; ui_category = "
 uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Depth + Normal)\0Screen Space (Display-Fixed)\0Motion-Weighted (Flow-Compensated)\0"; ui_tooltip =
         "View Space uses a depth-proportional camera-relative gather.\n"
         "Receiver-Tangent projects taps onto the depth-derived receiver\n"
-        "plane. Screen Space keeps the spatial footprint fixed in display\n"
-        "UV while allowing validated temporal reprojection. Motion-Weighted\n"
-        "uses the View-Space footprint and weights history by flow\n"
-        "confidence and speed. Camera Movement Response applies in every\n"
-        "space; 0 skips motion sampling and uses the current-frame\n"
-        "estimate."; > = 0;
+        "plane. Screen Space keeps the spatial footprint fixed in\n"
+        "display UV while allowing validated temporal reprojection.\n"
+        "Motion-Weighted uses the View-Space footprint and weights\n"
+        "history by flow confidence and speed. Camera Movement Response\n"
+        "applies in every space; 0 skips motion sampling and uses the\n"
+        "current-frame estimate."; > = 0;
 uniform int EFX_SSGI_FOVSource < ui_category = "Global Illumination"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
         "inherits the shared vertical field of view; Custom uses\n"
@@ -2451,8 +2451,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                     // color*luma squared source brightness and suppressed normal emitters.
                     float3 radiance = EFX_SSGI_ApplyColorBleed(
                         filteredNeighbor, EFX_SSGI_ColorBleed) * 1.5;
-// Preserve the former emitter source calibration; Diffuse Gain is applied once
-// to the completed indirect field so all GI estimators share one multiplier.
+// Emitter source calibration is applied before Diffuse Gain; Diffuse Gain is
+// applied once to the completed indirect field so all GI estimators share one
+// multiplier.
 radiance = EFX_SSGI_ApplyDiffuseBounce(
                         radiance, emitterUV, uv, centerDepth, neighborDepth,
                         EFX_SSGI_DiffuseBounce);
@@ -2466,8 +2467,8 @@ radiance = EFX_SSGI_ApplyDiffuseBounce(
                 }
             }
             // Normalize accepted emitter taps, then retain their fractional
-            // angular coverage. Sparse sources are no longer divided by every
-            // non-emitting tap, but isolated emitters still fade with coverage.
+            // angular coverage. Sparse sources are not divided by every
+            // non-emitting tap; isolated emitters still fade with coverage.
             const float emitterCoverage = saturate(
                 weightSum / max((float)count * 0.35, 1.0));
             indirect = (accum / max(weightSum, EFX_EPSILON)) * emitterCoverage;

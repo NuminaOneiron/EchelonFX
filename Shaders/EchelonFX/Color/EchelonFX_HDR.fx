@@ -1172,7 +1172,7 @@ void EFX_HDR_NormStatsPS(
 // Minimum-history alpha stores the frame tag; maximum-history alpha stores
 // the frame epoch. Both are checked before either history is reused.
 // Inactive implementation 2 preserves the last valid measurement and re-tags
-// it, matching the prior keep-alive behavior. Each grid cell is fetched once
+// it (keep-alive). Each grid cell is fetched once
 // for min and once for max, in the same reduction loop.
 void EFX_HDR_NormAdaptPS(
     float4 pos : SV_Position,

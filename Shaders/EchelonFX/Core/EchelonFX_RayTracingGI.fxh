@@ -114,8 +114,7 @@ float EFX_AlbedoConfidence(float3 centerColor, float2 uv)
 {
     float lumaC = EFX_Luma(centerColor);
     float2 px = ReShade::PixelSize;
-    // Core helper (EFX_SampleColor applies the half-texel UV clamp internally —
-    // bit-identical to the prior inline tex2Dlod + EFX_ClampUV form).
+    // Core helper (EFX_SampleColor applies the half-texel UV clamp internally).
     float3 cL = EFX_SampleColor(uv - float2(px.x, 0.0)).rgb;
     float3 cR = EFX_SampleColor(uv + float2(px.x, 0.0)).rgb;
     float3 cU = EFX_SampleColor(uv - float2(0.0, px.y)).rgb;

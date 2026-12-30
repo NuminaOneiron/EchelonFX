@@ -103,12 +103,11 @@ uniform int EFX_Dust_Implementation < ui_category = "Volumetric Dust"; ui_label 
 
 uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Base volume-march quality is 8/12/16/20 steps. When motes are\n"
-        "enabled, particle-aware coverage may raise the shared march\n"
-        "to at most 48 steps for smoother particle integration; haze-only\n"
-        "keeps the base ladder. The\n"
-        "Ray Tracing budget remains 2/2/3/4 rays and 3/4/6/8 steps.\n"
-        "Global follows the shared Framework quality level.\n"
-        ""; > = 1;
+        "enabled, particle-aware coverage may raise the shared march to\n"
+        "at most 48 steps for smoother particle integration; haze-only\n"
+        "keeps the base ladder. The Ray Tracing budget remains 2/2/3/4\n"
+        "rays and 3/4/6/8 steps. Global follows the shared Framework\n"
+        "quality level.\n"; > = 1;
 uniform int EFX_Dust_Resolution <
     ui_category = "Volumetric Dust";
     ui_label = "Resolution";
@@ -2008,10 +2007,10 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // Per-step radiance weight: the Riemann step length, normalized so the
     // 12-step Balanced tier at full march distance keeps the reference energy
     // (higher tiers evaluate more, shorter steps and sum to the same total).
-    // Because stepLen / maxDistance is saturate(dustDepth) / stepCount, this
-    // equals the former 12 / stepCount at full depth and now scales the
-    // in-scattered radiance with the march distance exactly like the
-    // extinction term does, so the volume stays uniform with depth.
+    // Because stepLen / maxDistance is saturate(dustDepth) / stepCount, the
+    // weight equals 12 / stepCount at full depth and scales the in-scattered
+    // radiance with the march distance exactly like the extinction term, so
+    // the volume stays uniform with depth.
     const float radianceStepWeight = (stepLen / max(maxDistance, EFX_EPSILON)) * 12.0;
     const float moteGlint = smoothstep(EFX_Dust_Mote_GlintThreshold, EFX_Dust_Mote_GlintThreshold + 0.25, lumaC);
     const float glintBoost = 1.0 + moteGlint * EFX_Dust_Mote_GlintStrength;

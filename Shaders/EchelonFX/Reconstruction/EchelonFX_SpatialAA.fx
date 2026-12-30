@@ -321,8 +321,8 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Per-implementation resolve target: the plain 4-neighbor mean is the
     // Luma/Color implementations' resolve (0/1, the trailing else below);
     // each specialized implementation assigns its own form, so the shared
-    // mean is no longer computed as a dead value on the Soft/Directional/
-    // SMAA paths (a uniform-coherent selector: exactly one arm runs).
+    // mean is only computed on the paths that consume it (a uniform-coherent
+    // selector: exactly one arm runs).
     float3 average;
     if (EFX_AA_Implementation == 2)
     {

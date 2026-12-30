@@ -326,9 +326,7 @@ float2 EFX_Motion_PreviousUV(float2 uv, float4 motion)
 // Meta freshness against ONE reference frame index: the version, epoch and
 // tag checks every freshness question asks. The provider (writer) and every
 // consumer share this single definition so a tolerance change can never
-// diverge between the two sides (the provider-side and consumer-side checks
-// were previously duplicated verbatim in EchelonFX_Motion.fxh and
-// EchelonFX_Framework.fx, differing only in the reference frame).
+// diverge between the two sides.
 // Tag AND epoch: the tag alone re-matches every 2047 frames (the tag
 // period), which would resurrect a publication left behind when the
 // provider stopped running; the epoch term moves the combined

@@ -2682,8 +2682,7 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     // EFX_Spatial_IntegrateMotionAnchor component in Core/EchelonFX_RayTracingSpatial.fxh
     // (the same bounded step every texture-integrated Motion-Weighted screen anchor in
     // the suite consumes: counter-shift by the sampled vector, the response
-    // applied once at integration time, the +-2 clamp - bit-identical to
-    // the former inline accumulator).
+    // applied once at integration time, the +-2 clamp).
     float4 motion = 0.0.xxxx;
     bool motionTrusted = false;
     const bool motionNeeded = (space == 1 || space == 2 || space == 3);

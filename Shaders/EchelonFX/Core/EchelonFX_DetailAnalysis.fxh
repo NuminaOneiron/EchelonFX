@@ -35,7 +35,7 @@ Contrast and Sharpening.
 // EXACTLY (highlightThreshold 1.0 lifts the highlight gate, shadowThreshold
 // 0.0 lifts the shadow gate) instead of leaving a sub-quantization ramp that
 // would suppress the effect at pure black - the exact-disable contract the
-// Local Contrast effect regression-pins. The knee width is up to 0.2,
+// Local Contrast effect relies on. The knee width is up to 0.2,
 // clamped to the remaining bright/dark range so the smoothstep edges can
 // never reverse or collide (degenerate thresholds are normalized the same
 // way the shared depth band mask normalizes its bounds). Consumers bind

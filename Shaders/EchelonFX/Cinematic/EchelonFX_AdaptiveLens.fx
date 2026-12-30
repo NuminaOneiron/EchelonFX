@@ -126,11 +126,10 @@ uniform bool EFX_AL_Enable < ui_category = "Adaptive Lens"; ui_label = "Enable A
         "bypassed; Framework-wide processing remains unchanged.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_AL_Quality < ui_category = "Adaptive Lens"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Controls sampling quality for this effect. Higher tiers\n"
-        "increase sample density or filter detail where supported,\n"
-        "at higher GPU cost.\n"
-        "Global follows Framework Quality; when Framework is inactive,\n"
-        "Global falls back to Balanced."; > = 1;
+        "Controls sampling quality for this effect. Higher tiers increase\n"
+        "sample density or filter detail where supported, at higher\n"
+        "GPU cost. Global follows Framework Quality; when Framework is\n"
+        "inactive, Global falls back to Balanced."; > = 1;
 
 uniform float EFX_AL_DirtPresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Dirt Presence Gain"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
         "Sensitivity of the lens presence mask to the ambient\n"
@@ -1689,8 +1688,8 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
 
         float3 accumulatedScene = EFX_AL_ShaftSampleRadiance(uv);
         float2 sampleUV = uv;
-        // Loop bound = the tier's tap count: the lower tiers no longer walk
-        // the full 20-step ladder only to skip most of it (identical taps).
+        // Loop bound = the tier's tap count, so a lower tier never walks the
+        // full 20-step ladder only to skip most of it (identical taps).
         [loop]
         for (int i = 1; i < shaftTaps; ++i)
         {
@@ -2067,12 +2066,12 @@ float3 EFX_AL_GetDnB(float2 coords)
     // light sources can cast Chapman ghosts - the normalized ramp reaches
     // 1.0 for a pure-white source at every slider position - while the
     // Chapman Intensity slider, applied at the chain's output, alone governs
-    // how visible the lenses are. The earlier (luminance - threshold) x
-    // Intensity gate made the intensity track the threshold: raising the
-    // threshold dimmed the Chapman lenses themselves. The effective threshold
-    // is capped at 0.95 (the headroom floor's position): above it the ramp
-    // could no longer reach 1.0, and at 1.0 the gate rejected even a pure-
-    // white source, contradicting the documented 'only pure white' contract.
+    // how visible the lenses are: a threshold-weighted gate here would make
+    // the intensity track the threshold and dim the lenses as it rises. The
+    // effective threshold is capped at 0.95 (the headroom floor's position):
+    // above it the ramp cannot reach 1.0, and at 1.0 the gate would reject
+    // even a pure-white source, contradicting the documented 'only pure
+    // white' contract.
     const float chapmanThreshold = min(EFX_AL_ChapmanThreshold, 0.95);
     float ramp = saturate((dot(EFX_SampleColor(coords).rgb, 0.333) - chapmanThreshold)
                           / max(1.0 - chapmanThreshold, 0.05));

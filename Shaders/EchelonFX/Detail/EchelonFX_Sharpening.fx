@@ -130,7 +130,7 @@ uniform float EFX_Sharp_Detail < __UNIFORM_SLIDER_FLOAT1
 
 // Detail Remap Strength is a response-shaping control for the Laplacian
 // Remap implementation, so it lives with the primary controls rather than
-// the Edge & Artifact Protection subgroup it previously rendered under.
+// the Edge & Artifact Protection subgroup.
 uniform float EFX_Sharp_LaplacianRemapStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Detail Remap Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls the bounded sin+tanh remap of the center pixel\n"
         "relative to its four-tap axial base. Only the Laplacian\n"

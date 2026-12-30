@@ -398,9 +398,8 @@ float3 EFX_RT_NormalFromPositions(float3 posC, float3 posL, float3 posR,
 // which samples at 1px), so callers gate the call behind the IndoorOutdoor
 // uniform (uniform-coherent: zero extra fetches when the adaptation is
 // disabled). The probe is depth-only: no color fetches, no engine sky mask -
-// the same depth-buffer-only contract as EFX_IndoorFactor. The `uv` and
-// `centerDepth` parameters are retained for call-site compatibility and are
-// not consumed (the verdict is screen-fixed by design).
+// the same depth-buffer-only contract as EFX_IndoorFactor. The verdict is
+// screen-fixed by design: the probe takes no receiver arguments.
 //
 // Two evidence terms (max-of-evidence: either signal flags openness):
 //   1. Sky fraction: probe depths at or beyond the sky threshold (the same

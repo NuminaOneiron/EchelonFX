@@ -253,14 +253,13 @@ uniform int EFX_SSR_Implementation <
     ui_category = "Reflections"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Linear Trace SSR\0Exponential Trace SSR\0Stochastic SSR\0Adaptive Thickness SSR\0Glossy Blend SSR\0Hi-Z Conservative SSR\0";
     ui_tooltip =
-        "Selects the screen-space reflection traversal method.\n"
-        "Linear and Exponential use deterministic depth marches;\n"
-        "Stochastic uses GGX visible-normal sampling; Adaptive Thickness\n"
-        "varies the hit search; Glossy Blend supports rough lobes;\n"
-        "Hierarchical Conservative uses a per-effect min-depth\n"
-        "pyramid. Off-screen geometry is\n"
-        "unavailable, and temporal reuse requires valid motion data.\n"
-        ""; ui_category_closed = 1;> = 0;
+        "Selects the screen-space reflection traversal method. Linear\n"
+        "and Exponential use deterministic depth marches; Stochastic\n"
+        "uses GGX visible-normal sampling; Adaptive Thickness varies\n"
+        "the hit search; Glossy Blend supports rough lobes; Hierarchical\n"
+        "Conservative uses a per-effect min-depth pyramid. Off-screen\n"
+        "geometry is unavailable, and temporal reuse requires valid\n"
+        "motion data.\n"; ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_SSR_Implementation_Stable()
@@ -2847,8 +2846,8 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
     // camera->receiver POSITION vector mirrored about the pixel-view normal.
     // Building the direction HERE (not importing it from the canonical space)
     // is the core of the coordinate conversion: the two spaces share metric x/z but differ in
-    // their y orientation or their lateral scale, and a bare
-    // y-flip was the ~1000x error that collapsed every reflection toward the
+    // their y orientation or their lateral scale, so a bare y-flip without
+    // the lateral scale correction collapses every reflection toward the
     // screen centre.
     // The pixel-view reflection vector carries the same off-specular bias
     // as the scene-view cores (refWp is the pixel-view eye direction).

@@ -259,13 +259,12 @@ uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Am
 uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Depth + Normal)\0Screen Space (Display-Fixed)\0Motion-Weighted (Flow-Compensated)\0"; ui_tooltip =
         "View Space uses a depth-proportional camera-relative footprint.\n"
         "Receiver-Tangent projects taps onto the depth-derived receiver\n"
-        "plane. Screen Space keeps the footprint fixed in display UV\n"
-        "while allowing validated motion-reprojected RT history.\n"
+        "plane. Screen Space keeps the footprint fixed in display\n"
+        "UV while allowing validated motion-reprojected RT history.\n"
         "Motion-Weighted uses the View-Space footprint and scales history\n"
         "by flow confidence and speed. Camera Movement Response controls\n"
-        "history in every space; 0 skips motion sampling. Deterministic AO\n"
-        "is current-frame only and does not use temporal reprojection.\n"
-        ""; > = 0;
+        "history in every space; 0 skips motion sampling. Deterministic\n"
+        "AO is current-frame only and does not use temporal reprojection.\n"; > = 0;
 uniform int EFX_AO_FOVSource < ui_category = "Ambient Occlusion"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Framework inherits the shared vertical FOV, independent\n"
         "of the Ray Tracing override. Custom uses the local Camera\n"
@@ -288,11 +287,11 @@ uniform float EFX_AO_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Amb
         "Applies camera movement to AO sampling footprints in every\n"
         "Positioning Space and scales temporal RT history when enabled.\n"
         "View uses depth-derived cursor parallax; Receiver-Tangent adds\n"
-        "local depth-normal projection; Screen uses a display-plane shift;\n"
-        "Motion-Weighted uses confidence/speed-weighted Framework flow.\n"
-        "0 bypasses movement and motion sampling; deterministic AO remains\n"
-        "current-frame only. Normals are reconstructed from depth.\n"
-        ""; > = 1.0;
+        "local depth-normal projection; Screen uses a display-plane\n"
+        "shift; Motion-Weighted uses confidence/speed-weighted Framework\n"
+        "flow. 0 bypasses movement and motion sampling; deterministic\n"
+        "AO remains current-frame only. Normals are reconstructed from\n"
+        "depth.\n"; > = 1.0;
 uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below govern depth-aware occluder rejection, self-\n"

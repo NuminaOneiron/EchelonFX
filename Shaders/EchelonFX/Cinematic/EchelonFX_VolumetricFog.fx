@@ -118,10 +118,10 @@ uniform int EFX_Fog_Resolution <
     ui_items = "Full\0Half\0Quarter\0Global\0";
     ui_tooltip =
         "Resolution of the physical fog scattering and transmittance\n"
-        "estimate.\n"
-        "Half and Quarter reduce only the volumetric estimation grid.\n"
-        "Depth validation, regional composition and temporal histories\n"
-        "remain full resolution. Global follows Framework Resolution.\n";
+        "estimate. Half and Quarter reduce only the volumetric\n"
+        "estimation grid. Depth validation, regional composition and\n"
+        "temporal histories remain full resolution. Global follows\n"
+        "Framework Resolution.\n";
     
 > = 3;
 
@@ -179,10 +179,10 @@ uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Vo
         "normal refinement as one response. View uses depth-proportional\n"
         "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
         "weighted flow; Screen Space uses a 2D display-plane shift;\n"
-        "Receiver-Tangent combines flow with a depth-derived local normal.\n"
-        "0 bypasses movement, refinement and mouse/motion sampling.\n"
-        "0 also suspends radiance-reservoir temporal reuse for this\n"
-        "element (the history is still stored).\n"
+        "Receiver-Tangent combines flow with a depth-derived local\n"
+        "normal. 0 bypasses movement, refinement and mouse/motion\n"
+        "sampling. 0 also suspends radiance-reservoir temporal reuse for\n"
+        "this element (the history is still stored).\n"
         ""; > = 1.0;
 
 uniform int EFX_Fog_StructureHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Structure"; ui_tooltip =
