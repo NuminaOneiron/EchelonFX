@@ -1348,12 +1348,15 @@ def _category_order(source: str) -> list[str]:
 def _is_effect_tooltip_banner(value: str, label: str) -> bool:
     """Validate the fixed-width technique-level EchelonFX description banner."""
     lines = value.splitlines()
+    # Standard layout: 64-column border, one blank interior spacer, then the
+    # horizontally centered title (identical to validate_echelonfx_presentation).
     expected_title = "*" + label.center(62) + "*"
+    spacer = "*" + " " * 62 + "*"
     if len(lines) < 9:
         return False
     if lines[0] != "*" * 64 or lines[-1] != "*" * 64:
         return False
-    if lines[1] != expected_title or any(len(line) != 64 for line in lines):
+    if lines[1] != spacer or lines[2] != expected_title or any(len(line) != 64 for line in lines):
         return False
     if any("\t" in line for line in lines):
         return False
@@ -3504,8 +3507,9 @@ def validate(root: Path) -> dict[str, Any]:
                    and "return pattern;" in dither_body))
           and "EFX_Dither_FrameCount" not in dither_body
           and "temporalUV" not in dither_body
-          and core_source.count("EFX_Dither_FrameCount") == 1,
-          "the Blue Noise path must sample the fixed pixel-centered tile without a frame-counter phase shift; Ordered must exit before tile-coordinate math, and the legacy frame-count binding must remain declaration-only")
+          and "EFX_Dither_FrameCount" not in core_source
+          and "source = \"framecount\"" not in core_source,
+          "the Blue Noise path must sample the fixed pixel-centered tile without a frame-counter phase shift; Ordered must exit before tile-coordinate math, and the core header must declare no frame-count binding (both dither patterns are purely spatial)")
     # Platform capability contract (Core/EchelonFX_Platform.fxh): the single
     # source of truth for renderer identity, the feature gates future
     # compute/storage/atomic fast paths consume, and the canonical color-space

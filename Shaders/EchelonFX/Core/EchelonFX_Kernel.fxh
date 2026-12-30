@@ -254,9 +254,9 @@ texture EchelonFX_FrameworkOriginal < pooled = false; > { Width = BUFFER_WIDTH; 
 // captured half therefore shows 8-bit quantization the live backbuffer does
 // not have; the same RGBA8 format serves the motion estimator's current-frame
 // input (symmetric quantization against the RGBA8 previous-frame history, so
-// the match cost stays consistent). Upgrading to RGBA16F was weighed and
-// declined (diagnostic-only fidelity gain plus a marginal motion-match
-// fidelity gain vs ~2x memory for a full-screen extra target).
+// the match cost stays consistent). RGBA8 is the deliberate choice: a 16-bit
+// format would double a full-screen allocation for a diagnostic-only
+// fidelity gain.
 sampler2D EFX_FrameworkOriginalSampler
 {
     Texture = EchelonFX_FrameworkOriginal;
@@ -297,11 +297,11 @@ static const float EFX_KERNEL_GRAIN_ANCHOR = 0.18;
 static const float EFX_KERNEL_GRAIN_SHADOW_REACH    = 0.18;
 static const float EFX_KERNEL_GRAIN_HIGHLIGHT_REACH = 0.5;
 static const float EFX_KERNEL_GRAIN_DECORRELATION   = 0.0;
-static const int   EFX_KERNEL_DEBAND_MODE      = 0; // Debanding system Off (pre-feature default)
+static const int   EFX_KERNEL_DEBAND_MODE      = 0; // Debanding system Off (shipped default)
 static const float EFX_KERNEL_DEBAND_STRENGTH  = 0.75;
 static const float EFX_KERNEL_DEBAND_THRESHOLD = 1.0; // one LSB of the resolved bit depth
 static const int   EFX_KERNEL_DEBAND_SAMPLING  = 1; // Balanced
-static const int   EFX_KERNEL_DITHER_MODE      = 0; // Dithering system Off (pre-feature default)
+static const int   EFX_KERNEL_DITHER_MODE      = 0; // Dithering system Off (shipped default)
 static const float EFX_KERNEL_DITHER_STRENGTH  = 1.0; // full-scale: +/- 0.5 LSB peak
 static const int   EFX_KERNEL_BIT_DEPTH        = 0; // Auto (runtime macros)
 static const int   EFX_QUALITY_GLOBAL     = 4; // trailing "Global" quality entry
@@ -679,8 +679,8 @@ float4 EFX_DebugOutput(float4 sourceColor, float4 rawColor, float4 finalColor, i
                        float2 uv, bool frameworkActive,
                        int depthMode, float depthNear, float depthFar, float depthCull, bool depthUsable)
 {
-    // Preserve the legacy API for effects that do not already resolve this
-    // control texel; callers with a hoisted value use EFX_DebugOutputCached.
+    // Wrapper for effects that do not resolve the screenshot control texel
+    // themselves; callers that already hold it use EFX_DebugOutputCached.
     const float4 screenshotState = (debugMode >= 2 && frameworkActive)
         ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);
     float4 result = EFX_DebugOutputCached(sourceColor, rawColor, finalColor, debugMode, diagnostic,
@@ -710,8 +710,8 @@ struct EFX_DebandDitherState
 // "Override Debanding & Dithering" toggle routes to the effect's own
 // controls; otherwise the framework globals published in texel 4 (debanding
 // mode/strength/threshold/sampling) and texel 5 (dithering mode/strength/bit
-// depth) apply, falling back to the shipped pre-feature defaults when the
-// framework is not running (both systems Off, so the stage is a no-op). The
+// depth) apply, falling back to the shipped defaults when the framework is
+// not running (both systems Off, so the stage is a no-op). The
 // Sampling quality selector carries the trailing Global entry and resolves
 // through the same EFX_Kernel_Quality mechanism as every quality selector,
 // in two hops: an effect-local Global entry follows the framework's
@@ -757,7 +757,7 @@ EFX_DebandDitherState EFX_Kernel_DebandDitherState(bool overrideDD,
 // own controls instead, and the resolved state is then applied by
 // EFX_Kernel_FilmGrainDelta restricted to the effect's own region - mirroring
 // the Override Chromatic Aberration contract. When the framework is not
-// running the shipped pre-feature defaults apply (grain off).
+// running the shipped defaults apply (grain off).
 // ---------------------------------------------------------------------------
 struct EFX_GrainState
 {

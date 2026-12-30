@@ -56,10 +56,9 @@ float EFX_Luma(float3 c)
 
 // The EFX_EPSILON floor is calibrated for unit-scale color/weight inputs: on
 // geometry vectors in the suite's normalized-depth scale (magnitudes can sit
-// below 1e-6) the floor silently collapses the vector toward zero. Normal
-// reconstruction from depth positions must normalize against its own length
-// instead - see EFX_RT_NormalFromPositions (EchelonFX_RayTracing.fxh), which
-// documents the exact regression this trap caused.
+// below 1e-6) the floor collapses the vector toward zero. Depth-position
+// normal reconstruction therefore normalizes against its own length in
+// EFX_RT_NormalFromPositions (EchelonFX_RayTracing.fxh).
 float3 EFX_SafeNormalize(float3 v)
 {
     return v * rsqrt(max(dot(v, v), EFX_EPSILON));
@@ -145,8 +144,8 @@ float EFX_TimeNormalizedHistoryWeight(float historyWeight, float frameTimeMs)
 // effect's own regional composition and is handled by the compositor, because
 // some effects produce a complete modified image rather than a layer.
 //
-// Mode indices are a stored-preset contract: values 0-9 are frozen history and
-// must never be renumbered; new modes append (10-22).
+// Mode indices are a stored-preset contract: existing values must never be
+// renumbered; new modes append after Hard Mix (22).
 //  0 Normal (effect's own regional composition, see EFX_CompositeMasked)
 //  1 Add                2 Screen              3 Multiply
 //  4 Overlay            5 Soft Light          6 Hard Light
@@ -226,13 +225,12 @@ float EFX_Blend_ColorBurn1(float b, float s)
     return (b >= 1.0) ? 1.0 : ((s <= 0.0) ? 0.0 : (1.0 - saturate((1.0 - b) / s)));
 }
 
-// Per-channel Vivid Light: Color Burn below the midpoint, Color Dodge above.
-// The W3C Compositing Level 1 spec and GIMP both use 2*(s - 0.5) = 2s - 1 as
-// the Dodge argument for the s >= 0.5 branch; the prior 2*(1-s) form was the
-// algebraic inverse (at s = 0.5 the code jumped to Dodge(b, 1.0) = white
-// — a discontinuity, since the Burn branch at s = 0.5- gives b; at s = 1.0
-// the code gave Dodge(b, 0.0) = b when it should give Dodge(b, 1.0) = 1.0).
-// Pin Light in this same file already used the correct 2s - 1 form.
+// Per-channel Vivid Light: Color Burn below the midpoint, Color Dodge above,
+// following the W3C Compositing Level 1 spec and GIMP: both arguments are
+// scaled from the midpoint (Burn receives saturate(2s), Dodge receives
+// saturate(2s - 1)), so the response is continuous at s = 0.5 and reaches
+// black and white at the endpoints. Pin Light below uses the same 2s - 1
+// form.
 float EFX_Blend_VividLight1(float b, float s)
 {
     return (s < 0.5) ? EFX_Blend_ColorBurn1(b, saturate(2.0 * s))
@@ -361,15 +359,14 @@ float2 EFX_DepthLayerRange(int mode, float customNear, float customFar)
 // keep the selected interval consistent at the near and far planes:
 //  - A band starting at the near plane (nearBound <= 0) skips the near ramp:
 //    every valid sample is on its inner side, so the closest pixels are fully
-//    selected (a symmetric smoothstep used to fade the near plane to 50%).
+//    selected (a symmetric smoothstep would fade the near plane to 50%).
 //  - A band ending at the far plane (farBound >= 1) likewise skips the far
 //    ramp, so the sky stays fully inside the Background band.
 //  - The transition width is clamped to half the band width so the two
 //    smoothsteps can never overlap and the band interior always reaches
-//    exactly 1.0 (wide Culling softness values used to attenuate the whole
-//    band, e.g. a 0.25 softness kept the Foreground interior below 75%).
-//  - A degenerate zero-width band selects nothing (mask 0) instead of the
-//    0.25 plateau the overlapping smoothsteps used to produce.
+//    exactly 1.0, whatever the Culling softness.
+//  - A degenerate zero-width band selects nothing (mask 0); overlapping
+//    smoothsteps would otherwise leave a mid-band plateau.
 //  - The 1.0e-4 transition floor keeps smoothstep away from the undefined
 //    edge0 == edge1 case while staying the documented hard step at 0.
 float EFX_DepthBandMask(float d, float bandNear, float bandFar, float transition)
@@ -628,9 +625,8 @@ float3 EFX_Deband_Apply(float3 color, float2 uv, float2 pixelPos, int mode,
 // only the dither stage reads it (one point-sampled fetch per dithered pixel).
 texture EFX_BlueNoiseTex < source = "EchelonFX/EFX_BlueNoise64.png"; > { Width = 64; Height = 64; Format = R8; };
 sampler2D EFX_BlueNoiseSampler { Texture = EFX_BlueNoiseTex; AddressU = WRAP; AddressV = WRAP; MinFilter = POINT; MagFilter = POINT; };
-// Retained as a hidden shared host binding for uniform-layout compatibility;
-// the spatial dither patterns deliberately do not consume the frame count.
-uniform int EFX_Dither_FrameCount < source = "framecount"; hidden = true; >;
+// Both dither patterns are purely spatial: neither consumes the frame
+// counter, so the dither is stable frame to frame by construction.
 
 // The blue-noise tile's point-sampling coordinate - the one law for every
 // blue-noise consumer: the pixel's integer position, centered at the half
@@ -649,13 +645,16 @@ float2 EFX_BlueNoiseTileUV(float2 pixelPos)
 float EFX_Dither_Bayer2(float2 a)
 {
     a = floor(a);
-    // Canonical 2x2 seed form. Precision contract: once y*y exceeds the
-    // float32 mantissa (y >= ~3345, i.e. the bottom rows of 8K-class buffers)
-    // the y*y*0.75 seed loses its fractional bits and frac() collapses to 0
-    // on those rows, coarsening the 8x8 lattice there; the dither amplitude
-    // stays a correct +/-0.5 LSB either way. Accepted canonical-form
-    // behavior, not guarded.
-    return frac(a.x * 0.5 + a.y * a.y * 0.75);
+    // Reduce x modulo 2 and y modulo 8 before the closed form. The form is
+    // exactly periodic in both axes (adding 2 to x gains the integer 1, and
+    // 0.75 * (y + 8)^2 - 0.75 * y^2 = 12 * y + 48 is an integer), so the
+    // lattice is unchanged while every product stays inside the float32
+    // mantissa at any buffer height. The unreduced y * y * 0.75 term starts
+    // rounding at row 2365 (wrong thresholds on odd rows) and collapses the
+    // fine component entirely from row 3345.
+    float x2 = a.x - 2.0 * floor(a.x * 0.5);
+    float y8 = a.y - 8.0 * floor(a.y * 0.125);
+    return frac(x2 * 0.5 + y8 * y8 * 0.75);
 }
 
 float EFX_Dither_Bayer8(float2 pixelPos)

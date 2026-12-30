@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Color Tone | LUT Catalog
 
-Color-grading LUT declarations, profile entries and sampling dispatch for Color
-Tone, including the optional direct .cube sampling path.
+Color-grading LUT declarations, profile entries and sampling dispatch for
+Color Tone, including the optional direct .cube sampling path.
 
 ===============================================================================*/
 

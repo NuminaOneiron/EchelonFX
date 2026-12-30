@@ -151,7 +151,115 @@ def validate_tooltip(path: Path, source: str) -> list[str]:
             errors.append(issue(path, f"main tooltip does not document selector option: {option}"))
     return errors
 
+UNIFORM_DECL = re.compile(r"\buniform\s+(\w+)\s+(\w+)\s*<")
+LIVE_LABEL = re.compile(r'\bui_label\s*=\s*"([^"]+)"')
+HIDDEN = re.compile(r"\bhidden\s*=\s*true\b", re.I)
+# Single-control entries in EFFECT_CATALOG.md, in either bold style:
+#   - **`UNIFORM`** *(type)* — **Label**: description
+CATALOG_ENTRY = re.compile(r"^- \*\*`?([A-Za-z0-9_]+)`?\*\* +\*?[^*\n]*?\*?\s*—\s*\*\*([^*\n]+)\*\*:", re.M)
+
+def live_uniform_labels(source: str) -> dict[str, str]:
+    """ui_label of every visible (non-hidden) labeled uniform, keyed by name."""
+    labels: dict[str, str] = {}
+    for match in UNIFORM_DECL.finditer(source):
+        index = match.end()
+        in_string = False
+        while index < len(source):
+            char = source[index]
+            if char == '"' and source[index - 1] != "\\":
+                in_string = not in_string
+            elif char == ">" and not in_string:
+                break
+            index += 1
+        annotation = source[match.end():index]
+        if HIDDEN.search(annotation):
+            continue
+        label = LIVE_LABEL.search(annotation)
+        if label:
+            labels[match.group(2)] = label.group(1)
+    return labels
+
+def catalog_label_errors(document: str, labels: dict[str, str]) -> list[str]:
+    """Every visible control is documented by name, and each single-control
+    entry carries the control's live ui_label (grouped entries may use a
+    placeholder such as <Zone>)."""
+    errors: list[str] = []
+    for name, label in labels.items():
+        if not re.search(r"\b" + re.escape(name) + r"\b", document):
+            errors.append(f"EFFECT_CATALOG.md does not document live control {name}")
+    for match in CATALOG_ENTRY.finditer(document):
+        name, documented = match.group(1), match.group(2).strip()
+        if name not in labels or "<" in documented:
+            continue
+        if labels[name] != documented:
+            line = document.count("\n", 0, match.start()) + 1
+            errors.append(f"EFFECT_CATALOG.md:{line}: {name} is documented as '{documented}' but its live ui_label is '{labels[name]}'")
+    return errors
+
+LIVE_ITEMS = re.compile(r'\bui_items\s*=\s*"((?:\\.|[^"\\])*)"')
+ITEMS_SENTINEL = re.compile(r"\bItems:\s*(.+?)(?=\.\s|$)")
+
+def live_uniform_items(source: str) -> dict[str, list[str]]:
+    """Literal ui_items (split on the ReShade NUL escape) of every combo whose
+    items are a plain string; macro-backed selectors such as the generated
+    LUT list have no literal to compare and are skipped."""
+    items: dict[str, list[str]] = {}
+    for match in UNIFORM_DECL.finditer(source):
+        index = match.end()
+        in_string = False
+        while index < len(source):
+            char = source[index]
+            if char == '"' and source[index - 1] != "\\":
+                in_string = not in_string
+            elif char == ">" and not in_string:
+                break
+            index += 1
+        annotation = source[match.end():index]
+        found = LIVE_ITEMS.search(annotation)
+        if found and "\\0" in found.group(1) and found.group(1).isascii():
+            values = [value for value in found.group(1).split("\\0") if value]
+            if values and all(value[0].isalpha() for value in values):
+                items[match.group(2)] = values
+    return items
+
+def catalog_item_errors(document: str, items: dict[str, list[str]]) -> list[str]:
+    """Where a control's doc entry lists its items, that list must name the
+    live ui_items in order (a doc item may append an annotation after the
+    exact item text, e.g. 'Ordered (8x8 Bayer)')."""
+    errors: list[str] = []
+    for line_number, line in enumerate(document.splitlines(), 1):
+        name = re.match(r"^- \*\*`?(EFX_\w+)`?\*\*", line)
+        if not name or name.group(1) not in items:
+            continue
+        listed = ITEMS_SENTINEL.search(line)
+        if not listed:
+            continue
+        documented = [segment.strip().rstrip(".").lstrip("(") for segment in listed.group(1).split(" / ")]
+        live = items[name.group(1)]
+        if len(documented) != len(live) or any(not doc_item.startswith(live_item) for doc_item, live_item in zip(documented, live)):
+            errors.append(f"EFFECT_CATALOG.md:{line_number}: {name.group(1)} lists items {documented} but the live ui_items are {live}")
+    return errors
+
 def self_test() -> int:
+    mini_source = 'uniform float EFX_Test_Amount < ui_category = "X"; ui_label = "Amount"; ui_min = 0.0; > = 0.0;\n' \
+                  'uniform int EFX_Test_Hidden < hidden = true; ui_label = "Hidden"; > = 0;\n' \
+                  'uniform int EFX_Test_Combo < ui_category = "X"; ui_label = "Mode"; ui_items = "A\\0B\\0"; > = 0;\n'
+    labels = live_uniform_labels(mini_source)
+    assert labels == {"EFX_Test_Amount": "Amount", "EFX_Test_Combo": "Mode"}, labels
+    good_doc = "## Effect\n- **`EFX_Test_Amount`** *(float/slider)* — **Amount**: strength.\n- **EFX_Test_Combo** *(int/combo)* — **Mode**: selector.\n"
+    assert catalog_label_errors(good_doc, labels) == []
+    assert catalog_label_errors(good_doc.replace("**Amount**:", "**Strength**:"), labels) == [
+        "EFFECT_CATALOG.md:2: EFX_Test_Amount is documented as 'Strength' but its live ui_label is 'Amount'"]
+    missing_doc = "- **EFX_Test_Amount** *(float/slider)* — **Amount**: strength.\n"
+    assert catalog_label_errors(missing_doc, labels) == ["EFFECT_CATALOG.md does not document live control EFX_Test_Combo"]
+    grouped = "- **`EFX_Test_Amount`** / **`EFX_Test_Combo`** *(float each)* — **<Zone> Exposure**: grouped.\n"
+    assert catalog_label_errors(grouped, labels) == []
+    items = live_uniform_items(mini_source)
+    assert items == {"EFX_Test_Combo": ["A", "B"]}, items
+    assert catalog_item_errors("- **EFX_Test_Combo** — **Mode**: Items: A / B (annotated).\n", items) == []
+    assert catalog_item_errors("- **EFX_Test_Combo** — **Mode**: Items: B / A / C.\n", items) == [
+        "EFFECT_CATALOG.md:1: EFX_Test_Combo lists items ['B', 'A', 'C'] but the live ui_items are ['A', 'B']"]
+    assert catalog_item_errors("- **EFX_Test_Combo** — **Mode**: no list here.\n", items) == []
     good = ["*" * 64, "*" + " " * INNER_WIDTH + "*",
             "*" + "EchelonFX | Test".center(INNER_WIDTH) + "*",
             "*" + " Description:".ljust(INNER_WIDTH) + "*",
@@ -198,12 +306,27 @@ def main() -> int:
         errors.append("missing generated EchelonFX catalog header(s)")
     if len(effect_sources) != 21:
         errors.append(f"expected 21 EchelonFX .fx sources (20 effects plus Framework), found {len(effect_sources)}")
+    # The control reference must track the live UI: every visible control is
+    # documented, and single-control entries carry the live ui_label.
+    labels: dict[str, str] = {}
+    for path in effect_sources:
+        labels.update(live_uniform_labels(path.read_text(encoding="utf-8")))
+    items: dict[str, list[str]] = {}
+    for path in effect_sources:
+        items.update(live_uniform_items(path.read_text(encoding="utf-8")))
+    catalog_path = shader_root / "EFFECT_CATALOG.md"
+    if not catalog_path.is_file():
+        errors.append("Shaders/EchelonFX/EFFECT_CATALOG.md is missing")
+    else:
+        catalog_text = catalog_path.read_text(encoding="utf-8")
+        errors.extend(f"Shaders/EchelonFX/{error}" for error in catalog_label_errors(catalog_text, labels))
+        errors.extend(f"Shaders/EchelonFX/{error}" for error in catalog_item_errors(catalog_text, items))
     if errors:
         for error in errors:
             print(error, file=sys.stderr)
         print(f"EchelonFX presentation validation failed: {len(errors)} issue(s)", file=sys.stderr)
         return 1
-    print(f"EchelonFX presentation validation passed: {len(sources)} source headers, {len(effect_sources)} main tooltips, 2 generated catalog headers.")
+    print(f"EchelonFX presentation validation passed: {len(sources)} source headers, {len(effect_sources)} main tooltips, 2 generated catalog headers, {len(labels)} documented controls.")
     return 0
 
 if __name__ == "__main__":

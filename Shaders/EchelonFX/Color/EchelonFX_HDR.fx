@@ -233,12 +233,11 @@ uniform bool EFX_HDR_UseExposure < ui_category = "Exposure"; ui_label = "Enable 
         "";  ui_category_closed = 1;> = false;
 
 uniform bool EFX_HDR_UseAutoExposure < ui_category = "Exposure"; ui_label = "Enable Auto Exposure"; ui_tooltip =
-        "Single control point for auto exposure (requires 'Enable\n"
-        "Exposure'): when checked, the\n"
-        "exposure-statistics/adaptation prepasses keep a persistent\n"
-        "1x1 history and the image uses the adapted scene exposure\n"
-        "on top of the manual Exposure (stops) offset. When\n"
-        "unchecked the prepass state is simply carried forward.\n"
+        "Auto exposure (requires Enable Exposure): when checked,\n"
+        "the exposure statistics and adaptation prepasses keep a\n"
+        "persistent 1x1 history and the image uses the adapted scene\n"
+        "exposure on top of the manual Exposure (stops) offset. When\n"
+        "unchecked the prepass state is carried forward.\n"
         ""; > = false;
 uniform float EFX_HDR_MeteringWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Center-Weighted Metering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Blends the regular full-frame metering grid toward a\n"

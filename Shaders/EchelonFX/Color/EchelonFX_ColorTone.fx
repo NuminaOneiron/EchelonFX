@@ -425,16 +425,14 @@ uniform float3 EFX_ColorTone_ShadowColor < ui_category = "Color Grading"; ui_lab
         ""; > = float3(1.0, 1.0, 1.0);
 
 uniform float EFX_ColorTone_ShadowExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Shadow Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Per-zone exposure for the shadow band\n"
-        "(shadows/midtones/highlights): brightens or darkens the\n"
-        "shadows independently of midtones and highlights. 0 (the\n"
-        "default) is neutral.\n"
+        "Exposure offset for the shadow band: brightens or\n"
+        "darkens the shadows independently of midtones and\n"
+        "highlights. 0 (the default) is neutral.\n"
         ""; > = 0.0;
 
 uniform float EFX_ColorTone_ShadowContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Shadow Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Per-zone contrast for the shadow band\n"
-        "(shadows/midtones/highlights). 1.0 (the default) is\n"
-        "neutral.\n"
+        "Contrast for the shadow band, applied independently of\n"
+        "midtones and highlights. 1.0 (the default) is neutral.\n"
         ""; > = 1.0;
 
 uniform float3 EFX_ColorTone_MidtoneColor < ui_category = "Color Grading"; ui_label = "Midtone Color"; ui_type = "color"; ui_tooltip =
@@ -443,14 +441,14 @@ uniform float3 EFX_ColorTone_MidtoneColor < ui_category = "Color Grading"; ui_la
         ""; > = float3(1.0, 1.0, 1.0);
 
 uniform float EFX_ColorTone_MidtoneExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Midtone Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Per-zone exposure for the midtone band\n"
-        "(shadows/midtones/highlights). 0 (the default) is neutral.\n"
+        "Exposure offset for the midtone band, applied\n"
+        "independently of shadows and highlights.\n"
+        "0 (the default) is neutral.\n"
         ""; > = 0.0;
 
 uniform float EFX_ColorTone_MidtoneContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Midtone Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Per-zone contrast for the midtone band\n"
-        "(shadows/midtones/highlights). 1.0 (the default) is\n"
-        "neutral.\n"
+        "Contrast for the midtone band, applied independently of\n"
+        "shadows and highlights. 1.0 (the default) is neutral.\n"
         ""; > = 1.0;
 
 uniform float3 EFX_ColorTone_HighlightColor < ui_category = "Color Grading"; ui_label = "Highlight Color"; ui_type = "color"; ui_tooltip =
@@ -459,14 +457,14 @@ uniform float3 EFX_ColorTone_HighlightColor < ui_category = "Color Grading"; ui_
         ""; > = float3(1.0, 1.0, 1.0);
 
 uniform float EFX_ColorTone_HighlightExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Highlight Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Per-zone exposure for the highlight band\n"
-        "(shadows/midtones/highlights). 0 (the default) is neutral.\n"
+        "Exposure offset for the highlight band, applied\n"
+        "independently of shadows and midtones.\n"
+        "0 (the default) is neutral.\n"
         ""; > = 0.0;
 
 uniform float EFX_ColorTone_HighlightContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Highlight Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Per-zone contrast for the highlight band\n"
-        "(shadows/midtones/highlights). 1.0 (the default) is\n"
-        "neutral.\n"
+        "Contrast for the highlight band, applied independently\n"
+        "of shadows and midtones. 1.0 (the default) is neutral.\n"
         ""; > = 1.0;
 
 uniform float EFX_ColorTone_SplitBalance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Split-Tone Balance"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =

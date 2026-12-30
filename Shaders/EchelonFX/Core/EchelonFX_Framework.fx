@@ -99,9 +99,11 @@ uniform int EFX_Framework_Blend <
     ui_type = "combo";
     ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0";
     ui_tooltip =
-        "Selects how this effect is composited with the source\n"
-        "image. Normal uses the standard effect composite; other\n"
-        "modes apply the selected blend operation.\n"
+        "Global default composite mode for every EchelonFX effect\n"
+        "that has not enabled its own Override Blending Mode.\n"
+        "Normal keeps each effect's regional composite; the other\n"
+        "modes apply the selected blend operation inside the\n"
+        "effect's active region.\n"
         "";
  ui_category_closed = 1;> = 0;
 uniform float EFX_Framework_Opacity <
@@ -147,12 +149,11 @@ uniform int EFX_Framework_GrainImplementation <
         "Shared film-grain synthesis family, ordered by increasing\n"
         "sampling/model sophistication: None, Emulsion, Energy\n"
         "Conservative, Digital Sensor, Gaussian Multiplicative,\n"
-        "Rotated Perlin, Density Perlin, Simplex Gradient,\n"
-        "Quantized Halide,\n"
-        "and Correlated Grain. These are distinct statistical models,\n"
-        "not a strict image-quality ranking. All modes share Amount,\n"
-        "Size, Anchor, Shadow Reach, Highlight Reach, Decorrelation\n"
-        "and Grain Animation Speed.\n"
+        "Rotated Perlin, Density Perlin, Simplex Gradient, Quantized\n"
+        "Halide and Correlated Grain. These are distinct statistical\n"
+        "models, not a strict image-quality ranking. All modes share\n"
+        "Amount, Size, Anchor, Shadow Reach, Highlight Reach,\n"
+        "Decorrelation and Grain Animation Speed.\n"
         "";
 > = 0;
 uniform float EFX_Framework_GrainAmount <
@@ -419,9 +420,6 @@ uniform float EFX_Framework_SkipLowDepthWeightColor < __UNIFORM_SLIDER_FLOAT1 ui
         "Sampling' (Global Illumination's Skip Low Depth-Weight\n"
         "Color Taps).\n"
         ""; > = 0.02;
-
-
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // 7. Motion Vectors. The group's single shared motion-vector provider.
@@ -702,8 +700,7 @@ uniform int EFX_Framework_CA <
         "The selector is ordered from simpler channel displacement to\n"
         "spectral sampling: None, RGB Shift, Radial Zoom, Spectral\n"
         "Dispersion, Spectral Fringe, then Lens Profile. Per-effect\n"
-        "overrides\n"
-        "use the same ordering and shared implementation mapping.\n"
+        "overrides use the same ordering and implementation mapping.\n"
         "";
  ui_category_closed = 1;> = 0;
 uniform float EFX_Framework_CAStrength <
@@ -945,7 +942,7 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     else if (slot == 8) // Jitter Pattern and global internal-resolution default.
         // .x preserves the existing Jitter Pattern selector; .y publishes
         // Full (0), Half (1) or Quarter (2) for effects that support it.
-        // .z/.w remain reserved for backward-compatible consumers.
+        // .z/.w are reserved.
         outColor = float4(float(EFX_Framework_JitterPattern),
                           float(EFX_Framework_Resolution), 0.0, 0.0);
     else if (slot == 9) // CA globals continued (CA Spread in .x) plus the framework's
@@ -1809,8 +1806,8 @@ technique EchelonFX_Framework <
         "*                                                              *\n"
         "* Usage:                                                       *\n"
         "*  Effects inherit Framework settings unless a local override  *\n"
-        "*  is enabled. Set an effect's Quality to Global to use the    *\n"
-        "*  shared quality tier.                                        *\n"
+        "*  is enabled. Set an effect's Quality to Global to follow     *\n"
+        "*  the Framework quality tier.                                 *\n"
         "****************************************************************\n";
     ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Radiance Reservoir\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >

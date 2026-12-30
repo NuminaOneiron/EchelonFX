@@ -244,7 +244,9 @@ def is_effect_tooltip_banner(value: str | None, label: str) -> bool:
         return False
     if lines[0] != "*" * 64 or lines[-1] != "*" * 64:
         return False
-    if lines[1] != "*" + label.center(62) + "*":
+    # Standard layout: border, one blank interior spacer, then the centered title
+    # (identical to validate_echelonfx_presentation).
+    if lines[1] != "*" + " " * 62 + "*" or lines[2] != "*" + label.center(62) + "*":
         return False
     if any(len(line) != 64 or "\t" in line for line in lines):
         return False
