@@ -112,10 +112,15 @@ _harness_platform_id() {
 }
 PLATFORM_BIN_DIR="$ROOT/tools/bin/$(_harness_platform_id)"
 EXPECTED_CATALOG_VERSION="$("$PYTHON_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))["catalogTool"]["toolVersion"])' "$ROOT/../Shaders/EchelonFX/effect-catalog.json")"
+# A binary older than its source is stale even when it reports the expected
+# version: a same-version source edit keeps the version but changes the output
+# (stale binaries re-encoding tracked textures is how tracked assets churn).
+CATALOG_SOURCE="$ROOT/tools/native/efx_catalog/efx_catalog.c"
 reports_catalog_version() { [ -x "$1" ] && [ "$("$1" --version 2>/dev/null)" = "efx_catalog $EXPECTED_CATALOG_VERSION" ]; }
+usable_catalog_tool() { reports_catalog_version "$1" && [ ! "$CATALOG_SOURCE" -nt "$1" ]; }
 CATALOG_TOOL=""
 for _candidate in "$PLATFORM_BIN_DIR/efx_catalog" "$ROOT/tools/bin/efx_catalog"; do
-  if reports_catalog_version "$_candidate"; then CATALOG_TOOL="$_candidate"; break; fi
+  if usable_catalog_tool "$_candidate"; then CATALOG_TOOL="$_candidate"; break; fi
 done
 if [ -z "$CATALOG_TOOL" ]; then
   mkdir -p "$PLATFORM_BIN_DIR"

@@ -586,6 +586,7 @@
     "EFX_DOF_Autofocus",
     "EFX_DOF_AutofocusSpread",
     "EFX_DOF_AutofocusTarget",
+    "EFX_DOF_BladeCurvature",
     "EFX_DOF_Blend",
     "EFX_DOF_BokehHighlightsHeader",
     "EFX_DOF_BokehIntensity",
@@ -708,7 +709,6 @@
     "EFX_Diffusion_Threshold",
     "EFX_Diffusion_Timer",
     "EFX_Diffusion_UseHalation",
-    "EFX_Dither_FrameCount",
     "EFX_Dust_AtmosphericPerspective",
     "EFX_Dust_Blend",
     "EFX_Dust_CameraProjectionHeader",
@@ -4745,6 +4745,10 @@
       "d": "float2(0.5, 0.5)"
     },
     {
+      "n": "EFX_DOF_BladeCurvature",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_DOF_Blend",
       "d": "0",
       "i": [
@@ -5452,10 +5456,6 @@
     {
       "n": "EFX_Diffusion_UseHalation",
       "d": "false"
-    },
-    {
-      "n": "EFX_Dither_FrameCount",
-      "d": null
     },
     {
       "n": "EFX_Dust_AtmosphericPerspective",
@@ -11122,7 +11122,7 @@
   "metrics": {
     "totalPasses": 154,
     "totalSamplesPerPixel": 1281,
-    "estimatedAluWeight": 21593,
+    "estimatedAluWeight": 21687,
     "maxTechniqueSamplesPerPixel": 342
   }
 }

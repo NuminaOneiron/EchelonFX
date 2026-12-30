@@ -318,6 +318,17 @@ function reportsToolVersion(binary: string, name: string, version: number): bool
   return isFile(binary) && probeExecutable(binary, ['--version']) === `${name} ${version}`;
 }
 
+// A same-version source edit (a banner or format change without a version
+// bump) leaves a version-matching binary that still generates the previous
+// output. Treat any source newer than the binary as stale so it is rebuilt.
+function toolSourcesNewerThan(binary: string, sources: string[]): boolean {
+  let binaryMtime: number;
+  try { binaryMtime = fs.statSync(binary).mtimeMs; } catch { return true; }
+  return sources.some((source) => {
+    try { return fs.statSync(source).mtimeMs > binaryMtime; } catch { return false; }
+  });
+}
+
 function resolveCatalogTool(cfg: ResolvedConfig, logger: Logger): string {
   const versions = expectedEfxToolVersions(cfg);
   const override = process.env.HARNESS_CATALOG_TOOL;
@@ -336,10 +347,16 @@ function resolveCatalogTool(cfg: ResolvedConfig, logger: Logger): string {
   const resizeOut = path.join(outDir, toolName('efx_texresize'));
   fs.mkdirSync(outDir, { recursive: true });
 
+  const catalogSource = path.join(cfg.root, 'tools', 'native', 'efx_catalog', 'efx_catalog.c');
+  const resizeSource = path.join(cfg.root, 'tools', 'native', 'efx_texresize', 'efx_texresize.c');
   if (reportsToolVersion(out, 'efx_catalog', versions.catalog) &&
-      reportsToolVersion(resizeOut, 'efx_texresize', versions.resizer)) {
+      reportsToolVersion(resizeOut, 'efx_texresize', versions.resizer) &&
+      !toolSourcesNewerThan(out, [catalogSource]) &&
+      !toolSourcesNewerThan(resizeOut, [resizeSource])) {
     return out;
   }
+  if (isFile(out) || isFile(resizeOut))
+    logger.info('EchelonFX tools are missing or older than their sources; building them');
 
   if (process.platform === 'win32') {
     const buildCmd = path.join(cfg.root, 'tools', 'native', 'efx_catalog', 'build.cmd');
@@ -357,8 +374,6 @@ function resolveCatalogTool(cfg: ResolvedConfig, logger: Logger): string {
     return out;
   }
 
-  const catalogSource = path.join(cfg.root, 'tools', 'native', 'efx_catalog', 'efx_catalog.c');
-  const resizeSource = path.join(cfg.root, 'tools', 'native', 'efx_texresize', 'efx_texresize.c');
   if (!isFile(catalogSource) || !isFile(resizeSource)) {
     throw new Error('efx_catalog.c or efx_texresize.c source is missing from Harness/tools/native');
   }
