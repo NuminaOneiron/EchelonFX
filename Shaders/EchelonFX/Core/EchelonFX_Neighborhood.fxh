@@ -95,19 +95,3 @@ float3 EFX_MomentClampBox(float2 uv, float3 value, float clampStrength)
     float3 momentsPad = momentsRange * (clampStrength * 0.25);
     return clamp(value, momentsLo - momentsPad, momentsHi + momentsPad);
 }
-
-// The guided-filter local linear model's closed-form ridge-regression
-// coefficients over one guidance/target channel pair: I ~ a * I_guide + b
-// fitted by the guidance variance and the guidance/target covariance, with
-// epsilon as the ridge floor (larger epsilon smooths harder, smaller
-// preserves more target detail).
-// contract-required: Tier 1 pinned Core API - the Tier 2 edge-preserving
-// smoothing stages consume this; removal would silently break the planned
-// opt-in wiring.
-void EFX_GuidedCoefficients(float meanGuide, float meanTarget, float covarianceGT,
-                            float varianceGuide, float epsilon, out float a, out float b)
-{
-    float denom = max(varianceGuide, 0.0) + max(epsilon, EFX_EPSILON);
-    a = covarianceGT / denom;
-    b = meanTarget - a * meanGuide;
-}

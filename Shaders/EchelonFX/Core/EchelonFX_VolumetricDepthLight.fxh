@@ -34,24 +34,8 @@ Include this header after EchelonFX_VolumetricCore.fxh.
 #pragma once
 #include "EchelonFX_Common.fxh"
 #include "EchelonFX_VolumetricCore.fxh"
-
-// contract-required: compatibility API pinned by echelonfx_validate.py; current volumetric effects use the Advanced overload.
-float EFX_VCore_LightResponse(float toneMappedLuma, float threshold, float response,
-                              float contrast = 1.0)
-{
-    float result = 1.0;
-    if (!(threshold <= 0.0 || response <= 0.0))
-    {
-        float gate = EFX_VCore_BrightnessGate(toneMappedLuma, threshold);
-        gate = EFX_VCore_ContrastResponse(gate, contrast);
-        // Continuous engagement: the neutral 1.0 bypass at threshold or
-        // response 0 is the limit of the active curve, not a jump away from
-        // it - the gated response blends in over the first 0.05 of each.
-        const float engage = saturate(threshold * 20.0) * saturate(response * 20.0);
-        result = lerp(1.0, 0.20 + gate * max(response, 0.0), engage);
-    }
-    return result;
-}
+// Scene-luminance light response: brightness gate, then the shaped contrast
+// response (curve mode, pivot offset, shadow toe and highlight shoulder).
 float EFX_VCore_LightResponseAdvanced(
     float toneMappedLuma, float threshold, float response, float contrast,
     int curveMode, float pivotOffset, float shadowToe, float highlightShoulder)
@@ -62,8 +46,9 @@ float EFX_VCore_LightResponseAdvanced(
         const float gate = EFX_VCore_BrightnessGate(toneMappedLuma, threshold);
         const float shapedGate = EFX_VCore_AdvancedContrastResponse(
             gate, contrast, curveMode, pivotOffset, shadowToe, highlightShoulder);
-        // Continuous engagement (see EFX_VCore_LightResponse): the neutral
-        // 1.0 bypass at threshold or response 0 is the limit of the curve.
+        // Continuous engagement: the neutral 1.0 bypass at threshold or
+        // response 0 is the limit of the active curve, not a jump away from
+        // it - the gated response blends in over the first 0.05 of each.
         const float engage = saturate(threshold * 20.0) * saturate(response * 20.0);
         result = lerp(1.0, 0.20 + shapedGate * max(response, 0.0), engage);
     }

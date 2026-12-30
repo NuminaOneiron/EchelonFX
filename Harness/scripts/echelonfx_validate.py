@@ -420,6 +420,34 @@ def _combo_items(raw: str) -> list[str]:
         items.pop()
     return items
 
+def dead_function_findings(group_root: Path | None = None) -> list[str]:
+    """Report functions that are defined but never referenced by any shader source.
+
+    A function whose name occurs only at its own definition is unreachable code
+    (no effect, header or validator references it); it is purged rather than
+    kept alive by a "contract-required" comment for wiring that never shipped.
+    """
+    group_dir = group_root or GROUP
+    findings: list[str] = []
+    sources: dict[Path, str] = {}
+    for path in sorted(group_dir.rglob("EchelonFX_*.fx")) + sorted(group_dir.rglob("EchelonFX_*.fxh")):
+        text = path.read_text(encoding="utf-8")
+        text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+        sources[path] = re.sub(r"//[^\n]*", "", text)
+    everything = "\n".join(sources.values())
+    keywords = {"if", "for", "while", "return", "technique", "pass", "struct", "sampler", "texture2D"}
+    for path, text in sources.items():
+        for match in re.finditer(
+            r"^(?:[A-Za-z_]\w*\s+)+([A-Za-z_]\w*)\s*\([^;{}()]*\)\s*(?:\n\s*)?\{", text, re.M
+        ):
+            name = match.group(1)
+            if name in keywords:
+                continue
+            if len(re.findall(r"\b" + re.escape(name) + r"\b", everything)) <= 1:
+                findings.append(f"{path.relative_to(group_dir.parent)}:{name} is defined but never referenced")
+    return findings
+
+
 def annotation_findings(group_root: Path | None = None) -> list[str]:
     """Audit every visible EchelonFX control and its cross-effect contract.
 
@@ -2269,6 +2297,9 @@ def validate(root: Path) -> dict[str, Any]:
     # tooltips, combo defaults, slider steps and shared-setting semantics.
     for annotation_finding in annotation_findings(group):
         check(False, f"UI annotation contract: {annotation_finding}")
+    # Unreachable code: a function no effect, header or validator references.
+    for dead_function_finding in dead_function_findings(group):
+        check(False, f"dead code: {dead_function_finding}")
     declared_files = {e.get("file") for e in effects if isinstance(e, dict)}
     check({p.relative_to(group).as_posix() for p in fx_files} == declared_files, "all and only catalogued .fx files must exist under Shaders/EchelonFX")
     policy_by_id = {e.get("id"): e for e in resources if isinstance(e, dict)}
@@ -3049,9 +3080,9 @@ def validate(root: Path) -> dict[str, Any]:
               "float EFX_VCore_Hash31(float n)", "float EFX_VCore_ValueNoise3(float3 p)",
               "float3 EFX_VCore_AmbientColor(float2 uv, float3 srcColor, float radiusMul)")),
           "noise and ambient-sampling implementations must be single-sourced in the Dust/Virtual Lights optional module")
-    check("float EFX_VCore_LightResponse(float toneMappedLuma, float threshold, float response," in volumetric_depth_light_source
+    check("float EFX_VCore_LightResponseAdvanced(" in volumetric_depth_light_source
           and "float EFX_VCore_DepthAnchoredPhase(float depth)" in volumetric_depth_light_source
-          and "float EFX_VCore_LightResponse(" not in volumetric_core_source
+          and "float EFX_VCore_LightResponseAdvanced(" not in volumetric_core_source
           and "float EFX_VCore_DepthAnchoredPhase(" not in volumetric_core_source,
           "depth and light-response helpers must be single-sourced in the Dust/Fog optional module")
     check("float3 EFX_VCore_ScatteringTint(float3 color, float light, float response)" in volumetric_core_source,
