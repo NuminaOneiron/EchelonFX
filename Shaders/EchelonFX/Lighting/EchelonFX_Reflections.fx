@@ -1295,8 +1295,7 @@ float3 EFX_SSR_UVToViewSpace(float2 uv, float depth, float tanHalfFOVY, float ta
                   projection_scale);
 }
 
-float2 EFX_SSR_ViewSpaceToUV(float3 view_pos, float tanHalfFOVY, float tanHalfFOVX,
-                             float nearRatio, float diffRatio)
+float2 EFX_SSR_ViewSpaceToUV(float3 view_pos, float tanHalfFOVY, float tanHalfFOVX)
 {
     // view_pos.z IS the projection scale now (the isotropic space), so the
     // inverse needs no near/far lerp - dividing by z is exact.
@@ -1946,7 +1945,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceStochastic(EFX_SSR_TraceSetup s, float2 noise)
     {
         if (t >= dynamicRayLengthNormalized) break;
         float3 currentPos = biasedStartPos + rayDir * t;
-        float2 hitUV = EFX_SSR_ViewSpaceToUV(currentPos, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
+        float2 hitUV = EFX_SSR_ViewSpaceToUV(currentPos, s.tanV, s.tanH);
         if (EFX_SSR_IsOOB(hitUV)) break;
 
         float sceneDepth = EFX_SampleDepth(hitUV);
@@ -1977,7 +1976,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceStochastic(EFX_SSR_TraceSetup s, float2 noise)
                         bsStep *= 0.5;
                         bsT += (bsPos.z > bsScenePos.z) ? -bsStep : bsStep;
                         bsPos = biasedStartPos + rayDir * bsT;
-                        bsUV = EFX_SSR_ViewSpaceToUV(bsPos, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
+                        bsUV = EFX_SSR_ViewSpaceToUV(bsPos, s.tanV, s.tanH);
                         bsScenePos = EFX_SSR_UVToViewSpace(bsUV, EFX_SampleDepth(bsUV), s.tanV, s.tanH, s.nearRatio, s.diffRatio);
                     }
                     // REFERENCE: abs(finalDepthDiff) < (pos.z * 0.01 + 0.01).
@@ -2076,8 +2075,8 @@ EFX_SSR_TraceResult EFX_SSR_TraceAdaptiveThickness(EFX_SSR_TraceSetup s, float2 
     if (dot(s.viewDir, s.normal) > SSR_ADAPTIVE_HEAD_ON_LIMIT || rayDir.z < 0.0) return result;
 
     float3 endPos = origin + rayDir * maxDist;
-    float2 startUV = EFX_SSR_ViewSpaceToUV(origin, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
-    float2 endUV = EFX_SSR_ViewSpaceToUV(endPos, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
+    float2 startUV = EFX_SSR_ViewSpaceToUV(origin, s.tanV, s.tanH);
+    float2 endUV = EFX_SSR_ViewSpaceToUV(endPos, s.tanV, s.tanH);
     float startK = 1.0 / max(abs(origin.z), 1e-10);
     float endK = 1.0 / max(abs(endPos.z), 1e-10);
     float2 deltaUV = endUV - startUV;
@@ -2255,7 +2254,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
     {
         prevPos = rayPos;
         rayPos += reflectDir * stepBase;
-        float2 sampleUV = EFX_SSR_ViewSpaceToUV(rayPos, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
+        float2 sampleUV = EFX_SSR_ViewSpaceToUV(rayPos, s.tanV, s.tanH);
         // The projected ray is a straight line (reflectDir.z > 0 is guaranteed
         // upstream), so once it leaves the frame it can never re-enter or hit:
         // stop marching instead of paying the remaining iterations.
@@ -2283,7 +2282,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
                         if (j < s.binarySteps)
                         {
                             float3 mid = (prevPos + rayPos) * 0.5;
-                            float2 midUV = EFX_SSR_ViewSpaceToUV(mid, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
+                            float2 midUV = EFX_SSR_ViewSpaceToUV(mid, s.tanV, s.tanH);
                             float midDepth = EFX_SSR_DepthToSpace(EFX_SampleDepth(midUV), s.nearRatio, s.diffRatio);
                             if (mid.z - midDepth > 0.0)
                             {
@@ -2381,7 +2380,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceExponential(EFX_SSR_TraceSetup s, float2 noise)
 
     [loop] for (int j = 0; j < s.maxSteps; j++)
     {
-        float2 traceUV = EFX_SSR_ViewSpaceToUV(rayPos, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
+        float2 traceUV = EFX_SSR_ViewSpaceToUV(rayPos, s.tanV, s.tanH);
         if (EFX_SSR_IsOOB(traceUV)) break;
         // Only in-bounds positions may seed the refinement fallback (a clamped
         // border texel would bleed the screen edge into the reflection).
@@ -2540,7 +2539,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceGlossyBlend(EFX_SSR_TraceSetup s, float4 noise)
 
     [loop] for (int i = 0; i < s.maxSteps; i++)
     {
-        float2 traceUV = EFX_SSR_ViewSpaceToUV(rayPos, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
+        float2 traceUV = EFX_SSR_ViewSpaceToUV(rayPos, s.tanV, s.tanH);
         if (EFX_SSR_IsOOB(traceUV)) break;
         float sceneZ = EFX_SSR_DepthToSpace(EFX_SampleDepth(traceUV), s.nearRatio, s.diffRatio);
         float check = sceneZ - rayPos.z;
@@ -3133,7 +3132,7 @@ EFX_SSR_TraceResult EFX_SSR_ApplySkyFallback(EFX_SSR_TraceSetup s, EFX_SSR_Trace
         float adaptiveDist = min(s.centerDepth * SSR_ADAPTIVE_SKY_FALLBACK_DEPTH + SSR_ADAPTIVE_SKY_FALLBACK_BASE,
                                  SSR_ADAPTIVE_SKY_FALLBACK_MAX);
         float3 fallbackPos = s.startPos + rayDir * adaptiveDist;
-        float2 fallbackUV = EFX_SSR_ViewSpaceToUV(fallbackPos, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
+        float2 fallbackUV = EFX_SSR_ViewSpaceToUV(fallbackPos, s.tanV, s.tanH);
         // Reject off-screen fallback coordinates rather than clamping them
         // into repeated edge samples.
         fallbackActive = !EFX_SSR_IsOOB(fallbackUV);

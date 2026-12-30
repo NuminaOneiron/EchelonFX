@@ -1771,7 +1771,6 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // this effect must not add a second fringe.
     const int caMode = EFX_DOF_OverrideCA ? clamp(EFX_DOF_CA, 0, 5) : 0;
     const float caStrength = EFX_DOF_OverrideCA ? saturate(EFX_DOF_CAStrength) : 0.0;
-    const float3 caLens = EFX_KERNEL_CA_LENS;
     const float caSpread = EFX_DOF_OverrideCA ? max(EFX_DOF_CASpread, 0.0) : 0.0;
     // Global DD controls are needed only for a Framework diagnostic preview.
     // With local Override DD enabled, the resolver reads local uniforms;
@@ -2028,7 +2027,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // Radial Zoom, Spectral Dispersion, Spectral Fringe or Lens Profile).
         // The DoF implementation only modifies the spatial gate and gain.
         fringeDelta = EFX_CA_Fringe(src.rgb, uv, caMode, dofCaStrength,
-                                     caLens, caSpread, 0.0) * fringeCompositeScale;
+                                     caSpread) * fringeCompositeScale;
         // Anamorphic Bokeh adds a directional streak on top of the selected
         // CA fringe for Implementation 4 only. The CA Streak Axis controls
         // its horizontal displacement along the aperture's squeeze axis.

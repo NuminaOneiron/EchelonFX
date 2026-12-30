@@ -2860,9 +2860,6 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // Fetch the optional lens profile only after the region bypass. Override
     // off never reads it, and out-of-range pixels in normal output never pay
     // the control-texture fetch.
-    // EFX_CA_Fringe ignores the lens-shape parameter (the profile's amplitudes
-    // are fixed), so no control-texel fetch is needed for it.
-    const float3 caLens     = EFX_KERNEL_CA_LENS;
 
     // The ray/step contract: the local override routes the implementation's
     // own uniforms; otherwise the framework's shared Ray Tracing values apply
@@ -3251,7 +3248,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // applies the contribution exactly once, not presence-squared.
     if (EFX_VL_OverrideCA && caMode != 0 && caStrength > 0.0 && totalPresence > 0.0)
     {
-        const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caLens, caSpread, 0.0);
+        const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caSpread);
         const float caVisibilityWeight =
             saturate(light1Presence) * saturate(EFX_VL_Light1CAVisibility)
             + saturate(light2Presence) * saturate(EFX_VL_Light2CAVisibility)

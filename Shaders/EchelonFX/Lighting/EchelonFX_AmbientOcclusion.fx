@@ -1943,7 +1943,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
             // past a doorway/porch cover; the wide probe catches the open sky
             // beyond). Already inside the consumer gate above, so zero extra
             // cost when the adaptation is disabled or has no reader.
-            float openness = EFX_EnvironmentOpenness(uv, centerDepth);
+            float openness = EFX_EnvironmentOpenness();
             indoor *= (1.0 - openness);
         }
         float rtEmphasis = lerp(1.0, indoor, EFX_AO_IndoorOutdoor);
@@ -3184,7 +3184,7 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
         // diagnostic shows the full classifier: local depth factor x (1 -
         // screen-level openness). This lets the user see the classification
         // even with the adaptation disabled.
-        float openness = EFX_EnvironmentOpenness(uv, dbgDepth);
+        float openness = EFX_EnvironmentOpenness();
         indoor *= (1.0 - openness);
         float3 dbg = float3(0.0, indoor * 0.85, (1.0 - indoor) * 0.85) + src.rgb * 0.15;
         compositeOut = float4(dbg, 1.0);

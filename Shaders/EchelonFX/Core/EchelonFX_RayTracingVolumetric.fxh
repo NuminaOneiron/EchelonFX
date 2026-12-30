@@ -290,9 +290,6 @@ float3 EFX_RT_HGSampleDirection(float2 xi, float3 propagateDir, float asymmetry)
 // albedo: the single-scattering albedo in [0,1] - the scattering-event
 //   probability per step (0 disables the ladder entirely: the estimator
 //   collapses to the plain march, the documented deterministic fallback).
-// tanV / tanH: the caller's camera tangent pair - retained for call-site
-//   compatibility only (the pixel-space ladder projects directly, the body
-//   no longer consumes it).
 #define EFX_RT_VOLUMETRIC_PT_MAX_BOUNCE    2
 #define EFX_RT_VOLUMETRIC_PT_BOUNCE_STEPS  2
 
@@ -303,15 +300,14 @@ struct EFX_RT_VolumetricPT
     float  occlusion;
 };
 
-// Note: the tanV / tanH tangent pair is retained for call-site compatibility
-// only - the pixel-space scattering ladder projects directly in UV space, so
-// the body no longer consumes it.
+// The scattering ladder projects directly in UV space, so it needs no camera
+// tangent pair.
 EFX_RT_VolumetricPT EFX_RT_VolumetricPathTraceRay(float2 receiverUV, float receiverDepth,
                                                   float2 anchorUV, int steps,
                                                   int strideMode, float opticalDepth,
                                                   float jitterPhase, float thickness,
                                                   float3 scatterGate, float asymmetry,
-                                                  float albedo, float tanV, float tanH, float occludedStepExtinction)
+                                                  float albedo, float occludedStepExtinction)
 {
     EFX_RT_VolumetricPT m;
     m.light = 0.0.xxx;

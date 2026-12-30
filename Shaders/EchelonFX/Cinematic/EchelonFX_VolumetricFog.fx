@@ -1615,7 +1615,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
                                                                                   max(EFX_Fog_RTOcclusionBias, 1.0e-4),
                                                                                   1.0.xxx, EFX_Fog_Anisotropy,
                                                                                   saturate(EFX_Fog_RTScatteringAlbedo),
-                                                                                  tanV, tanH, EFX_Fog_RTOccludedStepExtinction);
+                                                                                  EFX_Fog_RTOccludedStepExtinction);
                 lightSum += marchPT.light;
                 occlSum += marchPT.occlusion;
             }

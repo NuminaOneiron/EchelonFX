@@ -3632,7 +3632,7 @@ float4 EFX_SSGI_EnvironmentOpennessPS(float4 pos : SV_Position,
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
     const bool needsProbe = EFX_SSGI_IndoorOutdoor > 0.0 || debugMode == 7;
     const float openness = needsProbe
-        ? EFX_EnvironmentOpenness(float2(0.5, 0.5), 0.0) : 0.0;
+        ? EFX_EnvironmentOpenness() : 0.0;
     return float4(saturate(openness), EFX_FrameTag(EFX_SSGI_FrameCount),
                   EFX_FrameEpoch(EFX_SSGI_FrameCount),
                   (EFX_SSGI_FrameCount > 0) ? 1.0 : 0.0);

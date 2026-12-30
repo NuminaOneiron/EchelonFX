@@ -925,9 +925,8 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     else if (slot == 2)
         outColor = float4(float(EFX_Framework_Blend), EFX_Framework_Opacity, float(EFX_Framework_Quality), float(EFX_Framework_Debug));
     else if (slot == 3)
-        // .x is the Split Screen A/B side; .y/.z/.w are reserved (consumers
-        // use the shared EFX_KERNEL_CA_LENS constants for the lens shape).
-        outColor = float4(float(EFX_Framework_DebugSplit), 1.0, 1.0, 2.0);
+        // .x is the Split Screen A/B side; .y/.z/.w are reserved (published 0).
+        outColor = float4(float(EFX_Framework_DebugSplit), 0.0, 0.0, 0.0);
     else if (slot == 4)
         outColor = float4(float(EFX_Framework_DebandMode), EFX_Framework_DebandStrength, EFX_Framework_DebandThreshold, float(EFX_Framework_DebandSampling));
     else if (slot == 5)
@@ -995,7 +994,7 @@ float4 EFX_Framework_OriginalPixel(float4 pos : SV_Position, float2 uv : TEXCOOR
 // before motion estimation. Local effect overrides are composited separately
 // inside each effect's active contribution region. The pass reads the
 // Framework's own mode, strength and spread values directly because it is
-// also the publisher. Lens-profile parameters use the shared default sentinel.
+// also the publisher.
 // When the mode is None or strength is zero, the pass returns the source
 // unchanged without evaluating displaced color samples.
 float4 EFX_Framework_CAPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
@@ -1006,13 +1005,10 @@ float4 EFX_Framework_CAPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     int caMode = EFX_Framework_CA;
     float caStrength = EFX_Framework_CAStrength;
     float caSpread = EFX_Framework_CASpread;
-    // Shared Lens Profile shape constants (red amplitude, blue amplitude,
-    // radial power) - the same fallback every consumer uses.
-    float3 caLens = EFX_KERNEL_CA_LENS;
     // Bypass when None or strength <= 0.
     if (caMode <= 0 || caStrength <= 0.0)
         return src;
-    float3 fringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caLens, caSpread, 0.0);
+    float3 fringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caSpread);
     return float4(src.rgb + fringe, src.a);
 }
 

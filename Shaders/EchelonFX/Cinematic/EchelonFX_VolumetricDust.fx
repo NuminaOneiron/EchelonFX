@@ -2340,7 +2340,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                                                                                   max(EFX_Dust_RTOcclusionBias, 1.0e-4),
                                                                                   1.0.xxx, rtAnisotropy,
                                                                                   saturate(EFX_Dust_RTScatteringAlbedo),
-                                                                                  tanV, tanH, EFX_Dust_RTOccludedStepExtinction);
+                                                                                  EFX_Dust_RTOccludedStepExtinction);
                 lightSumPT += marchPT.light;
                 occlSumPT += marchPT.occlusion;
             }

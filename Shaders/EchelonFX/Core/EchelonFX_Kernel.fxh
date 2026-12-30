@@ -159,9 +159,7 @@ modules imported only by their measured consumer sets.
  *   texel 2 = (BlendMode, Opacity, Quality, DebugMode)
  *   texel 3 = (DebugSplitSide, Reserved, Reserved, Reserved) -
  *              .x selects the Split Screen A/B layout. The remaining channels
- *              are unused; the lens shape is derived from the shared style
- *              and strength controls. Effects use EFX_KERNEL_CA_LENS when the
- *              Framework is inactive.
+ *              are unused and published as zero.
  *   texel 4 = (DebandMode, DebandStrength, DebandThreshold, DebandSampling)
  *   texel 5 = (DitherMode, DitherStrength, OutputBitDepth, RayTracingEnable)
  *              - the .w channel carries the framework's global Ray Tracing
@@ -277,7 +275,6 @@ static const float EFX_KERNEL_DEPTH_CULL  = 0.02;
 static const float EFX_KERNEL_DEPTH_BASELINE = 0.0; // standard whole-depth behavior (no UI exclusion)
 static const int   EFX_KERNEL_CA_MODE     = 0; // None
 static const float EFX_KERNEL_CA_STRENGTH = 0.1;
-static const float3 EFX_KERNEL_CA_LENS    = float3(1.0, 1.0, 2.0); // Lens Profile fallback: red amplitude, blue amplitude, radial power.
 static const int   EFX_KERNEL_BLEND_MODE  = 0; // Normal (effect's own regional composition)
 static const float EFX_KERNEL_OPACITY     = 1.0;
 // Compile-time fallback used when a local quality selector is set to Global
@@ -313,10 +310,9 @@ static const int   EFX_KERNEL_RESOLUTION_GLOBAL = 3;
 // ---------------------------------------------------------------------------
 // Helpers. Each composite pixel shader fetches the framework texels it
 // consumes once (texels 0-2 and the baseline texel 6 unconditionally through
-// the depth-state resolver; texel 3 for Split Screen A/B and CA while the Lens
-// Profile style is active; texels 4-5 for effects that integrate the
-// Debanding & Dithering stage) and then resolves every governed parameter
-// through the selectors below.
+// the depth-state resolver; texel 3 for Split Screen A/B; texels 4-5 for
+// effects that integrate the Debanding & Dithering stage) and then resolves
+// every governed parameter through the selectors below.
 //
 // The framework uniform-trio contract: every framework-consuming COMPOSITE
 // pass fetches texels 0 and 1 exactly once — the depth-presence verdict

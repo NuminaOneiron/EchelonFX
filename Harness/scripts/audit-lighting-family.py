@@ -353,7 +353,7 @@ def gi_openness_probe_contract_issues(source: str) -> list[str]:
     required = (
         "const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);",
         "const bool needsProbe = EFX_SSGI_IndoorOutdoor > 0.0 || debugMode == 7;",
-        "const float openness = needsProbe ? EFX_EnvironmentOpenness(float2(0.5, 0.5), 0.0) : 0.0;",
+        "const float openness = needsProbe ? EFX_EnvironmentOpenness() : 0.0;",
     )
     return [fragment for fragment in required if fragment not in code]
 
@@ -492,7 +492,7 @@ def virtual_light_override_scope_issues(source: str) -> list[str]:
         "float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);",
         "if (!(region > 0.0) && debugMode < 2)",
         "if (EFX_VL_OverrideCA && caMode != 0 && caStrength > 0.0 && totalPresence > 0.0)",
-        "const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caLens, caSpread, 0.0);",
+        "const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caSpread);",
         "fringeDelta = baseFringe * caScale;",
         "EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);",
     )
@@ -3471,7 +3471,7 @@ def self_test() -> int:
             EFX_VL_EvaluateLight();
             float3 fringeDelta = 0.0.xxx;
             if (EFX_VL_OverrideCA && caMode != 0 && caStrength > 0.0 && totalPresence > 0.0) {
-                const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caLens, caSpread, 0.0);
+                const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caSpread);
                 fringeDelta = baseFringe * caScale;
             }
             EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);
@@ -3491,7 +3491,7 @@ def self_test() -> int:
             const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
             const bool needsProbe = EFX_SSGI_IndoorOutdoor > 0.0 || debugMode == 7;
             const float openness = needsProbe
-                ? EFX_EnvironmentOpenness(float2(0.5, 0.5), 0.0) : 0.0;
+                ? EFX_EnvironmentOpenness() : 0.0;
             return float4(openness, 0.0, 0.0, 1.0);
         }
     '''

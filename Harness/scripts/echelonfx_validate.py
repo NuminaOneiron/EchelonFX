@@ -3315,14 +3315,16 @@ def validate(root: Path) -> dict[str, Any]:
     check("if (quality >= 2 && wRing2 > 0.0)" in detail_analysis_source and "if (quality >= 3 && wRing3 > 0.0)" in detail_analysis_source, "the dilated ring fetches must be skipped when their Detail-derived weights are exactly zero (dead 8-tap fetches at the Detail 1.0 endpoint)")
     check("accum / max(weightSum, EFX_EPSILON.xxx)" in chromatic_aberration_source, "the spectral-fringe sweep must normalize each channel by its own summed weight (the former single-scalar mean of unequal channel sums rendered flat fields with a (1.2, 0.9, 0.9) warm cast)")
     check("dot(weightSum, float3(1.0, 1.0, 1.0) / 3.0)" not in chromatic_aberration_source, "the scalar spectral-fringe normalization must not return (unequal per-channel weight sums shift overall energy and contradict the energy-neutral contract)")
-    # Chromatic Aberration contract: the frozen styles keep their historical
-    # byte-exact forms and the Lens Profile physical model rides on the shared
-    # signature (mode, strength, lens, plainSource, spread, scattering). The
-    # spread parameter multiplies the displacement magnitude (widening/
-    # tightening the fringe); the scattering parameter is a deprecated no-op.
+    # Chromatic Aberration contract: the frozen styles keep their byte-exact
+    # forms and the Lens Profile physical model rides on the shared signature
+    # (mode, strength, plainSource, spread). The spread parameter multiplies
+    # the displacement magnitude (widening/tightening the fringe); the lens
+    # shape is a fixed function of strength, so no lens parameter exists.
     check("fromCenter * s * 0.05" in chromatic_aberration_source, "the RGB Shift style must keep its radial translation form (the spread parameter multiplies the displacement)")
     check("fromCenter * (1.0 + s * 0.04" in chromatic_aberration_source, "the Radial Zoom style must keep its scaling-about-center form (the spread parameter multiplies the displacement)")
-    check("float3 EFX_CA_Source(float2 uv, int mode, float strength, float3 lens, float3 plainSource" in chromatic_aberration_source, "the CA source helper must carry the shared lens parameter (plus the optional spread and scattering parameters)")
+    check("float3 EFX_CA_Source(float2 uv, int mode, float strength, float3 plainSource" in chromatic_aberration_source
+          and "float3 lens" not in chromatic_aberration_source and "EFX_CA_ResolveImplementation" not in chromatic_aberration_source,
+          "the CA source helper must carry (mode, strength, plainSource, spread) and no lens parameter or identity ID map")
     check("float2 toPixels = float2((float)BUFFER_HEIGHT / (float)BUFFER_WIDTH, 1.0);" in chromatic_aberration_source and "float corner = 0.5 * sqrt(toPixels.x * toPixels.x + 1.0);" in chromatic_aberration_source, "the Lens Profile style must map the displacement into isotropic pixel space (aspect-corrected, corner-normalized)")
     check("float power = 1.0 + s * 3.0;" in chromatic_aberration_source and "pow(rN, power)" in chromatic_aberration_source, "the Lens Profile style must derive the radial power from strength (1.0 at s=0 proportional, 4.0 at s=1 aggressive corner concentration; the former lens.z slider is deprecated and the framework publishes a stub sentinel)")
     # Spectral Dispersion (mode 5) contract: the 6th CA style must be a
@@ -3446,7 +3448,7 @@ def validate(root: Path) -> dict[str, Any]:
           and "EFX_Kernel_Texel(9)" in debug_wrapper_body
           and "debugMode = 0;" in debug_cached_body,
           "the shared debug compositor must collapse diagnostic views (2 and above) to Normal output while the framework publishes the screenshot guard from control texel 9.w (fetch gated on a selected diagnostic view + framework-active; views 0/1 stay unaffected)")
-    for const_name in ("EFX_KERNEL_DEPTH_LAYER", "EFX_KERNEL_DEPTH_NEAR", "EFX_KERNEL_DEPTH_FAR", "EFX_KERNEL_DEPTH_CULL", "EFX_KERNEL_DEPTH_BASELINE", "EFX_KERNEL_CA_MODE", "EFX_KERNEL_CA_STRENGTH", "EFX_KERNEL_CA_LENS", "EFX_KERNEL_BLEND_MODE", "EFX_KERNEL_OPACITY", "EFX_KERNEL_DEBAND_MODE", "EFX_KERNEL_DEBAND_STRENGTH", "EFX_KERNEL_DEBAND_THRESHOLD", "EFX_KERNEL_DEBAND_SAMPLING", "EFX_KERNEL_DITHER_MODE", "EFX_KERNEL_DITHER_STRENGTH", "EFX_KERNEL_BIT_DEPTH", "EFX_QUALITY_GLOBAL"):
+    for const_name in ("EFX_KERNEL_DEPTH_LAYER", "EFX_KERNEL_DEPTH_NEAR", "EFX_KERNEL_DEPTH_FAR", "EFX_KERNEL_DEPTH_CULL", "EFX_KERNEL_DEPTH_BASELINE", "EFX_KERNEL_CA_MODE", "EFX_KERNEL_CA_STRENGTH", "EFX_KERNEL_BLEND_MODE", "EFX_KERNEL_OPACITY", "EFX_KERNEL_DEBAND_MODE", "EFX_KERNEL_DEBAND_STRENGTH", "EFX_KERNEL_DEBAND_THRESHOLD", "EFX_KERNEL_DEBAND_SAMPLING", "EFX_KERNEL_DITHER_MODE", "EFX_KERNEL_DITHER_STRENGTH", "EFX_KERNEL_BIT_DEPTH", "EFX_QUALITY_GLOBAL"):
         check(re.search(r"static const \w+\s+" + const_name + r"\b", kernel_source) is not None, f"framework fallback constant {const_name} missing from the kernel header")
     check(re.search(r"#ifndef\s+EFX_KERNEL_QUALITY\s+#\s*define\s+EFX_KERNEL_QUALITY\s+1\b", kernel_source) is not None,
           "framework compile-time quality fallback must default to Balanced (1) and remain overrideable")
@@ -5154,21 +5156,15 @@ def validate(root: Path) -> dict[str, Any]:
             # Chromatic Aberration: the group carries the six published styles
             # (None, RGB Shift, Radial Zoom, Spectral Dispersion, Spectral Fringe,
             # Lens Profile). The Lens Profile shape parameters (red/blue amplitudes
-            # and radial power) are hardcoded sentinels (1.0, 1.0, 2.0) in the
-            # publisher pass — the lens description is a physical constant, not a
-            # user-tunable global, so no CALensRed/Blue/Power uniforms exist. The
-            # publisher writes them into texel 3 .y/.z/.w alongside the DebugSplit
-            # selector in .x; consumers fall back to EFX_KERNEL_CA_LENS for the
-            # shape values (the hardcoded sentinels match the kernel defaults).
+            # and radial power) are a fixed function of strength inside
+            # EchelonFX_ChromaticAberration.fxh (no user-tunable lens uniforms and
+            # no lens channels in the control texture); texel 3 publishes only the
+            # DebugSplit selector in .x and zeroes the reserved .y/.z/.w.
             check(selector_items(src, "EFX_Framework_CA") == ["None", "RGB Shift", "Radial Zoom", "Spectral Dispersion", "Spectral Fringe", "Lens Profile"], f"{eid}: framework CA style selector must match the shared CA contract (six styles; Spectral Dispersion at index 3, Spectral Fringe at 4, Lens Profile at 5)")
             check(re.search(r"uniform\s+int\s+EFX_Framework_CA\s*<[^>]*?>\s*=\s*0\s*;", src, re.S) is not None, f"{eid}: framework CA must default to None (0)")
             ca_strength_pos = src.find("uniform float EFX_Framework_CAStrength")
             check(ca_strength_pos >= 0, f"{eid}: the framework CAStrength slider must exist inside the global Chromatic Aberration group")
-            # The Lens Profile shape parameters are hardcoded sentinels in the
-            # publisher pass (not user-tunable uniforms); verify the publisher
-            # writes the neutral symmetric quadratic lens (1.0, 1.0, 2.0) into
-            # texel 3 .y/.z/.w.
-            check(re.search(r"float4\(float\(EFX_Framework_DebugSplit\),\s*1\.0,\s*1\.0,\s*2\.0\)", src) is not None, f"{eid}: the Lens Profile shape parameters must be published as hardcoded sentinels (1.0, 1.0, 2.0) into texel 3 .y/.z/.w (the neutral symmetric quadratic lens; the values are a physical constant, not user-tunable)")
+            check(re.search(r"float4\(float\(EFX_Framework_DebugSplit\),\s*0\.0,\s*0\.0,\s*0\.0\)", src) is not None, f"{eid}: texel 3 must publish only the DebugSplit selector with the reserved .y/.z/.w channels zeroed (the lens shape is not published)")
             # Debanding & Dithering: the group is the NINTH framework group
             # (after Chromatic Aberration, before Debug - enforced by the sorted
             # FRAMEWORK_GROUP_ORDER positions above); validate its control set
@@ -5995,12 +5991,12 @@ def validate(root: Path) -> dict[str, Any]:
             rt_pos = vl_body.find("EFX_Kernel_RTState(EFX_VL_OverrideRT")
             adaptive_pos = vl_body.find("EFX_Kernel_AdaptiveSamplingState(EFX_VL_OverrideAS")
             # The local CA sample is anchored on the fringe evaluation itself (the
-            # CA core ignores the lens-shape parameter, so no texel-3 fetch exists).
-            ca_lens_pos = vl_body.find("EFX_CA_Fringe(")
+            # CA core reads no control texel).
+            ca_fringe_pos = vl_body.find("EFX_CA_Fringe(")
             light_eval_pos = vl_body.find("EFX_VL_EvaluateLight(")
             check(
                 region_pos >= 0 and region_pos < bypass_pos < rt_pos < adaptive_pos < light_eval_pos
-                and ca_lens_pos > bypass_pos
+                and ca_fringe_pos > bypass_pos
                 and vl_body.count("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);") == 1,
                 f"{eid}: depth-region bypass must precede ray/adaptive/light evaluation and local CA sampling, with one reused region factor",
             )
@@ -6727,8 +6723,8 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: persist per-pixel depth/tag/epoch/normal even when the shared reservoir is disabled")
             check(
                 "EFX_SSGI_EnvironmentStatePoint" in src
-                and "EFX_EnvironmentOpenness(uv, centerDepth)" not in src,
-                f"{eid}: screen-global openness must be precomputed once rather than sampling five fixed depths per receiver",
+                and src.count("EFX_EnvironmentOpenness(") == 1,
+                f"{eid}: screen-global openness must be precomputed once (inside the environment-state point) rather than sampled per receiver",
             )
             check(
                 "GatherOffset" not in src and "GatherOffsetResponseSpeed" not in src,
@@ -7423,19 +7419,6 @@ def validate(root: Path) -> dict[str, Any]:
                 for depth_control in ("DepthNear", "DepthFar", "DepthCull"):
                     check(re.search(r"uniform\s+float\s+" + re.escape(prefix + depth_control) + r"\s*<", src) is not None, f"{eid}: Depth Buffer control {depth_control} missing")
             check(re.search(r"uniform\s+bool\s+" + re.escape(prefix + "DepthAvailable") + r"\s*<\s*source\s*=\s*\"bufready_depth\";\s*hidden\s*=\s*true;\s*>", src) is not None, f"{eid}: hidden bufready_depth availability source missing")
-            if effect.get("chromaticAberrationCapable"):
-                # CA group checks retired: the per-effect CA group was
-                # removed from VolumetricFog; the framework's global CA still
-                # applies through the shared composite (EFX_CompositeMasked
-                # accepts a zero fringeDelta and composites the raw layer alone).
-                # The SOTA linear-HDR CA pipeline replaces the EFX_CA_Fringe
-                # helper call with EFX_ToLinearHDR(EFX_CA_Source(uv, caMode,
-                # caStrength, caLens, ...)) so the chromatic separation resolves
-                # in linear light. Both forms forward the shared caLens
-                # parameter (the contract intent); either is accepted.
-                # CA pipeline accepts either EFX_CA_Fringe or the SOTA
-                # linear-HDR EFX_CA_Source form (both forward caLens).
-                pass
     return {"checks": checks, "issues": issues, "effects": len(effects) if isinstance(effects, list) else 0}
 
 

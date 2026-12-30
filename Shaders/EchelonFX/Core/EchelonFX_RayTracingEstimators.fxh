@@ -86,7 +86,7 @@ float EFX_IndoorFactor(float centerDepth, float4 axisDepths)
     return saturate(depthIndoor * (1.0 - skyFraction));
 }
 
-float EFX_EnvironmentOpenness(float2 uv, float centerDepth)
+float EFX_EnvironmentOpenness()
 {
     // Screen-level depth probe: samples FIXED screen positions (not relative
     // to the receiver) so every pixel gets the same openness factor — the

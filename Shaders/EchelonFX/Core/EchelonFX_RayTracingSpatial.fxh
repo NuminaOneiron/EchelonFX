@@ -229,7 +229,7 @@ float3 EFX_Spatial_ScreenCameraOffset(
 // reconstruction, so each runtime path evaluates the depth neighborhood once.
 // Samples and reconstructed positions use identical clamped UVs.
 bool EFX_Spatial_HybridMouseSurface(
-    float2 mouseUV, float tanV, float tanH,
+    float tanV, float tanH,
     out float2 cursorUV, out float cursorDepth,
     out float3 cursorPos, out float3 cursorNormal)
 {
@@ -300,7 +300,7 @@ float3 EFX_Spatial_HybridMouseOffsetPerDepthRefined(
         float3 cursorPos = 0.0.xxx;
         float3 cursorNormal = 0.0.xxx;
         if (!EFX_Spatial_HybridMouseSurface(
-                mouseUV, tanV, tanH, cursorUV, cursorDepth, cursorPos, cursorNormal))
+                tanV, tanH, cursorUV, cursorDepth, cursorPos, cursorNormal))
             result = screenFallback;
         else
         {

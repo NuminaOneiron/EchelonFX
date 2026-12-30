@@ -1424,12 +1424,10 @@ float3 EFX_AL_DirtFetch(float2 uv, int variant, float sharpness, bool invH, bool
 // framework's global CA pass run), so every CA implementation - RGB Shift,
 // Radial Zoom, Spectral Dispersion, Spectral Fringe, Lens Profile - renders
 // its own distinct result on the ghost/Chapman flare sprite exactly as it
-// does on the scene (an earlier local approximation collapsed modes 2-4
-// into a single radial form, which broke the visual distinctness the shared
-// contract requires). When CA is disabled, returns the plain sample
+// does on the scene. When CA is disabled, returns the plain sample
 // (bit-identical). Governed by CA Strength.
 float3 EFX_AL_BufferFetchCA(float2 uv, sampler2D s, int caMode, float caStrength, float caVisibility,
-                            float3 caLens, float caSpread, float caScattering, float3 plainHeld)
+                            float caSpread, float3 plainHeld)
 {
     // Reuse the caller-held center texel and skip every displaced fetch when
     // the optional chromatic fringe is disabled or has no local visibility.
@@ -1437,7 +1435,7 @@ float3 EFX_AL_BufferFetchCA(float2 uv, sampler2D s, int caMode, float caStrength
     const float effStrength = saturate(caStrength) * saturate(caVisibility);
     float3 result = plain;
     if (!(caMode <= 0 || effStrength <= 0.0))
-        result = EFX_CA_SourceEx(s, uv, caMode, effStrength, caLens, plain, caSpread, caScattering);
+        result = EFX_CA_SourceEx(s, uv, caMode, effStrength, plain, caSpread);
     return result;
 }
 
@@ -3786,7 +3784,6 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Framework control slot therefore carries a sentinel, not a tunable
     // amplitude. Forward the shared constant instead of fetching a value
     // that cannot affect the displacement.
-    const float3 caLens = EFX_KERNEL_CA_LENS;
     // CA Spread (framework global on control texel 9): per-effect overrides
     // reroute only the style and strength, so the spread always comes from
     // the framework when it is active. The fallback (1.0 spread) preserves
@@ -4283,8 +4280,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             // lens presence in their composite region.
             float3 caDisplacedFlare = EFX_AL_BufferFetchCA(uv, EFX_AL_Flare1Sampler,
                                                              caMode, effSpriteCAStrength, 1.0,
-                                                             caLens, caSpread, 0.0,
-                                                             flareBufferSample);
+                                                             caSpread, flareBufferSample);
             rawRGB += (caDisplacedFlare - flareBufferSample) * caPresenceScale;
         }
     }
@@ -4364,7 +4360,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // subtraction. The blend-aware scale leaves regional masking to the
         // compositor for artistic modes and supplies it here for Normal mode.
         float3 plainLinear = EFX_ToLinearHDR(src.rgb);
-        float3 displacedLinear = EFX_ToLinearHDR(EFX_CA_Source(uv, caMode, caStrength, caLens, src.rgb, caSpread, 0.0));
+        float3 displacedLinear = EFX_ToLinearHDR(EFX_CA_Source(uv, caMode, caStrength, src.rgb, caSpread));
         float3 linearDelta = displacedLinear - plainLinear;
         fringeDelta = linearDelta * caPresenceScale;
     }

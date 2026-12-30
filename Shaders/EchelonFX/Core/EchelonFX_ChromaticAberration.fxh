@@ -34,12 +34,10 @@ The six shared chromatic-aberration styles and the displaced-source wrappers.
 // about the screen center), 3 Spectral Dispersion (7-wavelength prism-style
 // dispersion with a Cauchy-equation wavelength-dependent offset and CIE-
 // palette RGB weighting - the actual optical-prism behavior, vs. mode 4's
-// stylized 8-tap hue fringe; self-contained, does not read the shared lens
-// parameter, the modes 1-2 precedent), 4 Spectral Fringe (8-tap energy-
+// stylized 8-tap hue fringe), 4 Spectral Fringe (8-tap energy-
 // normalized wavelength sweep along the radial direction), 5 Lens Profile
-// (aspect-corrected radial displacement with radius^power falloff and the
-// red/blue amplitudes hardcoded to 1.0/1.0 - the lens shape parameters are now
-// fixed physical constants, no longer read from control texel 3).
+// (aspect-corrected radial displacement with radius^power falloff; the lens
+// shape is a fixed function of strength).
 // plainSource is the caller's already-fetched un-displaced back-buffer sample
 // at uv (EFX_SampleColor(uv).rgb). The displaced-source modes keep their green
 // tap at exactly uv, which is the same texel plainSource was fetched from, so
@@ -48,30 +46,11 @@ The six shared chromatic-aberration styles and the displaced-source wrappers.
 // spread (default 1.0) multiplies the radial displacement in every mode -
 // higher values widen the fringe area, lower values tighten it. Applies to
 // every CA mode (RGB Shift, Radial Zoom, Spectral Fringe, Lens Profile,
-// Spectral Dispersion).
-// The `lens` and `scattering` parameters remain in the signature for
-// existing callers but do not affect the result. The lens shape is fixed
-// (red=1.0, blue=1.0, power=1.0 + s*3.0), and displaced red/blue samples use
-// direct tex2Dlod back-buffer fetches. All sampling avoids implicit derivatives.
-// Map the ranked UI order to the original CA implementation IDs.
-int EFX_CA_ResolveImplementation(int selected)
+// Spectral Dispersion). Displaced red/blue samples use direct tex2Dlod
+// source fetches. All sampling avoids implicit derivatives.
+float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength, float3 plainSource,
+                       float spread = 1.0)
 {
-    switch (selected)
-    {
-        case 0: return 0; // None
-        case 1: return 1; // RGB Shift
-        case 2: return 2; // Radial Zoom
-        case 3: return 3; // Spectral Dispersion
-        case 4: return 4; // Spectral Fringe
-        case 5: return 5; // Lens Profile
-        default: return selected;
-    }
-}
-
-float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength, float3 lens, float3 plainSource,
-                       float spread = 1.0, float scattering = 0.0)
-{
-    mode = EFX_CA_ResolveImplementation(mode);
     float2 fromCenter = uv - 0.5;
     float s = saturate(strength);
     float sp = max(spread, 0.0);
@@ -108,10 +87,10 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
         // circular on any display shape instead of stretching it wide. The
         // displacement grows as radius^power (the physical radial model; the
         // linear modes 1-2 displace proportionally), is calibrated to 4% of
-        // the corner radius at full strength. The `lens` parameter (red
-        // Lens amplitude is fixed at 1.0 for a symmetric shape. Radial power is
-        // derived from strength as `1.0 + s * 3.0`. `spread` scales the radial
-        // magnitude; the `scattering` compatibility parameter has no effect.
+        // the corner radius at full strength. Red and blue amplitudes are
+        // both 1.0 (a symmetric shape); the radial power is derived from
+        // strength as `1.0 + s * 3.0` and `spread` scales the radial
+        // magnitude.
         float2 toPixels = float2((float)BUFFER_HEIGHT / (float)BUFFER_WIDTH, 1.0);
         float2 cc = fromCenter * toPixels;
         float r = length(cc);
@@ -145,9 +124,8 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
         // accumulated result is normalized per channel by each channel's
         // summed weight so a flat field reproduces itself exactly (energy-
         // neutral, the same contract as mode 4 - no warm/cool cast on
-        // uniform regions). Self-contained: does not read the shared lens
-        // parameter (the modes 1-2 precedent; the lens shape stays a
-        // mode-5-only description). Calibrated to ~6% of the corner radius
+        // uniform regions). Self-contained: the lens-profile shape is a
+        // mode-5-only description. Calibrated to ~6% of the corner radius
         // at full strength (visual parity with mode 5's lens profile when
         // the styles are toggled). `spread` multiplies the base radial
         // magnitude. The multi-wavelength averaging is itself a diffusion
@@ -226,26 +204,22 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
 // already-fetched un-displaced source sample, so the helper adds no extra tap
 // beyond the CA sampling itself - the displaced-source modes reuse it for
 // their center (green) channel instead of re-fetching the same texel.
-// `spread` forwards to EFX_CA_Source (default 1.0 keeps the prior calibrated
-// displacement for existing callers). The `lens` and `scattering`
-// parameters remain in the function signature but are ignored. The lens
-// shape is fixed and displaced samples use direct back-buffer fetches.
+// `spread` forwards to EFX_CA_Source (default 1.0 keeps the calibrated
+// displacement). Displaced samples use direct back-buffer fetches.
 // Back-buffer wrapper of the shared CA source: the canonical form every
 // composite consumes (the displaced-source contract fetches the live back
 // buffer). EFX_CA_SourceEx is the identical implementation parameterized on
 // the source sampler, so a consumer can run the true per-mode math against
 // its own buffer (the Adaptive Lens flare-sprite pass precedent) and every
 // CA implementation stays visually distinct everywhere.
-float3 EFX_CA_Source(float2 uv, int mode, float strength, float3 lens, float3 plainSource,
-                     float spread = 1.0, float scattering = 0.0)
+float3 EFX_CA_Source(float2 uv, int mode, float strength, float3 plainSource, float spread = 1.0)
 {
-    return EFX_CA_SourceEx(ReShade::BackBuffer, uv, mode, strength, lens, plainSource, spread, scattering);
+    return EFX_CA_SourceEx(ReShade::BackBuffer, uv, mode, strength, plainSource, spread);
 }
-float3 EFX_CA_Fringe(float3 plainSource, float2 uv, int mode, float strength, float3 lens,
-                     float spread = 1.0, float scattering = 0.0)
+float3 EFX_CA_Fringe(float3 plainSource, float2 uv, int mode, float strength, float spread = 1.0)
 {
     float3 delta = 0.0.xxx;
     if (!(mode <= 0 || strength <= 0.0))
-        delta = EFX_CA_Source(uv, mode, strength, lens, plainSource, spread, scattering) - plainSource;
+        delta = EFX_CA_Source(uv, mode, strength, plainSource, spread) - plainSource;
     return delta;
 }

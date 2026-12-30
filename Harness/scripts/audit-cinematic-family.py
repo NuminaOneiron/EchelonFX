@@ -2785,7 +2785,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "const float defocusGate = saturate(cocGate * coverage * fieldBlur * saturate(EFX_DOF_Strength));" in dof
         and "const float depthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);" in dof
         and "const float fringeCompositeScale = depthRegion * ((blendMode == 0) ? defocusGate : 1.0);" in dof
-        and "caLens, caSpread, 0.0) * fringeCompositeScale;" in dof
+        and "caSpread) * fringeCompositeScale;" in dof
         and "caSpread, EFX_DOF_CAStreakAxis) * fringeCompositeScale;" in dof
         and "if ((debugMode < 6 || debugMode > 10) && caGate > 0.0 && dofCaStrength > 0.0)" in dof
         and "fringeDelta = EFX_CA_Fringe(" in dof
@@ -2802,7 +2802,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         # (flareBufferSample), never lensflareSample: that sum already carries the
         # sharp anamorphic core, which the FlareTex1-only displaced fetch does not.
         and "flareBufferSample = flareSample4.rgb;" in lens
-        and "caLens, caSpread, 0.0,\n                                                             flareBufferSample);" in lens
+        and "caSpread, flareBufferSample);" in lens
         and "rawRGB += (caDisplacedFlare - flareBufferSample) * caPresenceScale;" in lens
         and "rawRGB += (caDisplacedFlare - lensflareSample)" not in lens
         and "fringeDelta = linearDelta * caPresenceScale;" in lens
