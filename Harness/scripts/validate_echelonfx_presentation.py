@@ -326,15 +326,15 @@ def self_test() -> int:
         "",
         *LEGAL,
         "",
-        "=" * HEADER_WIDTH + "*/",
-        "",
         "EchelonFX | Validator Fixture",
+        "",
+        "=" * HEADER_WIDTH + "*/",
     ]
-    valid_header = "\\n".join(header_lines)
+    valid_header = "\n".join(header_lines)
     assert validate_header(Path("valid.fx"), valid_header) == []
     malformed_header_lines = list(header_lines)
     malformed_header_lines[2 + 4] = malformed_header_lines[2 + 4][:-1] + "X"
-    header_errors = validate_header(Path("malformed.fx"), "\\n".join(malformed_header_lines))
+    header_errors = validate_header(Path("malformed.fx"), "\n".join(malformed_header_lines))
     assert len(header_errors) == 1 and "ASCII logo row 5 differs" in header_errors[0], header_errors
 
     mini_source = 'uniform float EFX_Test_Amount < ui_category = "X"; ui_label = "Amount"; ui_min = 0.0; > = 0.0;\n' \
