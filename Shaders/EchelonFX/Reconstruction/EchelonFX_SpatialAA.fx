@@ -37,7 +37,9 @@ uniform int EFX_AA_Quality < ui_category = "Spatial Anti-Aliasing"; ui_label = "
         "Luma/Color and Soft use 4/4/8/12 neighbor taps.\n"
         "Directional uses 4 taps in Performance and 8 from Balanced;\n"
         "higher tiers strengthen its diagonal blend. SMAA-Style adds\n"
-        "0/2/4/8 pattern taps. Global follows Framework Quality."; > = 1;
+        "0/2/4/8 pattern taps. Performance also damps the resolved\n"
+        "blend to 0.65 for every implementation. Global follows\n"
+        "Framework Quality."; > = 1;
 uniform float EFX_AA_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Anti-Aliasing"; ui_label = "Edge Threshold"; ui_min = 0.005; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
         "Neighborhood luma (or per-channel) range above which\n"
         "pixels count as edges; lower values smooth more pixels,\n"
@@ -238,8 +240,8 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_AA_OverrideDD, EFX_AA_DebandMode, EFX_AA_DebandStrength, EFX_AA_DebandThreshold, EFX_AA_DebandSampling, EFX_AA_DitherMode, EFX_AA_DitherStrength, EFX_AA_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    // Depth-aware edge gating: the SMAA-style and directional implementations
-    // optionally consult the shared depth-presence verdict to suppress edge
+    // Depth-aware edge gating: every implementation optionally consults the
+    // shared depth-presence verdict to suppress edge
     // detection across depth discontinuities. The depth-edge verdict shares
     // the framework depth-usable predicate (ReShade 5.0+ drops bufready_depth;
     // the unified EFX_Kernel_DepthUsable verdict is authoritative).
@@ -289,10 +291,10 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float regionDepth = 0.0;
     const bool gateNeedsDepth = depthState.usable && (depthState.baseline > 0.0 || depthState.layer > 0);
     // The five-tap depth-edge fetch runs only where the edge can survive the
-    // composite gate: edgeGate = saturate((edge - 0.35) / 0.65) is exactly 0
-    // for an edge at or below the Edge Response Floor whether or not the depth factor scales it
-    // (a factor <= 1 can only lower it), so flat pixels (>80% of a typical
-    // frame) skip the five depth reads with identical output. The edge
+    // composite gate: the edge gate is exactly 0 for an edge at or below the
+    // Edge Response Floor whether or not the depth factor scales it (a
+    // factor <= 1 can only lower it), so flat pixels skip the five depth
+    // reads with identical output. The edge
     // diagnostic view keeps the suppressed readout alive.
     if (depthEdgeUsable && aaActive && (edge > saturate(EFX_AA_EdgeResponseFloor) || debugMode == 6))
     {
@@ -327,7 +329,7 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     if (EFX_AA_Implementation == 2)
     {
         // Soft Spatial AA: the center-weighted 6-term mean. The Quality
-        // ladder mirrors the Luma/Color resolve above (Quality adds the four
+        // ladder mirrors the Luma/Color resolve below (Quality adds the four
         // diagonals, Ultra the second-order axial ring), each behind the
         // aaActive fold gate.
         average = (src.rgb * 2.0 + n + s + e + w) / 6.0;

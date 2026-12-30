@@ -74,8 +74,9 @@ uniform float EFX_DN_DepthAgreementRobustness < __UNIFORM_SLIDER_FLOAT1 ui_categ
         "extra texture fetches. Requires depth-aware weighting."; > = 0.0;
 uniform float EFX_DN_SpatialSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Denoising"; ui_label = "Spatial Sigma"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.25; ui_tooltip =
         "Spatial falloff of the bilateral kernel in texels: 0 uses\n"
-        "fixed weights (1.0 axial, 0.5 diagonal, no exponential);\n"
-        "nonzero switches to a Gaussian\n"
+        "fixed weights (1.0 axial, 0.5 diagonal, 0.5/0.35 on the\n"
+        "second-order rings of Quality and Ultra; no\n"
+        "exponential); nonzero switches to a Gaussian\n"
         "exp2(-(dx^2+dy^2)/(2*sigma^2)) for a smoother kernel at\n"
         "the cost of one exp2 per tap."; > = 0.0;
 uniform float EFX_DN_MomentClamp < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Denoising"; ui_label = "Moment Output Clamp"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
@@ -537,8 +538,8 @@ technique EchelonFX_SpatialDenoiser <
         "*     using local variance and edge information.               *\n"
         "*                                                              *\n"
         "* Usage:                                                       *\n"
-        "*  Depth- and normal-aware weighting are optional. Enable      *\n"
-        "*  them only when the corresponding scene buffers are usable.  *\n"
+        "*  Depth-aware weighting is optional. Enable it only when the  *\n"
+        "*  depth buffer is usable.                                     *\n"
         "****************************************************************\n";
     // Enforce the category display order so the primary group leads and the
     // spatial-only effect carries no Motion Vectors group (ReShade sorts
