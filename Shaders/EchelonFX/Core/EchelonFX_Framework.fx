@@ -29,7 +29,6 @@ by EchelonFX effects.
 
 
 #include "EchelonFX_Kernel.fxh"
-#include "EchelonFX_AdaptiveSampling.fxh"
 #include "EchelonFX_ChromaticAberration.fxh"
 #include "EchelonFX_FilmGrain.fxh"
 #include "EchelonFX_Motion.fxh"
