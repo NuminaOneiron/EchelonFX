@@ -58,8 +58,19 @@ def validate_header(path: Path, source: str) -> list[str]:
                 errors.append(issue(path, f"header separator at line {index + 1} has inconsistent width/alignment"))
     try:
         logo_index = lines.index(LOGO[0])
-        if lines[logo_index:logo_index + len(LOGO)] != LOGO:
-            errors.append(issue(path, "ASCII logo does not match the standard EchelonFX logo"))
+        actual_logo = lines[logo_index:logo_index + len(LOGO)]
+        if actual_logo != LOGO:
+            mismatch = next(
+                (index for index, expected in enumerate(LOGO)
+                 if index >= len(actual_logo) or actual_logo[index] != expected),
+                min(len(actual_logo), len(LOGO) - 1),
+            )
+            found = actual_logo[mismatch] if mismatch < len(actual_logo) else "<missing>"
+            errors.append(issue(
+                path,
+                f"ASCII logo row {mismatch + 1} differs: "
+                f"expected {LOGO[mismatch]!r}; found {found!r}",
+            ))
     except ValueError:
         errors.append(issue(path, "ASCII logo is missing"))
     if not any(lines[offset:offset + len(LEGAL)] == LEGAL for offset in range(len(lines))):
@@ -308,6 +319,24 @@ def catalog_item_errors(document: str, items: dict[str, list[str]]) -> list[str]
     return errors
 
 def self_test() -> int:
+    header_lines = [
+        "/*" + "=" * HEADER_WIDTH,
+        "",
+        *LOGO,
+        "",
+        *LEGAL,
+        "",
+        "=" * HEADER_WIDTH + "*/",
+        "",
+        "EchelonFX | Validator Fixture",
+    ]
+    valid_header = "\\n".join(header_lines)
+    assert validate_header(Path("valid.fx"), valid_header) == []
+    malformed_header_lines = list(header_lines)
+    malformed_header_lines[2 + 4] = malformed_header_lines[2 + 4][:-1] + "X"
+    header_errors = validate_header(Path("malformed.fx"), "\\n".join(malformed_header_lines))
+    assert len(header_errors) == 1 and "ASCII logo row 5 differs" in header_errors[0], header_errors
+
     mini_source = 'uniform float EFX_Test_Amount < ui_category = "X"; ui_label = "Amount"; ui_min = 0.0; > = 0.0;\n' \
                   'uniform int EFX_Test_Hidden < hidden = true; ui_label = "Hidden"; > = 0;\n' \
                   'uniform int EFX_Test_Combo < ui_category = "X"; ui_label = "Mode"; ui_items = "A\\0B\\0"; > = 0;\n'
