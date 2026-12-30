@@ -257,7 +257,7 @@ def braced_body(source: str, start: int) -> str:
 def renderer_specialized_branch(source: str, condition: str) -> bool:
     """Require D3D9 flattening and a modern coherent branch for one uniform predicate."""
     pattern = re.compile(
-        r"#if\s+__RENDERER__\s*==\s*0x9000\s*"
+        r"#if\s+EFX_API_D3D9\s*"
         r"\[flatten\]\s*#else\s*\[branch\]\s*#endif\s*"
         r"if\s*\(" + re.escape(condition) + r"\s*\)"
     )
@@ -1096,7 +1096,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Adaptive Lens blade loop must not carry a redundant in-range branch",
             )
             displacement_pattern = re.compile(
-                r"#if\s+__RENDERER__\s*==\s*0x9000\s*"
+                r"#if\s+EFX_API_D3D9\s*"
                 r"\[flatten\]\s*#else\s*\[branch\]\s*#endif\s*"
                 r"if\s*\(anamCADisplaced\)"
             )
@@ -3283,7 +3283,7 @@ def self_test() -> int:
     if comment_hygiene_issues("// bounded loops limit code expansion.") != []:
         print("self-test failed: comment hygiene false positive", file=sys.stderr)
         return 1
-    branch_sample = """#if __RENDERER__ == 0x9000
+    branch_sample = """#if EFX_API_D3D9
         [flatten]
 #else
         [branch]

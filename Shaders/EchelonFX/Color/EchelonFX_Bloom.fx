@@ -149,8 +149,9 @@ uniform float EFX_Bloom_CurveSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blo
         ""; > = 0.45;
 uniform float EFX_Bloom_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Rejects color-dissimilar taps to stop glow bleeding across\n"
-        "edges and suppresses isolated bright firefly samples. 0\n"
-        "disables both forms of rejection.\n"
+        "edges and suppresses isolated bright firefly samples in\n"
+        "every gather; the Dual-Filter upsample is an unweighted\n"
+        "reconstruction. 0 disables both forms of rejection.\n"
         ""; > = 0.3;
 uniform int EFX_Bloom_HighlightExtractionHeader < ui_type = "radio"; ui_category = "Bloom"; ui_label = " "; ui_text = "\nBloom : Highlight Extraction"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -961,7 +962,8 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
             float wp = max(EFX_Bloom_MaxBrightness, 1.0);
             float3 xn = max(bloom, 0.0) / wp;
             // Narkowicz compact ACES fit per channel: x*(2.51x+0.03) / (x*(2.43x+0.59)+0.14).
-            // Saturating at x=1 -> ~1.0, soft shoulder above mid-white.
+            // Reaches about 0.80 at x = 1 and 0.92 at x = 2 (soft shoulder
+            // above mid-white).
             float3 yn = (xn * (2.51 * xn + 0.03)) / max(xn * (2.43 * xn + 0.59) + 0.14, EFX_EPSILON.xxx);
             bloom = saturate(yn) * wp;
             // Close the HDR working-domain round-trip: the extract stage

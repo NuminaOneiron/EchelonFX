@@ -1107,7 +1107,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     float motionConfidence = 0.0;
     const bool motionConsumerActive = cameraResponse > 0.0 && spatialFieldActive
         && (positionSpace == 1 || positionSpace == 2 || positionSpace == 3);
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     [branch]
@@ -1199,7 +1199,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // Positioning Space selection resolved above (the depth-anchored phase
     // in View Space, the motion-compensated lateral domain in Motion-Weighted,
     // the display-keyed phase in Screen Space).
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     [branch]
@@ -1219,7 +1219,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
                           t * 0.7 + noiseLateral.y * 5.0);
         // Turbulence layer: domain-warp through decorrelated noise octaves
         // (swirling dispersion - fog curls instead of uniform breathing).
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
         [flatten]
 #else
         [branch]
@@ -1233,7 +1233,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         // Gust layer: periodic temporal density pulses (traveling fronts
         // through the depth-anchored phase).
         float gustMod = 1.0;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
         [flatten]
 #else
         [branch]
@@ -1265,7 +1265,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
 
     // Organic boundary irregularity: per-pixel noise modulates
     // fogStart/fogEnd to create wavy, uneven, dynamic edges.
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     [branch]

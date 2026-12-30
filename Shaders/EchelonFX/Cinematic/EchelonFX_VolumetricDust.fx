@@ -1218,7 +1218,7 @@ float EFX_Dust_HazeDensity(float3 pos, float stepDepth, float marchDistance,
     // Optional broad plume columns. An anisotropic 3D domain is warped in
     // its horizontal plane so the columns bend and merge rather than reading
     // as vertical cylinders. This entire extra field is skipped at zero.
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     // Plume Strength is uniform; skip its warped 3D FBM field when disabled.
@@ -1242,7 +1242,7 @@ float EFX_Dust_HazeDensity(float3 pos, float stepDepth, float marchDistance,
     // Optional smoke billows use a lower-frequency curled domain. They modulate
     // the base/plume density with broad pockets instead of adding a second
     // independent layer of pixel-scale grain.
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     // Smoke Billows is uniform; skip its warped 3D FBM field when disabled.
@@ -1334,7 +1334,7 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     // Low-frequency volume clustering biases entire neighborhoods toward
     // occupancy or clear air. At zero, retain the original independent-cell
     // threshold exactly and avoid the extra FBM evaluation.
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     // Organic Clumping is uniform; skip the extra cell-cluster FBM when disabled.
@@ -1367,7 +1367,7 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     // Size Over Life: the lifecycle's companion size multiplier (1.0 when
     // the feature is off or the mote is outside its alive window).
     float moteSizeLifeFactor = 1.0;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     // Lifecycle Enable is uniform; skip per-mote age/fade evaluation when disabled.
@@ -1389,7 +1389,7 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     // randomized per frame, so paused/static frames do not gain shimmer.
     float3 moteCenter = cellHash;
     const float wanderAmp = max(EFX_Dust_Mote_Wander, 0.0) * safeMoteSize * 0.5;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     // Wander is uniform; avoid per-mote trigonometry when disabled.
@@ -1483,7 +1483,7 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     // Atlas UV generation is draw-uniform optional work. The solid 3D
     // particle profile does not consume these coordinates, so keep the
     // hash/tiling and inset arithmetic out of the default mote march.
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     [branch]
@@ -1768,7 +1768,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const bool motionConsumerActive = maxCameraResponse > 0.0
         && (positionSpace == 1 || positionSpace == 2 || positionSpace == 3)
         && (hazeEvalEnabled || moteEvalEnabled);
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     [branch]
@@ -1806,7 +1806,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                               dustDepth, timeSeconds,
                               hazeDensity, hazeWindOffset);
     }
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     // Mote activation is uniform; skip wind and float evaluation when the element is inactive.
@@ -1978,7 +1978,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                 0.0, 0.0),
             EFX_Dust_Haze_Anisotropy);
     }
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     // Mote strength is uniform; skip the phase-response math when mote lighting is inactive.

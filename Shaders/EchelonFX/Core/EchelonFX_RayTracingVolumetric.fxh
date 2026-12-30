@@ -135,7 +135,7 @@ EFX_RT_VolumetricMarch EFX_RT_VolumetricMarchRay(float2 uv, float receiverDepth,
     // retains its original constant-index, fully unrolled form. Shader Model 4+
     // supports indexable temporaries: use the resolved step budget as the loop
     // bound and keep the depth/color sampling body from expanding eight times.
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [unroll]
     for (int j = 1; j <= EFX_RT_VOLUMETRIC_MAX_STEPS; ++j)
     {
@@ -180,7 +180,7 @@ EFX_RT_VolumetricMarch EFX_RT_VolumetricMarchRay(float2 uv, float receiverDepth,
             }
             blockedSum += blocker;
             fPrev = fNext;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
         }
 #endif
     }
@@ -349,7 +349,7 @@ EFX_RT_VolumetricPT EFX_RT_VolumetricPathTraceRay(float2 receiverUV, float recei
     // retains its original constant-index, fully unrolled form. Shader Model 4+
     // supports indexable temporaries: use the resolved step budget as the loop
     // bound and keep the depth/color sampling body from expanding eight times.
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [unroll]
     for (int j = 1; j <= EFX_RT_VOLUMETRIC_MAX_STEPS; ++j)
     {
@@ -441,7 +441,7 @@ EFX_RT_VolumetricPT EFX_RT_VolumetricPathTraceRay(float2 receiverUV, float recei
             }
             blockedSum += blocker;
             fPrev = fNext;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
         }
 #endif
     }

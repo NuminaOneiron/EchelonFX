@@ -54,9 +54,9 @@ uniform bool EFX_HDR_ResetExposure < source = "key"; keycode = 0x79; mode = "pre
 // (Strength + Intensity) first, then the reconstruction contract
 // (Dynamic Range, Local Adaptation, Exact sRGB Transfer, Highlight Recovery, Shadow Recovery,
 // Detail Preservation), then the Adaptive Normalization auxiliary
-// (Midtone Correction, behind an inert radio section header) and finally
-// the pre-conditioning pair (Defog + Fog Color, behind another inert
-// radio section header). The radio headers are inert labels - they have
+// (Midtone Correction) and finally the pre-conditioning pair (Defog +
+// Fog Color, behind an inert radio section header). The radio header is
+// an inert label - it has
 // no effect on the image and exist only to visually delimit the sections.
 // ---------------------------------------------------------------------------
 uniform int EFX_HDR_Implementation < ui_category = "HDR"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Highlight Expansion\0Adaptive Normalization\0Guided Range Recovery\0"; ui_tooltip =
@@ -218,10 +218,12 @@ uniform float3 EFX_HDR_FogColor < ui_type = "color"; ui_category = "HDR"; ui_lab
 // ---------------------------------------------------------------------------
 // "Exposure" group - the shared exposure stage. Runs first in the processing
 // order. "Use exposure" is the FIRST, primary setting of the group: unchecked
-// (default) it circumvents the entire stage at zero cost - no manual stops,
+// (default) it circumvents the manual/auto-exposure stage - no manual stops,
 // no auto-exposure contribution, no adaptation application - and the exposure
-// statistics prepass early-outs (it carries its temporal state forward so the
-// adaptation history stays alive for the switch). Checked, the stage is fully
+// statistics prepass runs only for a consumer of its own (the Guided Range
+// Recovery scene mean or an exposure diagnostic; it carries its temporal
+// state forward so the adaptation history stays alive for the switch).
+// Checked, the stage is fully
 // operational and the Adaptation speed pair below is the single
 // temporal-adaptation control shared by auto exposure and Adaptive
 // Normalization.
@@ -568,10 +570,9 @@ float EFX_HDR_AdaptationBlend(float rate)
 float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     if (EFX_HDR_Implementation != 0) return float4(0.0, 0.0, 0.0, 0.0);
-    // Texels 0-2 are fetched as the uniform framework triplet in every kernel
-    // pass (this pass consumes texel 2's quality and debug mode).
+    // This pass reads the framework activity (texel 0) and the quality /
+    // debug slot (texel 2); the depth texel 1 has no consumer here.
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
-    float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_HDR_Debug, EFX_FWActive, (int)EFX_FW2.a);
@@ -830,7 +831,9 @@ float3 EFX_HDR_AdaptiveNormalization(float3 x, float exposure)
     float adaptiveShadowMask = 1.0 - smoothstep(0.0, EFX_HDR_ShadowCeiling, EFX_Luma(x));
     corrected = lerp(corrected, x * (1.0 - mnAvg) + mnAvg, saturate(EFX_HDR_ShadowRecovery) * 0.5 * adaptiveShadowMask);
     corrected = EFX_HDR_MidtoneCastRemoval(corrected, exposure);
-    return lerp(x, saturate(corrected), max(EFX_HDR_Intensity, 0.0));
+    // The mix weight is a blend, not a gain: above 1 the unclamped form
+    // extrapolated past the correction and could invert the pixel.
+    return lerp(x, saturate(corrected), saturate(EFX_HDR_Intensity));
 }
 
 // ---------------------------------------------------------------------------
@@ -840,10 +843,9 @@ float3 EFX_HDR_AdaptiveNormalization(float3 x, float exposure)
 // ---------------------------------------------------------------------------
 float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    // Texels 0-2 are fetched as the uniform framework triplet in every kernel
-    // pass (this pass consumes texel 2's quality only).
+    // This pass reads the framework activity (texel 0) and the quality /
+    // debug slot (texel 2); the depth texel 1 has no consumer here.
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
-    float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
@@ -971,7 +973,7 @@ float4 EFX_HDR_StoreExposureHistory(float4 pos : SV_Position, float2 uv : TEXCOO
 
 // Direct3D 9 feature level 9_1 guarantees only one simultaneous render
 // target. Keep the established single-target passes on that backend.
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
 // ---------------------------------------------------------------------------
 // Adaptive Normalization statistics: separate single-target min/max grids,
 // temporal adaptation passes and history stores for the D3D9 path.
@@ -979,7 +981,6 @@ float4 EFX_HDR_StoreExposureHistory(float4 pos : SV_Position, float2 uv : TEXCOO
 float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
-    float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
@@ -1005,7 +1006,6 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
 float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
-    float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
@@ -1540,7 +1540,7 @@ technique EchelonFX_HDR <
     pass ExposureStatistics { VertexShader = PostProcessVS; PixelShader = EFX_HDR_ExposureStatistics; RenderTarget = EFX_HDR_ExposureStatsTex; }
     pass AdaptExposure { VertexShader = PostProcessVS; PixelShader = EFX_HDR_AdaptExposure; RenderTarget = EFX_HDR_ExposureAdaptedTex; }
     pass StoreExposureHistory { VertexShader = PostProcessVS; PixelShader = EFX_HDR_StoreExposureHistory; RenderTarget = EFX_HDR_ExposureHistoryTex; }
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     // D3D9 level 9_1 guarantees one simultaneous render target.
     pass NormMin { VertexShader = PostProcessVS; PixelShader = EFX_HDR_NormMinPS; RenderTarget = EFX_HDR_NormMinTex; }
     pass NormMax { VertexShader = PostProcessVS; PixelShader = EFX_HDR_NormMaxPS; RenderTarget = EFX_HDR_NormMaxTex; }

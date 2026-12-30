@@ -139,7 +139,7 @@ def audit(root):
   tech=block(src,rf"\btechnique\s+EchelonFX_{stem}\b[^{{]*\{{")
   found=re.findall(r"\bpass\s+(\w+)\s*\{",tech) if tech is not None else None
   if family=="HDR":
-   branches=re.search(r"#if\s+__RENDERER__\s*==\s*0x9000([\s\S]*?)#else([\s\S]*?)#endif",tech or "")
+   branches=re.search(r"#if\s+EFX_API_D3D9([\s\S]*?)#else([\s\S]*?)#endif",tech or "")
    d3d9_passes=["NormMin","NormMax","NormAdaptMin","NormAdaptMax","NormStoreMin","NormStoreMax"]
    modern_passes=expected_passes[3:-2]
    common=["ExposureStatistics","AdaptExposure","StoreExposureHistory"]
@@ -448,7 +448,7 @@ def audit(root):
     and "black pro-mist" in diff_shadow_ui
     and "vintage film halation" in diff_shadow_ui
     and "optical printing" in diff_shadow_ui
-    and "soft-wash residual" in diff_shadow_ui
+    and "tight-wash residual" in diff_shadow_ui
     and "does not use this" not in diff_shadow_ui,
     "Diffusion: Shadow Veil tooltip must identify every consuming implementation (Optical Printing Glow residual mapping included)")
  diff_knee_ui=(annotation(diff_source,"EFX_Diffusion_Knee") or "").lower()
@@ -532,7 +532,7 @@ def audit(root):
     and "RenderTarget0 = EFX_HDR_NormHistoryMinTex;" in hdr_raw
     and "RenderTarget1 = EFX_HDR_NormHistoryMaxTex;" in hdr_raw,
     "HDR normalization: each paired MRT output must be bound to its matching min/max texture")
- d3d9_legacy=re.search(r"#if\s+__RENDERER__\s*==\s*0x9000([\s\S]*?)#else",hdr_raw)
+ d3d9_legacy=re.search(r"#if\s+EFX_API_D3D9([\s\S]*?)#else",hdr_raw)
  ck(d3d9_legacy is not None
     and "float4 EFX_HDR_NormMinPS(" in hdr_source
     and "float4 EFX_HDR_NormMaxPS(" in hdr_source

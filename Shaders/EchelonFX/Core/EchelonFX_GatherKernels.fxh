@@ -48,9 +48,12 @@ void EFX_KernelTap(sampler2D src, float2 uv, float2 offset, float baseWeight, fl
                    inout float3 accum, inout float weightSum)
 {
     float3 c = tex2Dlod(src, float4(EFX_ClampUV(uv + offset), 0.0, 0.0)).rgb;
-    float w = baseWeight * rcp(1.0 + firefly * max(EFX_Luma(c), 0.0));
+    // The control arguments are clamped like the depth-edge factor below: the
+    // sliders are [0,1], but a hand-edited preset outside that range must not
+    // turn a weight negative.
+    float w = baseWeight * rcp(1.0 + max(firefly, 0.0) * max(EFX_Luma(c), 0.0));
     float3 delta = c - centerColor;
-    w *= rcp(1.0 + edgeProtection * 16.0 * dot(delta, delta));
+    w *= rcp(1.0 + saturate(edgeProtection) * 16.0 * dot(delta, delta));
     if (depthEdge)
     {
         float tapDepth = EFX_SampleDepth(uv + offset);

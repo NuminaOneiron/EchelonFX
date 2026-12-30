@@ -109,7 +109,7 @@ void EFX_VCore_ComputeWind(
     inout float density, out float3 windOffset)
 {
     windOffset = 0.0.xxx;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     // Wind enable/strength are uniforms; skip the procedural field when wind is inactive.
@@ -121,7 +121,7 @@ void EFX_VCore_ComputeWind(
         const float t = timeSeconds * (0.05 + windSpeed * 0.30);
         const float depthPhase = EFX_VCore_DepthAnchoredPhase(dustDepth);
         float2 windP = float2(depthPhase + t, t * 0.7);
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
         [flatten]
 #else
         // Wind behavior and turbulence are uniforms; skip domain warping when it is unused.
@@ -134,7 +134,7 @@ void EFX_VCore_ComputeWind(
         }
         const float motion = EFX_VCore_ValueNoise3(float3(windP, 0.0));
         float gustMod = 1.0;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
         [flatten]
 #else
         // Wind behavior and gust strength are uniforms; skip gust modulation when it is unused.
@@ -159,7 +159,7 @@ void EFX_VCore_MoteFloatMotion(
     float floatSpeed, float floatStrength,
     inout float3 windOffset)
 {
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     // Float strength and speed are uniforms; skip the trigonometric drift when disabled.

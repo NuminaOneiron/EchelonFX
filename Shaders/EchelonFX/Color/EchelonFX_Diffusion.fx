@@ -33,8 +33,9 @@ optional halation.
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_GatherKernels.fxh"
 
-// Dedicated diffusion-source buffer: the stage's OWN bright pass (the stage
-// is separated from the Bloom effect and consumes no bloom buffer).
+// Dedicated diffusion-source buffer: the stage's own ungated half-resolution
+// scene copy (the stage is separated from the Bloom effect and consumes no
+// bloom buffer).
 texture EFX_Diffusion_SourceTex < pooled = true; > { Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
 sampler EFX_Diffusion_SourceSampler { Texture = EFX_Diffusion_SourceTex; MinFilter = Linear; MagFilter = Linear; AddressU = Clamp; AddressV = Clamp; };
 
@@ -55,7 +56,7 @@ uniform bool  EFX_Diffusion_DepthAvailable < source = "bufready_depth"; hidden =
 // ---------------------------------------------------------------------------
 uniform int EFX_Diffusion_Implementation < ui_category = "Diffusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Black Pro-Mist\0Pro-Mist / Soft FX\0Vintage Film Halation\0Optical Printing Glow\0"; ui_tooltip =
         "Selects the diffusion model:\n"
-        "Black Pro-Mist adds a darker contrast veil.\n"
+        "Black Pro-Mist adds a contrast veil that lifts the shadows.\n"
         "Pro-Mist / Soft FX creates a highlight-keyed soft veil.\n"
         "Vintage Film Halation adds warm spectral backscatter.\n"
         "Optical Printing Glow combines broad and tight gathers.";  ui_category_closed = 1;> = 1;
@@ -110,9 +111,9 @@ uniform float EFX_Diffusion_Scale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffu
         "multiples of the stage's own tight-scale spacing: 1 sits\n"
         "at the tight scale, 8 is an enormous soft wash.\n"
         "Independent of the Bloom Radius. Optical Printing Glow\n"
-        "blends two gathers (one at Scale x 0.5 for the soft wash,\n"
-        "one at the full Scale for the tight core) so this dial\n"
-        "drives both radii coherently.\n"
+        "blends two gathers (a half-scale tight wash and a\n"
+        "full-scale broad halo) so this dial drives both radii\n"
+        "coherently.\n"
         ""; > = 3.0;
 
 uniform float EFX_Diffusion_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Radius"; ui_min = 0.1; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
@@ -143,8 +144,8 @@ uniform float EFX_Diffusion_Knee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffus
 uniform float EFX_Diffusion_ShadowVeil < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Shadow Veil"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls the residual shadow wash in Pro-Mist / Soft FX,\n"
         "Black Pro-Mist and Vintage Film Halation, and scales the\n"
-        "unkeyed soft-wash residual of Optical Printing Glow (its\n"
-        "highlight key and core glow stay fixed). The separate\n"
+        "unkeyed tight-wash residual of Optical Printing Glow (its\n"
+        "highlight key and broad halo stay fixed). The separate\n"
         "Halation sub-stage is unaffected.\n"
         ""; > = 0.5;
 
@@ -185,9 +186,10 @@ uniform int EFX_Diffusion_HalationHeader < ui_type = "radio"; ui_category = "Dif
 uniform bool EFX_Diffusion_UseHalation < ui_category = "Diffusion"; ui_label = "Enable Halation"; ui_tooltip =
         "Toggle the halation sub-stage independently of the\n"
         "Diffusion implementation. When enabled, the warm spectral\n"
-        "backscatter gather runs alongside the wide diffusion glow;\n"
-        "when disabled, halation is skipped entirely (the Halation\n"
-        "Strength, Radius and Spectral settings below have no\n"
+        "backscatter gather runs alongside the wide diffusion glow\n"
+        "(Halation Strength must also be above 0); when disabled,\n"
+        "halation is skipped entirely (the Halation Strength, Radius\n"
+        "and Spectral settings below have no\n"
         "effect; Halation Tint still colors the Vintage Film\n"
         "Halation implementation).\n"
         ""; > = false;
@@ -495,8 +497,9 @@ float3 EFX_Diffusion_SourceTap(float3 c)
 // ---------------------------------------------------------------------------
 float4 EFX_Diffusion_SourcePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
+    // The extraction is ungated by depth; only the framework activity and
+    // the debug slot are read here (the depth texel 1 has no consumer).
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
-    float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_Diffusion_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_Diffusion_Debug, EFX_FWActive, (int)EFX_FW2.a);
@@ -611,7 +614,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
         float2 spacing = EFX_Diffusion_Spacing(1.0, quality) * EFX_Diffusion_Scale * EFX_Diffusion_Radius;
         float3 gathered = 0.0.xxx;
         float3 wide = 0.0.xxx;
-        float3 softWash = 0.0.xxx;
+        float3 tightWash = 0.0.xxx;
         // A shared full-radius gather feeds implementations 0-3. Optical
         // Printing additionally needs a half-radius wash. The rolled loop
         // keeps both radii behind one inline RingGather call site.
@@ -632,7 +635,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             if (gatherIndex == 0)
                 wide = gatherSample;
             else
-                softWash = gatherSample;
+                tightWash = gatherSample;
         }
         if (EFX_Diffusion_Implementation == 0)
         {
@@ -748,34 +751,32 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             // Optical Printing Glow (3): the analog optical printer's lens
             // bloom - a multi-stop soft glow that builds from repeated
             // optical passes, creating a creamy diffusion without the harsh
-            // digital look. Two gathers at different radii (one at Scale x
-            // 0.5 for the soft wash, one at the full Scale for the tight
-            // core) are blended through the Diffusion Threshold/Knee window:
-            // the soft wash contributes the broad creamy glow, the tight
-            // core contributes the concentrated bloom, and the
-            // implementation blends them through the highlight key. The
-            // falloff dial reshapes both ring weights; values < 1 fatten the
-            // long optical scatter tails for the creamy optical-printer look.
-            float3 coreGlow = wide;
-            float softLuma = EFX_Luma(softWash);
-            float coreLuma = EFX_Luma(coreGlow);
-            // Each optical pass is keyed through the highlight window: the
-            // soft wash is the broad base, the core glow is the concentrated
-            // highlight bloom (the repeated optical passes build the bloom
-            // from the highlights outward).
-            float softKey = EFX_Diffusion_HighlightKey(softLuma);
-            float coreKey = EFX_Diffusion_HighlightKey(coreLuma);
-            // The multi-stop blend: the soft wash contributes its keyed
+            // digital look. Two gathers at different radii are blended
+            // through the Diffusion Threshold/Knee window: the half-scale
+            // gather is the tight wash and the full-scale gather the broad
+            // halo; the implementation blends them through the highlight
+            // key. The falloff dial reshapes both ring weights; values < 1
+            // fatten the long optical scatter tails for the creamy
+            // optical-printer look.
+            float3 broadHalo = wide;
+            float tightLuma = EFX_Luma(tightWash);
+            float broadLuma = EFX_Luma(broadHalo);
+            // Each optical pass is keyed through the highlight window (the
+            // repeated optical passes build the bloom from the highlights
+            // outward).
+            float tightKey = EFX_Diffusion_HighlightKey(tightLuma);
+            float broadKey = EFX_Diffusion_HighlightKey(broadLuma);
+            // The multi-stop blend: the tight wash contributes its keyed
             // bloom plus its residual (the creamy optical-printer base), the
-            // core glow contributes its keyed bloom on top (the concentrated
+            // broad halo contributes its keyed bloom on top (the concentrated
             // highlight). The 0.6 / 0.4 split mirrors the optical-printer's
-            // soft-wash-dominated look.
-            // Shadow Veil scales the soft wash's residual on this
+            // wash-dominated look.
+            // Shadow Veil scales the tight wash's residual on this
             // implementation too (1.2 x Shadow Veil: the default 0.5 yields
             // the 0.6 residual gain).
-            float3 softPass = softWash * softKey + softWash * (1.0 - softKey) * (1.2 * saturate(EFX_Diffusion_ShadowVeil));
-            float3 corePass = coreGlow * coreKey * 0.4;
-            gathered = softPass + corePass;
+            float3 washPass = tightWash * tightKey + tightWash * (1.0 - tightKey) * (1.2 * saturate(EFX_Diffusion_ShadowVeil));
+            float3 haloPass = broadHalo * broadKey * 0.4;
+            gathered = washPass + haloPass;
             gathered = lerp(gathered, EFX_Luma(gathered).xxx, saturate(EFX_Diffusion_Desaturation));
             gathered = EFX_Diffusion_VeilGamma(gathered);
         }

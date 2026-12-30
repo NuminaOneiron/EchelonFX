@@ -2229,7 +2229,7 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 
     // Daytime bypass: sample a 5-point cross pattern to estimate average brightness.
     float daytimeAtten = 1.0;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [flatten]
 #else
     // The toggle is draw-uniform; skip five fixed center-screen samples when disabled.
@@ -2412,7 +2412,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     float tapT[20];
     // D3D9 keeps local-array accesses statically indexed; SM4+ uses relative
     // indexing inside a bounded loop to avoid expanding 20 copies of the body.
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [unroll]
 #else
     [loop]
@@ -2460,7 +2460,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // to the shipped achromatic path.
     float3 w[20];
     float3 wSum = 0.0.xxx;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [unroll]
 #else
     [loop]
@@ -2479,7 +2479,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         wSum += w[i - 1];
     }
     const float3 wScale = 6.5.xxx * rcp(max(wSum, 1e-6.xxx));
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
     [unroll]
 #else
     [loop]
@@ -2517,7 +2517,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         // Keep the two ten-tap ranges separate so their sampling order
         // remains explicit. Modern targets roll each range; D3D9 retains
         // the fixed unrolled form and its compile-time array indices.
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
         [unroll]
 #else
         [loop]
@@ -2532,7 +2532,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
             const float3 centerMinus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off, 0.0, 0.0)).rgb;
             float3 pair;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
             // Keep D3D9 flattened to avoid consuming Shader Model 3 dynamic-branch resources.
             [flatten]
 #else
@@ -2560,7 +2560,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             }
             streak += pair * (w[j - 1] * (0.5 / float(blades)));
         }
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
         [unroll]
 #else
         [loop]
@@ -2574,7 +2574,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
             const float3 centerMinus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off, 0.0, 0.0)).rgb;
             float3 pair;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
             // Keep D3D9 flattened to avoid consuming Shader Model 3 dynamic-branch resources.
             [flatten]
 #else
@@ -2869,7 +2869,7 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
         // identical lfcoord and the identical gated gray - one fetch feeds
         // both accumulations, and only the per-entry multipliers differ.
         float3 ghostDupSample = 0;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
         [unroll]
 #else
         [loop]
@@ -2904,7 +2904,7 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
                 // factor above 1 extrapolated past it and could drive a
                 // channel negative on saturated sources.
                 float3 ghostSource;
-#if __RENDERER__ == 0x9000
+#if EFX_API_D3D9
                 [flatten]
 #else
                 [branch]

@@ -135,7 +135,7 @@ uniform int EFX_ColorTone_FilmLookHeader < ui_type = "radio"; ui_category = "LUT
         "and before gamut compression (when active) and the\n"
         "general LUT stage in both active pipeline modes.\n"
         ""; > = 0;
-uniform int EFX_ColorTone_FilmLook < ui_category = "LUTs"; ui_label = "Film Look"; ui_type = "combo"; ui_items = "Off\0Agfa Precisa 100\0Agfa Ultra Color 100\0Agfa Vista 200\0Fuji 160C\0Fuji 3510 Print\0Fuji 400H\0Fuji 800Z\0Fuji Astia 100F\0Fuji FP 100C\0Fuji Provia 100F\0Fuji Provia 400F\0Fuji Provia 400X\0Fuji Sensia 100\0Fuji Superia 1600\0Fuji Superia 400\0Fuji Superia 800\0Fuji Superia HG 1600\0Fuji Superia Reala 100\0Fuji Superia X-Tra 800\0Fuji Velvia 100\0Fuji Velvia 50\0Fuji X-Trans III Astia\0Fuji X-Trans III Classic Chrome\0Fuji X-Trans III Pro Neg Hi\0Fuji X-Trans III Pro Neg Std\0Fuji X-Trans III Provia\0Fuji X-Trans III Sepia\0Fuji X-Trans III Velvia\0Jodak Ektachrome 100VS\0Kodak 2383 Print\0Kodak 2393 Print\0Kodak E-100 GX Ektachrome 100\0Kodak Ektar 100\0Kodak Elite 100 Xpro\0Kodak Elite Chrome 200\0Kodak Elite Chrome 400\0Kodak Elite Color 200\0Kodak Elite Color 400\0Kodak Kodachrome 200\0Kodak Kodachrome 25\0Kodak Kodachrome 64\0Kodak Portra 160\0Kodak Portra 400\0Kodak Portra 800\0Lomography Redscale 100\0Lomography X-Pro Slide 200\0Polaroid 669\0Polaroid 690\0Polaroid PX-680\0Polaroid PX-70\0Polaroid Polachrome\0Polaroid Time Zero Expired\0"; ui_tooltip =
+uniform int EFX_ColorTone_FilmLook < ui_category = "LUTs"; ui_label = "Film Look"; ui_type = "combo"; ui_items = "Off\0Agfa Precisa 100\0Agfa Ultra Color 100\0Agfa Vista 200\0Fuji 160C\0Fuji 3510 Print\0Fuji 400H\0Fuji 800Z\0Fuji Astia 100F\0Fuji FP 100C\0Fuji Provia 100F\0Fuji Provia 400F\0Fuji Provia 400X\0Fuji Sensia 100\0Fuji Superia 1600\0Fuji Superia 400\0Fuji Superia 800\0Fuji Superia HG 1600\0Fuji Superia Reala 100\0Fuji Superia X-Tra 800\0Fuji Velvia 100\0Fuji Velvia 50\0Fuji X-Trans III Astia\0Fuji X-Trans III Classic Chrome\0Fuji X-Trans III Pro Neg Hi\0Fuji X-Trans III Pro Neg Std\0Fuji X-Trans III Provia\0Fuji X-Trans III Sepia\0Fuji X-Trans III Velvia\0Kodak Ektachrome 100VS\0Kodak 2383 Print\0Kodak 2393 Print\0Kodak E-100 GX Ektachrome 100\0Kodak Ektar 100\0Kodak Elite 100 Xpro\0Kodak Elite Chrome 200\0Kodak Elite Chrome 400\0Kodak Elite Color 200\0Kodak Elite Color 400\0Kodak Kodachrome 200\0Kodak Kodachrome 25\0Kodak Kodachrome 64\0Kodak Portra 160\0Kodak Portra 400\0Kodak Portra 800\0Lomography Redscale 100\0Lomography X-Pro Slide 200\0Polaroid 669\0Polaroid 690\0Polaroid PX-680\0Polaroid PX-70\0Polaroid Polachrome\0Polaroid Time Zero Expired\0"; ui_tooltip =
         "Creative film grades: 52 film-stock emulation looks baked\n"
         "from .cube 3D LUTs into one packed panel atlas and sampled\n"
         "trilinearly in the display-referred domain, selected by\n"
@@ -150,14 +150,6 @@ uniform float EFX_ColorTone_FilmLookStrength < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "bypasses the look. Active in LUT-Only and Custom Pipeline,\n"
         "independently of Enable Color Grading.\n"
         ""; > = 0.75;
-
-// ---------------------------------------------------------------------------
-// Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->
-// Debanding & Dithering -> Debug. Each group resolves through the centralized
-// EchelonFX kernel contract with its own Override toggle first; disabling an
-// override inherits the framework globals, enabling it uses the local values
-// (stored local values are never destroyed by switching). This effect carries
-// NO Chromatic Aberration group: it is not a chromatic-aberration-capable
 
 // ---------------------------------------------------------------------------
 // "Tone Mapping" group - the tone mapping stage. Applied first in the
@@ -221,9 +213,9 @@ uniform float EFX_ColorTone_MiddleGray < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "0.5 is neutral.\n"
         ""; > = 0.5;
 uniform float EFX_ColorTone_HighlightRollOff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Highlight Roll-Off"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Extra shoulder compression above mid-white: softens the\n"
-        "final stops toward white for all operators. 0 keeps the\n"
-        "operator curve untouched.\n"
+        "Extra shoulder compression above mid-white: scales the\n"
+        "operator output down by up to 25%% at display white for all\n"
+        "operators. 0 keeps the operator curve untouched.\n"
         ""; > = 0.0;
 uniform float EFX_ColorTone_BlackLevel < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Black Level"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
         "Input floor remap ahead of every operator: values at or\n"
@@ -620,7 +612,7 @@ uniform float EFX_ColorTone_HueMagentaExposure < __UNIFORM_SLIDER_FLOAT1 ui_cate
 // override inherits the framework globals, enabling it uses the local values
 // (stored local values are never destroyed by switching). This effect carries
 // NO Chromatic Aberration group: it is not a chromatic-aberration-capable
-
+// effect.
 // ---------------------------------------------------------------------------
 
 
@@ -1043,13 +1035,17 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
         float black = saturate(EFX_ColorTone_BlackLevel);
         if (black > 0.0) x = max((x - black) / max(1.0 - black, 1.0e-4), 0.0);
         // Shared staging for every operator: the middle-gray key, then the
-        // white-point scale for the operators that map 1.0 to display white
-        // natively (Reinhard, ACES, AgX, Piecewise Filmic and PBR Neutral).
-        // Both are exact identities at their defaults (0.5 and 4.0).
+        // white-point re-key for the operators that map 1.0 to display white
+        // natively (Reinhard, ACES, AgX, Piecewise Filmic and PBR Neutral). The
+        // input is scaled by 4.0 / White Point so a higher White Point keeps
+        // more of the range linear and a lower one engages the shoulder
+        // earlier - the same direction as the operators that normalize at the
+        // anchor. Both scales are exact identities at their defaults
+        // (0.5 and 4.0).
         x *= 0.5 / max(EFX_ColorTone_MiddleGray, 0.05);
         float wp = max(EFX_ColorTone_WhitePoint, 0.5);
         if (op == 2 || op == 4 || op == 6 || op == 7 || op == 8)
-            x *= wp / 4.0;
+            x *= 4.0 / wp;
         float3 y;
         if (op == 2)
             y = x / (1.0 + x);
@@ -1208,8 +1204,8 @@ float3 EFX_ColorTone_RgbToHsv(float3 c)
         if (maxc == c.r)
         {
             // The red-sector offset spans [-1, 1]. Wrap negative values
-            // into [5, 6] before normalization; frac(-1) incorrectly maps
-            // magenta to red and folds the red-to-magenta hue interval.
+            // into [5, 6] before normalization so the red-to-magenta hue
+            // interval stays contiguous (red sits at both sector ends).
             h6 = (c.g - c.b) / chroma;
             if (h6 < 0.0) h6 += 6.0;
         }
@@ -1282,17 +1278,17 @@ float3 EFX_ColorTone_Grade(float3 inputColor)
     // The S-curve is evaluated on the [0,1] domain and the excess energy
     // passes through linearly: extended-range input (the upstream HDR
     // implementations produce real headroom above 1, and Extended Reinhard
-    // crosses white) is bounded by identity above the pivot instead of the
-    // unbounded quadratic extrapolation c*c (which amplified an 8x highlight
-    // to 64x at Contrast 2). Bit-identical for every in-domain value
-    // (c - saturate(c) = 0).
+    // crosses white) is bounded by identity above the pivot instead of an
+    // unbounded quadratic extrapolation c*c. Bit-identical for every
+    // in-domain value (c - saturate(c) = 0).
     float s = EFX_ColorTone_Contrast;
     float3 cs = saturate(c);
     float3 sc = cs * cs * (3.0 - 2.0 * cs) + (c - cs);
     float3 flattened = 0.5 + (c - 0.5) * 0.5;
     c = (s > 1.0) ? lerp(c, sc, saturate(s - 1.0)) : lerp(c, flattened, saturate(1.0 - s));
-    // Gamma.
-    c = pow(max(c, 0.0), 1.0 / max(EFX_ColorTone_Gamma, 0.05));
+    // Gamma. 1.0 is an exact identity and skips the pow.
+    if (EFX_ColorTone_Gamma != 1.0)
+        c = pow(max(c, 0.0), 1.0 / max(EFX_ColorTone_Gamma, 0.05));
     // Temperature and tint: linear channel-gain axes (documented approximation).
     c *= float3(1.0 + 0.10 * EFX_ColorTone_Temperature, 1.0, 1.0 - 0.10 * EFX_ColorTone_Temperature);
     c *= float3(1.0 - 0.04 * EFX_ColorTone_Tint, 1.0 + 0.08 * EFX_ColorTone_Tint, 1.0 - 0.04 * EFX_ColorTone_Tint);
@@ -1424,11 +1420,12 @@ float3 EFX_ColorTone_GamutCompress(float3 inputColor)
     float3 chroma = inputColor - yGamut.xxx;
     float hiC = max(inputColor.r, max(inputColor.g, inputColor.b));
     float loC = min(inputColor.r, min(inputColor.g, inputColor.b));
+    if (EFX_ColorTone_GamutCompression <= 0.0)
+        return inputColor;
     float hiScale = (hiC > 1.0) ? (1.0 - yGamut) / max(hiC - yGamut, EFX_EPSILON) : 1.0;
     float loScale = (loC < 0.0) ? (0.0 - yGamut) / min(loC - yGamut, -EFX_EPSILON) : 1.0;
     float gamutScale = saturate(min(hiScale, loScale));
-    return (EFX_ColorTone_GamutCompression <= 0.0) ? inputColor
-         : lerp(inputColor, yGamut.xxx + chroma * gamutScale, saturate(EFX_ColorTone_GamutCompression));
+    return lerp(inputColor, yGamut.xxx + chroma * gamutScale, saturate(EFX_ColorTone_GamutCompression));
 }
 
 // ---------------------------------------------------------------------------
