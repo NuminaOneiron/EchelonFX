@@ -42,19 +42,20 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_DOF_FarLayerTex": (4, 5),
     },
     "EchelonFX_AdaptiveLens": {
-        "EFX_AL_AlInTex": (4, 39),
-        "EFX_AL_AlOutTex": (5, 28),
-        "EFX_AL_FlareTex1": (0, 39),
-        "EFX_AL_FlareTex2": (3, 31),
-        "EFX_AL_AnamTexA": (1, 39),
-        "EFX_AL_AnamTexB": (2, 29),
-        "EFX_AL_ShaftCoarseTex": (32, 33),
-        "EFX_AL_ShaftPivotTex": (33, 39),
-        "EFX_AL_ShaftPivotHistTex": (33, 34),
-        "EFX_AL_ShaftCurrentTex": (35, 39),
-        "EFX_AL_VignetteHistoryMetaTex": (36, 37),
-        "EFX_AL_MotionPreviousTex": (36, 38),
-        "EFX_AL_MotionMetricTex": (36, 39),
+        "EFX_AL_AlInTex": (5, 40),
+        "EFX_AL_AlOutTex": (6, 29),
+        "EFX_AL_FlareTex1": (0, 40),
+        "EFX_AL_FlareTex2": (4, 32),
+        "EFX_AL_AnamTexA": (2, 40),
+        "EFX_AL_AnamorphicTableTex": (1, 2),
+        "EFX_AL_AnamTexB": (3, 30),
+        "EFX_AL_ShaftCoarseTex": (33, 34),
+        "EFX_AL_ShaftPivotTex": (34, 40),
+        "EFX_AL_ShaftPivotHistTex": (34, 35),
+        "EFX_AL_ShaftCurrentTex": (36, 40),
+        "EFX_AL_VignetteHistoryMetaTex": (37, 38),
+        "EFX_AL_MotionPreviousTex": (37, 39),
+        "EFX_AL_MotionMetricTex": (37, 40),
     },
     "EchelonFX_VolumetricFog": {
         "EFX_Fog_HalfDepthGuide": (0, 2),
@@ -106,7 +107,7 @@ EFFECTS: dict[str, dict[str, Any]] = {
         "file": "Cinematic/EchelonFX_AdaptiveLens.fx",
         "technique": "EchelonFX_AdaptiveLens",
         "passes": [
-            "AnamorphicSource", "AnamorphicStreak", "AnamorphicSoftness",
+            "AnamorphicSource", "AnamorphicKernelTable", "AnamorphicStreak", "AnamorphicSoftness",
             "ChapmanSource", "AmbientDirtBrightPass",
             "AmbientDirtH1", "AmbientDirtV1", "AmbientDirtH2", "AmbientDirtV2",
             "AmbientDirtH3", "AmbientDirtV3", "AmbientDirtH4", "AmbientDirtV4",
@@ -2492,10 +2493,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_AL_AnamorphicRatio" in span_body,
         "Anamorphic Ratio must map its full signed range to bounded geometric stretch",
     )
+    streak_pass_start = lens.find("void EFX_AL_AnamStreakPS(")
+    streak_pass_body = braced_body(lens, streak_pass_start) if streak_pass_start >= 0 else ""
     check(
         "pow(max(u, 0.0), 1.4)" in lens and "tapT[k - 1] = t" in lens
-        and "tapT[j - 1]" in lens,
-        "Anamorphic tap spacing must be cached and denser toward the tail than quadratic spacing",
+        and "float4(tapT[slot], w[slot])" in lens
+        and "tex2Dlod(EFX_AL_AnamorphicTableSampler" in lens
+        and "const float3 ring = anamCAActive" in lens
+        and "tapT[j - 1]" not in streak_pass_body
+        and "float kAvg[20];" not in streak_pass_body,
+        "Anamorphic tap spacing and weights must be baked per frame into the 20-texel table (spacing denser toward the tail than quadratic) and fetched per tap",
     )
     check(
         "EFX_AL_AnamorphicRectangularity" in source_body

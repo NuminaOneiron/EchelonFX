@@ -61,6 +61,16 @@ texture EFX_AL_FlareTex2 < pooled = true; > { Width = BUFFER_WIDTH / 2; Height =
 texture EFX_AL_AnamTexA < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 texture EFX_AL_AnamTexB < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 
+// The anamorphic kernel table: twenty texels, one per tap pair. R stores the
+// tap's u^1.4 spacing and GBA its per-channel diffraction weight (kernel x
+// envelope x spectral-ring product, squared and DC-normalized over the grid).
+// Every entry is uniform-drawn, so the AnamorphicKernelTable pass computes the
+// whole table once per frame instead of every half-resolution streak pixel
+// recomputing the same ~180 transcendental operations. RGBA32F storage keeps
+// each entry bit-identical to the inline form; the point sampler reads exact
+// texels.
+texture EFX_AL_AnamorphicTableTex < pooled = true; > { Width = 20; Height = 1; Format = RGBA32F; };
+
 // The light-shaft tracker uses pooled 16x16 coarse-luminance and 1x1
 // current-pivot scratch targets. Its separate 1x1 pivot-history texture is
 // explicitly unpooled because it carries the smoothed previous-frame pivot.
@@ -101,6 +111,7 @@ sampler EFX_AL_Flare2Sampler
 };
 sampler EFX_AL_AnamASampler  { Texture = EFX_AL_AnamTexA; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_AnamBSampler  { Texture = EFX_AL_AnamTexB; AddressU = Clamp; AddressV = Clamp; };
+sampler EFX_AL_AnamorphicTableSampler { Texture = EFX_AL_AnamorphicTableTex; AddressU = Clamp; AddressV = Clamp; MinFilter = POINT; MagFilter = POINT; };
 sampler EFX_AL_ShaftCoarseSampler    { Texture = EFX_AL_ShaftCoarseTex;    AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_ShaftPivotSampler     { Texture = EFX_AL_ShaftPivotTex;     AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_ShaftPivotHistSampler { Texture = EFX_AL_ShaftPivotHistTex; AddressU = Clamp; AddressV = Clamp; };
@@ -447,8 +458,9 @@ uniform float EFX_AL_SpriteCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "and Chapman flare field only (not the shafts or the\n"
         "anamorphic streak). Requires Override Chromatic\n"
         "Aberration with an active mode and a visible Ghost or\n"
-        "Chapman field. 0 (the default) = no displaced-source\n"
-        "fetch."; > = 0.0;
+        "Chapman field; while the anamorphic halo is composited\n"
+        "into the same flare field, the fringe touches it too.\n"
+        "0 (the default) = no displaced-source fetch."; > = 0.0;
 
 uniform float EFX_AL_StarburstPulsation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Pulsation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Amplitude of the starburst brightness pulsation: the slow\n"
@@ -2323,6 +2335,112 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 // shapes the perpendicular cross-section. The retained raw field supplies
 // the sharp core after the shared Ghost/Chapman blur. Alpha stores the
 // pre-gain diagnostic magnitude.
+// The anamorphic kernel table pass. Every entry depends only on uniforms
+// (Sharpness, Kernel Softness, Tail Falloff, Length and the local CA mode,
+// strength and visibility), so twenty pixel invocations - one per tap pair -
+// resolve the complete table in a single tiny draw. Each invocation recomputes
+// the full grid so the DC normalization sees the exact sum the inline form
+// produced (the math is uniform-drawn and deterministic: every invocation
+// agrees bit-for-bit) and writes only its own texel: (tap spacing, weight.rgb).
+float4 EFX_AL_AnamorphicTablePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD) : SV_Target
+{
+    const int slot = clamp((int)vpos.x, 0, 19);
+
+    const float sharpness = saturate(EFX_AL_AnamorphicSharpness);
+    const float kernelSoftness = saturate(EFX_AL_AnamorphicKernelSoftness);
+    const float tailFalloff = saturate(EFX_AL_AnamorphicTailFalloff);
+
+    // Spectral ringing and per-channel phase shift form the local anamorphic
+    // CA enhancement. Both follow Anamorphic CA Visibility and are disabled
+    // when the local CA override is off, preserving Framework inheritance.
+    // The active gate replicates the streak pass's displaced-fetch predicate
+    // exactly (mode, strength and visibility under the override), so the ring
+    // term engages on precisely the same configuration it always did.
+    const float spectralAmount = EFX_AL_OverrideCA ? saturate(EFX_AL_AnamorphicCAVisibility) : 0.0;
+    const float ringing = spectralAmount; // the chromatic ringing component
+    const float spectral = spectralAmount; // the per-channel phase offset
+    const int anamCAMode = EFX_AL_OverrideCA ? EFX_AL_CA : 0;
+    const float anamCAStrength = EFX_AL_OverrideCA ? EFX_AL_CAStrength : 0.0;
+    const float anamCAVis = EFX_AL_OverrideCA ? saturate(EFX_AL_AnamorphicCAVisibility) : 0.0;
+    const float anamCAEff = saturate(anamCAStrength) * anamCAVis;
+    const bool anamCAActive = (anamCAMode > 0 && anamCAEff > 0.0);
+
+    // The sinc-argument frequency, GRID-MATCHED: the reference evaluates
+    // the kernel analytically at every mask pixel (its 2000.0 constant); a
+    // forward pass samples it at twenty tap pairs, so the frequency maps to
+    // the grid (exp2(3.5 + 2*Sharpness), ~11..45) and the 3-sub-sample
+    // jitter average reproduces the reference's 32-tap Sobol smoothing.
+    const float kernelFreq = exp2(3.5 + 2.0 * sharpness);
+    // The soft-knee (the reference t0: r / (1 + r / saturate(1 - pow(width, 0.05)*0.999))).
+    const float softKnee = max(1.0 - pow(kernelSoftness, 0.05) * 0.999, 1e-4);
+    const float envScale = min(exp2(10.0 - 10.0 * clamp(EFX_AL_AnamorphicLength, 0.0, 4.0)), 40.0);
+    const float tailExponent = lerp(1.35, 0.75, tailFalloff);
+    // The chromatic ringing frequency (the reference: exp2(Ringing*9) - 1).
+    const float ringFreq = exp2(ringing * 9.0) - 1.0;
+
+    // Average three fixed Sobol offsets per tap. Keeping these offsets
+    // invariant across frames makes the diffraction profile deterministic for
+    // a stationary source. Use a small-argument sinc approximation near zero
+    // to avoid cancellation; evaluate sin(v)/v elsewhere.
+    float kAvg[20];
+    float tapT[20];
+    [unroll]
+    for (int k = 1; k <= 20; ++k)
+    {
+        const float u = float(k) / 20.0;
+        const float t = pow(max(u, 0.0), 1.4);
+        tapT[k - 1] = t;
+        const float t0 = t / (1.0 + t / softKnee);
+        float ksum = 0.0;
+        [unroll]
+        for (int s = 0; s < 3; ++s)
+        {
+            // Fixed Sobol multipliers provide deterministic sub-sample
+            // integration for each tap and keep stationary-source output stable.
+            const float jy = 0.1 + 0.5 * float(s);
+            const float v = jy * kernelFreq * t0;
+            // The small-argument branch avoids cancellation in sin(v)/v; the
+            // direct form is accurate once the argument is outside this range.
+            const float av = abs(v);
+            const float sincVal = (av < 1e-3)
+                ? (1.0 - v * v * 0.1666667)
+                : sin(v) / v;
+            ksum += sincVal;
+        }
+        kAvg[k - 1] = ksum * 0.3333333;
+    }
+
+    // Per-channel weights: kernel x envelope x spectral ringing, squared
+    // (the reference's mask *= mask rectification - the signed Airy
+    // oscillation becomes the all-positive diffraction profile), then
+    // DC-normalized over the tap grid (the weights sum to the gain) and
+    // lifted by the fixed internal-reflection gain (6.5) that puts the
+    // streak core at source brightness through the verbatim 0.25 flare
+    // composite.
+    float3 w[20];
+    float3 wSum = 0.0.xxx;
+    [unroll]
+    for (int i = 1; i <= 20; ++i)
+    {
+        const float t = tapT[i - 1];
+        const float env = EFX_AL_UpperSinc(pow(max(t, 0.0), tailExponent) * envScale);
+        const float3 ring = anamCAActive
+            ? (0.75 + 0.25 * cos(t * ringFreq
+            * (1.0 + float3(0.0, spectral, 2.0 * spectral)) * 0.05))
+            : 1.0.xxx;
+        float3 kc = kAvg[i - 1] * env * ring;
+        kc *= kc;
+        w[i - 1] = max(kc, 0.0);
+        wSum += w[i - 1];
+    }
+    const float3 wScale = 6.5.xxx * rcp(max(wSum, 1e-6.xxx));
+    [unroll]
+    for (int n = 0; n < 20; ++n)
+        w[n] *= wScale;
+
+    return float4(tapT[slot], w[slot]);
+}
+
 void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 streakOut : SV_Target)
 {
     streakOut = 0;
@@ -2342,31 +2460,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 
     const int blades = clamp(EFX_AL_AnamorphicStreaks, 1, 16);
     const float rotation = saturate(EFX_AL_AnamorphicRotation);
-    const float sharpness = saturate(EFX_AL_AnamorphicSharpness);
-    const float kernelSoftness = saturate(EFX_AL_AnamorphicKernelSoftness);
-    const float tailFalloff = saturate(EFX_AL_AnamorphicTailFalloff);
-
-    // Spectral ringing and per-channel phase shift form the local anamorphic
-    // CA enhancement. Both follow Anamorphic CA Visibility and are disabled
-    // when the local CA override is off, preserving Framework inheritance.
-    const float spectralAmount = EFX_AL_OverrideCA ? saturate(EFX_AL_AnamorphicCAVisibility) : 0.0;
-    const float ringing = spectralAmount; // the chromatic ringing component
-    const float spectral = spectralAmount; // the per-channel phase offset
-
-    // The sinc-argument frequency, GRID-MATCHED: the reference evaluates
-    // the kernel analytically at every mask pixel (its 2000.0 constant); a
-    // forward pass samples it at twenty tap pairs, so the frequency maps to
-    // the grid (exp2(3.5 + 2*Sharpness), ~11..45) and the 3-sub-sample
-    // jitter average reproduces the reference's 32-tap Sobol smoothing.
-    const float kernelFreq = exp2(3.5 + 2.0 * sharpness);
-    // The soft-knee (the reference t0: r / (1 + r / saturate(1 - pow(width, 0.05)*0.999))).
-    const float softKnee = max(1.0 - pow(kernelSoftness, 0.05) * 0.999, 1e-4);
-    const float envScale = min(exp2(10.0 - 10.0 * clamp(EFX_AL_AnamorphicLength, 0.0, 4.0)), 40.0);
-    const float tailExponent = lerp(1.35, 0.75, tailFalloff);
     const float spanPx = EFX_AL_AnamorphicSpanPixels();
-    // The chromatic ringing frequency (the reference: exp2(Ringing*9) - 1).
-    const float ringFreq = exp2(ringing * 9.0) - 1.0;
-
     // Resolve the centralized CA settings before the tap loops. Chromatic
     // offsets are baked into streak samples, confining this enhancement to
     // the streak contribution instead of applying another full-frame pass.
@@ -2404,88 +2498,11 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // pair (x20 pairs x blades).
     const bool anamCADisplaced = anamCAActive && anamCAOffsetUV > 0.0;
 
-    // Average three fixed Sobol offsets per tap. Keeping these offsets
-    // invariant across frames makes the diffraction profile deterministic for
-    // a stationary source. Use a small-argument sinc approximation near zero
-    // to avoid cancellation; evaluate sin(v)/v elsewhere.
-    float kAvg[20];
-    float tapT[20];
-    // D3D9 keeps local-array accesses statically indexed; SM4+ uses relative
-    // indexing inside a bounded loop to avoid expanding 20 copies of the body.
-#if EFX_API_D3D9
-    [unroll]
-#else
-    [loop]
-#endif
-    for (int k = 1; k <= 20; ++k)
-    {
-        const float u = float(k) / 20.0;
-        const float t = pow(max(u, 0.0), 1.4);
-        tapT[k - 1] = t;
-        const float t0 = t / (1.0 + t / softKnee);
-        float ksum = 0.0;
-        [unroll]
-        for (int s = 0; s < 3; ++s)
-        {
-            // Fixed Sobol multipliers provide deterministic sub-sample
-            // integration for each tap and keep stationary-source output stable.
-            const float jy = 0.1 + 0.5 * float(s);
-            const float v = jy * kernelFreq * t0;
-            // The small-argument branch avoids cancellation in sin(v)/v; the
-            // direct form is accurate once the argument is outside this range.
-            const float av = abs(v);
-            const float sincVal = (av < 1e-3)
-                ? (1.0 - v * v * 0.1666667)
-                : sin(v) / v;
-            ksum += sincVal;
-        }
-        kAvg[k - 1] = ksum * 0.3333333;
-    }
-
-    // Per-channel weights: kernel x envelope x spectral ringing, squared
-    // (the reference's mask *= mask rectification - the signed Airy
-    // oscillation becomes the all-positive diffraction profile), then
-    // DC-normalized over the tap grid (the weights sum to the gain) and lifted by the fixed
-    // internal-reflection gain (6.5) that puts the streak core at source
-    // brightness through the verbatim 0.25 flare composite. The chromatic
-    // ringing component follows the SAME anamCAActive gate the DISPLACEMENT
-    // component applies (the resolution block hoisted above the loop): the
-    // whole anamorphic CA enhancement - displaced fetches and kernel ringing
-    // alike - obeys the Anamorphic CA Visibility tooltip's documented rule
-    // ("Only active when Override Chromatic Aberration is enabled", through
-    // the resolved anamCAMode/anamCAEff pair the displacement gate already
-    // uses). With the gate closed the ring term collapses to its neutral 1.0
-    // per channel - exactly the weights the visibility-0 default produces
-    // (ringFreq = 0 there, cos(0) = 1), so the collapsed form is bit-identical
-    // to the shipped achromatic path.
-    float3 w[20];
-    float3 wSum = 0.0.xxx;
-#if EFX_API_D3D9
-    [unroll]
-#else
-    [loop]
-#endif
-    for (int i = 1; i <= 20; ++i)
-    {
-        const float t = tapT[i - 1];
-        const float env = EFX_AL_UpperSinc(pow(max(t, 0.0), tailExponent) * envScale);
-        const float3 ring = anamCAActive
-            ? (0.75 + 0.25 * cos(t * ringFreq
-            * (1.0 + float3(0.0, spectral, 2.0 * spectral)) * 0.05))
-            : 1.0.xxx;
-        float3 kc = kAvg[i - 1] * env * ring;
-        kc *= kc;
-        w[i - 1] = max(kc, 0.0);
-        wSum += w[i - 1];
-    }
-    const float3 wScale = 6.5.xxx * rcp(max(wSum, 1e-6.xxx));
-#if EFX_API_D3D9
-    [unroll]
-#else
-    [loop]
-#endif
-    for (int n = 0; n < 20; ++n)
-        w[n] *= wScale;
+    // The tap spacing and per-channel weights come from the
+    // AnamorphicKernelTable pass: the entries are uniform-drawn, so the
+    // table is computed once per frame and each tap fetches its texel
+    // (bit-identical to the former inline computation; see the table
+    // pass for the derivation).
 
     // The blade fetches: bilateral tap pairs along each blade direction.
     // Blades space over [0, PI), not [0, TAU): every blade is ALREADY a
@@ -2496,12 +2513,9 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // energy against the odd counts. PI spacing makes N blades = N distinct
     // lines (2 is genuinely a cross, as the tooltip documents); blades = 1
     // is bit-identical (a single blade at the same angle).
-    // The outer blade loop is [loop] (dynamic, uniform-bound) so the full
-    // 1-16 blade range renders correctly. The D3D9 path keeps the two inner
-    // ten-tap loops unrolled because its local-array indexing path expects
-    // constant indices. SM4+ uses [loop] and dynamically indexes the
-    // precomputed w[20] array, keeping only one copy of each sample body.
-    // Every fetch uses explicit LOD-0 sampling (tex2Dlod): these flare-chain
+    // Every loop is [loop] and every fetch uses explicit LOD-0 sampling
+    // (tex2Dlod): the tap data comes from texture fetches, not local arrays,
+    // so dynamic indexing is legal on every target including D3D9, and these flare-chain
     // render targets are single-mip resources, so this preserves the same
     // sample locations while avoiding implicit derivatives in a fastopt loop.
     float3 streak = 0.0.xxx;
@@ -2515,16 +2529,13 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         // per-blade — the streak-axis CA is uniform along the streak).
         const float2 caOff = bdir * anamCAOffsetUV;
         // Keep the two ten-tap ranges separate so their sampling order
-        // remains explicit. Modern targets roll each range; D3D9 retains
-        // the fixed unrolled form and its compile-time array indices.
-#if EFX_API_D3D9
-        [unroll]
-#else
+        // remains explicit.
         [loop]
-#endif
         for (int j = 1; j <= 10; ++j)
         {
-            const float t = tapT[j - 1];
+            const float4 anamTap = tex2Dlod(EFX_AL_AnamorphicTableSampler,
+                float4((float(j) - 0.5) / 20.0, 0.5, 0.0, 0.0));
+            const float t = anamTap.x;
             const float2 off = bdir * (t * spanPx) * ReShade::PixelSize;
             // These center samples serve both branches. The plain path
             // adds both RGB samples; the displaced path reuses their green
@@ -2558,17 +2569,15 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             {
                 pair = centerPlus + centerMinus;
             }
-            streak += pair * (w[j - 1] * (0.5 / float(blades)));
+            streak += pair * (anamTap.yzw * (0.5 / float(blades)));
         }
-#if EFX_API_D3D9
-        [unroll]
-#else
         [loop]
-#endif
         for (int j2 = 0; j2 < 10; ++j2)
         {
             const int j = 11 + j2;
-            const float t = tapT[j - 1];
+            const float4 anamTap = tex2Dlod(EFX_AL_AnamorphicTableSampler,
+                float4((float(j) - 0.5) / 20.0, 0.5, 0.0, 0.0));
+            const float t = anamTap.x;
             const float2 off = bdir * (t * spanPx) * ReShade::PixelSize;
             // Center-pair hoist (see the first half above).
             const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
@@ -2593,7 +2602,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             {
                 pair = centerPlus + centerMinus;
             }
-            streak += pair * (w[j - 1] * (0.5 / float(blades)));
+            streak += pair * (anamTap.yzw * (0.5 / float(blades)));
         }
     }
 
@@ -4475,6 +4484,7 @@ technique EchelonFX_AdaptiveLens <
     // then builds a rotated, rectangular halo. AnamTexA remains available to
     // the final composite for the independent sharp core.
     pass AnamorphicSource   { VertexShader = PostProcessVS; PixelShader = EFX_AL_AnamSourcePS; RenderTarget = EFX_AL_FlareTex1; }
+    pass AnamorphicKernelTable { VertexShader = PostProcessVS; PixelShader = EFX_AL_AnamorphicTablePS; RenderTarget = EFX_AL_AnamorphicTableTex; }
     pass AnamorphicStreak   { VertexShader = PostProcessVS; PixelShader = EFX_AL_AnamStreakPS; RenderTarget = EFX_AL_AnamTexA; }
     pass AnamorphicSoftness { VertexShader = PostProcessVS; PixelShader = EFX_AL_AnamSoftPS;   RenderTarget = EFX_AL_AnamTexB; }
     pass ChapmanSource      { VertexShader = PostProcessVS; PixelShader = EFX_AL_ChapmanSourcePS; RenderTarget = EFX_AL_FlareTex2; }

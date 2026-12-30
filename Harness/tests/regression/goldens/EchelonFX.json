@@ -10955,6 +10955,7 @@
     "EFX_AL_AlOutTex",
     "EFX_AL_AnamTexA",
     "EFX_AL_AnamTexB",
+    "EFX_AL_AnamorphicTableTex",
     "EFX_AL_FlareTex1",
     "EFX_AL_FlareTex2",
     "EFX_AL_MotionMetricTex",
@@ -11120,9 +11121,9 @@
     "EchelonFX_VL_USRR_HistoryNormal"
   ],
   "metrics": {
-    "totalPasses": 154,
-    "totalSamplesPerPixel": 1281,
-    "estimatedAluWeight": 21667,
-    "maxTechniqueSamplesPerPixel": 342
+    "totalPasses": 155,
+    "totalSamplesPerPixel": 1283,
+    "estimatedAluWeight": 21677,
+    "maxTechniqueSamplesPerPixel": 344
   }
 }

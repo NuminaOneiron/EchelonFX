@@ -767,7 +767,18 @@ def audit_adaptive_lens_pass_architecture(root: Path, errors: list[str]) -> None
     )
     if dirt_start is None:
         errors.append(f"{rel}: ambient dirt must retain the bright-pass and twelve ordered H/V ping-pong iterations")
-    if len(pass_names) != 40 or pass_names[-1:] != ["AdaptiveLens"]:
+    # The anamorphic kernel table pass bakes the uniform streak tap/weight grid
+    # once per frame; it must sit between the source pass and the streak pass
+    # that point-samples the table.
+    expected_anam = ["AnamorphicSource", "AnamorphicKernelTable", "AnamorphicStreak"]
+    anam_start = next(
+        (index for index in range(len(pass_names) - len(expected_anam) + 1)
+         if pass_names[index:index + len(expected_anam)] == expected_anam),
+        None,
+    )
+    if anam_start is None:
+        errors.append(f"{rel}: the anamorphic kernel-table bake must sit between AnamorphicSource and AnamorphicStreak")
+    if len(pass_names) != 41 or pass_names[-1:] != ["AdaptiveLens"]:
         errors.append(f"{rel}: unexpected Adaptive Lens technique pass topology ({len(pass_names)} passes)")
 
     def pass_body(name: str) -> str:
