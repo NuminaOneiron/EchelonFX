@@ -54,10 +54,10 @@ uniform bool EFX_HDR_ResetExposure < source = "key"; keycode = 0x79; mode = "pre
 // (Strength + Intensity) first, then the reconstruction contract
 // (Dynamic Range, Local Adaptation, Exact sRGB Transfer, Highlight Recovery, Shadow Recovery,
 // Detail Preservation), then the Adaptive Normalization auxiliary
-// (Midtone Correction) and finally the pre-conditioning pair (Defog +
-// Fog Color, behind an inert radio section header). The radio header is
-// an inert label - it has
-// no effect on the image and exist only to visually delimit the sections.
+// (Midtone Correction, which has no radio header) and finally the
+// pre-conditioning pair (Defog + Fog Color, behind a radio section header).
+// The radio headers are inert labels - they have no effect on the image
+// and exist only to visually delimit the sections.
 // ---------------------------------------------------------------------------
 uniform int EFX_HDR_Implementation < ui_category = "HDR"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Highlight Expansion\0Adaptive Normalization\0Guided Range Recovery\0"; ui_tooltip =
         "Selects the HDR reconstruction method:\n"
@@ -171,7 +171,8 @@ uniform float EFX_HDR_ShadowCeiling < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR
         "The luminance ceiling where Shadow Recovery stops lifting:\n"
         "every shadow-weighted mask (Guided Range Recovery's\n"
         "virtual-exposure lift, Highlight Expansion's pre-expansion\n"
-        "lift and the implementation diagnostic's low band) fades\n"
+        "lift, Adaptive Normalization's black-point respect mix\n"
+        "and the implementation diagnostic's low band) fades\n"
         "out above this luma.\n"
         ""; > = 0.30;
 uniform int EFX_HDR_DetailMidtoneHeader < ui_type = "radio"; ui_category = "HDR"; ui_label = " "; ui_text = "\nHDR : Detail & Midtone Refinement"; ui_tooltip =

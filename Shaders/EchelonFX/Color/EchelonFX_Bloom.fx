@@ -149,9 +149,10 @@ uniform float EFX_Bloom_CurveSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blo
         ""; > = 0.45;
 uniform float EFX_Bloom_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Rejects color-dissimilar taps to stop glow bleeding across\n"
-        "edges and suppresses isolated bright firefly samples in\n"
-        "every gather; the Dual-Filter upsample is an unweighted\n"
-        "reconstruction. 0 disables both forms of rejection.\n"
+        "edges, and suppresses isolated bright firefly samples in\n"
+        "the separable and downsample taps; the third-scale ring\n"
+        "gather and the Dual-Filter upsample apply no firefly\n"
+        "weighting. 0 disables both forms of rejection.\n"
         ""; > = 0.3;
 uniform int EFX_Bloom_HighlightExtractionHeader < ui_type = "radio"; ui_category = "Bloom"; ui_label = " "; ui_text = "\nBloom : Highlight Extraction"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -213,7 +214,8 @@ uniform float EFX_Bloom_SceneIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "contribution by the local source luminance so brighter\n"
         "areas receive proportionally more bloom and dark areas\n"
         "receive less (the 0.25 floor prevents bloom from fully\n"
-        "dying in shadows).\n"
+        "dying in shadows). 0 (the default) keeps the static\n"
+        "intensity.\n"
         ""; > = 0.0;
 uniform float EFX_Bloom_SceneSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Scene-Adaptive Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Scene-luma-driven bloom desaturation: desaturates the\n"
@@ -456,7 +458,9 @@ float EFX_Bloom_GaussianWeight(float tap, float sigma)
     return exp(-(tap * tap) / s2);
 }
 
-// Edge Protection also controls firefly suppression. Each tap is weighted by
+// Edge Protection also controls firefly suppression where it is applied
+// (the separable and downsample taps; the third-scale ring gather passes
+// the coefficient as zero). Each such tap is weighted by
 // 1 / (1 + coefficient * luminance), reducing isolated bright samples that
 // would otherwise create a concentrated bloom core. At Edge Protection 0
 // this term is neutral; at 1, a unit-luminance tap receives two-thirds of its
