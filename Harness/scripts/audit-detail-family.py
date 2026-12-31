@@ -39,7 +39,7 @@ SPECS = {
         ],
         "ids": {0: 0, 1: 1, 2: 2, 3: 5, 4: 3, 5: 4, 6: 6},
         "debug_base": 7,
-        "strength_bypass": "if (!(EFX_LC_Strength > 0.0) && debugMode != 6)",
+        "strength_bypass": "const bool bypass = !(EFX_LC_Strength > 0.0) && debugMode != 6;",
     },
     "Sharpening": {
         "file": "EchelonFX_Sharpening.fx",
@@ -66,7 +66,7 @@ SPECS = {
         ],
         "ids": {0: 1, 1: 0, 2: 2, 3: 3, 4: 4, 5: 5, 6: 7, 7: 6, 8: 8},
         "debug_base": 7,
-        "strength_bypass": "if (EFX_Sharp_Strength <= 0.0 && debugMode != 6)",
+        "strength_bypass": "const bool bypass = EFX_Sharp_Strength <= 0.0 && debugMode != 6;",
     },
     "Clarity": {
         "file": "EchelonFX_Clarity.fx",
@@ -110,7 +110,7 @@ SPECS = {
         ],
         "ids": {0: 2, 1: 3, 2: 0, 3: 1, 4: 4},
         "debug_base": 7,
-        "strength_bypass": "if (EFX_Relief_Strength <= 0.0 && debugMode != 6)",
+        "strength_bypass": "const bool bypass = EFX_Relief_Strength <= 0.0 && debugMode != 6;",
     },
 }
 
@@ -457,7 +457,9 @@ def parse_uniform_controls(source: str, label: str, ck) -> set[str]:
                f"{label}: bool control {name} has no literal true/false default")
 
     ck(visible_count > 0, f"{label}: no visible controls were parsed")
-    return categories
+    # Sorted so the per-category checks emit in a deterministic order
+    # (a plain set iterates in hash order, which varies per process).
+    return sorted(categories)
 
 def audit(root: Path) -> tuple[int, list[str]]:
     checks = 0
@@ -611,11 +613,15 @@ def audit(root: Path) -> tuple[int, list[str]]:
 
         # Strength zero is a true no-op (diagnostic readouts are the only
         # documented exception) before neighborhood work and composition.
+        # Single-exit composite: the Strength-0 gate skips the kernel body
+        # through a [branch] on the hoisted bypass flag (Clarity keeps its
+        # strengthActive form), so the analysis fetch, the response math, the
+        # grain and the composite all fold out of the neutral path.
         ck(spec["strength_bypass"] in composite,
            f"{family}: missing exact-neutral Strength-0 early-out")
-        if family == "Clarity":
-            ck("if(!strengthActive)" in compact(composite),
-               "Clarity: Strength-0 bypass must return before gather/composite work")
+        ck(("[branch]if(!bypass)" in compact(composite))
+           or (family == "Clarity" and "[branch]if(strengthActive)" in compact(composite)),
+           f"{family}: the Strength-0 gate must skip the kernel body through an explicit branch")
 
         # Blending, depth and grain remain local only when their override is on;
         # otherwise the Kernel resolves the Framework values/fallbacks.
@@ -671,7 +677,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
             f"{family}: texel 4 must also be fetched under the override for a Global sampling tier; texel 5 only for the override-off preview",
         )
         ck(
-            compact(composite).count("EFX_DebugOutputCached(") == 2
+            compact(composite).count("EFX_DebugOutputCached(") == 1
             and "EFX_DebugOutput(" not in composite,
             f"{family}: debug compositor calls must reuse the already-resolved screenshot state",
         )
@@ -700,24 +706,30 @@ def audit(root: Path) -> tuple[int, list[str]]:
         # Unscoped calls are reserved for explicit diagnostic previews, not
         # normal local-override application.
         scoped_calls = call_args(composite, "EFX_Kernel_DebandDitherScoped")
+        dd_scope_def = re.search(r"const float ddScope = ([^;]+);", composite)
+        dd_scope_expr = compact(dd_scope_def.group(1)) if dd_scope_def else ""
+        # Single-site stage: the scope argument is the resolved ddScope local,
+        # whose active branch must remain the region-and-opacity product.
         ck(
             len(scoped_calls) == 1
             and len(scoped_calls[0]) == 7
-            and compact(scoped_calls[0][6]) == "saturate(region)*saturate(opacity)",
+            and compact(scoped_calls[0][6]) == "ddScope"
+            and "saturate(region)*saturate(opacity)" in dd_scope_expr
+            and f"{prefix}OverrideDD&&" in dd_scope_expr.replace("EFX_", "EFX_"),
             f"{family}: local Debanding & Dithering must use the scoped helper",
         )
         if scoped_calls:
             ck(prefix + "OverrideDD" in composite,
                f"{family}: scoped DD call is not controlled by Override DD")
         raw_dd_calls = call_args(composite, "EFX_Kernel_DebandDither")
-        ck(len(raw_dd_calls) == 2,
+        ck(len(raw_dd_calls) == 0,
            f"{family}: unscoped DD calls should be limited to neutral-bypass and diagnostic previews")
 
         debug_preview = re.search(
-            r"else\s+if\s*\(\s*debugMode\s*>=\s*\d+\s*&&\s*debugMode\s*<=\s*\d+\s*\)",
+            r"const bool ddPreview = \(debugMode >= \d+ && debugMode <= \d+\);",
             composite,
         )
-        ck(debug_preview is not None,
+        ck(debug_preview is not None and "(ddPreview?1.0:0.0)" in compact(composite),
            f"{family}: Framework/local DD diagnostic preview branch is missing")
 
     # Shared helper contracts make the local override behavior exact:

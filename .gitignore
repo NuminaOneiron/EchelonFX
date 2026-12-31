@@ -54,3 +54,5 @@ tools/native/**/*.ilk
 *reshade-fxc.exe*
 /.efx_catalog_selftest
 /Harness/research
+# efx_catalog --check scratch (LUT tile verification)
+.efx_catalog_check/

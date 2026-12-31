@@ -4439,18 +4439,21 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // EchelonFX effect runs. Global DD diagnostics remain available on demand.
     if (debugMode < 6 || debugMode > 10)
     {
-        if (EFX_AL_OverrideDD)
-        {
-            const float ddScope = (debugMode >= 11 && debugMode <= 13)
-                ? 1.0
-                : saturate(region * lensPresence);
-            finalColor = EFX_Kernel_DebandDitherScoped(
-                finalColor, uv, pos.xy, ddState, debugMode, 11, ddScope);
-        }
-        else if (debugMode >= 11 && debugMode <= 13)
-        {
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 11);
-        }
+                // Shared Debanding & Dithering stage, single-site form (the Reconstruction
+        // family's contract, now suite-wide): one scoped call covers every override
+        // state. Override ON blends the local systems only into this effect's active
+        // contribution region (the resolved scope; the scoped kernel returns the
+        // composite before any sampler work at scope 0). The shared diagnostic views
+        // render their on-demand preview at full scope. Override OFF normal output
+        // passes through untouched (scope exactly 0) and inherits the Framework's
+        // full-screen DebandDither pass, which has already covered the frame exactly
+        // once before any EchelonFX effect runs - the global settings are never
+        // applied a second time.
+        // Explicit shared DD diagnostics are full-frame previews under both
+        // override states (ddPreview pins the scope at 1.0).
+        const bool ddPreview = (debugMode >= 11 && debugMode <= 13);
+        const float ddScope = ddPreview ? 1.0 : (EFX_AL_OverrideDD ? saturate(region * lensPresence) : 0.0);
+        finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 11, ddScope);
     }
     return EFX_DebugOutputCached(src, raw, finalColor, debugMode, diagnostic, uv, EFX_FWActive,
                                  depthState.layer, depthState.nearBound, depthState.farBound,

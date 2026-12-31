@@ -3860,8 +3860,9 @@ def validate(root: Path) -> dict[str, Any]:
                 and f"float {presence} = 0.0;" in composite_body
                 and "float region = 0.0;" in composite_body
                 and "float4 finalColor = src;" in composite_body
-                and f"if ({prefix}_OverrideDD)" in composite_body
-                and "else if (debugMode >= 9 && debugMode <= 11)" in composite_body
+                and f"const bool ddPreview = (debugMode >= 9 && debugMode <= 11);" in composite_body
+                and f"const float ddScope = {prefix}_OverrideDD ? saturate(region * {presence}) : (ddPreview ? 1.0 : 0.0);" in composite_body
+                and f"finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, ddScope);" in composite_body
                 and "EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx)" not in composite_body
             )
             # A zero-contribution bypass has no active region for local DD.
@@ -3871,8 +3872,6 @@ def validate(root: Path) -> dict[str, Any]:
                 bool(composite_body) and (bool(bypass_body) or single_exit)
                 and "EFX_Kernel_DebandDitherScoped(" in composite_body
                 and (not bypass_body or f"if (!{prefix}_OverrideDD && debugMode >= 9 && debugMode <= 11)" in bypass_body)
-                and "EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9)" in composite_body
-                and (not bypass_body or "EFX_Kernel_DebandDitherScoped(" not in bypass_body)
                 and f"saturate(region * {presence})" in composite_body
                 and re.search(
                     rf"const bool ddNeeded\\s*=\\s*\\(\\s*{prefix}_OverrideDD"
@@ -3915,7 +3914,9 @@ def validate(root: Path) -> dict[str, Any]:
                 and call.find("selectedCoarseShaftSource, selectedCoarseShaftValid") < call.find("EFX_VL_Light1Softness"),
                 f"{eid}: coarse shaft source arguments must match the evaluator declaration directly after light scale (per-light validity - one light's disocclusion sentinel must not force the full-res gather for the others)")
             check("EFX_Kernel_DebandDitherScoped(" in src
-                  and "debugMode, 10, saturate(region * lightPresence))" in src,
+                  and "const bool ddPreview = (debugMode >= 10 && debugMode <= 12);" in src
+                  and "const float ddScope = EFX_VL_OverrideDD ? saturate(region * lightPresence) : (ddPreview ? 1.0 : 0.0);" in src
+                  and "finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 10, ddScope);" in src,
                   f"{eid}: local DD must be scoped to active light contribution")
             check("debugMode, 10, 1.0)" not in src,
                   f"{eid}: inactive-light pass-through must not run a full-screen local DD override")
@@ -7031,7 +7032,9 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_CompositeScoping(blendMode, opacity, region, giPresence," in src
                   and "EFX_Kernel_FilmGrainDelta(EFX_SSGI_OverrideGrain" in src
                   and "EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta)" in src
-                  and "EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 8, saturate(region * giPresence))" in src,
+                  and "const bool ddPreview = (debugMode >= 8 && debugMode <= 10);" in src
+                  and "const float ddScope = EFX_SSGI_OverrideDD ? saturate(region * giPresence) : (ddPreview ? 1.0 : 0.0);" in src
+                  and "finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 8, ddScope);" in src,
                   f"{eid}: local blend, film grain and debanding must be scoped to the active GI contribution; global settings remain Framework-owned when overrides are off")
             rejection = src.find("if (neighborDepth < EFX_RT_SKY_Z && depthWeight >= depthRejectResolved)")
             color_fetch = src.find("EFX_SSGI_ApplyHDRSourceCurve(EFX_SampleColor(sampleUV).rgb)", rejection)
@@ -7275,9 +7278,8 @@ def validate(root: Path) -> dict[str, Any]:
             # DD diagnostic-view scope pin (regression): diagnostic modes keep a
             # full-frame scope, while normal output uses defocus presence and the
             # resolved depth region through the shared scoped helper.
-            check("float ddScope = 1.0;" in src
-                  and "if (debugMode < 11 || debugMode > 13)" in src
-                  and "ddScope = saturate(dofPresence * depthRegion);" in src
+            check("const bool ddPreview = (debugMode >= 11 && debugMode <= 13);" in src
+                  and "const float ddScope = ddPreview ? 1.0 : (EFX_DOF_OverrideDD ? saturate(dofPresence * depthRegion) : 0.0);" in src
                   and "EFX_Kernel_DebandDitherScoped(" in src,
                   f"{eid}: DD diagnostics must remain full-frame while normal local DD is restricted to the depth-gated defocus region")
             # Edge-aware lift gating + exact coarse texel pin (regression): the lift

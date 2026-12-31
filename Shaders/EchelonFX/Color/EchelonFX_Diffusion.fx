@@ -864,20 +864,19 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
 
     if (debugMode < 6 || debugMode > 8)
     {
-        if (EFX_Diffusion_OverrideDD)
-        {
-            // Local DD is blended only into the effect's active contribution
-            // region. The scoped kernel returns the composite before sampler work
-            // when the region is zero; the Framework route remains full-screen.
-            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, saturate(region * diffusionPresence));
-        }
-        else if (debugMode >= 9 && debugMode <= 11)
-        {
-            // Override OFF + shared DD diagnostic view: on-demand preview of the
-            // framework's global systems (the global application itself lives in
-            // the framework's full-screen DebandDither pass).
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
-        }
+                // Shared Debanding & Dithering stage, single-site form (the Reconstruction
+        // family's contract, now suite-wide): one scoped call covers every override
+        // state. Override ON blends the local systems only into this effect's active
+        // contribution region (the resolved scope; the scoped kernel returns the
+        // composite before any sampler work at scope 0). The shared diagnostic views
+        // render their on-demand preview at full scope. Override OFF normal output
+        // passes through untouched (scope exactly 0) and inherits the Framework's
+        // full-screen DebandDither pass, which has already covered the frame exactly
+        // once before any EchelonFX effect runs - the global settings are never
+        // applied a second time.
+        const bool ddPreview = (debugMode >= 9 && debugMode <= 11);
+        const float ddScope = EFX_Diffusion_OverrideDD ? saturate(region * diffusionPresence) : (ddPreview ? 1.0 : 0.0);
+        finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, ddScope);
         // Override OFF, normal output: inherits the framework's full-screen
         // debanding & dithering application (no per-effect re-application).
     }

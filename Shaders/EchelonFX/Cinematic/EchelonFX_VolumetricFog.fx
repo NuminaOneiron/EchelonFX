@@ -1992,20 +1992,21 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // re-applying them here would deband and dither the frame a second time.
     // The shared DD diagnostic views (10-12) stay available in both override
     // states as on-demand previews of the resolved systems.
-    if (EFX_Fog_OverrideDD)
-    {
-        // Explicit shared DD diagnostics are full-frame previews. Normal local
-        // output is confined to the visible fog contribution and depth region.
-        const float ddScope = (debugMode >= 10 && debugMode <= 12)
-            ? 1.0
-            : saturate(region * fogPresence);
-        finalColor = EFX_Kernel_DebandDitherScoped(
-            finalColor, uv, pos.xy, ddState, debugMode, 10, ddScope);
-    }
-    else if (debugMode >= 10 && debugMode <= 12)
-    {
-        finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 10);
-    }
+        // Shared Debanding & Dithering stage, single-site form (the Reconstruction
+    // family's contract, now suite-wide): one scoped call covers every override
+    // state. Override ON blends the local systems only into this effect's active
+    // contribution region (the resolved scope; the scoped kernel returns the
+    // composite before any sampler work at scope 0). The shared diagnostic views
+    // render their on-demand preview at full scope. Override OFF normal output
+    // passes through untouched (scope exactly 0) and inherits the Framework's
+    // full-screen DebandDither pass, which has already covered the frame exactly
+    // once before any EchelonFX effect runs - the global settings are never
+    // applied a second time.
+        // Explicit shared DD diagnostics are full-frame previews under both
+        // override states (ddPreview pins the scope at 1.0).
+    const bool ddPreview = (debugMode >= 10 && debugMode <= 12);
+    const float ddScope = ddPreview ? 1.0 : (EFX_Fog_OverrideDD ? saturate(region * fogPresence) : 0.0);
+    finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 10, ddScope);
     return EFX_DebugOutput(src, rawFog, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
                            depthState.cull, depthState.usable);

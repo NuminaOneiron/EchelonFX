@@ -2881,26 +2881,21 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // Dithering is enabled the stage is restricted to the areas or regions
     // where the volumetric dust is active; when disabled the framework's
     // global full-screen settings process this effect's output.
-    if (EFX_Dust_OverrideDD)
-    {
-        // Explicit shared DD diagnostics are full-frame previews. Normal local
-        // output is confined to the visible dust contribution and depth region.
-        const float ddScope = (debugMode >= 12 && debugMode <= 14)
-            ? 1.0
-            : saturate(region * dustPresence);
-        finalColor = EFX_Kernel_DebandDitherScoped(
-            finalColor, uv, pos.xy, ddState, debugMode, 12, ddScope);
-    }
-    else if (debugMode >= 12 && debugMode <= 14)
-    {
-        // Override OFF + shared Debanding & Dithering diagnostic view: render
-        // the on-demand preview of the resolved (global) systems. The global
-        // application itself lives in the framework's full-screen DebandDither
-        // pass, which covers the entire frame exactly once before any
-        // EchelonFX effect runs - the composite passes through untouched here,
-        // so the shared settings are never applied a second time.
-        finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 12);
-    }
+        // Shared Debanding & Dithering stage, single-site form (the Reconstruction
+    // family's contract, now suite-wide): one scoped call covers every override
+    // state. Override ON blends the local systems only into this effect's active
+    // contribution region (the resolved scope; the scoped kernel returns the
+    // composite before any sampler work at scope 0). The shared diagnostic views
+    // render their on-demand preview at full scope. Override OFF normal output
+    // passes through untouched (scope exactly 0) and inherits the Framework's
+    // full-screen DebandDither pass, which has already covered the frame exactly
+    // once before any EchelonFX effect runs - the global settings are never
+    // applied a second time.
+        // Explicit shared DD diagnostics are full-frame previews under both
+        // override states (ddPreview pins the scope at 1.0).
+    const bool ddPreview = (debugMode >= 12 && debugMode <= 14);
+    const float ddScope = ddPreview ? 1.0 : (EFX_Dust_OverrideDD ? saturate(region * dustPresence) : 0.0);
+    finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 12, ddScope);
     // Override OFF, normal output: inherits the framework's full-screen
     // debanding & dithering application (no per-effect re-application).
     return EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,

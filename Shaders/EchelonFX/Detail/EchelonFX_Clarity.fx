@@ -488,234 +488,216 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         EFX_FW5 = EFX_Kernel_Texel(5);
     }
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Clarity_OverrideDD, EFX_Clarity_DebandMode, EFX_Clarity_DebandStrength, EFX_Clarity_DebandThreshold, EFX_Clarity_DebandSampling, EFX_Clarity_DitherMode, EFX_Clarity_DitherStrength, EFX_Clarity_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    // Keep buffer diagnostics available at Strength 0. Normal rendering
-    // returns the original source before local gathers or compositing.
+    // Pass-through fast path (single-exit form): at Strength 0 - outside the
+    // own diagnostic view(s), which keep their full computation for tuning -
+    // the response is provably zero, so the kernel body below is skipped
+    // entirely: the analysis fetch, the response math, the limiter chain, the
+    // local grain and the composite (bit-identical fast path to the source:
+    // the layer starts out as the source and the region as zero, so an
+    // artistic blend mode would otherwise recompose the untouched source with
+    // itself - Add doubles it, Multiply squares it)
+
+    // The bypass shares the full path's one Debanding & Dithering stage and
+    // one debug compositor: the scoped stage is a no-op on normal output
+    // (scope 0), while the shared diagnostic views keep their full-frame
+    // on-demand preview through the same stage in both override states.
     const bool strengthActive = (EFX_Clarity_Strength > 0.0) || (debugMode >= 6 && debugMode <= 8);
-    if (!strengthActive)
+    const bool bypass = !strengthActive;
+    float4 raw = src;
+    float4 finalColor = src;
+    float region = 0.0;
+
+    [branch] if (strengthActive)
     {
+        const float lumaC = EFX_Luma(src.rgb);
+        // Shared Intensity response scale: a direct, always-visible response
+        // multiplier on top of Strength (0.25x at 0, exactly 1.0x - the
+        // shipped behavior - at the 0.5 reference, 1.75x at 1). Every
+        // implementation consumes it on its resolved deviation.
+        const float responseGain = lerp(0.25, 1.75, EFX_Clarity_Intensity);
+        // The wide gather spacing: Radius multiples of the base spacing, scaled
+        // by the shared quality radius scale. Floored against hand-edited presets
+        // (ReShade clamps UI selections, not preset files) so the ring offsets
+        // never collapse to zero.
+        const float2 spacing = ReShade::PixelSize * (max(EFX_Clarity_Radius, 0.05) * EFX_QualityScale(quality));
 
-        // Strength 0 makes the effect contribution neutral. Return the source
-        // directly instead of evaluating blend modes that cannot change it.
-        float4 finalColor = src;
-        // Strength-0 bypass: the effect has no active regions, so with Override
-        // Debanding & Dithering enabled the region-restricted APPLICATION is
-        // inert and is skipped entirely. The shared Debanding & Dithering
-        // diagnostic previews (debugMode 9-11) are on-demand tuning views, not
-        // applications: they render for BOTH override states so the local
-        // settings can be previewed before enabling, exactly like the override-
-        // OFF case and the main path's preview (which shows the diagnostic
-        // within the region when the override is on). With the override OFF
-        // this is unchanged: the global application lives in the framework's
-        // full-screen DebandDither pass, which covers the entire frame exactly
-        // once before any EchelonFX effect runs, so the composite passes
-        // through untouched in normal output (never applied a second time).
-        if (debugMode >= 9 && debugMode <= 11)
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
-        return EFX_DebugOutputCached(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
-                               depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable, screenshotState);
-    }
+        // Depth-aware cross-bilateral gather (the state-of-the-art halo
+        // suppression for wide-radius clarity): at Quality+ with usable depth
+        // and Edge Protection > 0, the RingGather taps are weighted by depth
+        // similarity to the center texel (the cross-bilateral form), so the
+        // wide halo stops bleeding across object silhouettes. The center
+        // depth is fetched once here (shared with the depth gate below when
+        // the gate also consumes depth — gateNeedsDepth and gatherNeedsDepth
+        // are folded into one fetch predicate). Performance and Balanced keep
+        // the raw color-only gather (the cheaper path); Quality and Ultra
+        // engage the depth-aware form (the SOTA cross-bilateral gather).
+        const bool gatherNeedsDepth = depthState.usable && quality >= 2 && EFX_Clarity_EdgeProtection > 0.0;
+        const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
+        const float gatherCenterDepth = (gatherNeedsDepth || gateNeedsDepth) ? EFX_SampleDepth(uv) : 0.0;
+        const bool gatherDepthEdge = gatherNeedsDepth;
 
-    const float lumaC = EFX_Luma(src.rgb);
-    // Shared Intensity response scale: a direct, always-visible response
-    // multiplier on top of Strength (0.25x at 0, exactly 1.0x - the
-    // shipped behavior - at the 0.5 reference, 1.75x at 1). Every
-    // implementation consumes it on its resolved deviation.
-    const float responseGain = lerp(0.25, 1.75, EFX_Clarity_Intensity);
-    // The wide gather spacing: Radius multiples of the base spacing, scaled
-    // by the shared quality radius scale. Floored against hand-edited presets
-    // (ReShade clamps UI selections, not preset files) so the ring offsets
-    // never collapse to zero.
-    const float2 spacing = ReShade::PixelSize * (max(EFX_Clarity_Radius, 0.05) * EFX_QualityScale(quality));
+        float bandLuma;
+        float shapedMask;
+        float midKey;
+        float outLuma;
 
-    // Depth-aware cross-bilateral gather (the state-of-the-art halo
-    // suppression for wide-radius clarity): at Quality+ with usable depth
-    // and Edge Protection > 0, the RingGather taps are weighted by depth
-    // similarity to the center texel (the cross-bilateral form), so the
-    // wide halo stops bleeding across object silhouettes. The center
-    // depth is fetched once here (shared with the depth gate below when
-    // the gate also consumes depth — gateNeedsDepth and gatherNeedsDepth
-    // are folded into one fetch predicate). Performance and Balanced keep
-    // the raw color-only gather (the cheaper path); Quality and Ultra
-    // engage the depth-aware form (the SOTA cross-bilateral gather).
-    const bool gatherNeedsDepth = depthState.usable && quality >= 2 && EFX_Clarity_EdgeProtection > 0.0;
-    const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
-    const float gatherCenterDepth = (gatherNeedsDepth || gateNeedsDepth) ? EFX_SampleDepth(uv) : 0.0;
-    const bool gatherDepthEdge = gatherNeedsDepth;
-
-    float bandLuma;
-    float shapedMask;
-    float midKey;
-    float outLuma;
-
-    if (EFX_Clarity_Implementation == 1)
-    {
-        // Octave Punch combines local gathers at the base spacing and
-        // four times that spacing. Radius weights the coarse band; the
-        // shared Halo Balance curve shapes the combined response. Disagreement
-        // between the bands reduces the enhancement where their local
-        // structure is inconsistent.
-        float3 fineRGB = EFX_RingGather(ReShade::BackBuffer, uv, spacing, quality, 1.0,
-                                        EFX_Clarity_EdgeProtection, gatherDepthEdge, gatherCenterDepth, src.rgb);
-        float3 coarseRGB = EFX_RingGather(ReShade::BackBuffer, uv, spacing * 4.0, quality, 1.0,
-                                          EFX_Clarity_EdgeProtection, gatherDepthEdge, gatherCenterDepth, src.rgb);
-        float fineLuma = EFX_Luma(fineRGB);
-        float coarseLuma = EFX_Luma(coarseRGB);
-        float coarseWeight = lerp(0.35, 0.65, saturate(EFX_Clarity_Radius / 8.0));
-        bandLuma = lerp(fineLuma, coarseLuma, coarseWeight);
-        // Use the same shaped mask and midtone key as the other methods.
-        // This keeps Halo Balance active for the two-scale implementation.
-        shapedMask = EFX_Clarity_ShapedMask(lumaC, bandLuma);
-        midKey = EFX_Clarity_MidKey(lumaC);
-        // Band-disagreement confidence: retain the response when the
-        // center-to-band deviation is larger than the difference between
-        // the fine and coarse bands. An exponential falloff further reduces
-        // enhancement where the two scales disagree.
-        float deviation = abs(lumaC - bandLuma);
-        float bandDisagreement = abs(coarseLuma - fineLuma);
-        float guidedA = deviation / (deviation + bandDisagreement * 4.0 + 1.0e-4);
-        float suppression = exp2(-bandDisagreement * 6.0) * guidedA;
-        outLuma = lumaC + EFX_Clarity_Strength * midKey * suppression * responseGain
-                 * EFX_Clarity_DeviationSigmoid(shapedMask - 0.5, EFX_Clarity_DetailSigmoid);
-    }
-    else
-    {
-        // Single wide gather (Midtone-Keyed Gather and Blend-Curve Clarity
-        // share the band; they differ in the response application below).
-        float3 gatheredRGB = EFX_RingGather(ReShade::BackBuffer, uv, spacing, quality, 1.0,
+        if (EFX_Clarity_Implementation == 1)
+        {
+            // Octave Punch combines local gathers at the base spacing and
+            // four times that spacing. Radius weights the coarse band; the
+            // shared Halo Balance curve shapes the combined response. Disagreement
+            // between the bands reduces the enhancement where their local
+            // structure is inconsistent.
+            float3 fineRGB = EFX_RingGather(ReShade::BackBuffer, uv, spacing, quality, 1.0,
                                             EFX_Clarity_EdgeProtection, gatherDepthEdge, gatherCenterDepth, src.rgb);
-        bandLuma = EFX_Luma(gatheredRGB);
-        shapedMask = EFX_Clarity_ShapedMask(lumaC, bandLuma);
-        midKey = EFX_Clarity_MidKey(lumaC);
-        if (EFX_Clarity_Implementation == 2)
-        {
-            // Blend-Curve Clarity: the shaped mask through the classic
-            // soft-light equation on luminance (exact identity at the
-            // neutral mask 0.5), midtone-keyed, then the Strength mix - the
-            // nonlinear response holds contrast at the extremes. Above
-            // Strength 1 the bounded soft-light deviation continues with the
-            // same raw scaling the additive modes apply to their deviations
-            // (the shared overdrive contract; the soft-light response is
-            // bounded, so the extrapolation stays stable).
-            // The W3C soft-light equation is defined on [0,1] and saturates a
-            // base above 1 to white - on an HDR back buffer a 4.0 highlight
-            // read 1.0 and was DARKENED toward it. Above the unit range the
-            // base passes through (the mode stays a midtone tool; highlights
-            // are left untouched, exactly as the range control promises).
-            float blended = (lumaC >= 1.0) ? lumaC : EFX_Clarity_SoftLight(lumaC, shapedMask);
-            float keyed = lerp(lumaC, blended, midKey);
-            outLuma = lumaC + EFX_Clarity_Strength * responseGain * (keyed - lumaC);
-        }
-        else if (EFX_Clarity_Implementation == 0)
-        {
-            // Midtone-Keyed Gather: the additive deviation of the pixel
-            // from its wide local average (the carrier form reduces to
-            // (lumaC - band) / 2 around the exact-neutral 0.5), scaled by
-            // Strength, the shared Intensity response scale and the
-            // midtone key.
-            outLuma = lumaC + EFX_Clarity_Strength * midKey * responseGain
+            float3 coarseRGB = EFX_RingGather(ReShade::BackBuffer, uv, spacing * 4.0, quality, 1.0,
+                                              EFX_Clarity_EdgeProtection, gatherDepthEdge, gatherCenterDepth, src.rgb);
+            float fineLuma = EFX_Luma(fineRGB);
+            float coarseLuma = EFX_Luma(coarseRGB);
+            float coarseWeight = lerp(0.35, 0.65, saturate(EFX_Clarity_Radius / 8.0));
+            bandLuma = lerp(fineLuma, coarseLuma, coarseWeight);
+            // Use the same shaped mask and midtone key as the other methods.
+            // This keeps Halo Balance active for the two-scale implementation.
+            shapedMask = EFX_Clarity_ShapedMask(lumaC, bandLuma);
+            midKey = EFX_Clarity_MidKey(lumaC);
+            // Band-disagreement confidence: retain the response when the
+            // center-to-band deviation is larger than the difference between
+            // the fine and coarse bands. An exponential falloff further reduces
+            // enhancement where the two scales disagree.
+            float deviation = abs(lumaC - bandLuma);
+            float bandDisagreement = abs(coarseLuma - fineLuma);
+            float guidedA = deviation / (deviation + bandDisagreement * 4.0 + 1.0e-4);
+            float suppression = exp2(-bandDisagreement * 6.0) * guidedA;
+            outLuma = lumaC + EFX_Clarity_Strength * midKey * suppression * responseGain
                      * EFX_Clarity_DeviationSigmoid(shapedMask - 0.5, EFX_Clarity_DetailSigmoid);
         }
         else
         {
-            // Out-of-range preset values fall back to the neutral luma rather
-            // than silently selecting a different implementation. The gather
-            // still supplies defined values to the buffer diagnostics.
-            outLuma = lumaC;
+            // Single wide gather (Midtone-Keyed Gather and Blend-Curve Clarity
+            // share the band; they differ in the response application below).
+            float3 gatheredRGB = EFX_RingGather(ReShade::BackBuffer, uv, spacing, quality, 1.0,
+                                                EFX_Clarity_EdgeProtection, gatherDepthEdge, gatherCenterDepth, src.rgb);
+            bandLuma = EFX_Luma(gatheredRGB);
+            shapedMask = EFX_Clarity_ShapedMask(lumaC, bandLuma);
+            midKey = EFX_Clarity_MidKey(lumaC);
+            if (EFX_Clarity_Implementation == 2)
+            {
+                // Blend-Curve Clarity: the shaped mask through the classic
+                // soft-light equation on luminance (exact identity at the
+                // neutral mask 0.5), midtone-keyed, then the Strength mix - the
+                // nonlinear response holds contrast at the extremes. Above
+                // Strength 1 the bounded soft-light deviation continues with the
+                // same raw scaling the additive modes apply to their deviations
+                // (the shared overdrive contract; the soft-light response is
+                // bounded, so the extrapolation stays stable).
+                // The W3C soft-light equation is defined on [0,1] and saturates a
+                // base above 1 to white - on an HDR back buffer a 4.0 highlight
+                // read 1.0 and was DARKENED toward it. Above the unit range the
+                // base passes through (the mode stays a midtone tool; highlights
+                // are left untouched, exactly as the range control promises).
+                float blended = (lumaC >= 1.0) ? lumaC : EFX_Clarity_SoftLight(lumaC, shapedMask);
+                float keyed = lerp(lumaC, blended, midKey);
+                outLuma = lumaC + EFX_Clarity_Strength * responseGain * (keyed - lumaC);
+            }
+            else if (EFX_Clarity_Implementation == 0)
+            {
+                // Midtone-Keyed Gather: the additive deviation of the pixel
+                // from its wide local average (the carrier form reduces to
+                // (lumaC - band) / 2 around the exact-neutral 0.5), scaled by
+                // Strength, the shared Intensity response scale and the
+                // midtone key.
+                outLuma = lumaC + EFX_Clarity_Strength * midKey * responseGain
+                         * EFX_Clarity_DeviationSigmoid(shapedMask - 0.5, EFX_Clarity_DetailSigmoid);
+            }
+            else
+            {
+                // Out-of-range preset values fall back to the neutral luma rather
+                // than silently selecting a different implementation. The gather
+                // still supplies defined values to the buffer diagnostics.
+                outLuma = lumaC;
+            }
         }
+
+        // Buffer diagnostics 6 and 7 return before the composed/composite/deband
+        // work (their display values — shapedMask, midKey, bandLuma — are all
+        // computed above in the gather stage); debug 8 uses raw.rgb below so it
+        // must stay after the composed/raw block.
+        if (debugMode == 6)
+            return float4(saturate(lerp(lumaC, shapedMask, midKey)).xxx, 1.0);
+        if (debugMode == 7)
+            return float4(saturate(bandLuma).xxx, 1.0);
+
+        float3 composed = EFX_Clarity_Compose(src.rgb, lumaC, outLuma);
+        // Shared chain-depth fetch (one sample per pixel, hoisted above into
+        // gatherCenterDepth): consumed by the depth gate below AND by the
+        // cross-bilateral gather at Quality+. The fetch predicate carries the
+        // positive-baseline term (a published framework baseline promotes Full
+        // Screen to a depth-fetching range and the DepthGateD caller must fetch)
+        // and the gather's Quality+ depth-aware term; without either the fetch
+        // folds out (the effect is depth-independent by design wherever nothing
+        // consumes the depth - the clarity math itself never samples depth
+        // directly). The chainDepth alias below preserves the gate's documented
+        // variable name while reusing the single hoisted sample.
+        const float chainDepth = gatherCenterDepth;
+        if (debugMode == 8)
+        {
+            // The identifier bar carries the Strength-0 gray state the tooltip
+            // promises: views 6-8 stay live while Strength is 0 (the documented
+            // tune-before-enabling exemption), so the bar distinguishes the
+            // bypassed state (gray) from the three active implementations
+            // (white / cyan / amber). Sits before the composite: the view never
+            // renders the composited output, so the EFX_CompositeMasked + grain
+            // evaluation below it was dead work on this path.
+            float3 idColor = (EFX_Clarity_Strength <= 0.0) ? float3(0.18, 0.18, 0.18)
+                           : (EFX_Clarity_Implementation == 1) ? float3(0.30, 0.85, 1.00)
+                           : (EFX_Clarity_Implementation == 2) ? float3(1.0, 0.70, 0.30)
+                           : float3(1.0, 1.0, 1.0);
+            return float4(uv.y > 0.92 ? idColor : saturate(composed * 0.4), 1.0);
+        }
+        raw = float4(composed, src.a);
+
+        // Depth/effect-aware composite: one shared blending pass over the
+        // result and the shared depth gate on the already-sampled chain depth
+        // (fetched once above; the gate never touches the gather).
+        region = EFX_Kernel_DepthGateD(chainDepth, depthState, 1.0);
+        // Binary presence skips local grain outside the effective contribution;
+        // EFX_CompositeMasked applies depth region and opacity exactly once.
+        // Build local grain state only when the effect contributes to this pixel.
+        const bool grainNeeded = EFX_Clarity_OverrideGrain && region > 0.0 && opacity > 0.0 && debugMode < 6;
+        // The only state that consumes a grain state here is the local override, and
+        // the kernel then resolves every field from the local sliders, so the
+        // Framework grain texels are never read: zeros are passed unconditionally.
+        float4 EFX_FW10 = 0.0.xxxx;
+        float4 EFX_FW11 = 0.0.xxxx;
+        const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Clarity_OverrideGrain, EFX_Clarity_Grain, EFX_Clarity_GrainAmount, EFX_Clarity_GrainSize,
+                                                                EFX_Clarity_GrainAnchor, EFX_Clarity_GrainShadowReach, EFX_Clarity_GrainHighlightReach,
+                                                                EFX_Clarity_GrainDecorrelation, EFX_Clarity_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
+
+        float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Clarity_OverrideGrain, grainState, pos.xy, raw.rgb,
+                                                            grainNeeded ? 1.0 : 0.0,
+                                                            EFX_Clarity_Timer * 0.001, debugMode);
+        finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, grainDelta);
+
     }
-
-    // Buffer diagnostics 6 and 7 return before the composed/composite/deband
-    // work (their display values — shapedMask, midKey, bandLuma — are all
-    // computed above in the gather stage); debug 8 uses raw.rgb below so it
-    // must stay after the composed/raw block.
-    if (debugMode == 6)
-        return float4(saturate(lerp(lumaC, shapedMask, midKey)).xxx, 1.0);
-    if (debugMode == 7)
-        return float4(saturate(bandLuma).xxx, 1.0);
-
-    float3 composed = EFX_Clarity_Compose(src.rgb, lumaC, outLuma);
-    // Shared chain-depth fetch (one sample per pixel, hoisted above into
-    // gatherCenterDepth): consumed by the depth gate below AND by the
-    // cross-bilateral gather at Quality+. The fetch predicate carries the
-    // positive-baseline term (a published framework baseline promotes Full
-    // Screen to a depth-fetching range and the DepthGateD caller must fetch)
-    // and the gather's Quality+ depth-aware term; without either the fetch
-    // folds out (the effect is depth-independent by design wherever nothing
-    // consumes the depth - the clarity math itself never samples depth
-    // directly). The chainDepth alias below preserves the gate's documented
-    // variable name while reusing the single hoisted sample.
-    const float chainDepth = gatherCenterDepth;
-    if (debugMode == 8)
-    {
-        // The identifier bar carries the Strength-0 gray state the tooltip
-        // promises: views 6-8 stay live while Strength is 0 (the documented
-        // tune-before-enabling exemption), so the bar distinguishes the
-        // bypassed state (gray) from the three active implementations
-        // (white / cyan / amber). Sits before the composite: the view never
-        // renders the composited output, so the EFX_CompositeMasked + grain
-        // evaluation below it was dead work on this path.
-        float3 idColor = (EFX_Clarity_Strength <= 0.0) ? float3(0.18, 0.18, 0.18)
-                       : (EFX_Clarity_Implementation == 1) ? float3(0.30, 0.85, 1.00)
-                       : (EFX_Clarity_Implementation == 2) ? float3(1.0, 0.70, 0.30)
-                       : float3(1.0, 1.0, 1.0);
-        return float4(uv.y > 0.92 ? idColor : saturate(composed * 0.4), 1.0);
-    }
-    float4 raw = float4(composed, src.a);
-
-    // Depth/effect-aware composite: one shared blending pass over the
-    // result and the shared depth gate on the already-sampled chain depth
-    // (fetched once above; the gate never touches the gather).
-    float region = EFX_Kernel_DepthGateD(chainDepth, depthState, 1.0);
-    // Binary presence skips local grain outside the effective contribution;
-    // EFX_CompositeMasked applies depth region and opacity exactly once.
-    // Build local grain state only when the effect contributes to this pixel.
-    const bool grainNeeded = EFX_Clarity_OverrideGrain && region > 0.0 && opacity > 0.0 && debugMode < 6;
-    // The only state that consumes a grain state here is the local override, and
-    // the kernel then resolves every field from the local sliders, so the
-    // Framework grain texels are never read: zeros are passed unconditionally.
-    float4 EFX_FW10 = 0.0.xxxx;
-    float4 EFX_FW11 = 0.0.xxxx;
-    const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Clarity_OverrideGrain, EFX_Clarity_Grain, EFX_Clarity_GrainAmount, EFX_Clarity_GrainSize,
-                                                            EFX_Clarity_GrainAnchor, EFX_Clarity_GrainShadowReach, EFX_Clarity_GrainHighlightReach,
-                                                            EFX_Clarity_GrainDecorrelation, EFX_Clarity_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
-
-    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Clarity_OverrideGrain, grainState, pos.xy, raw.rgb,
-                                                        grainNeeded ? 1.0 : 0.0,
-                                                        EFX_Clarity_Timer * 0.001, debugMode);
-    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, grainDelta);
 
     // Shared Debanding & Dithering stage: debanding first, dithering last,
     // applied to the composite output exactly once. The buffer diagnostics
     // 6-8 bypass it (their content never reaches the composite).
     if (debugMode < 6 || debugMode > 8)
     {
-        if (EFX_Clarity_OverrideDD)
-        {
-            // Override Debanding & Dithering ON: the shared stage is restricted to
-            // the areas or regions where this effect is active - outside the region
-            // the composite passes through untouched. OFF inherits the framework's
-            // global full-screen settings, applied across this effect's output.
-            // Scope to the actual composited contribution: depth coverage multiplied by opacity.
-
-            // The shared helper skips zero-contribution pixels and blends partial coverage once.
-
-            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState,
-
-                                                        debugMode, 9,
-
-                                                        saturate(region) * saturate(opacity));
-        }
-        else if (debugMode >= 9 && debugMode <= 11)
-        {
-            // Override OFF + shared Debanding & Dithering diagnostic view: render
-            // the on-demand preview of the resolved (global) systems. The global
-            // application itself lives in the framework's full-screen DebandDither
-            // pass, which covers the entire frame exactly once before any EchelonFX
-            // effect runs - the composite passes through untouched here, so the
-            // shared settings are never applied a second time.
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
-        }
+                // Shared Debanding & Dithering stage, single-site form (the Reconstruction
+        // family's contract, now suite-wide): one scoped call covers every override
+        // state. Override ON (with the effect active) blends the local systems only
+        // into this effect's composited contribution (depth coverage times opacity);
+        // the shared diagnostic views render their full-frame on-demand preview at
+        // scope 1 in both override states; Override OFF normal output passes through
+        // untouched (scope exactly 0 - the scoped kernel returns the composite before
+        // any sampler work) and inherits the Framework's full-screen DebandDither
+        // pass, which has already covered the frame exactly once before any EchelonFX
+        // effect runs - the global settings are never applied a second time.
+        const bool ddPreview = (debugMode >= 9 && debugMode <= 11);
+        const float ddScope = (EFX_Clarity_OverrideDD && strengthActive) ? saturate(region) * saturate(opacity) : (ddPreview ? 1.0 : 0.0);
+        finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, ddScope);
         // Override OFF, normal output: inherits the framework's full-screen
         // debanding & dithering application (no per-effect re-application).
     }

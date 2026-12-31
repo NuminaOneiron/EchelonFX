@@ -2039,7 +2039,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             "DepthOfField": (
                 "const float fringeGate = depthRegion * defocusGate;" in code
                 and "EFX_DOF_OverrideGrain && dofPresence > 0.0" in code
-                and "ddScope = saturate(dofPresence * depthRegion);" in code
+                and "const float ddScope = ddPreview ? 1.0 : (EFX_DOF_OverrideDD ? saturate(dofPresence * depthRegion) : 0.0);" in code
             ),
             "AdaptiveLens": (
                 "EFX_CompositeScoping(activeBlend, opacity, region, lensPresence," in code
@@ -2849,9 +2849,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "EFX_DOF_OverrideGrain && dofPresence > 0.0" in dof
         and "float depthRegion = 0.0;" in dof
         and "depthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);" in dof
-        and "float ddScope = 1.0;" in dof
-        and "if (debugMode < 11 || debugMode > 13)" in dof
-        and "ddScope = saturate(dofPresence * depthRegion);" in dof
+        and "const bool ddPreview = (debugMode >= 11 && debugMode <= 13);" in dof
+        and "const float ddScope = ddPreview ? 1.0 : (EFX_DOF_OverrideDD ? saturate(dofPresence * depthRegion) : 0.0);" in dof
         and "EFX_Kernel_DebandDitherScoped(" in dof
         and "float caGate = EFX_DOF_OverrideCA ?" in dof,
         "Depth of Field local Grain, CA and DD must follow both defocus presence and depth region",
@@ -3167,18 +3166,18 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Adaptive Lens global DD controls should load only for Framework previews while keeping texel 4 reachable for the local override's Global sampling entry",
     )
     check(
-        "ddScope = (debugMode >= 11 && debugMode <= 13)" in lens
-        and "saturate(region * lensPresence)" in lens,
+        "const bool ddPreview = (debugMode >= 11 && debugMode <= 13);" in lens
+        and "const float ddScope = ddPreview ? 1.0 : (EFX_AL_OverrideDD ? saturate(region * lensPresence) : 0.0);" in lens,
         "Adaptive Lens local DD must be lens/depth scoped while its diagnostic views remain full-frame",
     )
     check(
-        "ddScope = (debugMode >= 10 && debugMode <= 12)" in fog
-        and "saturate(region * fogPresence)" in fog,
+        "const bool ddPreview = (debugMode >= 10 && debugMode <= 12);" in fog
+        and "const float ddScope = ddPreview ? 1.0 : (EFX_Fog_OverrideDD ? saturate(region * fogPresence) : 0.0);" in fog,
         "Volumetric Fog local DD must be fog/depth scoped while its diagnostic views remain full-frame",
     )
     check(
-        "ddScope = (debugMode >= 12 && debugMode <= 14)" in dust
-        and "saturate(region * dustPresence)" in dust,
+        "const bool ddPreview = (debugMode >= 12 && debugMode <= 14);" in dust
+        and "const float ddScope = ddPreview ? 1.0 : (EFX_Dust_OverrideDD ? saturate(region * dustPresence) : 0.0);" in dust,
         "Volumetric Dust local DD must be dust/depth scoped while its diagnostic views remain full-frame",
     )
 

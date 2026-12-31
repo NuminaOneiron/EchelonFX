@@ -3355,21 +3355,19 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
                          effectiveOpacity, effectiveRegion, grainPresence);
     float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_VL_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_VL_Timer * 0.001, debugMode);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);
-    if (EFX_VL_OverrideDD)
-    {
-
-        // Local DD is blended only into the effect's active contribution
-        // region. The scoped kernel returns the composite before sampler work
-        // when the region is zero; the Framework route remains full-screen.
-            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 10, saturate(region * lightPresence));
-    }
-    else if (debugMode >= 10 && debugMode <= 12)
-    {
-        // Override OFF + shared DD diagnostic view: on-demand preview of the
-        // framework's global systems (the global application itself lives in
-        // the framework's full-screen DebandDither pass).
-        finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 10);
-    }
+        // Shared Debanding & Dithering stage, single-site form (the Reconstruction
+    // family's contract, now suite-wide): one scoped call covers every override
+    // state. Override ON blends the local systems only into this effect's active
+    // contribution region (the resolved scope; the scoped kernel returns the
+    // composite before any sampler work at scope 0). The shared diagnostic views
+    // render their on-demand preview at full scope. Override OFF normal output
+    // passes through untouched (scope exactly 0) and inherits the Framework's
+    // full-screen DebandDither pass, which has already covered the frame exactly
+    // once before any EchelonFX effect runs - the global settings are never
+    // applied a second time.
+    const bool ddPreview = (debugMode >= 10 && debugMode <= 12);
+    const float ddScope = EFX_VL_OverrideDD ? saturate(region * lightPresence) : (ddPreview ? 1.0 : 0.0);
+    finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 10, ddScope);
     // Override OFF, normal output: inherits the framework's full-screen
     // debanding & dithering application (no per-effect re-application).
     compositeOut = EFX_DebugOutputCached(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,

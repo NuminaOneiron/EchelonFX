@@ -3340,24 +3340,19 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut,
     // policy the depth-of-field and bloom composites use.
     if (debugMode < 6 || debugMode > 7)
     {
-        if (EFX_AO_OverrideDD)
-        {
-
-        // Local DD is blended only into the effect's active contribution
-        // region. The scoped kernel returns the composite before sampler work
-        // when the region is zero; the Framework route remains full-screen.
-            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 8, saturate(region * aoPresence));
-        }
-        else if (debugMode >= 8 && debugMode <= 10)
-        {
-            // Override OFF + shared Debanding & Dithering diagnostic view: render
-            // the on-demand preview of the resolved (global) systems. The global
-            // application itself lives in the framework's full-screen DebandDither
-            // pass, which covers the entire frame exactly once before any EchelonFX
-            // effect runs - the composite passes through untouched here, so the
-            // shared settings are never applied a second time.
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 8);
-        }
+                // Shared Debanding & Dithering stage, single-site form (the Reconstruction
+        // family's contract, now suite-wide): one scoped call covers every override
+        // state. Override ON blends the local systems only into this effect's active
+        // contribution region (the resolved scope; the scoped kernel returns the
+        // composite before any sampler work at scope 0). The shared diagnostic views
+        // render their on-demand preview at full scope. Override OFF normal output
+        // passes through untouched (scope exactly 0) and inherits the Framework's
+        // full-screen DebandDither pass, which has already covered the frame exactly
+        // once before any EchelonFX effect runs - the global settings are never
+        // applied a second time.
+        const bool ddPreview = (debugMode >= 8 && debugMode <= 10);
+        const float ddScope = EFX_AO_OverrideDD ? saturate(region * aoPresence) : (ddPreview ? 1.0 : 0.0);
+        finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 8, ddScope);
         // Override OFF, normal output: inherits the framework's full-screen
         // debanding & dithering application (no per-effect re-application).
     }

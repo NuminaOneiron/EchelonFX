@@ -179,6 +179,11 @@ def audit(root):
   scoped=calls(cb,"EFX_Kernel_DebandDitherScoped");ck(bool(scoped),f"{family}: no region-scoped local DD call")
   for aa in scoped:
    scope=re.sub(r"\s+","",aa[-1]) if aa else ""
+   if scope=="ddScope":
+    # Single-site stage: the scope argument is the resolved ddScope local;
+    # read its definition so the region/presence contract still holds.
+    dm=re.search(r"const float ddScope = ([^;]+);",cb)
+    scope=re.sub(r"\s+","",dm.group(1)) if dm else ""
    ck("region" in scope and presence.lower() in scope.lower(),f"{family}: DD scope must combine region and {presence}: {scope}")
    ck(scope not in ("1","1.0","1.0f"),f"{family}: local DD cannot be full-screen")
   composite_scopes=calls(cb,"EFX_CompositeScoping")
@@ -227,10 +232,12 @@ def audit(root):
    if bp is not None:
     ck(f"!{prefix}_OverrideDD" in bp and "EFX_Kernel_DebandDither(" in bp,f"{family}: Framework DD preview must remain unscoped only with local override off")
    else:
-    # Single-exit form: the unscoped kernel sits in the else-if branch of
-    # the one DD stage, so it runs only with the local override off.
-    ck(f"if ({prefix}_OverrideDD)" in cb and "else if (debugMode >= 9 && debugMode <= 11)" in cb
-       and "EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9)" in cb,
+    # Single-exit composite with the single-site DD stage: one scoped call
+    # covers every override state, and the full-frame preview is reachable
+    # only through the override-off ddPreview term of the scope expression.
+    ck(f"const bool ddPreview = (debugMode >= 9 && debugMode <= 11);" in cb
+       and f"const float ddScope = {prefix}_OverrideDD ? saturate(region * {presence}) : (ddPreview ? 1.0 : 0.0);" in cb
+       and "EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, ddScope)" in cb,
        f"{family}: Framework DD preview must remain unscoped only with local override off")
  for family,expected_pool in POOL.items():
   effect_path=root/f"Shaders/EchelonFX/Color/EchelonFX_{family}.fx"
