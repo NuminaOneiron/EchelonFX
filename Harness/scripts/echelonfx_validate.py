@@ -4061,12 +4061,14 @@ def validate(root: Path) -> dict[str, Any]:
                   and "if (!useReducedHaze)" in src
                   and "[branch] if (moteEvalEnabled)" in src,
                   f"{eid}: reduced haze must skip only the full-resolution haze density work while preserving independent mote evaluation")
-            check("EFX_Dust_MoteDensity(motePos, effectiveMoteSize" in src
-                  and "EFX_Dust_MoteSampler" in src and "EFX_Dust_RTImplementation" in src
+            check("EFX_Dust_MoteDensity(motePos + moteSpawnOffset, effectiveMoteSize" in src
+                  and "EFX_Dust_MoteSampler" in src and "EFX_Dust_MoteNormalSampler" in src
+                  and "EFX_Dust_RTImplementation" in src
                   and "dustAmount = saturate(1.0 - hazeTransmittance * moteTransmittance)" in src,
                   f"{eid}: mote density/sprite work, path-traced lighting and combined transmittance must remain full resolution")
             check("EchelonFX_Dust_USRR_History" in src
                   and "EchelonFX_Dust_USRR_HistoryMeta" in src
+                  and "EchelonFX_Dust_History" in src
                   and "Width = BUFFER_WIDTH;" in src,
                   f"{eid}: persistent Dust histories must remain full resolution")
         if eid == "EchelonFX_VirtualLights":
@@ -4397,8 +4399,12 @@ def validate(root: Path) -> dict[str, Any]:
             new_controls = {
                 "EFX_Dust_Haze_PlumeStrength": ("Dust Haze", "Plume Strength"),
                 "EFX_Dust_Haze_SmokeBillows": ("Dust Haze", "Smoke Billows"),
+                "EFX_Dust_Haze_LightShaftStructure": ("Dust Haze", "Light-Shaft Structure"),
                 "EFX_Dust_Mote_OrganicClumping": ("Dust Mote", "Organic Clumping"),
                 "EFX_Dust_Mote_ParticleSoftness": ("Dust Mote", "Particle Softness"),
+                "EFX_Dust_Mote_SpriteRelief": ("Dust Mote", "Sprite Relief"),
+                "EFX_Dust_Mote_MovementSpawn": ("Dust Mote", "Movement Spawn"),
+                "EFX_Dust_Mote_LightWeightedSpawn": ("Dust Mote", "Light-Weighted Spawn"),
             }
             # Reuse the validator's string-aware uniform scanner so metadata
             # strings, numeric bounds and defaults are parsed exactly as in
@@ -4419,7 +4425,7 @@ def validate(root: Path) -> dict[str, Any]:
                       and _annotation_default(default_value) == 0.0,
                       f"{eid}: {control_name} must be an opt-in 0-1 control with a neutral 0 default")
             haze_contrast_issues = _advanced_contrast_control_issues(
-                src, "EFX_Dust_Haze_", "Dust Haze", toe_shoulder_wired=True
+                src, "EFX_Dust_Haze_", "Dust Haze"
             )
             mote_contrast_issues = _advanced_contrast_control_issues(
                 src, "EFX_Dust_Mote_", "Dust Mote"
@@ -4445,7 +4451,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_VCore_FBM(billowDomain)" in haze_density_body,
                   f"{eid}: plume and billow fields must be separate optional, warped 3D density paths")
             check("if (EFX_Dust_Mote_OrganicClumping > 0.0)" in mote_density_body
-                  and "effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);" in mote_density_body
+                  and "effectiveThreshold = saturate(EFX_Dust_Mote_Threshold) + spawnBias;" in mote_density_body
                   and "particleSoftness > 0.0" in mote_density_body
                   and ": falloff * falloff" in mote_density_body
                   and re.search(r"smoothstep\(\s*0\.08,\s*0\.92,\s*spriteCoverage\)", src) is not None
@@ -4461,6 +4467,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "Noise Scale",
                 "Noise Strength",
                 "Cluster Strength",
+                "Light-Shaft Structure",
             ]
             haze_structure_positions = [
                 haze_structure.index(label) for label in haze_structure_order
@@ -4471,6 +4478,52 @@ def validate(root: Path) -> dict[str, Any]:
                 and haze_structure_positions == sorted(haze_structure_positions),
                 f"{eid}: Dust Haze structure controls must retain their declared density/response order",
             )
+            # Distance Attenuation ports the GI Oklab distance attenuation:
+            # opt-in 0-1 (step 0.05), neutral 0 default, applied to the scalar
+            # haze radiance as the cubed lightness divisor.
+            distance_decl = uniforms.get("EFX_Dust_Haze_DistanceAttenuation")
+            distance_attrs, distance_default = distance_decl if distance_decl is not None else ({}, "")
+            check(distance_decl is not None
+                  and distance_attrs.get("ui_category") == "Dust Haze"
+                  and distance_attrs.get("ui_label") == "Distance Attenuation"
+                  and _annotation_default(distance_attrs.get("ui_step")) == 0.05
+                  and _annotation_default(distance_default) == 0.0
+                  and "const float distanceAttenuationCoeff = 1.0 + 29.0 * pow(distanceAttenuationControl, 8.0);" in src
+                  and "distanceAttenuationCoeff * distanceT + 1.0 - distanceT" in src
+                  and "rcp(distanceDivisor * distanceDivisor * distanceDivisor)" in src
+                  and "EFX_Dust_Haze_ShadowToe" not in src
+                  and "EFX_Dust_Haze_HighlightShoulder" not in src,
+                  f"{eid}: Distance Attenuation must be the opt-in Oklab lightness falloff on the scalar haze radiance, and the retired Shadow Toe / Highlight Shoulder controls must stay absent")
+            # Motion Vectors consumer contract (the shared AO/GI group layout).
+            check('ui_category_order = "Volumetric Dust\\0Dust Haze\\0Dust Mote\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Debanding & Dithering\\0Debug\\0' in src,
+                  f"{eid}: Motion Vectors must follow Adaptive Sampling in the category order")
+            motion_override_pos = _uniform_decl_pos(src, "bool", "EFX_Dust_OverrideMotion")
+            adaptive_floor_pos = _uniform_decl_pos(src, "float", "EFX_Dust_MinimumBudgetRatio")
+            dd_override_pos = _uniform_decl_pos(src, "bool", "EFX_Dust_OverrideDD")
+            check(adaptive_floor_pos < motion_override_pos < dd_override_pos
+                  and re.search(r'uniform\s+bool\s+EFX_Dust_OverrideMotion\s*<[^>]*ui_label = "Override Motion Vectors"[^>]*>\s*=\s*false\s*;', src, re.S) is not None
+                  and re.search(r'uniform\s+float\s+EFX_Dust_MotionConfidence\s*<[^>]*ui_label = "Confidence Threshold"[^>]*ui_min = 0\.0;[^>]*ui_max = 1\.0;[^>]*ui_step = 0\.05;[^>]*>\s*=\s*0\.5\s*;', src, re.S) is not None,
+                  f"{eid}: Motion Vectors must sit directly after Adaptive Sampling with the shared Override Motion Vectors / Confidence Threshold contract")
+            dust_layer_body = _function_body_text(src, "EFX_Dust_USRRLayerPS") or ""
+            dust_store_body = _function_body_text(src, "EFX_Dust_HistoryStorePS") or ""
+            check("const float motionConfidenceThreshold = EFX_Dust_OverrideMotion ? EFX_Dust_MotionConfidence : -1.0;" in src
+                  and "EFX_Motion_Confidence(motionSample) >= motionConfidenceThreshold" in src
+                  and "const float confidenceThreshold = EFX_Dust_OverrideMotion ? EFX_Dust_MotionConfidence : -1.0;" in dust_layer_body
+                  and "EFX_RT_TemporalHistory(" in dust_layer_body
+                  and "EFX_TimeNormalizedHistoryWeight(" in dust_layer_body
+                  and "contribution = lerp(contribution, history.rgb, history.a);" in dust_layer_body
+                  and "EFX_RT_TemporalStoreClamp(current.rgb, uv, EFX_USRR_CurrentPoint, EFX_Dust_HistoryClamp)" in dust_store_body
+                  and "plainContribution ? tag : -(tag + 1.0)" in dust_store_body
+                  and "pass DustHistoryStore" in src
+                  and "RenderTarget = EchelonFX_Dust_History;" in src,
+                  f"{eid}: the dust temporal history must follow the shared Motion Vectors consumer chain and the AO store contract")
+            # Movement Fade scales with the consolidated Camera Movement Response.
+            check("const bool motionFadeActive = moteEvalEnabled && EFX_Dust_Mote_MotionFade > 0.0" in src
+                  and "&& moteCameraResponse > 0.0;" in src
+                  and "saturate(EFX_Dust_Mote_MotionFade) * moteCameraResponse" in src
+                  and "EFX_Spatial_MotionAnchorOffset(" in src
+                  and "EFX_Dust_Mote_MovementSpawn);" in src,
+                  f"{eid}: Movement Fade must scale with the shared Camera Movement Response and Movement Spawn must advect the lattice through the shared motion anchor")
         if eid == "EchelonFX_VirtualLights":
             check(src.count('ui_label = "Positioning Space"') == 3
                   and 'ui_label = "Position Space"' not in src
@@ -5279,7 +5332,7 @@ def validate(root: Path) -> dict[str, Any]:
         # do not pull the module into their ReShade translation unit.
         optional_consumers = {
             "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField", "EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_VirtualLights", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"},
-            "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization"},
+            "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization", "EchelonFX_VolumetricDust"},
             "EchelonFX_LightShaftCore.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_VirtualLights"},
             "EchelonFX_RayTracingGI.fxh": {"EchelonFX_GlobalIllumination"},
             "EchelonFX_RayTracingAOBus.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections"},

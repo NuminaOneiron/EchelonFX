@@ -183,6 +183,7 @@ jobs:
           run_audit python Harness/scripts/audit-lighting-family.py --root .
           run_audit python Harness/scripts/audit-cinematic-family.py --self-test
           run_audit python Harness/scripts/audit-cinematic-family.py --root .
+          run_audit python Harness/scripts/generate-echelonfx-dust-mote-atlas.py --check --root .
           run_audit python Harness/scripts/audit-color-family.py --self-test
           run_audit python Harness/scripts/audit-color-family.py --root .
           run_audit python Harness/scripts/audit-detail-family.py --self-test

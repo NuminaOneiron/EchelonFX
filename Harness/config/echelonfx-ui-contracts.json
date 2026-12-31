@@ -2066,6 +2066,7 @@
         "Depth Buffer",
         "Ray Tracing",
         "Adaptive Sampling",
+        "Motion Vectors",
         "Debanding & Dithering",
         "Debug"
       ],
@@ -2161,7 +2162,8 @@
                 "Smoke Billows",
                 "Noise Scale",
                 "Noise Strength",
-                "Cluster Strength"
+                "Cluster Strength",
+                "Light-Shaft Structure"
               ]
             },
             {
@@ -2175,8 +2177,7 @@
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
                 "Dark Floor",
-                "Shadow Toe",
-                "Highlight Shoulder",
+                "Distance Attenuation",
                 "Anisotropy",
                 "Visibility"
               ]
@@ -2231,12 +2232,15 @@
               "title": "Dust Mote : Sprite & Lifecycle",
               "controls": [
                 "Use Sprite Texture",
+                "Sprite Relief",
                 "Enable Lifecycle",
                 "Lifetime",
                 "Spawn Rate",
                 "Fade Duration",
                 "Size Over Life",
-                "Movement Fade"
+                "Movement Fade",
+                "Movement Spawn",
+                "Light-Weighted Spawn"
               ]
             },
             {
@@ -2345,6 +2349,18 @@
             "Sampling Policy",
             "Target Frame Time (Ms)",
             "Minimum Sample Budget Ratio"
+          ],
+          "sections": []
+        },
+        "Motion Vectors": {
+          "primary": [
+            "Override Motion Vectors",
+            "Confidence Threshold",
+            "History Weight",
+            "History Clamp",
+            "Adaptive Feedback",
+            "Motion Decay",
+            "History Sharpening"
           ],
           "sections": []
         },

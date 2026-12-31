@@ -118,7 +118,7 @@ EFFECTS: dict[str, dict[str, Any]] = {
         "stable_mappings": {
             "RTImplementation": [0, 1, 2, 4, 3],
         },
-        "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "DD"],
+        "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "Motion", "DD"],
     },
 }
 

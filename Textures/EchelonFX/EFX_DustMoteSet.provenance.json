@@ -1,0 +1,14 @@
+{
+ "atlas": "Textures/EchelonFX/EFX_DustMoteSet.png",
+ "sha256": "2874ef24cafed034ce247c300be4c90a8ab192af2a1aa17ca4cff890df6d94f0",
+ "pixelSha256": "100dd8bf8d778515632fa35e4f1ed4d8518f405e81639039ea077a42121c91ee",
+ "layout": "RGBA8 4x4 tiles of 64x64; A = coverage (1 inside the core, smooth monotone rim), RGB = warm albedo with soft sphere shading",
+ "generator": "Harness/scripts/generate-echelonfx-dust-mote-atlas.py",
+ "tileSize": 64,
+ "tilesPerRow": 4,
+ "radiusPx": 31.0,
+ "coreRadius": 0.45,
+ "meanCoverage": 0.8352,
+ "shaderConstant": "EFX_DUST_SPRITE_MEAN_COVERAGE",
+ "license": "MIT (EchelonFX, Numina Oneiron) - procedurally generated"
+}

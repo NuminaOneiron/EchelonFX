@@ -71,8 +71,10 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_Dust_QuarterDepthGuide": (1, 2),
         "EFX_Dust_QuarterHazeLayer": (1, 2),
         "EFX_Dust_MoteTex": (2, 2),
+        "EFX_Dust_MoteNormalTex": (2, 2),
         "EchelonFX_Dust_USRR_History": (3, 5),
         "EchelonFX_Dust_USRR_HistoryMeta": (3, 5),
+        "EchelonFX_Dust_History": (2, 6),
     },
 }
 
@@ -173,7 +175,7 @@ EFFECTS: dict[str, dict[str, Any]] = {
     "VolumetricDust": {
         "file": "Cinematic/EchelonFX_VolumetricDust.fx",
         "technique": "EchelonFX_VolumetricDust",
-        "passes": ["DustEstimateHalf", "DustEstimateQuarter", "DustUSRRLayer", "DustUSRRResolve", "DustUSRRComposite", "DustUSRRStore"],
+        "passes": ["DustEstimateHalf", "DustEstimateQuarter", "DustUSRRLayer", "DustUSRRResolve", "DustUSRRComposite", "DustUSRRStore", "DustHistoryStore"],
         "selectors": {
             "EFX_Dust_Resolution": ["Full", "Half", "Quarter", "Global"],
             "EFX_Dust_Implementation": [
@@ -948,14 +950,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 code.count("EFX_VCore_LightResponseAdvanced(") == 2
                 and "EFX_Dust_Haze_LightingCurve" in code
                 and "EFX_Dust_Mote_LightingCurve" in code
-                and "EFX_Dust_Haze_ShadowToe, EFX_Dust_Haze_HighlightShoulder)" in code
+                and code.count("EFX_Dust_Haze_ContrastPivotOffset,\n                0.0, 0.0)") == 1
+                and "EFX_Dust_Haze_ShadowToe" not in code
+                and "EFX_Dust_Haze_HighlightShoulder" not in code
                 and "EFX_Dust_Mote_ShadowToe" not in code
                 and "EFX_Dust_Mote_HighlightShoulder" not in code
-                and uniforms.get("EFX_Dust_Haze_ShadowToe", ("", "1"))[1] == "0.0"
-                and uniforms.get("EFX_Dust_Haze_HighlightShoulder", ("", "1"))[1] == "0.0"
                 and "hazeBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate" in code
                 and "legacy" in metadata_string(uniforms["EFX_Dust_Haze_LightingContrast"][0], "ui_tooltip").lower(),
-                "Volumetric Dust must use advanced contrast for Haze/Mote radiance - the Haze chain wiring the shared-core shadow toe and highlight shoulder (neutral at 0) - while retaining and documenting the legacy Haze density modulation",
+                "Volumetric Dust must use advanced contrast for Haze/Mote radiance with the shared-core shadow toe and highlight shoulder retired (hardwired neutral) while retaining and documenting the legacy Haze density modulation",
             )
 
             mote_structure = code.find("uniform int EFX_Dust_Mote_StructureHeader")
@@ -1312,7 +1314,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 bool(dust_motion_body)
                 and "const bool motionConsumerActive = (maxCameraResponse > 0.0" in code
-                and "const bool motionFadeActive = moteEvalEnabled && EFX_Dust_Mote_MotionFade > 0.0;" in code
+                and "const bool motionFadeActive = moteEvalEnabled && EFX_Dust_Mote_MotionFade > 0.0" in code
+                  and "&& moteCameraResponse > 0.0;" in code
+                  and "|| motionFadeActive || movementSpawnActive" in code
+                  and "const float motionConfidenceThreshold = EFX_Dust_OverrideMotion ? EFX_Dust_MotionConfidence : -1.0;" in code
+                  and "EFX_Motion_Confidence(motionSample) >= motionConfidenceThreshold" in code
                 and renderer_specialized_branch(
                     code,
                     "motionConsumerActive && EFX_Motion_Published(EFX_Dust_FrameCount)",
@@ -1326,7 +1332,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and dust_usrr_body.find("motionPublished = EFX_Motion_Published")
                     < dust_usrr_body.find("[branch] if (motionPublished)")
                     < dust_usrr_body.find("EFX_Motion_Sample(uv)"),
-                "Volumetric Dust must bypass temporal reservoir motion reads when both active element responses are zero (the consolidated response and the mote Movement Fade gate the shared flow fetch)",
+                "Volumetric Dust must bypass temporal reservoir motion reads when both active element responses are zero (the consolidated response, the mote Movement Fade / Movement Spawn and the contribution history gate the shared flow fetch, and the consumer-side Confidence Threshold applies only while Override Motion Vectors is enabled)",
             )
             sprite_mask_pos = code.find("moteD *= spriteCoverage;")
             sprite_coverage_start = code.find("float spriteCoverage = saturate(moteSpriteSample.a);")
@@ -1359,7 +1365,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "at most 48 steps" in source
                 and "const float moteCellScale = marchDistance / max(maxDistance, EFX_EPSILON);" in code
                 and "moteBaseSize * smallestDepthScale * moteCellScale" in code
-                and "* moteCellScale;\n            moteD = EFX_Dust_MoteDensity" in code
+                and "const float effectiveMoteSize = moteBaseSize * moteSizeFade * moteCellScale;" in code
+                and "moteD = EFX_Dust_MoteDensity(motePos + moteSpawnOffset, effectiveMoteSize" in code
                 and "moteAdvect = moteWindOffset * EFX_DUST_MOTE_FIELD_ADVECTION_SCALE" in code
                 and "const float moteRadianceStepWeight = (stepLen / max(marchDistance, EFX_EPSILON)) * 12.0;" in code,
                 "Volumetric Dust must adapt shared march coverage to the scaled mote lattice (the near-camera cell scale keeps foreground marches populated; the mote radiance weight is march-normalized so each particle scatters a fixed amount) with a documented bounded 48-step cap",
@@ -1392,8 +1399,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "EFX_Dust_CompositeCore(" in dust_layer,
                 "Volumetric Dust full-resolution layer must own coarse reconstruction and the fallback decision",
             )
-            check("EFX_Dust_MoteDensity(motePos, effectiveMoteSize" in code
+            check("EFX_Dust_MoteDensity(motePos + moteSpawnOffset, effectiveMoteSize" in code
                   and "moteSpriteSample.a" in code
+                  and "EFX_Dust_MoteNormalSampler" in code
+                  and "EFX_DUST_SPRITE_MEAN_COVERAGE, unresolvedSprite" in code
                   and "EFX_Dust_RTImplementation" in code,
                   "Volumetric Dust must retain full-resolution mote density/sprite coverage and path-traced lighting")
             mote_density_start = code.find("float EFX_Dust_MoteDensity(")
@@ -1407,12 +1416,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "toneMappedLuma" not in mote_density_body
                 and "lumaC" not in mote_density_body
                 and "sceneLumaAdapt" not in mote_density_body
+                and "toneMappedLuma" not in mote_density_body
                 and "effectiveThreshold = lerp" not in code
                 and "moteD *= sceneLumaAdapt" not in code
                 and "moteBrightGate" not in code
                 and "spriteSeed = frac(" in mote_density_body
-                and "Particle placement is independent of local screen brightness" in source,
-                "Volumetric Dust particle occupancy and geometry must remain volume-stable and independent of local screen luminance",
+                and "Particle placement is independent of local screen brightness by" in source
+                and "opt-in Light-Weighted Spawn is the only path" in source
+                and uniforms.get("EFX_Dust_Mote_LightWeightedSpawn", ("", "1"))[1] == "0.0"
+                and "const float moteSpawnBias = lightSpawnBase * (1.0 - 0.5 * depthRatio);" in code
+                and "* (moteSpawnGate - 0.35) * 0.4;" in code,
+                "Volumetric Dust particle occupancy and geometry must remain volume-stable and independent of local screen luminance by default, with the opt-in Light-Weighted Spawn as the only light-driven occupancy bias (through the dedicated spawn-bias parameter)",
             )
             core_path = base / "Core" / "EchelonFX_VolumetricDustCore.fxh"
             try:
@@ -1461,10 +1475,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and uniforms.get("EFX_Dust_Mote_Visibility", ("", "0"))[1] == "1.0"
                 and uniforms.get("EFX_Dust_Mote_LightEmission", ("", "0"))[1] == "0.0"
                 and uniforms.get("EFX_Dust_Mote_MotionFade", ("", "1"))[1] == "0.0"
+                and uniforms.get("EFX_Dust_Mote_MovementSpawn", ("", "1"))[1] == "0.0"
+                and uniforms.get("EFX_Dust_Mote_SpriteRelief", ("", "1"))[1] == "0.0"
+                and uniforms.get("EFX_Dust_Haze_LightShaftStructure", ("", "1"))[1] == "0.0"
+                and uniforms.get("EFX_Dust_Haze_DistanceAttenuation", ("", "1"))[1] == "0.0"
                 and "const float moteLumaAdapt = lerp(1.0, sceneLumaAdapt * sceneLumaAdapt," in code
                 and "moteD *= moteMotionFade;" in code
-                and "length(EFX_CameraProjection_MouseDelta)" in code,
-                "Volumetric Dust defaults must render solid lit 3D particles that react to scene light (no default self-emission; the squared luminance adaptation and the Movement Fade stay opt-in); sprite-atlas masking stays optional and off by default",
+                and "length(EFX_CameraProjection_MouseDelta)" in code
+                and "saturate(EFX_Dust_Mote_MotionFade) * moteCameraResponse" in code,
+                "Volumetric Dust defaults must render solid lit 3D particles that react to scene light (no default self-emission; the squared luminance adaptation, the Movement Fade scaled by the shared Camera Movement Response, Movement Spawn, Sprite Relief, Light-Shaft Structure and Distance Attenuation stay opt-in); sprite-atlas masking stays optional and off by default",
             )
             check(
                 "EFX_Dust_MotePhaseResponse" in code
@@ -1539,7 +1558,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             check(
                 "if (EFX_Dust_Mote_OrganicClumping > 0.0)" in mote_density_body
-                and "effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);" in mote_density_body
+                and "effectiveThreshold = saturate(EFX_Dust_Mote_Threshold) + spawnBias;" in mote_density_body
                 and "particleSoftness > 0.0" in mote_density_body
                 and ": falloff * falloff" in mote_density_body
                 and "const float softenedEdge = 1.0;" in mote_density_body
@@ -1750,7 +1769,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 check(
                     "four-pass Layer/Resolve/Composite/Store technique remains scheduled when USRR is disabled" in notes
                     and "Resolve exits before reading the contribution surface" in notes
-                    and "Store invalidates persistent history" in notes,
+                    and "Store invalidates persistent history" in notes
+                    and (name != "VolumetricDust" or "DustHistoryStore" in notes),
                     f"{name}: resource notes must describe the actual four-pass USRR-off execution path",
                 )
                 check(
@@ -1940,6 +1960,22 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 (root / "Textures" / "EchelonFX" / "EFX_DustMoteSet.png").is_file(),
                 "Volumetric Dust source-backed mote atlas must exist under Textures/EchelonFX",
+            )
+            check(
+                (root / "Textures" / "EchelonFX" / "EFX_DustMoteNormalSet.png").is_file()
+                and (root / "Textures" / "EchelonFX" / "EFX_DustMoteSet.provenance.json").is_file()
+                and (root / "Textures" / "EchelonFX" / "EFX_DustMoteNormalSet.provenance.json").is_file()
+                and (root / "Harness" / "scripts" / "generate-echelonfx-dust-mote-atlas.py").is_file(),
+                "Volumetric Dust source-backed mote normal atlas, provenance files and generator must exist",
+            )
+            dust_layer_history = braced_body(code, code.find("float4 EFX_Dust_USRRLayerPS(")) if "float4 EFX_Dust_USRRLayerPS(" in code else ""
+            dust_history_store = braced_body(code, code.find("float4 EFX_Dust_HistoryStorePS(")) if "float4 EFX_Dust_HistoryStorePS(" in code else ""
+            check(
+                "EFX_RT_TemporalHistory(" in dust_layer_history
+                and "EFX_RT_TemporalStoreClamp(" in dust_history_store
+                and "RenderTarget = EchelonFX_Dust_History;" in code
+                and 'ui_category_order = "Volumetric Dust\\0Dust Haze\\0Dust Mote\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Debanding & Dithering\\0Debug\\0"' in code,
+                "Volumetric Dust must consume the published motion vectors through the shared temporal history/store chain with the Motion Vectors group after Adaptive Sampling",
             )
 
         prefix = spec["prefix"]
@@ -2945,7 +2981,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             resolved_mode_outputs = (
                 "blendModeOut = blendMode;" in core_body
                 and "debugModeOut = debugMode;" in core_body
-                and "receiverDepth, hazeLayer, debugMode, blendMode);" in layer_body
+                and "receiverDepth, hazeLayer, debugMode, blendMode, dustDepth, motionSample);" in layer_body
             )
         else:
             blend_resolver = layer_body.find("const int blendMode = EFX_Kernel_PickI(")

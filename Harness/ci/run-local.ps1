@@ -150,6 +150,7 @@ Write-Host "== Cinematic family controls, override-scope and resource audit =="
 & $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") --self-test
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") --root $CodebaseRoot
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\generate-echelonfx-dust-mote-atlas.py") --check --root $CodebaseRoot
 if ($LASTEXITCODE -ne 0) { exit 1 }
 Write-Host "== Color family controls, implementation, override-scope and resource audit =="
 & $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-color-family.py") --self-test
