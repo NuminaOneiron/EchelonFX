@@ -720,9 +720,13 @@ float4 EFX_Bloom_Stage1PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     // the composite and with the Blur intensity at zero every kernel
     // collapses to its center copy anyway, so the kernel taps are skipped in
     // all cases (the buffer diagnostics 6-8 keep their full computation).
-    if ((!EFX_Bloom_MasterActive() || EFX_Bloom_BlurAmount() <= 0.0) && !(debugMode >= 6 && debugMode <= 8))
+    // [branch]: uniform-coherent pass-through; the blur kernel below stays
+    // skipped on master-off frames instead of being speculatively evaluated.
+    [branch] if ((!EFX_Bloom_MasterActive() || EFX_Bloom_BlurAmount() <= 0.0) && !(debugMode >= 6 && debugMode <= 8))
         return float4(tex2Dlod(EFX_Bloom_ExtractSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb, 1.0);
-    if (EFX_Bloom_Implementation == 1)
+    // [branch]: uniform implementation selector; only the selected
+    // implementation's kernel executes (a flatten would run both).
+    [branch] if (EFX_Bloom_Implementation == 1)
         return EFX_Bloom_DownStage(uv, 0, quality, EFX_Bloom_ExtractSampler);
     return EFX_Bloom_LineStage(uv, 0, quality, EFX_Bloom_ExtractSampler, EFX_Bloom_Implementation == 2);
 }
@@ -735,9 +739,13 @@ float4 EFX_Bloom_Stage2PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     const int debugMode = EFX_Kernel_Debug(EFX_Bloom_Debug, EFX_FWActive, (int)EFX_FW2.a);
     // Pass-through fast path (see stage 1; fires on a zeroed master
     // contribution or a zeroed Blur intensity).
-    if ((!EFX_Bloom_MasterActive() || EFX_Bloom_BlurAmount() <= 0.0) && !(debugMode >= 6 && debugMode <= 8))
+    // [branch]: uniform-coherent pass-through; the blur kernel below stays
+    // skipped on master-off frames instead of being speculatively evaluated.
+    [branch] if ((!EFX_Bloom_MasterActive() || EFX_Bloom_BlurAmount() <= 0.0) && !(debugMode >= 6 && debugMode <= 8))
         return float4(tex2Dlod(EFX_Bloom_HorizontalSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb, 1.0);
-    if (EFX_Bloom_Implementation == 1)
+    // [branch]: uniform implementation selector; only the selected
+    // implementation's kernel executes (a flatten would run both).
+    [branch] if (EFX_Bloom_Implementation == 1)
         return EFX_Bloom_DownStage(uv, 1, quality, EFX_Bloom_HorizontalSampler);
     return EFX_Bloom_LineStage(uv, 1, quality, EFX_Bloom_HorizontalSampler, EFX_Bloom_Implementation == 2);
 }
@@ -750,9 +758,13 @@ float4 EFX_Bloom_Stage3PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     const int debugMode = EFX_Kernel_Debug(EFX_Bloom_Debug, EFX_FWActive, (int)EFX_FW2.a);
     // Pass-through fast path (see stage 1; fires on a zeroed master
     // contribution or a zeroed Blur intensity).
-    if ((!EFX_Bloom_MasterActive() || EFX_Bloom_BlurAmount() <= 0.0) && !(debugMode >= 6 && debugMode <= 8))
+    // [branch]: uniform-coherent pass-through; the blur kernel below stays
+    // skipped on master-off frames instead of being speculatively evaluated.
+    [branch] if ((!EFX_Bloom_MasterActive() || EFX_Bloom_BlurAmount() <= 0.0) && !(debugMode >= 6 && debugMode <= 8))
         return float4(tex2Dlod(EFX_Bloom_BlurSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb, 1.0);
-    if (EFX_Bloom_Implementation == 1)
+    // [branch]: uniform implementation selector; only the selected
+    // implementation's kernel executes (a flatten would run both).
+    [branch] if (EFX_Bloom_Implementation == 1)
         return EFX_Bloom_UpStage(uv, 2, quality, EFX_Bloom_BlurSampler, EFX_Bloom_ExtractSampler);
     return EFX_Bloom_LineStage(uv, 2, quality, EFX_Bloom_BlurSampler, EFX_Bloom_Implementation == 2);
 }
@@ -765,9 +777,13 @@ float4 EFX_Bloom_Stage4PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     const int debugMode = EFX_Kernel_Debug(EFX_Bloom_Debug, EFX_FWActive, (int)EFX_FW2.a);
     // Pass-through fast path (see stage 1; fires on a zeroed master
     // contribution or a zeroed Blur intensity).
-    if ((!EFX_Bloom_MasterActive() || EFX_Bloom_BlurAmount() <= 0.0) && !(debugMode >= 6 && debugMode <= 8))
+    // [branch]: uniform-coherent pass-through; the blur kernel below stays
+    // skipped on master-off frames instead of being speculatively evaluated.
+    [branch] if ((!EFX_Bloom_MasterActive() || EFX_Bloom_BlurAmount() <= 0.0) && !(debugMode >= 6 && debugMode <= 8))
         return float4(tex2Dlod(EFX_Bloom_HorizontalSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb, 1.0);
-    if (EFX_Bloom_Implementation == 1)
+    // [branch]: uniform implementation selector; only the selected
+    // implementation's kernel executes (a flatten would run both).
+    [branch] if (EFX_Bloom_Implementation == 1)
         return EFX_Bloom_UpStage(uv, 3, quality, EFX_Bloom_HorizontalSampler, EFX_Bloom_BlurSampler);
     return EFX_Bloom_LineStage(uv, 3, quality, EFX_Bloom_HorizontalSampler, EFX_Bloom_Implementation == 2);
 }
@@ -816,7 +832,9 @@ float4 EFX_Bloom_ExtractPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_Bloom_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_Bloom_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    if (!EFX_Bloom_MasterActive() && !(debugMode >= 6 && debugMode <= 8))
+    // [branch]: uniform-coherent pass-through; the bright-pass extraction
+    // below stays skipped on master-off frames.
+    [branch] if (!EFX_Bloom_MasterActive() && !(debugMode >= 6 && debugMode <= 8))
         return float4(0.0, 0.0, 0.0, 1.0);
     return float4(EFX_Bloom_Extract(EFX_SampleColor(uv).rgb), 1.0);
 }

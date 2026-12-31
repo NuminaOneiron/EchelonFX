@@ -589,7 +589,9 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
     // Strength=0 to keep the adaptation history fresh - the documented
     // keep-alive contract.) At Ultra quality this saves up to 40 redundant
     // color fetches per half-res pixel on the explicit-bypass configuration.
-    if (saturate(EFX_HDR_Strength) <= 0.0 && debugMode != 8 && debugMode != 9)
+    // [branch]: uniform-coherent bypass; the attribute guarantees the ring
+    // analysis below is skipped rather than speculatively evaluated.
+    [branch] if (saturate(EFX_HDR_Strength) <= 0.0 && debugMode != 8 && debugMode != 9)
         return float4(0.0, 0.0, 0.0, 0.0);
     // Defog-domain consistency: while the composite's pre-conditioning is
     // active (Defog > 0 with the exposure stage enabled or Strength above
@@ -603,7 +605,10 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
     // half-res pixel (2-5 rings x 8 taps depending on quality tier). Skip
     // the ring loop entirely — the mean is the center, the spread is 0
     // (the documented pure per-pixel behavior at LocalAdaptation = 0).
-    if (EFX_HDR_LocalAdaptation <= 0.0)
+    // [branch]: the Local-Adaptation 0 fold - the ring loop (up to 40
+    // fetches at Ultra) stays skipped instead of running and being
+    // discarded.
+    [branch] if (EFX_HDR_LocalAdaptation <= 0.0)
     {
         // Resolved working domain: gamma-2.2 approximation for LDR,
         // linear-light for scRGB, and encoded pass-through for PQ/HLG.
@@ -860,7 +865,9 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
     bool statsNeeded = (EFX_HDR_UseExposure && EFX_HDR_UseAutoExposure)
                        || (EFX_HDR_Implementation == 0 && (saturate(EFX_HDR_Strength) > 0.0 || debugMode == 8 || debugMode == 9))
                        || debugMode == 7 || debugMode == 8 || debugMode == 9;
-    if (!statsNeeded)
+    // [branch]: uniform-coherent gate; the metering grid below stays
+    // skipped when no consumer needs fresh statistics.
+    [branch] if (!statsNeeded)
         return tex2D(EFX_HDR_ExposureHistorySampler, float2(0.5, 0.5));
     // Metering grid: 8/10/12/14 samples per side for quality 0-3. The grid is
     // hard-bounded to the 16x16 loop structure below so a hand-edited
@@ -985,7 +992,8 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
-    if (!EFX_HDR_NormStatsNeeded()) return float4(0.0, 0.0, 0.0, 1.0);
+    // [branch]: uniform gate over the min/max scan loops.
+    [branch] if (!EFX_HDR_NormStatsNeeded()) return float4(0.0, 0.0, 0.0, 1.0);
     const float3 defogSub = EFX_HDR_DefogOffset();
     const int taps = clamp(1 + max(quality, 0), 1, 4);
     const float2 cell = floor(uv * 32.0);
@@ -1010,7 +1018,8 @@ float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_HDR_FrameCount);
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
-    if (!EFX_HDR_NormStatsNeeded()) return float4(1.0, 1.0, 1.0, 1.0);
+    // [branch]: uniform gate over the min/max scan loops.
+    [branch] if (!EFX_HDR_NormStatsNeeded()) return float4(1.0, 1.0, 1.0, 1.0);
     const float3 defogSub = EFX_HDR_DefogOffset();
     const int taps = clamp(1 + max(quality, 0), 1, 4);
     const float2 cell = floor(uv * 32.0);
@@ -1135,7 +1144,8 @@ void EFX_HDR_NormStatsPS(
     // Midtone Correction above 0).
     minOutput = float4(0.0, 0.0, 0.0, 1.0);
     maxOutput = float4(1.0, 1.0, 1.0, 1.0);
-    if (!EFX_HDR_NormStatsNeeded())
+    // [branch]: uniform gate over the statistics scan.
+    [branch] if (!EFX_HDR_NormStatsNeeded())
         return;
 
     float4 EFX_FW0 = EFX_Kernel_Texel(0);

@@ -3191,7 +3191,9 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut,
         compositeOut = float4(stored4.rgb, 1.0);
         return;
     }
-    if (debugMode == 7)
+    // [branch]: uniform diagnostic-view guard; the classifier's five depth
+    // fetches stay skipped on non-diagnostic frames.
+    [branch] if (debugMode == 7)
     {
         // Indoor/Outdoor classifier diagnostic: visualizes the shared
         // EFX_IndoorFactor + EFX_EnvironmentOpenness probe that drives the

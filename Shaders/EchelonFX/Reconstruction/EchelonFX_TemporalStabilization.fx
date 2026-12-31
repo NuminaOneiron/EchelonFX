@@ -347,11 +347,14 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // The Resolved texture's alpha channel carries the FINAL history weight of
     // this pixel (the History Contribution diagnostic reads it); the composite
     // ignores it and the color-history store overwrites it with the frame tag.
-    if (EFX_TAA_ResetHistory)
+    // [branch]: uniform-coherent bypass; guarantees the resolve chain below
+    // is skipped rather than speculatively evaluated and selected.
+    [branch] if (EFX_TAA_ResetHistory)
         return float4(src.rgb, 0.0);
     // In motion-blur mode the published vectors still drive the blur, but
     // temporal accumulation is bypassed for output.
-    if (EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2)
+    // [branch]: same guarantee for the motion-blur output modes.
+    [branch] if (EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2)
         return float4(src.rgb, 0.0);
 
     // Uniform-coherent zero-feedback fold: with Base History Contribution 0 AND
@@ -364,7 +367,10 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // history fetch, the freshness check and the 5-17 sample clamp
     // neighborhood all fold out; the store pass keeps its documented
     // alpha-gated clamp skip.
-    if (EFX_TAA_HistoryBlend <= 0.0 && EFX_TAA_ShimmerReduction <= 0.0)
+    // [branch]: the zero-feedback fold - the motion sample, rescue scan,
+    // reprojection, history fetch and the 5-17-tap clamp neighborhood all
+    // stay skipped instead of being speculatively evaluated.
+    [branch] if (EFX_TAA_HistoryBlend <= 0.0 && EFX_TAA_ShimmerReduction <= 0.0)
         return float4(src.rgb, 0.0);
 
     // Framework control resolution for this pass's own quality tier: the
@@ -1032,20 +1038,22 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // consumer, so every non-diagnostic frame skips the two reference
     // divisions and saturates (the fetch of `motion` above stays gated on
     // the motion-consuming modes).
-    if (debugMode == 6)
+    // [branch]: uniform diagnostic-view guards; the views' history and
+    // resolved-texture fetches stay skipped on normal frames.
+    [branch] if (debugMode == 6)
     {
         float3 motionDebug = float3(saturate(0.5 + motion.r / max(ReShade::PixelSize.x * 16.0, EFX_EPSILON) * 0.5),
                                     saturate(0.5 + motion.g / max(ReShade::PixelSize.y * 16.0, EFX_EPSILON) * 0.5),
                                     saturate(motion.b));
         return float4(motionDebug, 1.0);
     }
-    if (debugMode == 7) return float4(saturate(motion.b).xxx, 1.0);
-    if (debugMode == 8)
+    [branch] if (debugMode == 7) return float4(saturate(motion.b).xxx, 1.0);
+    [branch] if (debugMode == 8)
     {
         bool valid = motionUsable;
         return valid ? float4(0.0, 1.0, 0.0, 1.0) : float4(1.0, 0.0, 1.0, 1.0);
     }
-    if (debugMode == 9)
+    [branch] if (debugMode == 9)
     {
         // Reprojected History: Output runs after Resolve but before either
         // history store. This displays the previous-frame sample at the
@@ -1068,7 +1076,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             return dimmed;
         return float4(stored.rgb, 1.0);
     }
-    if (debugMode == 10)
+    [branch] if (debugMode == 10)
     {
         // History Contribution: the final accumulated history weight stored in
         // the Resolved texture's alpha channel (stabilization mode only).
@@ -1076,7 +1084,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             ? EFX_TAA_ResolvedWeight(uv) : 0.0;
         return float4(saturate(weight).xxx, 1.0);
     }
-    if (debugMode == 11)
+    [branch] if (debugMode == 11)
     {
         // History Rejection Reasons, mirroring the resolve pass' gate order:
         // gray accumulation bypassed (ResetHistory / first frame / zero feedback), magenta no

@@ -508,7 +508,9 @@ float4 EFX_Diffusion_SourcePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
     // short-circuits to the pass-through state and no consumer exists for the
     // extracted source, so the extraction is skipped unless a buffer
     // diagnostic (6-8) keeps the stage computed for tuning.
-    if (!EFX_Diffusion_MasterActive() && !(debugMode >= 6 && debugMode <= 8))
+    // [branch]: uniform-coherent pass-through; the ring gathers below stay
+    // skipped on master-off frames instead of being speculatively evaluated.
+    [branch] if (!EFX_Diffusion_MasterActive() && !(debugMode >= 6 && debugMode <= 8))
         return float4(0.0, 0.0, 0.0, 1.0);
     // The plain scene frame is the diffusion source, ungated (the shared
     // composite Depth Buffer group handles the regional gate).

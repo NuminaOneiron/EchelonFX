@@ -426,7 +426,9 @@ float4 EFX_LC_StatsPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // Strength 0 skips the block scan; diagnostic view 6 keeps it active. The
     // fixed technique still schedules this quarter-resolution pass, which
     // writes a neutral sentinel whenever the statistics are not needed.
-    if (!(EFX_LC_Strength > 0.0) && debugMode != 6)
+    // [branch]: uniform-coherent gate; the block scan below stays skipped
+    // outside its diagnostic view.
+    [branch] if (!(EFX_LC_Strength > 0.0) && debugMode != 6)
         return float4(0.5, 0.5, 0.5, 1.0);
     // Resolve the effective quality exactly like the main pass so the trailing
     // Global entry follows the framework quality level (reading the raw uniform
