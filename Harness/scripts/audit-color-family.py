@@ -561,6 +561,14 @@ def audit(root):
     and "dual-filter" in bloom_curve_tip
     and "fixed blends" not in bloom_curve_tip,
     "Bloom: Curve Spread tooltip must identify every consuming implementation (Orton and Dual-Filter mappings included)")
+ bloom_spectral_decl=re.search(r"uniform float EFX_Bloom_SpectralSpread\s*<[^>]*ui_label = \"Spectral Spread\"[^>]*ui_min = 0\.0;[^>]*ui_max = 1\.0;[^>]*>\s*=\s*0\.0\s*;", bloom_source, re.S)
+ bloom_spectral_tip=re.sub(r"[\s\"]+", " ", re.sub(r"\\n", " ", (annotation(bloom_source,"EFX_Bloom_SpectralSpread") or "").lower())).strip()
+ ck(bloom_spectral_decl is not None
+    and "lens dispersion" in bloom_spectral_tip and "no extra samples" in bloom_spectral_tip
+    and "float3 EFX_Bloom_ScaleWeights(float spread, float mean)" in bloom_source
+    and "[flatten] if (EFX_Bloom_SpectralSpread > 0.0)" in bloom_source
+    and "(EFX_Bloom_Implementation == 1 && EFX_Bloom_SpectralSpread > 0.0)" in bloom_source,
+    "Bloom: Spectral Spread must be an opt-in lens-dispersion control wired through per-channel scale weights with Dual-Filter opting into the wide scale")
  bloom_edge_tip=(annotation(bloom_source,"EFX_Bloom_EdgeProtection") or "").lower()
  ck("color-dissimilar taps" in bloom_edge_tip and "firefly" in bloom_edge_tip,
     "Bloom: Edge Protection tooltip must describe both edge rejection and firefly suppression")

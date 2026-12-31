@@ -1358,6 +1358,16 @@
           "purpose": "Persistent volumetric receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
         },
         {
+          "name": "EchelonFX_Fog_History",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 2,
+          "lastPass": 6,
+          "purpose": "Persistent motion-compensated fog contribution history (the shared Motion Vectors consumer contract): RGB the store-clamped source-relative contribution reprojected by the next frame's layer pass, A the exact frame tag of the writing frame (negative tags mark diagnostic, post-processed, bypassed or empty texels). Never pooled."
+        },
+        {
           "name": "EFX_Fog_HalfDepthGuide",
           "widthScale": 0.5,
           "heightScale": 0.5,
@@ -1444,14 +1454,14 @@
         "appliesTo": "Scattered Fog spiral gather and the Ray Tracing path-march budgets (ray and step counts of every path-traced implementation); the analytic density models are loop-free and unaffected",
         "frameTimeSource": "frametime"
       },
-      "notes": "All density and scattering models evaluate their per-pixel volume body in the selected Full/Half/Quarter estimator path; Scattered Fog uses a bounded 4-16 tap spiral gather, not a separate density pass. The four-pass Layer/Resolve/Composite/Store technique remains scheduled when USRR is disabled: Resolve exits before reading the contribution surface when USRR is disabled, and before any contribution read when both reuse weights are zero; Composite skips resolved/weight reads in the latter case. Store invalidates persistent history before dependent reads whenever temporal reuse is off. The four pass dispatches still occur. Each effect owns two full-resolution RGBA16F history textures, both persistent and unpooled (signed radiance/weight and receiver metadata). The shared pooled resolve/weight scratch is accounted once under Global Illumination. Wind, pulse and wave animation is procedural (hash-based value noise and trigonometry) and requires no procedural texture allocation. Adaptive sampling is opt-in (Fixed Quality default); its frame-time guard uses ReShade frametime in milliseconds, not a GPU-only measurement. Volumetric reuse validates relative depth and motion without surface-normal rejection. USRR reservoir reuse is eligible only for the resolved Normal blend mode and when local Film Grain and Debanding/Dithering stages are inactive (including neutral overrides with None or zero strength); artistic blend deltas are source-color-dependent and stay on the current-frame path. The two full-resolution RGBA16F history planes consume about 31.6 MiB at 1920x1080 and 126.6 MiB at 3840x2160, per effect. The optional Half/Quarter paths add two pooled ceil-half and two pooled ceil-quarter RGBA16F targets (representative-depth guides plus physical scattering/opacity layers). Explicit Full/Half/Quarter selections resolve locally without reading Framework resolution controls; the two inactive estimator passes exit before coarse eligibility checks. Global alone reads and inherits Framework Resolution. The two coarse estimator passes precede the existing four-pass Layer/Resolve/Composite/Store USRR chain; their shaders gate inactive modes internally because ReShade FX techniques still dispatch every declared pass. The coarse physical layer is depth/range-aware reconstructed to full resolution, with the original estimator recomputed wherever no compatible coarse support exists. Depth-region validation, source-relative contribution, USRR scratch and persistent histories remain full resolution. All four reduced targets remain allocated when Full is selected and are counted in declared-memory budgets; pooling savings are not credited. Global follows Framework Quality; when Framework is inactive, Global falls back to Balanced.",
+      "notes": "All density and scattering models evaluate their per-pixel volume body in the selected Full/Half/Quarter estimator path; Scattered Fog uses a bounded 4-16 tap spiral gather, not a separate density pass. The four-pass Layer/Resolve/Composite/Store technique remains scheduled when USRR is disabled (a seventh full-resolution pass, FogHistoryStore, follows the USRR store and writes the motion-compensated contribution history - the shared Motion Vectors consumer contract - through the store clamp every frame, tagging diagnostic, post-processed, bypassed and empty texels negative so the next layer pass restarts from its own estimate): Resolve exits before reading the contribution surface when USRR is disabled, and before any contribution read when both reuse weights are zero; Composite skips resolved/weight reads in the latter case. Store invalidates persistent history before dependent reads whenever temporal reuse is off. The four pass dispatches still occur. Each effect owns two full-resolution RGBA16F history textures, both persistent and unpooled (signed radiance/weight and receiver metadata). The shared pooled resolve/weight scratch is accounted once under Global Illumination. Wind, pulse and wave animation is procedural (hash-based value noise and trigonometry) and requires no procedural texture allocation. Adaptive sampling is opt-in (Fixed Quality default); its frame-time guard uses ReShade frametime in milliseconds, not a GPU-only measurement. Volumetric reuse validates relative depth and motion without surface-normal rejection. USRR reservoir reuse is eligible only for the resolved Normal blend mode and when local Film Grain and Debanding/Dithering stages are inactive (including neutral overrides with None or zero strength); artistic blend deltas are source-color-dependent and stay on the current-frame path. The three full-resolution RGBA16F history planes (the two reservoir planes plus the motion-compensated contribution history) consume about 47.4 MiB at 1920x1080 and 189.8 MiB at 3840x2160, per effect. The optional Half/Quarter paths add two pooled ceil-half and two pooled ceil-quarter RGBA16F targets (representative-depth guides plus physical scattering/opacity layers). Explicit Full/Half/Quarter selections resolve locally without reading Framework resolution controls; the two inactive estimator passes exit before coarse eligibility checks. Global alone reads and inherits Framework Resolution. The two coarse estimator passes precede the existing four-pass Layer/Resolve/Composite/Store USRR chain; their shaders gate inactive modes internally because ReShade FX techniques still dispatch every declared pass. The coarse physical layer is depth/range-aware reconstructed to full resolution, with the original estimator recomputed wherever no compatible coarse support exists. Depth-region validation, source-relative contribution, USRR scratch and persistent histories remain full resolution. All four reduced targets remain allocated when Full is selected and are counted in declared-memory budgets; pooling savings are not credited. Global follows Framework Quality; when Framework is inactive, Global falls back to Balanced.",
       "budgetMiBByResolution": {
-        "640x480": 12,
-        "1280x720": 25,
-        "1920x1080": 47,
-        "2560x1440": 80,
-        "3840x2160": 172,
-        "7681x4321": 671
+        "640x480": 15,
+        "1280x720": 32,
+        "1920x1080": 64,
+        "2560x1440": 109,
+        "3840x2160": 236,
+        "7681x4321": 925
       }
     },
     {

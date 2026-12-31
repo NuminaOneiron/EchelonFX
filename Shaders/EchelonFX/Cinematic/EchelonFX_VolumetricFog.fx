@@ -37,6 +37,7 @@ scene-light scattering.
 #include "../Core/EchelonFX_VolumetricDepthLight.fxh"
 #include "../Core/EchelonFX_VolumetricFogCore.fxh"
 #include "../Core/EchelonFX_RayTracingVolumetric.fxh"
+#include "../Core/EchelonFX_RayTracingTemporal.fxh"
 #include "../Core/EchelonFX_CameraProjection.fxh"
 #include "../Core/EchelonFX_RadianceReservoir.fxh"
 
@@ -61,6 +62,22 @@ texture2D EchelonFX_Fog_USRR_HistoryMeta < pooled = false; >
 sampler2D EFX_Fog_USRR_HistoryMetaPoint
 {
     Texture = EchelonFX_Fog_USRR_HistoryMeta;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
+// Motion-compensated temporal history of the fog contribution (the shared
+// Motion Vectors consumer contract): RGB the clamped source-relative
+// contribution entering the next frame's reprojection, A the exact frame
+// tag of the writing frame (a negative tag marks an unusable texel).
+texture2D EchelonFX_Fog_History < pooled = false; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RGBA16F;
+};
+sampler2D EFX_Fog_HistoryPoint
+{
+    Texture = EchelonFX_Fog_History;
     AddressU = CLAMP; AddressV = CLAMP;
     MagFilter = POINT; MinFilter = POINT;
 };
@@ -181,8 +198,9 @@ uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Vo
         "weighted flow; Screen Space uses a 2D display-plane shift;\n"
         "Receiver-Tangent combines flow with a depth-derived local\n"
         "normal. 0 bypasses movement, refinement and mouse/motion\n"
-        "sampling. 0 also suspends radiance-reservoir temporal reuse for\n"
-        "this element (the history is still stored).\n"
+        "sampling, suspends the motion-compensated contribution\n"
+        "history (the history is still stored) and suspends\n"
+        "radiance-reservoir temporal reuse for this element.\n"
         ""; > = 1.0;
 
 uniform int EFX_Fog_StructureHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Structure"; ui_tooltip =
@@ -670,7 +688,7 @@ uniform float EFX_Fog_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth B
         ""; > = 0.02;
 
 // ---------------------------------------------------------------------------
-// Ray Tracing adds screen-space volumetric illumination to the selected
+// 6. Ray Tracing adds screen-space volumetric illumination to the selected
 // base fog model. The Override toggle is the group's enable control;
 // implementation and shared ray controls follow, with march-specific
 // settings collected in the Advanced subgroup.
@@ -781,7 +799,7 @@ uniform float EFX_Fog_RTHybridWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ra
         "from the analytic volumetric term versus the screen-space\n"
         "march evidence.\n"
         ""; > = 0.5;
-// 6. Adaptive Sampling group (the shared system group; governs the Scattered
+// 7. Adaptive Sampling group (the shared system group; governs the Scattered
 // Fog spiral budget and the Ray Tracing path-march budget - the analytic
 // implementations are loop-free and unaffected). The Override toggle follows
 // the shared GI/AO contract: OFF
@@ -815,7 +833,67 @@ uniform float EFX_Fog_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category =
         ""; > = 0.5;
 
 // ---------------------------------------------------------------------------
-// 10. Debanding & Dithering (centralized EchelonFX DD + local override)
+// 8. Motion Vectors (the shared Motion Vectors consumer contract; the fog
+//    noise positioning, the volumetric light shafts and the contribution
+//    history all consume the vectors published by the Framework through the
+//    canonical EchelonFX_Motion.fxh contract - no local re-estimation, and
+//    no local override of the provider's Implementation or Quality).
+//    The motion-compensated history blends the source-relative fog
+//    contribution with the shared EFX_RT_TemporalHistory chain and stores it
+//    through EFX_RT_TemporalStoreClamp (the Ambient Occlusion store
+//    contract): RGB the clamped contribution, A the frame tag, with
+//    diagnostic / post-processed / bypassed texels tagged negative.
+// ---------------------------------------------------------------------------
+uniform bool EFX_Fog_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
+        "When enabled, the fog systems apply their local Confidence\n"
+        "Threshold to the vectors published by the Framework. When\n"
+        "disabled, the Framework provider's validity and confidence\n"
+        "gate decides which vectors the noise positioning, the light\n"
+        "shafts and the contribution history accept. The shared\n"
+        "estimator and its quality settings remain controlled by\n"
+        "Framework.";  ui_category_closed = 1;> = false;
+uniform float EFX_Fog_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Consumer-side acceptance threshold on the published\n"
+        "vectors' confidence, applied while 'Override Motion\n"
+        "Vectors' is enabled. Higher values reject uncertain\n"
+        "reprojections harder - fewer ghosting artifacts at the\n"
+        "cost of more pixels falling back to the current-frame\n"
+        "fog estimate."; > = 0.5;
+uniform float EFX_Fog_HistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.05; ui_tooltip =
+        "Reference blend for the previous-frame fog contribution at\n"
+        "60 FPS, normalized by the current frame time and scaled by\n"
+        "the shared Camera Movement Response. The reprojection is\n"
+        "validated against the receiver motion and depth before any\n"
+        "history is reused, which settles residual noise in the\n"
+        "noise field and the path-traced light. Higher values\n"
+        "stabilize the fog more but can trail lighting and wind\n"
+        "changes. 0 keeps only the current frame."; > = 0.85;
+uniform int EFX_Fog_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0YCoCg Variance\0"; ui_tooltip =
+        "Box shape of the store-time ghost clamp that confines the\n"
+        "contribution entering the history (the shared store clamp;\n"
+        "the same nine neighborhood fetches in all modes). Padded\n"
+        "Range (default) is the classic [min, max] box widened by\n"
+        "25% of its range per side."; > = 0;
+uniform float EFX_Fog_AdaptiveFeedback < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Adaptive Feedback"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Divergence-driven reduction of the history blend: when the\n"
+        "history diverges from the current-frame fog estimate, the\n"
+        "feedback drops toward 80% of the History Weight, so\n"
+        "genuinely changing fog and lighting re-converge faster\n"
+        "without lowering the stability of static areas."; > = 0.0;
+uniform float EFX_Fog_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Motion Decay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Motion-distance decay of the history blend: a reprojection\n"
+        "that moves the history fetch far across the frame (256 px\n"
+        "or more at full gain) receives no history, cutting smear\n"
+        "trails from noisy vectors on fast pans. 0 keeps the fixed\n"
+        "exponential blend."; > = 0.0;
+uniform float EFX_Fog_HistorySharpening < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Sharpening"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Adds a zero-extra-fetch Laplacian detail boost to the\n"
+        "validated four-tap history resample. Higher values restore\n"
+        "local fog structure but can amplify temporal noise. 0 keeps\n"
+        "the depth-weighted bilinear history unchanged."; > = 0.0;
+
+// ---------------------------------------------------------------------------
+// 9. Debanding & Dithering (centralized EchelonFX DD + local override)
 // ---------------------------------------------------------------------------
 uniform bool EFX_Fog_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "Adds local debanding and dithering within this effect's\n"
@@ -867,7 +945,7 @@ uniform int EFX_Fog_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_l
         ""; > = 0;
 
 // ---------------------------------------------------------------------------
-// 11. Debug (centralized EchelonFX debug routing)
+// 10. Debug (centralized EchelonFX debug routing)
 // ---------------------------------------------------------------------------
 uniform int EFX_Fog_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Fog Amount\0Fog Color\0Animation Signal\0Motion Field\0Banding Detection\0Debanding Contribution\0Dithering Signal\0Path-Traced Light\0"; ui_tooltip =
         "Diagnostic views. 0-5 are the shared debug views (Normal,\n"
@@ -947,10 +1025,18 @@ void EFX_Fog_CameraTangentPair(bool frameworkActive, float frameworkFov,
         EFX_Fog_FieldOfViewAxis, tanV, tanH);
 }
 
-float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnly, float receiverDepth, out float4 physicalLayerOut)
+float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnly, float receiverDepth,
+                             out float4 physicalLayerOut, out float fogDepthOut, out float4 motionOut)
 {
-    // Every early exit publishes a neutral physical layer.
+    // Every early exit publishes a neutral physical layer. fogDepthOut (-1
+    // until the march resolves a receiver) and motionOut (zero until the
+    // positioning fetches the Framework flow) feed the layer pass's
+    // motion-compensated contribution history without re-sampling.
     physicalLayerOut = float4(src.rgb, 0.0);
+    fogDepthOut = -1.0;
+    // Negative validity marks "flow not fetched" so the layer pass can fetch
+    // it for the history chain on paths that never consumed the flow.
+    motionOut = float4(0.0, 0.0, 0.0, -1.0);
 
     // EchelonFX framework control resolution: each per-system Override toggle
     // routes that system to this effect's own uniforms; otherwise the global
@@ -1117,6 +1203,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // below through EFX_Kernel_DepthGateD, so the gate never re-fetches the
     // texel it already holds.
     const float fogDepth = (receiverDepth >= 0.0) ? receiverDepth : EFX_SampleDepth(uv);
+    fogDepthOut = fogDepth;
     const float lumaC = EFX_Luma(src.rgb);
     // Scene-light response, evaluated lazily below (Color Scattering block).
     // The Scattered glow term multiplies it by Color Scattering, so the
@@ -1149,13 +1236,23 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         mouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
             tanV, tanH, cameraResponse);
 
-    // Flow is consumed by Motion-Weighted, Screen Space and Receiver-Tangent.
+    // Flow is consumed by Motion-Weighted, Screen Space and Receiver-Tangent
+    // positioning and by the motion-compensated contribution history (the
+    // full-resolution layer pass only; the coarse estimators never blend).
     // Zero response skips publication and per-pixel motion-texture sampling.
+    // The consumer-side Confidence Threshold (the Motion Vectors group)
+    // applies only while Override Motion Vectors is enabled; otherwise the
+    // Framework provider's own validity gate decides.
+    const float motionConfidenceThreshold = EFX_Fog_OverrideMotion ? EFX_Fog_MotionConfidence : -1.0;
+    const bool historyChainActive = !physicalOnly && EFX_Fog_HistoryWeight > 0.0
+        && cameraResponse > 0.0;
     float2 motionUV = 0.0.xx;
     bool motionValid = false;
     float motionConfidence = 0.0;
-    const bool motionConsumerActive = cameraResponse > 0.0 && spatialFieldActive
-        && (positionSpace == 1 || positionSpace == 2 || positionSpace == 3);
+    float4 motionSample = 0.0.xxxx;
+    const bool motionConsumerActive = (cameraResponse > 0.0 && spatialFieldActive
+        && (positionSpace == 1 || positionSpace == 2 || positionSpace == 3))
+        || historyChainActive;
 #if EFX_API_D3D9
     [flatten]
 #else
@@ -1163,10 +1260,13 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
 #endif
     if (motionConsumerActive && EFX_Motion_Published(EFX_Fog_FrameCount))
     {
-        const float4 motionSample = EFX_Motion_Sample(uv);
-        motionValid = EFX_Motion_IsValid(motionSample);
+        motionSample = EFX_Motion_Sample(uv);
+        motionValid = EFX_Motion_IsValid(motionSample)
+            && (motionConfidenceThreshold < 0.0
+                || EFX_Motion_Confidence(motionSample) >= motionConfidenceThreshold);
         motionConfidence = EFX_Motion_Confidence(motionSample);
         motionUV = motionSample.rg;
+        motionOut = motionSample;
     }
 
     const float2 screenCameraUV = (positionSpace == 2)
@@ -2050,7 +2150,9 @@ void EFX_Fog_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
     const float4 source = EFX_SampleColor(sampleUV);
     float4 physicalLayer;
-    EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer);
+    float ignoredFogDepth;
+    float4 ignoredMotion;
+    EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer, ignoredFogDepth, ignoredMotion);
     layerOut = physicalLayer;
 }
 void EFX_Fog_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
@@ -2069,18 +2171,23 @@ void EFX_Fog_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
     const float4 source = EFX_SampleColor(sampleUV);
     float4 physicalLayer;
-    EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer);
+    float ignoredFogDepth;
+    float4 ignoredMotion;
+    EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer, ignoredFogDepth, ignoredMotion);
     layerOut = physicalLayer;
 }
 
 // Full-resolution receiver wrapper. Estimator cores must never sample their own MRTs.
 float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src,
                             bool allowCoarse, bool physicalOnly,
-                            out float4 physicalLayerOut)
+                            out float4 physicalLayerOut,
+                            out float fogDepthOut, out float4 motionOut)
 {
     float receiverDepth = -1.0;
     float4 result = 0.0.xxxx;
     physicalLayerOut = 0.0.xxxx;
+    fogDepthOut = -1.0;
+    motionOut = float4(0.0, 0.0, 0.0, -1.0);
     bool coarseResultReady = false;
     if (allowCoarse)
     {
@@ -2139,6 +2246,9 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src,
                             src, rawFog, finalColor, debugMode, 0.0.xxx, uv,
                             frameworkActive, depthState.layer, depthState.nearBound,
                             depthState.farBound, depthState.cull, depthState.usable);
+                        // The coarse path resolved its own receiver depth and
+                        // never fetched the flow (motionOut stays negative).
+                        fogDepthOut = receiverDepth;
                         coarseResultReady = true;
                     }
                 }
@@ -2147,7 +2257,7 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src,
     }
     if (!coarseResultReady)
         result = EFX_Fog_CompositeCore(
-            pos, uv, src, physicalOnly, receiverDepth, physicalLayerOut);
+            pos, uv, src, physicalOnly, receiverDepth, physicalLayerOut, fogDepthOut, motionOut);
     return result;
 }
 
@@ -2161,8 +2271,10 @@ float4 EFX_Fog_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
     const float4 source = EFX_SampleColor(uv);
     float4 physicalLayer;
-    const float4 finalEffect = EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer);
-    const float3 contribution = finalEffect.rgb - source.rgb;
+    float fogDepth = -1.0;
+    float4 motionSample = 0.0.xxxx;
+    const float4 finalEffect = EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer, fogDepth, motionSample);
+    float3 contribution = finalEffect.rgb - source.rgb;
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_Fog_Debug, frameworkActive, (int)fw2.a);
     const int blendMode = EFX_Kernel_PickI(
@@ -2171,6 +2283,33 @@ float4 EFX_Fog_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     const bool localGrainActive = EFX_Fog_OverrideGrain && EFX_Fog_Grain > 0 && EFX_Fog_GrainAmount > 0.0;
     const bool localDDActive = EFX_Fog_OverrideDD && ((EFX_Fog_DebandMode > 0 && EFX_Fog_DebandStrength > 0.0) || (EFX_Fog_DitherMode > 0 && EFX_Fog_DitherStrength > 0.0));
     const bool localPostProcess = localGrainActive || localDDActive;
+    // Motion-compensated temporal history (the shared Motion Vectors consumer
+    // contract, the Ambient Occlusion temporal chain): the source-relative
+    // contribution is reprojected through the published motion vector,
+    // validated against the receiver depth and the previous frame tag, and
+    // blended with the frame-time-normalized History Weight scaled by the
+    // shared Camera Movement Response. The chain runs only for a resolved
+    // Normal composite that actually resolved a receiver (the body publishes
+    // -1 when it bypassed), never for diagnostic views or source-dependent
+    // local post-processing. The coarse reconstruction path never fetched the
+    // flow, so the fetch happens here, once, only when the chain can consume
+    // it. Without published motion the shared helper rejects the history and
+    // the contribution stays bit-identical to the current frame.
+    [branch]
+    if (EFX_Fog_HistoryWeight > 0.0 && EFX_Fog_CameraResponse > 0.0
+        && fogDepth >= 0.0 && debugMode == 0 && blendMode == 0 && !localPostProcess)
+    {
+        if (motionSample.a < 0.0)
+            motionSample = EFX_Motion_Published(EFX_Fog_FrameCount) ? EFX_Motion_Sample(uv) : 0.0.xxxx;
+        const float cameraHistoryWeight = EFX_TimeNormalizedHistoryWeight(
+            EFX_Fog_HistoryWeight, EFX_Fog_FrameTimeMs) * saturate(EFX_Fog_CameraResponse);
+        const float confidenceThreshold = EFX_Fog_OverrideMotion ? EFX_Fog_MotionConfidence : -1.0;
+        const float4 history = EFX_RT_TemporalHistory(
+            uv, fogDepth, EFX_Fog_HistoryPoint, motionSample, (float)EFX_Fog_FrameCount,
+            confidenceThreshold, false, false, contribution, cameraHistoryWeight,
+            EFX_Fog_AdaptiveFeedback, EFX_Fog_MotionDecay, EFX_Fog_HistorySharpening);
+        contribution = lerp(contribution, history.rgb, history.a);
+    }
     // The stored value is a source-relative contribution. Reusing it after
     // an artistic blend would transplant a delta that depends on a different
     // source pixel. Keep the current composite, but make it ineligible for
@@ -2374,6 +2513,44 @@ void EFX_Fog_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     metaOut = float4(depth, tag, epoch, EFX_USRR_EncodeHistoryMeta(state.a));
 }
 
+// Motion-compensated contribution history store (the Ambient Occlusion store
+// contract): the layer's blended contribution enters the persistent history
+// through the shared store clamp, and every frame overwrites the surface.
+// The frame tag rides in alpha. Diagnostic views, non-Normal blends, local
+// post-processing, bypassed marches and empty (zero-contribution) texels are
+// tagged negative: a negative tag can never match the expected previous-frame
+// tag, so the next frame restarts from its own estimate instead of blending
+// a payload that was never a plain fog contribution.
+float4 EFX_Fog_HistoryStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    const float tag = EFX_FrameTag(EFX_Fog_FrameCount);
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
+    const float4 fw2 = EFX_Kernel_Texel(2);
+    // The same debug/blend resolvers the layer pass ran, so the tag decision
+    // matches the blend decision that produced the payload exactly.
+    const int debugMode = EFX_Kernel_Debug(EFX_Fog_Debug, frameworkActive, (int)fw2.a);
+    const int blendMode = EFX_Kernel_PickI(EFX_Fog_OverrideBlend, EFX_Fog_Blend,
+        frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
+    const bool localGrainActive = EFX_Fog_OverrideGrain && EFX_Fog_Grain > 0 && EFX_Fog_GrainAmount > 0.0;
+    const bool localDDActive = EFX_Fog_OverrideDD && ((EFX_Fog_DebandMode > 0 && EFX_Fog_DebandStrength > 0.0) || (EFX_Fog_DitherMode > 0 && EFX_Fog_DitherStrength > 0.0));
+    const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const bool plainContribution = debugMode == 0 && blendMode == 0
+        && !localGrainActive && !localDDActive
+        && dot(current.rgb, current.rgb) > 1.0e-10;
+    // The store clamp shapes only payload a later frame can consume (History
+    // Weight above zero, a live Camera Movement Response and a published
+    // motion provider - without a provider the shared chain rejects every
+    // history before its first fetch); otherwise the contribution is stored
+    // verbatim, exactly as the shared chain's neutral bypass requires.
+    const bool historyChainActive = EFX_Fog_HistoryWeight > 0.0 && EFX_Fog_CameraResponse > 0.0
+        && EFX_Motion_Published(EFX_Fog_FrameCount);
+    float3 storedPayload = current.rgb;
+    [branch] if (historyChainActive && plainContribution)
+        storedPayload = EFX_RT_TemporalStoreClamp(current.rgb, uv, EFX_USRR_CurrentPoint, EFX_Fog_HistoryClamp);
+    return float4(storedPayload, plainContribution ? tag : -(tag + 1.0));
+}
+
 technique EchelonFX_VolumetricFog <
     enabled = false;
     ui_label = "EchelonFX | Volumetric Fog";
@@ -2422,7 +2599,7 @@ technique EchelonFX_VolumetricFog <
         "Framework ray-tracing controls.\n"
         "\n"
         "****************************************************************";
-    ui_category_order = "Volumetric Fog\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Volumetric Fog\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass FogEstimateHalf
@@ -2456,6 +2633,7 @@ technique EchelonFX_VolumetricFog <
         RenderTarget0 = EchelonFX_Fog_USRR_History;
         RenderTarget1 = EchelonFX_Fog_USRR_HistoryMeta;
     }
+    pass FogHistoryStore { VertexShader = PostProcessVS; PixelShader = EFX_Fog_HistoryStorePS; RenderTarget = EchelonFX_Fog_History; }
 
 }
 

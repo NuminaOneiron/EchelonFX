@@ -1,18 +1,18 @@
 {
-  "createdAt": "2026-12-31T10:47:59.394Z",
+  "createdAt": "2026-12-31T14:16:09.169Z",
   "environment": {
     "cpu": "Intel(R) Xeon(R) Processor"
   },
   "metrics": {
-    "totalSamplesPerPixel": 1294,
-    "totalPasses": 156,
+    "totalSamplesPerPixel": 1304,
+    "totalPasses": 157,
     "totalTechniques": 21,
-    "totalTextureFootprintBytes": 825130636,
-    "estimatedAluWeight": 21898,
-    "redundantSampleExpressions": 0,
+    "totalTextureFootprintBytes": 841719436,
+    "estimatedAluWeight": 21979,
+    "redundantSampleExpressions": 1,
     "maxTechniqueSamplesPerPixel": 344,
-    "compileTimeMsTotal": 3417,
+    "compileTimeMsTotal": 3459,
     "compileTimeMsMedian": 85,
-    "compileTimeMsMad": 31
+    "compileTimeMsMad": 34
   }
 }

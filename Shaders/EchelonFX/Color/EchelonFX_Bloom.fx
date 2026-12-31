@@ -147,6 +147,15 @@ uniform float EFX_Bloom_CurveSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blo
         "mix and Dual-Filter's coarse/fine balance. Lower values\n"
         "emphasize the wide haze; higher values retain more structure.\n"
         ""; > = 0.45;
+uniform float EFX_Bloom_SpectralSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Spectral Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Wavelength-dependent glow spread (lens dispersion): the\n"
+        "blue glow leans toward the wider scales and the red glow\n"
+        "toward the tighter ones, so highlights gain a subtle\n"
+        "spectral fringe instead of one neutral halo. Shifts the\n"
+        "scale weights per channel, so the Multi-Scale, HDR and\n"
+        "Orton implementations pay no extra samples. 0 keeps the\n"
+        "wavelength-uniform glow exactly.\n"
+        ""; > = 0.0;
 uniform float EFX_Bloom_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Rejects color-dissimilar taps to stop glow bleeding across\n"
         "edges, and suppresses isolated bright firefly samples in\n"
@@ -785,7 +794,10 @@ float4 EFX_Bloom_Scale3PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     // complete bloom for impl 0/3 - the four kernel stages use the same
     // exemption. (A black return under debug 8 + master-off would leave the
     // identifier view missing the third scale.)
-    bool implUsesScale3 = (EFX_Bloom_Implementation == 0 || EFX_Bloom_Implementation == 3);
+    // Dual-Filter joins only while Spectral Spread is above zero: its blue
+    // fringe reads the wide level this pass produces.
+    bool implUsesScale3 = (EFX_Bloom_Implementation == 0 || EFX_Bloom_Implementation == 3
+        || (EFX_Bloom_Implementation == 1 && EFX_Bloom_SpectralSpread > 0.0));
     if (!implUsesScale3 ||
         ((!EFX_Bloom_MasterActive() || EFX_Bloom_BlurAmount() <= 0.0) && !(debugMode >= 6 && debugMode <= 8)))
         return float4(0.0, 0.0, 0.0, 1.0);
@@ -816,6 +828,23 @@ float4 EFX_Bloom_ExtractPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 // Dithering stage. The wide diffusion glow and film halation live in the
 // dedicated EchelonFX_Diffusion.fx effect (order it after this effect).
 // ---------------------------------------------------------------------------
+// Normalized Gaussian curve weights over the three pooled scales (tight,
+// medium, wide) for one spread value; the nearest scale carries weight 1 so
+// the sum stays finite for narrow spreads. Spectral Spread evaluates this
+// once per channel with a red-shifted and a blue-shifted spread.
+float3 EFX_Bloom_ScaleWeights(float spread, float mean)
+{
+    const float spreadSq = 2.0 * max(spread * spread, 1.0e-6);
+    const float d0 = mean * mean;
+    const float d1 = (1.0 - mean) * (1.0 - mean);
+    const float d2 = (2.0 - mean) * (2.0 - mean);
+    const float dMin = min(d0, min(d1, d2));
+    const float3 weights = float3(exp(-(d0 - dMin) / spreadSq),
+                                  exp(-(d1 - dMin) / spreadSq),
+                                  exp(-(d2 - dMin) / spreadSq));
+    return weights / dot(weights, 1.0.xxx);
+}
+
 float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 src = EFX_SampleColor(uv);
@@ -910,8 +939,20 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     {
         // Dual-Filter Bloom: the up-chain finished in ExtractTex (bloomB).
         // The coarse level in BlurTex is not consumed by this recombination
-        // (the bloomA fetch above is skipped).
+        // (the bloomA fetch above is skipped). Spectral Spread is the one
+        // exception: its red/blue fringe pulls toward the neighboring scales
+        // (two extra fetches, only while the control is above zero).
         bloom = bloomB;
+        [flatten] if (EFX_Bloom_SpectralSpread > 0.0)
+        {
+            const float spectralShift = saturate(EFX_Bloom_SpectralSpread) * 0.25;
+            const float3 tightLevel = tex2Dlod(EFX_Bloom_BlurSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+            const float3 wideLevel = tex2Dlod(EFX_Bloom_Scale3Sampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+            bloom = float3(
+                lerp(bloomB.r, tightLevel.r, spectralShift),
+                bloomB.g,
+                lerp(bloomB.b, wideLevel.b, spectralShift));
+        }
     }
     else if (EFX_Bloom_Implementation == 2)
     {
@@ -923,7 +964,11 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // Spread) over the tight one; Curve Spread is the scale blend on this
         // implementation too (lower = more wide wash, higher = more structure).
         const float wideMix = saturate(0.65 + (0.45 - EFX_Bloom_CurveSpread) * 0.6);
-        float3 wide = lerp(bloomA, bloomB, wideMix);
+        // Spectral Spread (opt-in): per-channel wide/tight balance (blue
+        // wider, red tighter). Equal weights reproduce the scalar lerp exactly.
+        const float spectralShift = saturate(EFX_Bloom_SpectralSpread) * 0.25;
+        float3 wide = lerp(bloomA, bloomB,
+            float3(saturate(wideMix - spectralShift), wideMix, saturate(wideMix + spectralShift)));
         // Saturating the glow operand prevents the quadratic screen curve
         // from folding extended-range values back toward zero. Keeping the
         // source operand in the same [0,1] algebra and taking a nonnegative
@@ -964,6 +1009,19 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
             ? lerp(bloomA, tex2Dlod(EFX_Bloom_Scale3Sampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb, blurAmount)
             : bloomA;
         bloom = (bloomA * w0 + bloomB * w1 + scale3 * w2) / (w0 + w1 + w2);
+        // Spectral Spread (opt-in): red reads a tighter curve and blue a
+        // wider one through the same three fetches (per-channel scale
+        // weights). Zero spread keeps the shared weights bit-identical.
+        [flatten] if (EFX_Bloom_SpectralSpread > 0.0)
+        {
+            const float spectralShift = saturate(EFX_Bloom_SpectralSpread) * 0.35;
+            const float3 scalesR = EFX_Bloom_ScaleWeights(spread * (1.0 - spectralShift), mean);
+            const float3 scalesB = EFX_Bloom_ScaleWeights(spread * (1.0 + spectralShift), mean);
+            bloom = float3(
+                dot(scalesR, float3(bloomA.r, bloomB.r, scale3.r)),
+                dot(float3(w0, w1, w2) / (w0 + w1 + w2), float3(bloomA.g, bloomB.g, scale3.g)),
+                dot(scalesB, float3(bloomA.b, bloomB.b, scale3.b)));
+        }
         if (EFX_Bloom_Implementation == 3)
         {
             // HDR Highlight Bloom: ACES-Fit tonemap on the bloom layer

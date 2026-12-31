@@ -1826,6 +1826,7 @@
         "Depth Buffer",
         "Ray Tracing",
         "Adaptive Sampling",
+        "Motion Vectors",
         "Debanding & Dithering",
         "Debug"
       ],
@@ -2032,6 +2033,18 @@
             "Sampling Policy",
             "Target Frame Time (Ms)",
             "Minimum Sample Budget Ratio"
+          ],
+          "sections": []
+        },
+        "Motion Vectors": {
+          "primary": [
+            "Override Motion Vectors",
+            "Confidence Threshold",
+            "History Weight",
+            "History Clamp",
+            "Adaptive Feedback",
+            "Motion Decay",
+            "History Sharpening"
           ],
           "sections": []
         },
@@ -2429,6 +2442,7 @@
                 "Symmetric Gaussian Sampling",
                 "Blur Intensity",
                 "Bloom Curve Spread",
+                "Spectral Spread",
                 "Edge Protection",
                 "Karis Average"
               ]

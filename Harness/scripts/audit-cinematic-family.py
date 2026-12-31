@@ -64,6 +64,7 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_Fog_QuarterLayer": (1, 2),
         "EchelonFX_Fog_USRR_History": (3, 5),
         "EchelonFX_Fog_USRR_HistoryMeta": (3, 5),
+        "EchelonFX_Fog_History": (2, 6),
     },
     "EchelonFX_VolumetricDust": {
         "EFX_Dust_HalfDepthGuide": (0, 2),
@@ -153,7 +154,7 @@ EFFECTS: dict[str, dict[str, Any]] = {
     "VolumetricFog": {
         "file": "Cinematic/EchelonFX_VolumetricFog.fx",
         "technique": "EchelonFX_VolumetricFog",
-        "passes": ["FogEstimateHalf", "FogEstimateQuarter", "FogUSRRLayer", "FogUSRRResolve", "FogUSRRComposite", "FogUSRRStore"],
+        "passes": ["FogEstimateHalf", "FogEstimateQuarter", "FogUSRRLayer", "FogUSRRResolve", "FogUSRRComposite", "FogUSRRStore", "FogHistoryStore"],
         "selectors": {
             "EFX_Fog_Resolution": ["Full", "Half", "Quarter", "Global"],
             "EFX_Fog_Implementation": [
@@ -1256,7 +1257,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                      or ("if (!coarseResultReady)" in fog_wrapper
                          and "result = EFX_Fog_CompositeCore(" in fog_wrapper
                          and "return result;" in fog_wrapper))
-                and "EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer)" in code,
+                and "EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer, ignoredFogDepth, ignoredMotion)" in code,
                 "Volumetric Fog must reconstruct only in the full-resolution wrapper and retain unsupported-footprint fallback",
             )
             fog_motion_start = code.find(
@@ -1267,7 +1268,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             fog_usrr_body = braced_body(code, fog_usrr_start) if fog_usrr_start >= 0 else ""
             check(
                 bool(fog_motion_body)
-                and "const bool motionConsumerActive = cameraResponse > 0.0" in code
+                and "const bool motionConsumerActive = (cameraResponse > 0.0 && spatialFieldActive" in code
+                  and "|| historyChainActive;" in code
+                  and "const float motionConfidenceThreshold = EFX_Fog_OverrideMotion ? EFX_Fog_MotionConfidence : -1.0;" in code
+                  and "EFX_Motion_Confidence(motionSample) >= motionConfidenceThreshold" in code
                 and renderer_specialized_branch(
                     code,
                     "motionConsumerActive && EFX_Motion_Published(EFX_Fog_FrameCount)",
@@ -1770,7 +1774,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     "four-pass Layer/Resolve/Composite/Store technique remains scheduled when USRR is disabled" in notes
                     and "Resolve exits before reading the contribution surface" in notes
                     and "Store invalidates persistent history" in notes
-                    and (name != "VolumetricDust" or "DustHistoryStore" in notes),
+                    and (name != "VolumetricDust" or "DustHistoryStore" in notes)
+                    and (name != "VolumetricFog" or "FogHistoryStore" in notes),
                     f"{name}: resource notes must describe the actual four-pass USRR-off execution path",
                 )
                 check(
@@ -1976,6 +1981,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "RenderTarget = EchelonFX_Dust_History;" in code
                 and 'ui_category_order = "Volumetric Dust\\0Dust Haze\\0Dust Mote\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Debanding & Dithering\\0Debug\\0"' in code,
                 "Volumetric Dust must consume the published motion vectors through the shared temporal history/store chain with the Motion Vectors group after Adaptive Sampling",
+            )
+
+        if name == "VolumetricFog":
+            fog_layer_history = braced_body(code, code.find("float4 EFX_Fog_USRRLayerPS(")) if "float4 EFX_Fog_USRRLayerPS(" in code else ""
+            fog_history_store = braced_body(code, code.find("float4 EFX_Fog_HistoryStorePS(")) if "float4 EFX_Fog_HistoryStorePS(" in code else ""
+            check(
+                "EFX_RT_TemporalHistory(" in fog_layer_history
+                and "EFX_RT_TemporalStoreClamp(" in fog_history_store
+                and "RenderTarget = EchelonFX_Fog_History;" in code
+                and 'ui_category_order = "Volumetric Fog\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Debanding & Dithering\\0Debug\\0"' in code,
+                "Volumetric Fog must consume the published motion vectors through the shared temporal history/store chain with the Motion Vectors group after Adaptive Sampling",
             )
 
         prefix = spec["prefix"]

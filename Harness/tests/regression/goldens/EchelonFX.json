@@ -414,6 +414,7 @@
     "EFX_Bloom_SceneAdaptationHeader",
     "EFX_Bloom_SceneIntensity",
     "EFX_Bloom_SceneSaturation",
+    "EFX_Bloom_SpectralSpread",
     "EFX_Bloom_Strength",
     "EFX_Bloom_SymmetricKernel",
     "EFX_Bloom_Threshold",
@@ -874,6 +875,7 @@
     "EFX_Dust_SceneLuminanceAdaptation",
     "EFX_Dust_TargetFrameTimeMs",
     "EFX_Dust_Timer",
+    "EFX_Fog_AdaptiveFeedback",
     "EFX_Fog_AmbientColorResponse",
     "EFX_Fog_AnimationHeader",
     "EFX_Fog_Anisotropy",
@@ -927,6 +929,9 @@
     "EFX_Fog_GrainSize",
     "EFX_Fog_HeightFalloff",
     "EFX_Fog_HeightOffset",
+    "EFX_Fog_HistoryClamp",
+    "EFX_Fog_HistorySharpening",
+    "EFX_Fog_HistoryWeight",
     "EFX_Fog_Humidity",
     "EFX_Fog_Implementation",
     "EFX_Fog_LightPulseHeader",
@@ -935,6 +940,8 @@
     "EFX_Fog_LightingCurve",
     "EFX_Fog_LightingHeader",
     "EFX_Fog_MinimumBudgetRatio",
+    "EFX_Fog_MotionConfidence",
+    "EFX_Fog_MotionDecay",
     "EFX_Fog_MultiScatter",
     "EFX_Fog_Opacity",
     "EFX_Fog_OrganicBoundariesHeader",
@@ -944,6 +951,7 @@
     "EFX_Fog_OverrideDD",
     "EFX_Fog_OverrideDepth",
     "EFX_Fog_OverrideGrain",
+    "EFX_Fog_OverrideMotion",
     "EFX_Fog_OverrideRT",
     "EFX_Fog_PositionSpace",
     "EFX_Fog_PulseColor",
@@ -3754,6 +3762,10 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_Bloom_SpectralSpread",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_Bloom_Strength",
       "d": "1.0"
     },
@@ -6320,6 +6332,10 @@
       "d": null
     },
     {
+      "n": "EFX_Fog_AdaptiveFeedback",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_Fog_AmbientColorResponse",
       "d": "0.0"
     },
@@ -6626,6 +6642,23 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_Fog_HistoryClamp",
+      "d": "0",
+      "i": [
+        "Padded Range",
+        "Variance Moments",
+        "YCoCg Variance"
+      ]
+    },
+    {
+      "n": "EFX_Fog_HistorySharpening",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Fog_HistoryWeight",
+      "d": "0.85"
+    },
+    {
       "n": "EFX_Fog_Humidity",
       "d": "0.0"
     },
@@ -6669,6 +6702,14 @@
       "d": "0.5"
     },
     {
+      "n": "EFX_Fog_MotionConfidence",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Fog_MotionDecay",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_Fog_MultiScatter",
       "d": "0.0"
     },
@@ -6709,6 +6750,10 @@
     },
     {
       "n": "EFX_Fog_OverrideGrain",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Fog_OverrideMotion",
       "d": "false"
     },
     {
@@ -11207,6 +11252,7 @@
     "EchelonFX_Dust_History",
     "EchelonFX_Dust_USRR_History",
     "EchelonFX_Dust_USRR_HistoryMeta",
+    "EchelonFX_Fog_History",
     "EchelonFX_Fog_USRR_History",
     "EchelonFX_Fog_USRR_HistoryMeta",
     "EchelonFX_FrameworkControls",
@@ -11243,9 +11289,9 @@
     "EchelonFX_VL_USRR_HistoryNormal"
   ],
   "metrics": {
-    "totalPasses": 156,
-    "totalSamplesPerPixel": 1294,
-    "estimatedAluWeight": 21898,
+    "totalPasses": 157,
+    "totalSamplesPerPixel": 1304,
+    "estimatedAluWeight": 21979,
     "maxTechniqueSamplesPerPixel": 344
   }
 }

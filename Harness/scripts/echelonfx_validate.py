@@ -4524,6 +4524,30 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_Spatial_MotionAnchorOffset(" in src
                   and "EFX_Dust_Mote_MovementSpawn);" in src,
                   f"{eid}: Movement Fade must scale with the shared Camera Movement Response and Movement Spawn must advect the lattice through the shared motion anchor")
+        if eid == "EchelonFX_VolumetricFog":
+            fog_layer_body = _function_body_text(src, "EFX_Fog_USRRLayerPS") or ""
+            fog_store_body = _function_body_text(src, "EFX_Fog_HistoryStorePS") or ""
+            check('ui_category_order = "Volumetric Fog\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Debanding & Dithering\\0Debug\\0"' in src,
+                  f"{eid}: Motion Vectors must follow Adaptive Sampling in the category order")
+            fog_motion_pos = _uniform_decl_pos(src, "bool", "EFX_Fog_OverrideMotion")
+            fog_floor_pos = _uniform_decl_pos(src, "float", "EFX_Fog_MinimumBudgetRatio")
+            fog_dd_pos = _uniform_decl_pos(src, "bool", "EFX_Fog_OverrideDD")
+            check(fog_floor_pos < fog_motion_pos < fog_dd_pos
+                  and re.search(r'uniform\s+bool\s+EFX_Fog_OverrideMotion\s*<[^>]*ui_label = "Override Motion Vectors"[^>]*>\s*=\s*false\s*;', src, re.S) is not None
+                  and re.search(r'uniform\s+float\s+EFX_Fog_MotionConfidence\s*<[^>]*ui_label = "Confidence Threshold"[^>]*ui_min = 0\.0;[^>]*ui_max = 1\.0;[^>]*ui_step = 0\.05;[^>]*>\s*=\s*0\.5\s*;', src, re.S) is not None,
+                  f"{eid}: Motion Vectors must sit directly after Adaptive Sampling with the shared Override Motion Vectors / Confidence Threshold contract")
+            check("const float motionConfidenceThreshold = EFX_Fog_OverrideMotion ? EFX_Fog_MotionConfidence : -1.0;" in src
+                  and "|| historyChainActive;" in src
+                  and "EFX_Motion_Confidence(motionSample) >= motionConfidenceThreshold" in src
+                  and "const float confidenceThreshold = EFX_Fog_OverrideMotion ? EFX_Fog_MotionConfidence : -1.0;" in fog_layer_body
+                  and "EFX_RT_TemporalHistory(" in fog_layer_body
+                  and "EFX_TimeNormalizedHistoryWeight(" in fog_layer_body
+                  and "contribution = lerp(contribution, history.rgb, history.a);" in fog_layer_body
+                  and "EFX_RT_TemporalStoreClamp(current.rgb, uv, EFX_USRR_CurrentPoint, EFX_Fog_HistoryClamp)" in fog_store_body
+                  and "plainContribution ? tag : -(tag + 1.0)" in fog_store_body
+                  and "pass FogHistoryStore" in src
+                  and "RenderTarget = EchelonFX_Fog_History;" in src,
+                  f"{eid}: the fog temporal history must follow the shared Motion Vectors consumer chain and the AO store contract")
         if eid == "EchelonFX_VirtualLights":
             check(src.count('ui_label = "Positioning Space"') == 3
                   and 'ui_label = "Position Space"' not in src
@@ -5332,7 +5356,7 @@ def validate(root: Path) -> dict[str, Any]:
         # do not pull the module into their ReShade translation unit.
         optional_consumers = {
             "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField", "EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_VirtualLights", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"},
-            "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization", "EchelonFX_VolumetricDust"},
+            "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"},
             "EchelonFX_LightShaftCore.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_VirtualLights"},
             "EchelonFX_RayTracingGI.fxh": {"EchelonFX_GlobalIllumination"},
             "EchelonFX_RayTracingAOBus.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections"},
@@ -5840,7 +5864,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "EchelonFX_GlobalIllumination": ("EFX_SSGI_USRRLayerPS", "EFX_SSGI_CompositePS(pos, uv);"),
                 "EchelonFX_Reflections": ("EFX_SSR_USRRLayerPS", "EFX_SSR_CompositeBody(pos, uv);"),
                 "EchelonFX_VirtualLights": ("EFX_VL_USRRLayerPS", "EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth, source);"),
-                "EchelonFX_VolumetricFog": ("EFX_Fog_USRRLayerPS", "EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer);"),
+                "EchelonFX_VolumetricFog": ("EFX_Fog_USRRLayerPS", "EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer, fogDepth, motionSample);"),
                 "EchelonFX_VolumetricDust": ("EFX_Dust_USRRLayerPS", "EFX_Dust_CompositeCore("),
             }
             usrr_composite_functions = {
@@ -7403,7 +7427,7 @@ def validate(root: Path) -> dict[str, Any]:
                        or ("if (!coarseResultReady)" in fog_wrapper
                            and "result = EFX_Fog_CompositeCore(" in fog_wrapper
                            and "return result;" in fog_wrapper))
-                  and "EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer)" in src,
+                  and "EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer, ignoredFogDepth, ignoredMotion)" in src,
                   f"{eid}: coarse Fog estimators must use the sampler-free core while full-resolution resolve owns reconstruction, region validation and fallback")
             check("texture2D EchelonFX_Fog_USRR_History" in src
                   and "texture2D EchelonFX_Fog_USRR_HistoryMeta" in src
