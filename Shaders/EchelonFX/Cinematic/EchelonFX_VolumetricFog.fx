@@ -1129,870 +1129,856 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     float fogEnd = EFX_Fog_FogEnd;
     float density = max(EFX_Fog_Density, 0.0);
     float fogCurve = max(EFX_Fog_FogCurve, 0.05);
-    // Early-Bypass (one shared exit): the composite is exactly the source
+    // Early-Bypass (single-exit form): the composite is exactly the source
     // when the depth is unusable (every implementation needs the depth
     // buffer) or when the fog is not configured (Strength <= 0, or zero base
-    // density with no Humidity). The branch skips the depth fetch, the
+    // density with no Humidity). The bypass skips the kernel body below
+    // through an explicit [branch] on the hoisted flag: the depth fetch, the
     // scene-brightness gate, every density model branch, the atmospheric
     // motion block, the band-mask depth gate and the composite-masked
-    // contribution math (bit-identical fast path to the source). The own
-    // diagnostics return their truthful readout: views 7-9 and 13 (Color /
-    // Animation / Motion / Path-Traced Light) are zero on both paths, and
-    // view 6 (Fog Amount) is zero on the configuration bypass but keeps the
-    // magenta depth-unusable signal of the Depth Buffer view (it passes
-    // through the debug dispatcher below). The shared Debanding & Dithering
-    // previews (10-12) need no fog and render on the untouched source, as at
-    // the end of the normal path. One exit keeps the deband/dither kernel and
-    // the debug dispatcher at a single inline site (fxc inlines every textual
-    // call site; the previous depth bypass and strength bypass each carried
-    // their own copy).
-    // [branch] on the bypass exit: the guard is uniform-coherent, and without
-    // the explicit attribute fxc flattens the conditional return,
-    // speculatively evaluating the debug dispatcher on the normal path and
-    // merging the return paths into a potentially uninitialized value
-    // (warning X4000).
+    // contribution math all fold out (bit-identical fast path to the source;
+    // the out-parameters keep their neutral publishes - fogDepthOut stays -1
+    // and motionOut stays unfetched). The bypass shares the full path's one
+    // Debanding & Dithering stage and one debug compositor: the hoisted
+    // presence is zero, so the scoped stage is a no-op on normal output,
+    // while the shared previews (10-12) render on the untouched source
+    // through the same stage exactly as the removed exit did (ddPreview pins
+    // the scope at 1.0 in both override states). The own diagnostics keep
+    // their truthful readout - views 7-9 and 13 return the constant black
+    // below on both bypass causes, and view 6 (Fog Amount) keeps the magenta
+    // depth-unusable signal of the Depth Buffer view by passing through the
+    // shared tail (the guard's usability term exempts exactly that view).
     const bool fogConfigured = strength > 0.0 && (density > 0.0 || EFX_Fog_Humidity > 0.0);
-    [branch] if (!depthState.usable || !fogConfigured)
+    const bool bypass = !depthState.usable || !fogConfigured;
+    float4 rawFog = src;
+    float4 finalColor = src;
+    float region = 0.0;
+    float fogPresence = 0.0;
+    [branch] if (bypass && ((debugMode >= 6 && debugMode <= 9) || debugMode == 13)
+                 && (depthState.usable || debugMode != 6))
+        return float4(0.0.xxx, 1.0);
+    [branch] if (!bypass)
     {
-        if (((debugMode >= 6 && debugMode <= 9) || debugMode == 13)
-            && (depthState.usable || debugMode != 6))
-            return float4(0.0.xxx, 1.0);
-        float4 bypassPreview = src;
-        if (debugMode >= 10 && debugMode <= 12)
-            bypassPreview = EFX_Kernel_DebandDither(bypassPreview, uv, pos.xy, ddState, debugMode, 10);
-        return EFX_DebugOutput(src, src, bypassPreview, debugMode,
-                               depthState.usable ? 0.0.xxx : float3(1.0, 0.0, 1.0),
-                               uv, EFX_FWActive, depthState.layer, depthState.nearBound,
-                               depthState.farBound, depthState.cull, depthState.usable);
-    }
+        // Depth and luma are sampled after the bypass: the bypass path needs
+        // neither (its composite is the untouched source), so they cost nothing
+        // in the neutral configuration. fogDepth is reused by the depth gate
+        // below through EFX_Kernel_DepthGateD, so the gate never re-fetches the
+        // texel it already holds.
+        const float fogDepth = (receiverDepth >= 0.0) ? receiverDepth : EFX_SampleDepth(uv);
+        fogDepthOut = fogDepth;
+        const float lumaC = EFX_Luma(src.rgb);
+        // Scene-light response, evaluated lazily below (Color Scattering block).
+        // The Scattered glow term multiplies it by Color Scattering, so the
+        // neutral 1.0 placeholder is inert while the block is skipped.
+        float fogLightResponse = 1.0;
 
-    // Depth and luma are sampled after the bypass: the bypass path needs
-    // neither (its composite is the untouched source), so they cost nothing
-    // in the neutral configuration. fogDepth is reused by the depth gate
-    // below through EFX_Kernel_DepthGateD, so the gate never re-fetches the
-    // texel it already holds.
-    const float fogDepth = (receiverDepth >= 0.0) ? receiverDepth : EFX_SampleDepth(uv);
-    fogDepthOut = fogDepth;
-    const float lumaC = EFX_Luma(src.rgb);
-    // Scene-light response, evaluated lazily below (Color Scattering block).
-    // The Scattered glow term multiplies it by Color Scattering, so the
-    // neutral 1.0 placeholder is inert while the block is skipped.
-    float fogLightResponse = 1.0;
+        // ---------------------------------------------------------------------
+        // Positioning Space resolution (the centralized EFX_Spatial_ contract,
+        // Core/EchelonFX_RayTracingSpatial.fxh): the fog's noise fields (the
+        // atmospheric motion and the organic boundaries) anchor through the
+        // shared four-space selection, the same contract the Volumetric Dust
+        // effect's noise fields and the Virtual Lights anchors consume. One
+        // shared tangent pair serves every consumer (the noise positioning here
+        // AND the path-traced layer's rays below - the Ray Tracing group's
+        // Camera Field of View contract; one camera, one FOV).
+        // ---------------------------------------------------------------------
+        const int positionSpace = (EFX_Fog_PositionSpace >= 0 && EFX_Fog_PositionSpace <= 3) ? EFX_Fog_PositionSpace : 0;
+        const float cameraResponse = saturate(EFX_Fog_CameraResponse);
+        float tanV, tanH;
+        EFX_Fog_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
+        const bool spatialFieldActive =
+            (EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0)
+            || EFX_Fog_BoundaryIrregularity;
 
-    // ---------------------------------------------------------------------
-    // Positioning Space resolution (the centralized EFX_Spatial_ contract,
-    // Core/EchelonFX_RayTracingSpatial.fxh): the fog's noise fields (the
-    // atmospheric motion and the organic boundaries) anchor through the
-    // shared four-space selection, the same contract the Volumetric Dust
-    // effect's noise fields and the Virtual Lights anchors consume. One
-    // shared tangent pair serves every consumer (the noise positioning here
-    // AND the path-traced layer's rays below - the Ray Tracing group's
-    // Camera Field of View contract; one camera, one FOV).
-    // ---------------------------------------------------------------------
-    const int positionSpace = (EFX_Fog_PositionSpace >= 0 && EFX_Fog_PositionSpace <= 3) ? EFX_Fog_PositionSpace : 0;
-    const float cameraResponse = saturate(EFX_Fog_CameraResponse);
-    float tanV, tanH;
-    EFX_Fog_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
-    const bool spatialFieldActive =
-        (EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0)
-        || EFX_Fog_BoundaryIrregularity;
+        // View and Receiver-Tangent share one depth/normal cursor-plane fit.
+        // Camera Movement Response also controls its multi-baseline refinement.
+        float3 mouseOffsetPerDepth = 0.0.xxx;
+        if (cameraResponse > 0.0 && spatialFieldActive
+            && (positionSpace == 0 || positionSpace == 3))
+            mouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
+                tanV, tanH, cameraResponse);
 
-    // View and Receiver-Tangent share one depth/normal cursor-plane fit.
-    // Camera Movement Response also controls its multi-baseline refinement.
-    float3 mouseOffsetPerDepth = 0.0.xxx;
-    if (cameraResponse > 0.0 && spatialFieldActive
-        && (positionSpace == 0 || positionSpace == 3))
-        mouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
-            tanV, tanH, cameraResponse);
-
-    // Flow is consumed by Motion-Weighted, Screen Space and Receiver-Tangent
-    // positioning and by the motion-compensated contribution history (the
-    // full-resolution layer pass only; the coarse estimators never blend).
-    // Zero response skips publication and per-pixel motion-texture sampling.
-    // The consumer-side Confidence Threshold (the Motion Vectors group)
-    // applies only while Override Motion Vectors is enabled; otherwise the
-    // Framework provider's own validity gate decides.
-    const float motionConfidenceThreshold = EFX_Fog_OverrideMotion ? EFX_Fog_MotionConfidence : -1.0;
-    const bool historyChainActive = !physicalOnly && EFX_Fog_HistoryWeight > 0.0
-        && cameraResponse > 0.0;
-    float2 motionUV = 0.0.xx;
-    bool motionValid = false;
-    float motionConfidence = 0.0;
-    float4 motionSample = 0.0.xxxx;
-    const bool motionConsumerActive = (cameraResponse > 0.0 && spatialFieldActive
-        && (positionSpace == 1 || positionSpace == 2 || positionSpace == 3))
-        || historyChainActive;
-#if EFX_API_D3D9
-    [flatten]
-#else
-    [branch]
-#endif
-    if (motionConsumerActive && EFX_Motion_Published(EFX_Fog_FrameCount))
-    {
-        motionSample = EFX_Motion_Sample(uv);
-        motionValid = EFX_Motion_IsValid(motionSample)
-            && (motionConfidenceThreshold < 0.0
-                || EFX_Motion_Confidence(motionSample) >= motionConfidenceThreshold);
-        motionConfidence = EFX_Motion_Confidence(motionSample);
-        motionUV = motionSample.rg;
-        motionOut = motionSample;
-    }
-
-    const float2 screenCameraUV = (positionSpace == 2)
-        ? EFX_Spatial_ScreenCameraOffsetUV(
-            motionUV, motionValid, motionConfidence, cameraResponse)
-        : 0.0.xx;
-    const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
-    const float2 receiverTangentMotionUV = (positionSpace == 3 && motionValid)
-        ? motionUV * EFX_CameraProjection_MotionWeightedFactor(
-            motionConfidence, motionPixels)
-        : motionUV;
-
-    // View Space is depth-anchored. Screen Space remains display-fixed,
-    // while Receiver-Tangent preserves at least 75% of view-space placement.
-    float noisePhaseBase = EFX_VCore_DepthAnchoredPhase(fogDepth);
-    const float screenPhaseBase = dot(
-        uv - screenCameraUV, float2(BUFFER_ASPECT_RATIO, 1.0)) * 5.0;
-    [flatten] if (positionSpace == 2)
-        noisePhaseBase = screenPhaseBase;
-    else if (positionSpace == 3)
-        noisePhaseBase = lerp(
-            noisePhaseBase, screenPhaseBase,
-            EFX_CameraProjection_HybridDepthWeight(fogDepth, fogDepth, 1.0));
-
-    // View = cursor/depth parallax; Motion-Weighted = confidence-weighted
-    // flow; Screen = screenCameraUV above; Receiver-Tangent combines flow
-    // with the depth-derived cursor-plane movement.
-    float2 noiseLateral = 0.0.xx;
-    if (cameraResponse > 0.0 && spatialFieldActive && positionSpace == 0)
-    {
-        const float3 viewPosition = EFX_RT_ViewPos(uv, fogDepth, tanV, tanH);
-        noiseLateral = viewPosition.xy + EFX_Spatial_ViewMouseOffset(
-            mouseOffsetPerDepth, fogDepth, cameraResponse).xy;
-    }
-    else if (cameraResponse > 0.0 && spatialFieldActive && positionSpace == 1)
-    {
-        const float3 viewPosition = EFX_RT_ViewPos(uv, fogDepth, tanV, tanH);
-        noiseLateral = viewPosition.xy + EFX_Spatial_MotionAnchorOffsetWeighted(
-            motionUV, motionValid, motionConfidence, fogDepth,
-            tanV, tanH, cameraResponse).xy;
-    }
-    else if (cameraResponse > 0.0 && spatialFieldActive && positionSpace == 3)
-    {
-        noiseLateral = EFX_Spatial_HybridMarchPosition(
-            uv, fogDepth, 1.0, fogDepth, receiverTangentMotionUV, motionValid,
-            cameraResponse, mouseOffsetPerDepth, tanV, tanH).xy;
-    }
-
-    // -------------------------------------------------------------------------
-    // Fog density models. Each branch produces fogAmount in [0,1] and a
-    // per-implementation fog light term (the scene light that illuminates the
-    // fog), then the shared post-processing applies identically to all.
-    // -------------------------------------------------------------------------
-    float fogAmount = 0.0;
-    // Wind and Organic Boundaries may deform only the screen-space
-    // Fog Height gradient edge; the fog's spatial field remains untouched.
-    float fogHeightBoundaryOffset = 0.0;
-    float fogLight = lumaC;
-    float3 scatteringColor = 0.0.xxx;
-    // Density/extinction remains active independently; this gate controls
-    // only the additive scattered-light and path-traced lighting systems.
-    const bool fogScatteringActive = EFX_Fog_ColorScattering > 0.0
-        && (EFX_Fog_Scattering > 0.0
-            || (EFX_Fog_GlowGain > 0.0 && EFX_Fog_Visibility > 0.0));
-    const float rtLightingStrength = max(EFX_Fog_RTLightingStrength, 0.0);
-    float animDebug = 0.0;
-    // The Motion Field diagnostic (view 9) renders the modulation signal:
-    // 0 when the atmospheric motion is off (no motion is the truthful
-    // readout, matching the neutral bypass path), the noise field when the
-    // motion block below runs.
-    float noiseDebug = 0.0;
-
-    // Atmospheric Motion: temporal + scene-depth modulation of the shared
-    // fog contract. The motion derives exclusively from the fog's own
-    // inherent shared settings: it temporally modulates Fog Density
-    // (patches thin and thicken, plus the gust fronts), Fog Start/Fog End
-    // (boundary breathing with decorrelated octaves) and Fog Curve
-    // (response warping). The noise domain anchors through the centralized
-    // Positioning Space selection resolved above (the depth-anchored phase
-    // in View Space, the motion-compensated lateral domain in Motion-Weighted,
-    // the display-keyed phase in Screen Space).
-#if EFX_API_D3D9
-    [flatten]
-#else
-    [branch]
-#endif
-    if (EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0)
-    {
-        const float motionStrength = saturate(EFX_Fog_WindStrength);
-        const float t = EFX_Fog_Timer * 0.001 * (0.05 + EFX_Fog_WindSpeed * 0.30);
-        // Drift: a slow temporal + depth noise domain. The phase base is the
-        // Positioning Space anchor (resolved above: the depth-anchored phase
-        // in View Space or Motion-Weighted, the display-keyed phase in Screen Space) and
-        // the Motion-Weighted lateral term rides through noiseLateral (scaled by
-        // the same 5.0 phase-per-unit contract as the depth anchor, so the
-        // lateral structure matches the depth structure's spatial
-        // frequency).
-        float2 p = float2(noisePhaseBase + t + noiseLateral.x * 5.0,
-                          t * 0.7 + noiseLateral.y * 5.0);
-        // Turbulence layer: domain-warp through decorrelated noise octaves
-        // (swirling dispersion - fog curls instead of uniform breathing).
-#if EFX_API_D3D9
+        // Flow is consumed by Motion-Weighted, Screen Space and Receiver-Tangent
+        // positioning and by the motion-compensated contribution history (the
+        // full-resolution layer pass only; the coarse estimators never blend).
+        // Zero response skips publication and per-pixel motion-texture sampling.
+        // The consumer-side Confidence Threshold (the Motion Vectors group)
+        // applies only while Override Motion Vectors is enabled; otherwise the
+        // Framework provider's own validity gate decides.
+        const float motionConfidenceThreshold = EFX_Fog_OverrideMotion ? EFX_Fog_MotionConfidence : -1.0;
+        const bool historyChainActive = !physicalOnly && EFX_Fog_HistoryWeight > 0.0
+            && cameraResponse > 0.0;
+        float2 motionUV = 0.0.xx;
+        bool motionValid = false;
+        float motionConfidence = 0.0;
+        float4 motionSample = 0.0.xxxx;
+        const bool motionConsumerActive = (cameraResponse > 0.0 && spatialFieldActive
+            && (positionSpace == 1 || positionSpace == 2 || positionSpace == 3))
+            || historyChainActive;
+    #if EFX_API_D3D9
         [flatten]
-#else
+    #else
         [branch]
-#endif
-        if ((EFX_Fog_WindBehavior == 1 || EFX_Fog_WindBehavior == 3) && EFX_Fog_WindTurbulence > 0.0)
+    #endif
+        if (motionConsumerActive && EFX_Motion_Published(EFX_Fog_FrameCount))
         {
-            float2 warp = float2(EFX_Fog_NoiseField(p * 0.53 + 4.7), EFX_Fog_NoiseField(p * 0.53 + 9.3));
-            p += (warp - 0.5) * (EFX_Fog_WindTurbulence * 6.0);
+            motionSample = EFX_Motion_Sample(uv);
+            motionValid = EFX_Motion_IsValid(motionSample)
+                && (motionConfidenceThreshold < 0.0
+                    || EFX_Motion_Confidence(motionSample) >= motionConfidenceThreshold);
+            motionConfidence = EFX_Motion_Confidence(motionSample);
+            motionUV = motionSample.rg;
+            motionOut = motionSample;
         }
-        const float motion = EFX_Fog_NoiseField(p);
-        // Gust layer: periodic temporal density pulses (traveling fronts
-        // through the depth-anchored phase).
-        float gustMod = 1.0;
-#if EFX_API_D3D9
-        [flatten]
-#else
-        [branch]
-#endif
-        if ((EFX_Fog_WindBehavior == 2 || EFX_Fog_WindBehavior == 3) && EFX_Fog_WindGusts > 0.0)
-        {
-            const float gustPhase = t * 3.14159 - noisePhaseBase * 0.5;
-            const float gust = 0.5 + 0.5 * sin(gustPhase);
-            gustMod = lerp(1.0, 0.35 + 0.9 * gust, saturate(EFX_Fog_WindGusts));
-        }
-        // Density: patches thin toward nothing and thicken elsewhere.
-        density *= lerp(1.0, 0.35 + 1.3 * motion, motionStrength) * gustMod;
-        // Boundaries: Fog Start and Fog End breathe with decorrelated octaves
-        // (sampled at offset domains so the edges move independently of the
-        // density patches).
-        const float edgeA = EFX_Fog_NoiseField(p * 0.71 + 17.2);
-        const float edgeB = EFX_Fog_NoiseField(p * 0.77 + 29.4);
-        fogStart = saturate(fogStart + (edgeA - 0.5) * 0.08 * motionStrength);
-        fogEnd = saturate(fogEnd + (edgeB - 0.5) * 0.08 * motionStrength);
-        // Reuse the existing wind octaves to animate the Fog Height edge.
-        // This changes only the later screen-space opacity gradient.
-        fogHeightBoundaryOffset += ((edgeA + edgeB) * 0.5 - 0.5)
-                                   * 0.04 * motionStrength;
-        // Response shape: Fog Curve warps with a third decorrelated octave.
-        const float curveN = EFX_Fog_NoiseField(p * 0.83 + 41.6);
-        fogCurve = max(fogCurve * lerp(1.0, 0.5 + curveN, motionStrength * 0.35), 0.05);
-        noiseDebug = saturate(motion * gustMod);
-    }
 
-    // Organic boundary irregularity: per-pixel noise modulates
-    // fogStart/fogEnd to create wavy, uneven, dynamic edges.
-#if EFX_API_D3D9
-    [flatten]
-#else
-    [branch]
-#endif
-    if (EFX_Fog_BoundaryIrregularity)
-    {
-        // The boundary noise phase under the Positioning Space selection:
-        // View Space keys it on the scene depth (the boundary stays fixed
-        // to the fog at each depth - the grounding), Motion-Weighted adds
-        // the motion-compensated lateral term (the same noiseLateral the
-        // wind domain consumes, scaled by the boundary's own noise scale so
-        // the lateral frequency matches the boundary's depth frequency),
-        // display-fixed form returns).
-        float2 bShift = noiseLateral * EFX_Fog_BoundaryNoiseScale;
-        float boundaryPhase = fogDepth * EFX_Fog_BoundaryNoiseScale;
-        const float screenBoundaryPhase =
-            dot(uv - screenCameraUV, float2(BUFFER_ASPECT_RATIO, 1.0))
-            * EFX_Fog_BoundaryNoiseScale;
+        const float2 screenCameraUV = (positionSpace == 2)
+            ? EFX_Spatial_ScreenCameraOffsetUV(
+                motionUV, motionValid, motionConfidence, cameraResponse)
+            : 0.0.xx;
+        const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+        const float2 receiverTangentMotionUV = (positionSpace == 3 && motionValid)
+            ? motionUV * EFX_CameraProjection_MotionWeightedFactor(
+                motionConfidence, motionPixels)
+            : motionUV;
+
+        // View Space is depth-anchored. Screen Space remains display-fixed,
+        // while Receiver-Tangent preserves at least 75% of view-space placement.
+        float noisePhaseBase = EFX_VCore_DepthAnchoredPhase(fogDepth);
+        const float screenPhaseBase = dot(
+            uv - screenCameraUV, float2(BUFFER_ASPECT_RATIO, 1.0)) * 5.0;
         [flatten] if (positionSpace == 2)
-            boundaryPhase = screenBoundaryPhase;
+            noisePhaseBase = screenPhaseBase;
         else if (positionSpace == 3)
-            boundaryPhase = lerp(boundaryPhase, screenBoundaryPhase,
+            noisePhaseBase = lerp(
+                noisePhaseBase, screenPhaseBase,
                 EFX_CameraProjection_HybridDepthWeight(fogDepth, fogDepth, 1.0));
-        float driftT = EFX_Fog_Timer * 0.001 * EFX_Fog_BoundaryDriftSpeed;
-        float boundaryNoise = EFX_Fog_NoiseField(float2(boundaryPhase + driftT + bShift.x, driftT * 0.7 + bShift.y));
-        float boundaryNoise2 = EFX_Fog_NoiseField(float2(boundaryPhase * 1.3 + 11.7 - driftT * 0.5 + bShift.x * 1.3, driftT * 0.3 + bShift.y));
-        float wobble = (boundaryNoise - 0.5) * EFX_Fog_BoundaryNoiseStrength;
-        float wobble2 = (boundaryNoise2 - 0.5) * EFX_Fog_BoundaryNoiseStrength;
-        fogStart = saturate(fogStart + wobble);
-        fogEnd = saturate(fogEnd + wobble2);
-        // Reuse these decorrelated boundary samples for the Fog Height
-        // gradient edge, without altering volume-space coordinates.
-        fogHeightBoundaryOffset += ((boundaryNoise + boundaryNoise2) * 0.5 - 0.5)
-                                   * EFX_Fog_BoundaryNoiseStrength * 0.5;
-    }
 
-    // Humidity: a baseline haze floor plus a softened density curve.
-    const float fogHumidity = saturate(EFX_Fog_Humidity);
-    if (fogHumidity > 0.0)
-    {
-        density = density + 0.10 * fogHumidity;
-        fogCurve = lerp(fogCurve, max(fogCurve * 0.7, 0.25), fogHumidity);
-    }
+        // View = cursor/depth parallax; Motion-Weighted = confidence-weighted
+        // flow; Screen = screenCameraUV above; Receiver-Tangent combines flow
+        // with the depth-derived cursor-plane movement.
+        float2 noiseLateral = 0.0.xx;
+        if (cameraResponse > 0.0 && spatialFieldActive && positionSpace == 0)
+        {
+            const float3 viewPosition = EFX_RT_ViewPos(uv, fogDepth, tanV, tanH);
+            noiseLateral = viewPosition.xy + EFX_Spatial_ViewMouseOffset(
+                mouseOffsetPerDepth, fogDepth, cameraResponse).xy;
+        }
+        else if (cameraResponse > 0.0 && spatialFieldActive && positionSpace == 1)
+        {
+            const float3 viewPosition = EFX_RT_ViewPos(uv, fogDepth, tanV, tanH);
+            noiseLateral = viewPosition.xy + EFX_Spatial_MotionAnchorOffsetWeighted(
+                motionUV, motionValid, motionConfidence, fogDepth,
+                tanV, tanH, cameraResponse).xy;
+        }
+        else if (cameraResponse > 0.0 && spatialFieldActive && positionSpace == 3)
+        {
+            noiseLateral = EFX_Spatial_HybridMarchPosition(
+                uv, fogDepth, 1.0, fogDepth, receiverTangentMotionUV, motionValid,
+                cameraResponse, mouseOffsetPerDepth, tanV, tanH).xy;
+        }
 
-    // Inverted-span normalization is shared by every density model. Sort
-    // the bounds once, then use an epsilon-bounded span for the continuous
-    // extinction models. This keeps inverted or nearly equal bounds stable
-    // and prevents the implementations from diverging at the same settings.
-    // Runs after the wind's boundary breathing, so a transient inversion
-    // near equal boundaries cannot survive into the dispatch either. Equal
-    // boundaries keep the 0.001 hairline span (the extinction models need a
-    // span; the Depth Band model selects nothing at zero width).
-    if (fogStart > fogEnd)
-    {
-        const float spanSwap = fogStart;
-        fogStart = fogEnd;
-        fogEnd = spanSwap;
-    }
-    const float fogSpan = max(fogEnd - fogStart, 0.001);
+        // -------------------------------------------------------------------------
+        // Fog density models. Each branch produces fogAmount in [0,1] and a
+        // per-implementation fog light term (the scene light that illuminates the
+        // fog), then the shared post-processing applies identically to all.
+        // -------------------------------------------------------------------------
+        float fogAmount = 0.0;
+        // Wind and Organic Boundaries may deform only the screen-space
+        // Fog Height gradient edge; the fog's spatial field remains untouched.
+        float fogHeightBoundaryOffset = 0.0;
+        float fogLight = lumaC;
+        float3 scatteringColor = 0.0.xxx;
+        // Density/extinction remains active independently; this gate controls
+        // only the additive scattered-light and path-traced lighting systems.
+        const bool fogScatteringActive = EFX_Fog_ColorScattering > 0.0
+            && (EFX_Fog_Scattering > 0.0
+                || (EFX_Fog_GlowGain > 0.0 && EFX_Fog_Visibility > 0.0));
+        const float rtLightingStrength = max(EFX_Fog_RTLightingStrength, 0.0);
+        float animDebug = 0.0;
+        // The Motion Field diagnostic (view 9) renders the modulation signal:
+        // 0 when the atmospheric motion is off (no motion is the truthful
+        // readout, matching the neutral bypass path), the noise field when the
+        // motion block below runs.
+        float noiseDebug = 0.0;
 
-    // Fog Height fades fog out from the top of the display and returns
-    // to full opacity below the selected transition. This is an opacity
-    // mask only; it does not transform the volume or camera projection.
-    const float fogHeight = saturate(EFX_Fog_FogHeight);
-    float fogHeightMask = 1.0;
-    [flatten] if (fogHeight > 0.0)
-    {
-        // Reuse the atmospheric boundary signal to animate the fade extent.
-        // The neutral zero setting bypasses the mask bit-for-bit.
-        const float fadeEnd = max(
-            saturate(fogHeight * (1.0 + fogHeightBoundaryOffset)), EFX_EPSILON);
-        fogHeightMask = smoothstep(0.0, fadeEnd, saturate(uv.y));
-    }
+        // Atmospheric Motion: temporal + scene-depth modulation of the shared
+        // fog contract. The motion derives exclusively from the fog's own
+        // inherent shared settings: it temporally modulates Fog Density
+        // (patches thin and thicken, plus the gust fronts), Fog Start/Fog End
+        // (boundary breathing with decorrelated octaves) and Fog Curve
+        // (response warping). The noise domain anchors through the centralized
+        // Positioning Space selection resolved above (the depth-anchored phase
+        // in View Space, the motion-compensated lateral domain in Motion-Weighted,
+        // the display-keyed phase in Screen Space).
+    #if EFX_API_D3D9
+        [flatten]
+    #else
+        [branch]
+    #endif
+        if (EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0)
+        {
+            const float motionStrength = saturate(EFX_Fog_WindStrength);
+            const float t = EFX_Fog_Timer * 0.001 * (0.05 + EFX_Fog_WindSpeed * 0.30);
+            // Drift: a slow temporal + depth noise domain. The phase base is the
+            // Positioning Space anchor (resolved above: the depth-anchored phase
+            // in View Space or Motion-Weighted, the display-keyed phase in Screen Space) and
+            // the Motion-Weighted lateral term rides through noiseLateral (scaled by
+            // the same 5.0 phase-per-unit contract as the depth anchor, so the
+            // lateral structure matches the depth structure's spatial
+            // frequency).
+            float2 p = float2(noisePhaseBase + t + noiseLateral.x * 5.0,
+                              t * 0.7 + noiseLateral.y * 5.0);
+            // Turbulence layer: domain-warp through decorrelated noise octaves
+            // (swirling dispersion - fog curls instead of uniform breathing).
+    #if EFX_API_D3D9
+            [flatten]
+    #else
+            [branch]
+    #endif
+            if ((EFX_Fog_WindBehavior == 1 || EFX_Fog_WindBehavior == 3) && EFX_Fog_WindTurbulence > 0.0)
+            {
+                float2 warp = float2(EFX_Fog_NoiseField(p * 0.53 + 4.7), EFX_Fog_NoiseField(p * 0.53 + 9.3));
+                p += (warp - 0.5) * (EFX_Fog_WindTurbulence * 6.0);
+            }
+            const float motion = EFX_Fog_NoiseField(p);
+            // Gust layer: periodic temporal density pulses (traveling fronts
+            // through the depth-anchored phase).
+            float gustMod = 1.0;
+    #if EFX_API_D3D9
+            [flatten]
+    #else
+            [branch]
+    #endif
+            if ((EFX_Fog_WindBehavior == 2 || EFX_Fog_WindBehavior == 3) && EFX_Fog_WindGusts > 0.0)
+            {
+                const float gustPhase = t * 3.14159 - noisePhaseBase * 0.5;
+                const float gust = 0.5 + 0.5 * sin(gustPhase);
+                gustMod = lerp(1.0, 0.35 + 0.9 * gust, saturate(EFX_Fog_WindGusts));
+            }
+            // Density: patches thin toward nothing and thicken elsewhere.
+            density *= lerp(1.0, 0.35 + 1.3 * motion, motionStrength) * gustMod;
+            // Boundaries: Fog Start and Fog End breathe with decorrelated octaves
+            // (sampled at offset domains so the edges move independently of the
+            // density patches).
+            const float edgeA = EFX_Fog_NoiseField(p * 0.71 + 17.2);
+            const float edgeB = EFX_Fog_NoiseField(p * 0.77 + 29.4);
+            fogStart = saturate(fogStart + (edgeA - 0.5) * 0.08 * motionStrength);
+            fogEnd = saturate(fogEnd + (edgeB - 0.5) * 0.08 * motionStrength);
+            // Reuse the existing wind octaves to animate the Fog Height edge.
+            // This changes only the later screen-space opacity gradient.
+            fogHeightBoundaryOffset += ((edgeA + edgeB) * 0.5 - 0.5)
+                                       * 0.04 * motionStrength;
+            // Response shape: Fog Curve warps with a third decorrelated octave.
+            const float curveN = EFX_Fog_NoiseField(p * 0.83 + 41.6);
+            fogCurve = max(fogCurve * lerp(1.0, 0.5 + curveN, motionStrength * 0.35), 0.05);
+            noiseDebug = saturate(motion * gustMod);
+        }
 
-    // Opt-in world-anchored height falloff: unlike the display-fixed mask
-    // above, the exponential gradient keys on the pixel's view-space height
-    // (reconstructed from the positioning block's tanV and the fog depth
-    // already held), so the fog band stays anchored to the world horizon
-    // when the camera pitches. One falloff unit halves the fog per 0.5
-    // camera-relative height units above the offset; 0 is an exact bypass.
-    float fogHeightFalloffMask = 1.0;
-    [flatten] if (EFX_Fog_HeightFalloff > 0.0)
-    {
-        const float viewHeight = (1.0 - 2.0 * uv.y) * tanV * fogDepth;
-        const float aboveOffset = max(viewHeight - EFX_Fog_HeightOffset, 0.0);
-        fogHeightFalloffMask = exp2(-max(EFX_Fog_HeightFalloff, 0.0) * aboveOffset * 2.0);
-    }
+        // Organic boundary irregularity: per-pixel noise modulates
+        // fogStart/fogEnd to create wavy, uneven, dynamic edges.
+    #if EFX_API_D3D9
+        [flatten]
+    #else
+        [branch]
+    #endif
+        if (EFX_Fog_BoundaryIrregularity)
+        {
+            // The boundary noise phase under the Positioning Space selection:
+            // View Space keys it on the scene depth (the boundary stays fixed
+            // to the fog at each depth - the grounding), Motion-Weighted adds
+            // the motion-compensated lateral term (the same noiseLateral the
+            // wind domain consumes, scaled by the boundary's own noise scale so
+            // the lateral frequency matches the boundary's depth frequency),
+            // display-fixed form returns).
+            float2 bShift = noiseLateral * EFX_Fog_BoundaryNoiseScale;
+            float boundaryPhase = fogDepth * EFX_Fog_BoundaryNoiseScale;
+            const float screenBoundaryPhase =
+                dot(uv - screenCameraUV, float2(BUFFER_ASPECT_RATIO, 1.0))
+                * EFX_Fog_BoundaryNoiseScale;
+            [flatten] if (positionSpace == 2)
+                boundaryPhase = screenBoundaryPhase;
+            else if (positionSpace == 3)
+                boundaryPhase = lerp(boundaryPhase, screenBoundaryPhase,
+                    EFX_CameraProjection_HybridDepthWeight(fogDepth, fogDepth, 1.0));
+            float driftT = EFX_Fog_Timer * 0.001 * EFX_Fog_BoundaryDriftSpeed;
+            float boundaryNoise = EFX_Fog_NoiseField(float2(boundaryPhase + driftT + bShift.x, driftT * 0.7 + bShift.y));
+            float boundaryNoise2 = EFX_Fog_NoiseField(float2(boundaryPhase * 1.3 + 11.7 - driftT * 0.5 + bShift.x * 1.3, driftT * 0.3 + bShift.y));
+            float wobble = (boundaryNoise - 0.5) * EFX_Fog_BoundaryNoiseStrength;
+            float wobble2 = (boundaryNoise2 - 0.5) * EFX_Fog_BoundaryNoiseStrength;
+            fogStart = saturate(fogStart + wobble);
+            fogEnd = saturate(fogEnd + wobble2);
+            // Reuse these decorrelated boundary samples for the Fog Height
+            // gradient edge, without altering volume-space coordinates.
+            fogHeightBoundaryOffset += ((boundaryNoise + boundaryNoise2) * 0.5 - 0.5)
+                                       * EFX_Fog_BoundaryNoiseStrength * 0.5;
+        }
+
+        // Humidity: a baseline haze floor plus a softened density curve.
+        const float fogHumidity = saturate(EFX_Fog_Humidity);
+        if (fogHumidity > 0.0)
+        {
+            density = density + 0.10 * fogHumidity;
+            fogCurve = lerp(fogCurve, max(fogCurve * 0.7, 0.25), fogHumidity);
+        }
+
+        // Inverted-span normalization is shared by every density model. Sort
+        // the bounds once, then use an epsilon-bounded span for the continuous
+        // extinction models. This keeps inverted or nearly equal bounds stable
+        // and prevents the implementations from diverging at the same settings.
+        // Runs after the wind's boundary breathing, so a transient inversion
+        // near equal boundaries cannot survive into the dispatch either. Equal
+        // boundaries keep the 0.001 hairline span (the extinction models need a
+        // span; the Depth Band model selects nothing at zero width).
+        if (fogStart > fogEnd)
+        {
+            const float spanSwap = fogStart;
+            fogStart = fogEnd;
+            fogEnd = spanSwap;
+        }
+        const float fogSpan = max(fogEnd - fogStart, 0.001);
+
+        // Fog Height fades fog out from the top of the display and returns
+        // to full opacity below the selected transition. This is an opacity
+        // mask only; it does not transform the volume or camera projection.
+        const float fogHeight = saturate(EFX_Fog_FogHeight);
+        float fogHeightMask = 1.0;
+        [flatten] if (fogHeight > 0.0)
+        {
+            // Reuse the atmospheric boundary signal to animate the fade extent.
+            // The neutral zero setting bypasses the mask bit-for-bit.
+            const float fadeEnd = max(
+                saturate(fogHeight * (1.0 + fogHeightBoundaryOffset)), EFX_EPSILON);
+            fogHeightMask = smoothstep(0.0, fadeEnd, saturate(uv.y));
+        }
+
+        // Opt-in world-anchored height falloff: unlike the display-fixed mask
+        // above, the exponential gradient keys on the pixel's view-space height
+        // (reconstructed from the positioning block's tanV and the fog depth
+        // already held), so the fog band stays anchored to the world horizon
+        // when the camera pitches. One falloff unit halves the fog per 0.5
+        // camera-relative height units above the offset; 0 is an exact bypass.
+        float fogHeightFalloffMask = 1.0;
+        [flatten] if (EFX_Fog_HeightFalloff > 0.0)
+        {
+            const float viewHeight = (1.0 - 2.0 * uv.y) * tanV * fogDepth;
+            const float aboveOffset = max(viewHeight - EFX_Fog_HeightOffset, 0.0);
+            fogHeightFalloffMask = exp2(-max(EFX_Fog_HeightFalloff, 0.0) * aboveOffset * 2.0);
+        }
  
 
-    if (EFX_Fog_Implementation == 1)
-    {
-        // Homogeneous Fog: Koschmieder-style exponent extinction. The density
-        // control IS the exponent of the power law over the fog span.
-        float spanPos = saturate((fogDepth - fogStart) / fogSpan);
-        float exponent = lerp(8.0, 0.35, saturate(density * 0.5));
-        fogAmount = pow(spanPos, exponent);
-        fogAmount = pow(fogAmount, fogCurve);
-        // Highlight protection: bright pixels resist fogging via a luminance
-        // smoothstep (bright => 0, dark => 1); Edge Protection scales the
-        // protection through a quadratic ease-in (the nested lerp produces
-        // a protect^2 response, so low values affect the result gently).
-        float highlightMask = 1.0 - smoothstep(0.55, 1.0, lumaC);
-        float protect = saturate(EFX_Fog_EdgeProtection);
-        fogAmount *= lerp(1.0, lerp(1.0, highlightMask, protect), protect);
-    }
-    else if (EFX_Fog_Implementation == 2)
-    {
-        // Depth Band Fog: a soft smoothstep slice between Fog Start and
-        // Fog End; Edge Protection widens the boundary feather. The shared
-        // hoisted normalization above guarantees an ordered span for every
-        // implementation.
-        // The shared mask skips feathering at near and far depth bounds,
-        // clamps the transition to half the band, and returns zero for a
-        // zero-width range. This keeps narrow bands well-defined.
-        float band = EFX_DepthBandMask(fogDepth, fogStart, fogEnd,
-                                       saturate(EFX_Fog_EdgeProtection) * 0.25);
-        fogAmount = saturate(band * density);
-        fogAmount = pow(fogAmount, fogCurve);
-    }
-    else if (EFX_Fog_Implementation == 3)
-    {
-        // Scattered Fog: bounded golden-angle spiral diffusion of bright
-        // scene color, depth-gated per tap so silhouettes do not bleed.
-        // Pre-span early out: a pixel before Fog Start carries spanPos 0,
-        // whose extinction product zeroes every contribution the spiral
-        // gathers - the whole gather folds out there (uniform-coherent
-        // dynamic branch: flat near-field warps exit together).
-        if (fogDepth > fogStart)
+        if (EFX_Fog_Implementation == 1)
         {
-        // The spiral gather only feeds the opt-in lighting/color chain.
-        // Keep the density/opacity calculation below active when disabled.
-        if (fogScatteringActive && fogHeightMask > EFX_EPSILON)
+            // Homogeneous Fog: Koschmieder-style exponent extinction. The density
+            // control IS the exponent of the power law over the fog span.
+            float spanPos = saturate((fogDepth - fogStart) / fogSpan);
+            float exponent = lerp(8.0, 0.35, saturate(density * 0.5));
+            fogAmount = pow(spanPos, exponent);
+            fogAmount = pow(fogAmount, fogCurve);
+            // Highlight protection: bright pixels resist fogging via a luminance
+            // smoothstep (bright => 0, dark => 1); Edge Protection scales the
+            // protection through a quadratic ease-in (the nested lerp produces
+            // a protect^2 response, so low values affect the result gently).
+            float highlightMask = 1.0 - smoothstep(0.55, 1.0, lumaC);
+            float protect = saturate(EFX_Fog_EdgeProtection);
+            fogAmount *= lerp(1.0, lerp(1.0, highlightMask, protect), protect);
+        }
+        else if (EFX_Fog_Implementation == 2)
         {
-        int requestedCount = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));
-        // Adaptive complexity is normalized depth span multiplied by fog
-        // density. Thick, deep fog receives more spiral samples; clear or
-        // near-field pixels receive fewer. Fixed Quality ignores this value.
-        float fogAdaptiveComplexity = 1.0;
-        if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
-            fogAdaptiveComplexity = saturate(pow(saturate((fogDepth - fogStart) / fogSpan), fogCurve) * density * 2.0);
-        // The minimum budget halves the requested count via arithmetic
-        // (SM3-safe: the bitwise shift requires SM4 integer ALU, which D3D9
-        // lacks), floored at 2 so the spiral always keeps a usable cover.
-        int sampleCount = EFX_AdaptiveSampleCount(requestedCount, max(2, (int)((float)requestedCount * 0.5)),
-            samplingPolicyResolved, fogAdaptiveComplexity, EFX_Fog_FrameTimeMs,
-            asTargetMs, asMinRatio);
-        float edgeThreshold = lerp(0.25, 0.005, saturate(EFX_Fog_EdgeProtection));
-        // Clamp the uniform Fog Radius once before the spiral loop; the
-        // resolved radius is reused by every tap.
-
-        const float scatterR = max(EFX_Fog_Radius, 0.0);
-        float3 scatterAccum = 0.0.xxx;
-        float scatterWeight = 0.0;
-        // Dynamic uniform bound (the march-core loop form): the resolved
-        // sample count is a per-draw constant (the quality ladder and the
-        // frame-time policy are uniform-resolved), so the loop exits at
-        // the budget instead of running a fixed 16 iterations with a
-        // tail-guard - the dead iterations cost nothing at every tier
-        // (Performance resolves 4 of 16). No break/continue in the body
-        // (the suite's documented-safe loop form).
-        // Use the original frame-stable hash phase for the golden-angle
-        // scatter. The optional blue-noise rotation path has been removed.
-        const float2 scatterPixel = floor(uv / ReShade::PixelSize);
-        const float spiralNoise = EFX_Deband_Hash12(scatterPixel);
-        const float spiralPhase = spiralNoise * 6.2831853;
-        [loop]
-        for (int i = 0; i < sampleCount; ++i)
+            // Depth Band Fog: a soft smoothstep slice between Fog Start and
+            // Fog End; Edge Protection widens the boundary feather. The shared
+            // hoisted normalization above guarantees an ordered span for every
+            // implementation.
+            // The shared mask skips feathering at near and far depth bounds,
+            // clamps the transition to half the band, and returns zero for a
+            // zero-width range. This keeps narrow bands well-defined.
+            float band = EFX_DepthBandMask(fogDepth, fogStart, fogEnd,
+                                           saturate(EFX_Fog_EdgeProtection) * 0.25);
+            fogAmount = saturate(band * density);
+            fogAmount = pow(fogAmount, fogCurve);
+        }
+        else if (EFX_Fog_Implementation == 3)
         {
-            float fi = (float)i + 0.5;
-            float tapAngle = fi * 2.39996323 + spiralPhase;
-            float tapDist = sqrt(fi / (float)sampleCount) * scatterR;
-            float2 tapUV = EFX_ClampUV(uv + float2(cos(tapAngle), sin(tapAngle)) * (tapDist * ReShade::PixelSize));
-            float tapDepth = EFX_SampleDepth(tapUV);
-            // Fetch color only for depth-accepted taps. This avoids up to 16
-            // unnecessary color samples per pixel at Ultra quality when
-            // strict Edge Protection rejects the tap.
-            if (abs(tapDepth - fogDepth) < edgeThreshold)
+            // Scattered Fog: bounded golden-angle spiral diffusion of bright
+            // scene color, depth-gated per tap so silhouettes do not bleed.
+            // Pre-span early out: a pixel before Fog Start carries spanPos 0,
+            // whose extinction product zeroes every contribution the spiral
+            // gathers - the whole gather folds out there (uniform-coherent
+            // dynamic branch: flat near-field warps exit together).
+            if (fogDepth > fogStart)
             {
-                float3 tapColor = EFX_SampleColor(tapUV).rgb;
-                float tapW = saturate(EFX_Luma(tapColor) * 2.0);
-                scatterAccum += tapColor * tapW;
-                scatterWeight += tapW;
+            // The spiral gather only feeds the opt-in lighting/color chain.
+            // Keep the density/opacity calculation below active when disabled.
+            if (fogScatteringActive && fogHeightMask > EFX_EPSILON)
+            {
+            int requestedCount = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));
+            // Adaptive complexity is normalized depth span multiplied by fog
+            // density. Thick, deep fog receives more spiral samples; clear or
+            // near-field pixels receive fewer. Fixed Quality ignores this value.
+            float fogAdaptiveComplexity = 1.0;
+            if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
+                fogAdaptiveComplexity = saturate(pow(saturate((fogDepth - fogStart) / fogSpan), fogCurve) * density * 2.0);
+            // The minimum budget halves the requested count via arithmetic
+            // (SM3-safe: the bitwise shift requires SM4 integer ALU, which D3D9
+            // lacks), floored at 2 so the spiral always keeps a usable cover.
+            int sampleCount = EFX_AdaptiveSampleCount(requestedCount, max(2, (int)((float)requestedCount * 0.5)),
+                samplingPolicyResolved, fogAdaptiveComplexity, EFX_Fog_FrameTimeMs,
+                asTargetMs, asMinRatio);
+            float edgeThreshold = lerp(0.25, 0.005, saturate(EFX_Fog_EdgeProtection));
+            // Clamp the uniform Fog Radius once before the spiral loop; the
+            // resolved radius is reused by every tap.
+
+            const float scatterR = max(EFX_Fog_Radius, 0.0);
+            float3 scatterAccum = 0.0.xxx;
+            float scatterWeight = 0.0;
+            // Dynamic uniform bound (the march-core loop form): the resolved
+            // sample count is a per-draw constant (the quality ladder and the
+            // frame-time policy are uniform-resolved), so the loop exits at
+            // the budget instead of running a fixed 16 iterations with a
+            // tail-guard - the dead iterations cost nothing at every tier
+            // (Performance resolves 4 of 16). No break/continue in the body
+            // (the suite's documented-safe loop form).
+            // Use the original frame-stable hash phase for the golden-angle
+            // scatter. The optional blue-noise rotation path has been removed.
+            const float2 scatterPixel = floor(uv / ReShade::PixelSize);
+            const float spiralNoise = EFX_Deband_Hash12(scatterPixel);
+            const float spiralPhase = spiralNoise * 6.2831853;
+            [loop]
+            for (int i = 0; i < sampleCount; ++i)
+            {
+                float fi = (float)i + 0.5;
+                float tapAngle = fi * 2.39996323 + spiralPhase;
+                float tapDist = sqrt(fi / (float)sampleCount) * scatterR;
+                float2 tapUV = EFX_ClampUV(uv + float2(cos(tapAngle), sin(tapAngle)) * (tapDist * ReShade::PixelSize));
+                float tapDepth = EFX_SampleDepth(tapUV);
+                // Fetch color only for depth-accepted taps. This avoids up to 16
+                // unnecessary color samples per pixel at Ultra quality when
+                // strict Edge Protection rejects the tap.
+                if (abs(tapDepth - fogDepth) < edgeThreshold)
+                {
+                    float3 tapColor = EFX_SampleColor(tapUV).rgb;
+                    float tapW = saturate(EFX_Luma(tapColor) * 2.0);
+                    scatterAccum += tapColor * tapW;
+                    scatterWeight += tapW;
+                }
+            }
+            scatteringColor = scatterAccum / max(scatterWeight, EFX_EPSILON);
+            // Empty-scatter neutral fallback: when no tap was accepted the
+            // diffused field is black, so the Color Scattering tint would darken
+            // the fog below its base color. The shared contract says Scattered
+            // Fog uses its diffused field as the fog light - the documented
+            // neutral fallback when the field is empty is the pixel's own
+            // luminance, matching every other implementation.
+            fogLight = (scatterWeight > EFX_EPSILON) ? EFX_Luma(scatteringColor) : lumaC;
+            }
+            // Use the same extinction convention as Distance Fog: the call site passes the
+            // plain density*spanPos' product; the shared core extinction term
+            // (EFX_VCore_ExtinctionTerm, the canonical exponential-extinction
+            // implementation in EchelonFX_VolumetricFogCore.fxh) performs the natural-
+            // to-base-2 conversion internally.
+            float spanPos = saturate((fogDepth - fogStart) / fogSpan);
+            fogAmount = EFX_VCore_ExtinctionTerm(pow(spanPos, fogCurve) * density);
             }
         }
-        scatteringColor = scatterAccum / max(scatterWeight, EFX_EPSILON);
-        // Empty-scatter neutral fallback: when no tap was accepted the
-        // diffused field is black, so the Color Scattering tint would darken
-        // the fog below its base color. The shared contract says Scattered
-        // Fog uses its diffused field as the fog light - the documented
-        // neutral fallback when the field is empty is the pixel's own
-        // luminance, matching every other implementation.
-        fogLight = (scatterWeight > EFX_EPSILON) ? EFX_Luma(scatteringColor) : lumaC;
-        }
-        // Use the same extinction convention as Distance Fog: the call site passes the
-        // plain density*spanPos' product; the shared core extinction term
-        // (EFX_VCore_ExtinctionTerm, the canonical exponential-extinction
-        // implementation in EchelonFX_VolumetricFogCore.fxh) performs the natural-
-        // to-base-2 conversion internally.
-        float spanPos = saturate((fogDepth - fogStart) / fogSpan);
-        fogAmount = EFX_VCore_ExtinctionTerm(pow(spanPos, fogCurve) * density);
-        }
-    }
-    else
-    {
-        // Distance Fog (impl 0 and any hand-edited out-of-range value):
-        // exponential extinction over linearized depth. The shared core
-        // converts the natural-exponential optical depth to base-2 internally.
-        // Pass the plain density-times-depth term here; multiplying by
-        // log2(e) at the call site would apply the conversion twice and make
-        // the fog approximately 1.44 times denser than the documented model.
-        float spanPos = saturate((fogDepth - fogStart) / fogSpan);
-        fogAmount = EFX_VCore_ExtinctionTerm(pow(spanPos, fogCurve) * density);
-    }
-
-    // Scene luminance adaptation (the shared EFX_VCore_SceneLumaAdapt core,
-    // the same contract both Volumetric Dust elements consume): dark scenes
-    // carry less visible fog, bright scenes more - the fog quiets in the dark
-    // instead of glowing artificially. Applied to the resolved fog amount
-    // after every density model, before the color post-process and the
-    // composite (the Fog Amount diagnostic reads the adapted amount - the
-    // truthful value the composite consumes). 0 (the default) resolves the
-    // neutral 1.0 factor, bit-identical.
-    fogAmount = saturate(fogAmount * EFX_VCore_SceneLumaAdapt(EFX_VCore_ToneMappedLuma(lumaC),
-                                                               EFX_Fog_SceneLuminanceAdaptation));
-    // Opt-in multi-scatter energy (the production multi-scatter octave
-    // compensation): single-scattering in-scatter falls behind extinction as
-    // optical depth grows, so dense fog goes dark and muddy. The tapered
-    // aggregate of three higher-order octaves E(tau) = 1 + sum a_n (1 -
-    // 2^(-b_n tau)) restores that energy to the fog light (extinction
-    // untouched); tau derives from the resolved model extinction (the
-    // height mask below is an artistic opacity mask, not physical
-    // extinction, so the gain resolves before it). 0 keeps E = 1 exactly.
-    float multiScatterGain = 1.0;
-    [branch] if (EFX_Fog_MultiScatter > 0.0 && fogAmount > 0.0)
-    {
-        const float opticalDepth = -log2(max(1.0 - fogAmount, 1.0e-4)) * 0.6931471805599453;
-        const float octave1 = 1.0 - exp2(-opticalDepth * 0.5 * 1.4426950408889634);
-        const float octave2 = 1.0 - exp2(-opticalDepth * 0.25 * 1.4426950408889634);
-        const float octave3 = 1.0 - exp2(-opticalDepth * (1.0 / 6.0) * 1.4426950408889634);
-        multiScatterGain = 1.0 + saturate(EFX_Fog_MultiScatter)
-                         * (0.30 * octave1 + 0.12 * octave2 + 0.05 * octave3);
-    }
-    // Apply Fog Height and the optional world-anchored height falloff to the
-    // resolved opacity shared by all density models. Later lighting and
-    // compositing consume this masked value; density, depth, reconstructed
-    // positions and camera projection stay unchanged.
-    fogAmount *= fogHeightMask * fogHeightFalloffMask;
-
-    // -------------------------------------------------------------------------
-    // Ray Tracing layer the screen-space path-traced fog light.
-    // ADDITIVE to every base density model above (the reference PT-fog
-    // methodology: jittered screen-space path rays collect the in-scattered
-    // scene light and absorb it through the Beer-Lambert body, with the
-    // shared depth-shell occlusion handling so light never bleeds through the
-    // receiver's own surface). The layer computes the LIGHT while the base
-    // model keeps owning the fog body; its ray/step budget scales through the
-    // Adaptive Sampling group exactly like the Scattered gather.
-    // The march core is the shared reusable component in
-    // Core/EchelonFX_RayTracingVolumetric.fxh: one estimator serves the fog
-    // and the volumetric dust's path-traced layer, so the methodology can
-    // never drift apart between the two consumers).
-    // -------------------------------------------------------------------------
-    float3 ptLight = 0.0.xxx;
-    float ptOcclusion = 0.0;
-    // Activity gate: the collected light joins the composite only through
-    // saturate(fogAmount * 2.0), so at fogAmount 0 (the near-field band
-    // before Fog Start, or a fully-adapted-away scene luminance) the rays
-    // were provably discarded work - up to 4 rays x 8 steps x 2 fetches per
-    // pixel across the entire near field. The gate folds the whole block out
-    // there (the debug view's PT readout renders the same truthful zero the
-    // composite would).
-    if (rtState.enabled && rtState.rayLength > 0.0 && fogAmount > 0.0)
-    {
-        // Phase gate for the single-scatter march (implementations 0-2): the
-        // shared Anisotropy control reaches the path-traced and hybrid
-        // estimators through their own phase parameter, so the same HG
-        // response the base fog light receives (screen-luminance phase proxy)
-        // gates the single-scatter in-scatter. Isotropic 0 resolves the
-        // neutral 1.0 gate (bit-identical).
-        const float rtPhaseGate = EFX_VCore_HGLightResponse(lumaC, 1.0, EFX_Fog_Anisotropy);
-        // The additive light layer is strictly opt-in. Keep the explicit
-        // path-traced diagnostic available when requested, but skip all
-        // ray-budget and march work in the normal zero-light configuration.
-        if (rtLightingStrength > 0.0 || debugMode == 13)
+        else
         {
-        // Ray/step budget (the quality ladder, scaled by the resolved adaptive
-        // sampling policy): rays 2/2/3/4 and steps 3/4/6/8 from Performance
-        // through Ultra - bounded fetch counts comparable to the Scattered
-        // gather's spiral.
-        const int requestedRays = (quality <= 0) ? 2 : ((quality == 1) ? 2 : ((quality == 2) ? 3 : 4));
-        const int requestedSteps = (quality <= 0) ? 3 : ((quality == 1) ? 4 : ((quality == 2) ? 6 : 8));
-        // Real per-pixel complexity signal for the Depth/Edge Adaptive and
-        // Hybrid Adaptive policies (the Dust RT layer's pattern): the
-        // resolved fog opacity - a denser medium interacts with more light,
-        // so the path-march budget concentrates where the fog is thick and
-        // the budget is concentrated. Dead-policy gating resolves the
-        // adaptive policies to bit-identical Fixed Quality (dead selections);
-        // resolved-policy gating skips the saturate arithmetic at the fixed
-        // policy (the budget call discards the result there anyway).
-        float fogAdaptiveComplexity = 1.0;
-        if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
-            fogAdaptiveComplexity = saturate(fogAmount * 2.0);
-        const int rayBudget = EFX_AdaptiveSampleCount(requestedRays, 1, samplingPolicyResolved, fogAdaptiveComplexity,
-                                                      EFX_Fog_FrameTimeMs, asTargetMs, asMinRatio);
-        const int stepBudget = EFX_AdaptiveSampleCount(requestedSteps, 2, samplingPolicyResolved, fogAdaptiveComplexity,
-                                                       EFX_Fog_FrameTimeMs, asTargetMs, asMinRatio);
-        // The stride schedule per RT implementation (the shared march
-        // taxonomy). Long-Range Scatter Rays: 2.5x reach on top of the shared
-        // Ray Length, a quadratic (receiver-front-loaded) stride distribution
-        // and a reduced ray count. Exponential-Stride Path March: the shared
-        // exponential growth. Screen-Space Path March: the linear reference.
-        // Volumetric Path Tracing: the linear reference primary march with
-        // the bounded multiple-scattering ladder on top. Hybrid Screen-Space
-        // + Volumetric: the linear reference primary march merged with the
-        // closed-form analytic single-scatter term.
-        const int strideMode = (EFX_Fog_RTImplementation == 1) ? 2 : ((EFX_Fog_RTImplementation == 2) ? 1 : 0);
-        const float rayReach = rtState.rayLength * ((EFX_Fog_RTImplementation == 2) ? 2.5 : 1.0);
-        // Adaptive sampling enforces a positive ray budget. Convert to
-        // unsigned before halving so the integer operation stays non-negative.
-        const int marchRays = (EFX_Fog_RTImplementation == 2) ? max((int)((uint)rayBudget / 2u), 1) : rayBudget;
-        // The optical depth each ray integrates: the fog's own density over
-        // the ray's reach, shaped by the advanced March Step Length control
-        // (the Beer-Lambert integration granularity).
-        const float rayOpticalDepth = density * rayReach * max(EFX_Fog_RTStepLength, 0.05) * 0.5;
-        // View-space reconstruction contract: the shared tangent pair hoisted
-        // above (the Positioning Space resolution) serves this layer too - the
-        // layer's occlusion shell is depth-space, the FOV keeps the RT
-        // group's view-space contract for the shared estimator family, and
-        // one resolved FOV drives the noise positioning and the rays alike.
-        //
-        // The per-pixel stochastic phase: the shared IGN / blue-noise source
-        // with the Jitter Pattern golden-ratio decorrelation (frame-stable
-        // when Jitter Pattern is off).
-        const float jitterPhase = EFX_RT_JitterEx(floor(uv / ReShade::PixelSize),
-                                                  rtState.temporalJitter, rtState.jitterPattern);
-        // The rays' anchors: a stratified uniform distribution over the shared
-        // Fog Radius disk (the R2 lattice decorrelates consecutive rays; the
-        // square-root radius keeps the distribution uniform over the disk).
-        const float fogRadiusPx = max(EFX_Fog_Radius, 0.0);
-        const float2 px = ReShade::PixelSize;
-        float3 lightSum = 0.0.xxx;
-        float occlSum = 0.0;
-        [loop]
-        // Dynamic uniform bound (marchRays resolves per draw from the quality ladder
-        // and the Adaptive Sampling policy): the fixed 4 with an inner guard ran up to
-        // two dead iterations at Performance/Balanced.
-        for (int r = 0; r < marchRays; ++r)
+            // Distance Fog (impl 0 and any hand-edited out-of-range value):
+            // exponential extinction over linearized depth. The shared core
+            // converts the natural-exponential optical depth to base-2 internally.
+            // Pass the plain density-times-depth term here; multiplying by
+            // log2(e) at the call site would apply the conversion twice and make
+            // the fog approximately 1.44 times denser than the documented model.
+            float spanPos = saturate((fogDepth - fogStart) / fogSpan);
+            fogAmount = EFX_VCore_ExtinctionTerm(pow(spanPos, fogCurve) * density);
+        }
+
+        // Scene luminance adaptation (the shared EFX_VCore_SceneLumaAdapt core,
+        // the same contract both Volumetric Dust elements consume): dark scenes
+        // carry less visible fog, bright scenes more - the fog quiets in the dark
+        // instead of glowing artificially. Applied to the resolved fog amount
+        // after every density model, before the color post-process and the
+        // composite (the Fog Amount diagnostic reads the adapted amount - the
+        // truthful value the composite consumes). 0 (the default) resolves the
+        // neutral 1.0 factor, bit-identical.
+        fogAmount = saturate(fogAmount * EFX_VCore_SceneLumaAdapt(EFX_VCore_ToneMappedLuma(lumaC),
+                                                                   EFX_Fog_SceneLuminanceAdaptation));
+        // Opt-in multi-scatter energy (the production multi-scatter octave
+        // compensation): single-scattering in-scatter falls behind extinction as
+        // optical depth grows, so dense fog goes dark and muddy. The tapered
+        // aggregate of three higher-order octaves E(tau) = 1 + sum a_n (1 -
+        // 2^(-b_n tau)) restores that energy to the fog light (extinction
+        // untouched); tau derives from the resolved model extinction (the
+        // height mask below is an artistic opacity mask, not physical
+        // extinction, so the gain resolves before it). 0 keeps E = 1 exactly.
+        float multiScatterGain = 1.0;
+        [branch] if (EFX_Fog_MultiScatter > 0.0 && fogAmount > 0.0)
         {
-            float2 anchorUV;
-#if EFX_FAST_SAMPLING_AVAILABLE
-            if (EFX_Fog_RTUseFAST)
+            const float opticalDepth = -log2(max(1.0 - fogAmount, 1.0e-4)) * 0.6931471805599453;
+            const float octave1 = 1.0 - exp2(-opticalDepth * 0.5 * 1.4426950408889634);
+            const float octave2 = 1.0 - exp2(-opticalDepth * 0.25 * 1.4426950408889634);
+            const float octave3 = 1.0 - exp2(-opticalDepth * (1.0 / 6.0) * 1.4426950408889634);
+            multiScatterGain = 1.0 + saturate(EFX_Fog_MultiScatter)
+                             * (0.30 * octave1 + 0.12 * octave2 + 0.05 * octave3);
+        }
+        // Apply Fog Height and the optional world-anchored height falloff to the
+        // resolved opacity shared by all density models. Later lighting and
+        // compositing consume this masked value; density, depth, reconstructed
+        // positions and camera projection stay unchanged.
+        fogAmount *= fogHeightMask * fogHeightFalloffMask;
+
+        // -------------------------------------------------------------------------
+        // Ray Tracing layer the screen-space path-traced fog light.
+        // ADDITIVE to every base density model above (the reference PT-fog
+        // methodology: jittered screen-space path rays collect the in-scattered
+        // scene light and absorb it through the Beer-Lambert body, with the
+        // shared depth-shell occlusion handling so light never bleeds through the
+        // receiver's own surface). The layer computes the LIGHT while the base
+        // model keeps owning the fog body; its ray/step budget scales through the
+        // Adaptive Sampling group exactly like the Scattered gather.
+        // The march core is the shared reusable component in
+        // Core/EchelonFX_RayTracingVolumetric.fxh: one estimator serves the fog
+        // and the volumetric dust's path-traced layer, so the methodology can
+        // never drift apart between the two consumers).
+        // -------------------------------------------------------------------------
+        float3 ptLight = 0.0.xxx;
+        float ptOcclusion = 0.0;
+        // Activity gate: the collected light joins the composite only through
+        // saturate(fogAmount * 2.0), so at fogAmount 0 (the near-field band
+        // before Fog Start, or a fully-adapted-away scene luminance) the rays
+        // were provably discarded work - up to 4 rays x 8 steps x 2 fetches per
+        // pixel across the entire near field. The gate folds the whole block out
+        // there (the debug view's PT readout renders the same truthful zero the
+        // composite would).
+        if (rtState.enabled && rtState.rayLength > 0.0 && fogAmount > 0.0)
+        {
+            // Phase gate for the single-scatter march (implementations 0-2): the
+            // shared Anisotropy control reaches the path-traced and hybrid
+            // estimators through their own phase parameter, so the same HG
+            // response the base fog light receives (screen-luminance phase proxy)
+            // gates the single-scatter in-scatter. Isotropic 0 resolves the
+            // neutral 1.0 gate (bit-identical).
+            const float rtPhaseGate = EFX_VCore_HGLightResponse(lumaC, 1.0, EFX_Fog_Anisotropy);
+            // The additive light layer is strictly opt-in. Keep the explicit
+            // path-traced diagnostic available when requested, but skip all
+            // ray-budget and march work in the normal zero-light configuration.
+            if (rtLightingStrength > 0.0 || debugMode == 13)
             {
-                const float2 disk = EFX_FAST_UniformCircleSample(
-                    floor(uv / px), EFX_RT_FASTSampleIndex((float)marchRays, (float)r));
-                anchorUV = EFX_ClampUV(uv + disk * px * fogRadiusPx);
-            }
-            else
-#endif
+            // Ray/step budget (the quality ladder, scaled by the resolved adaptive
+            // sampling policy): rays 2/2/3/4 and steps 3/4/6/8 from Performance
+            // through Ultra - bounded fetch counts comparable to the Scattered
+            // gather's spiral.
+            const int requestedRays = (quality <= 0) ? 2 : ((quality == 1) ? 2 : ((quality == 2) ? 3 : 4));
+            const int requestedSteps = (quality <= 0) ? 3 : ((quality == 1) ? 4 : ((quality == 2) ? 6 : 8));
+            // Real per-pixel complexity signal for the Depth/Edge Adaptive and
+            // Hybrid Adaptive policies (the Dust RT layer's pattern): the
+            // resolved fog opacity - a denser medium interacts with more light,
+            // so the path-march budget concentrates where the fog is thick and
+            // the budget is concentrated. Dead-policy gating resolves the
+            // adaptive policies to bit-identical Fixed Quality (dead selections);
+            // resolved-policy gating skips the saturate arithmetic at the fixed
+            // policy (the budget call discards the result there anyway).
+            float fogAdaptiveComplexity = 1.0;
+            if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
+                fogAdaptiveComplexity = saturate(fogAmount * 2.0);
+            const int rayBudget = EFX_AdaptiveSampleCount(requestedRays, 1, samplingPolicyResolved, fogAdaptiveComplexity,
+                                                          EFX_Fog_FrameTimeMs, asTargetMs, asMinRatio);
+            const int stepBudget = EFX_AdaptiveSampleCount(requestedSteps, 2, samplingPolicyResolved, fogAdaptiveComplexity,
+                                                           EFX_Fog_FrameTimeMs, asTargetMs, asMinRatio);
+            // The stride schedule per RT implementation (the shared march
+            // taxonomy). Long-Range Scatter Rays: 2.5x reach on top of the shared
+            // Ray Length, a quadratic (receiver-front-loaded) stride distribution
+            // and a reduced ray count. Exponential-Stride Path March: the shared
+            // exponential growth. Screen-Space Path March: the linear reference.
+            // Volumetric Path Tracing: the linear reference primary march with
+            // the bounded multiple-scattering ladder on top. Hybrid Screen-Space
+            // + Volumetric: the linear reference primary march merged with the
+            // closed-form analytic single-scatter term.
+            const int strideMode = (EFX_Fog_RTImplementation == 1) ? 2 : ((EFX_Fog_RTImplementation == 2) ? 1 : 0);
+            const float rayReach = rtState.rayLength * ((EFX_Fog_RTImplementation == 2) ? 2.5 : 1.0);
+            // Adaptive sampling enforces a positive ray budget. Convert to
+            // unsigned before halving so the integer operation stays non-negative.
+            const int marchRays = (EFX_Fog_RTImplementation == 2) ? max((int)((uint)rayBudget / 2u), 1) : rayBudget;
+            // The optical depth each ray integrates: the fog's own density over
+            // the ray's reach, shaped by the advanced March Step Length control
+            // (the Beer-Lambert integration granularity).
+            const float rayOpticalDepth = density * rayReach * max(EFX_Fog_RTStepLength, 0.05) * 0.5;
+            // View-space reconstruction contract: the shared tangent pair hoisted
+            // above (the Positioning Space resolution) serves this layer too - the
+            // layer's occlusion shell is depth-space, the FOV keeps the RT
+            // group's view-space contract for the shared estimator family, and
+            // one resolved FOV drives the noise positioning and the rays alike.
+            //
+            // The per-pixel stochastic phase: the shared IGN / blue-noise source
+            // with the Jitter Pattern golden-ratio decorrelation (frame-stable
+            // when Jitter Pattern is off).
+            const float jitterPhase = EFX_RT_JitterEx(floor(uv / ReShade::PixelSize),
+                                                      rtState.temporalJitter, rtState.jitterPattern);
+            // The rays' anchors: a stratified uniform distribution over the shared
+            // Fog Radius disk (the R2 lattice decorrelates consecutive rays; the
+            // square-root radius keeps the distribution uniform over the disk).
+            const float fogRadiusPx = max(EFX_Fog_Radius, 0.0);
+            const float2 px = ReShade::PixelSize;
+            float3 lightSum = 0.0.xxx;
+            float occlSum = 0.0;
+            [loop]
+            // Dynamic uniform bound (marchRays resolves per draw from the quality ladder
+            // and the Adaptive Sampling policy): the fixed 4 with an inner guard ran up to
+            // two dead iterations at Performance/Balanced.
+            for (int r = 0; r < marchRays; ++r)
             {
-                const float2 xi = EFX_RT_SampleXi(jitterPhase * 91.7, r);
-                const float anchorAngle = xi.x * 6.2831853;
-                const float anchorDist = sqrt(xi.y) * fogRadiusPx;
-                anchorUV = EFX_ClampUV(
-                    uv + float2(cos(anchorAngle) * px.x, sin(anchorAngle) * px.y) * anchorDist);
-            }
-            // The estimator dispatch (the shared march family in
-            // Core/EchelonFX_RayTracingVolumetric.fxh): implementations 0-2 share the
-            // single-scatter march core (they differ only in their stride
-            // schedule and reach); implementation 3 runs the volumetric
-            // path tracer (the bounded multiple-scattering ladder, its
-            // event probability the Scattering Albedo control, its phase
-            // the shared Anisotropy); implementation 4 runs the hybrid
-            // estimator (the march merged with the closed-form analytic
-            // single-scatter integral, weighted by the Hybrid Weight
-            // control). All three estimator structs carry the same
-            // light/transmittance/occlusion contract, so the downstream
-            // plumbing is shared across every implementation.
-            if (EFX_Fog_RTImplementation == 3)
-            {
-                const EFX_RT_VolumetricPT marchPT = EFX_RT_VolumetricPathTraceRay(uv, fogDepth, anchorUV,
-                                                                                  stepBudget, strideMode,
-                                                                                  rayOpticalDepth, jitterPhase,
-                                                                                  max(EFX_Fog_RTOcclusionBias, 1.0e-4),
-                                                                                  1.0.xxx, EFX_Fog_Anisotropy,
-                                                                                  saturate(EFX_Fog_RTScatteringAlbedo),
-                                                                                  EFX_Fog_RTOccludedStepExtinction);
-                lightSum += marchPT.light;
-                occlSum += marchPT.occlusion;
-            }
-            else if (EFX_Fog_RTImplementation == 4)
-            {
-                const EFX_RT_VolumetricMarch marchHybrid = EFX_RT_HybridVolumetricRay(uv, fogDepth, anchorUV,
+                float2 anchorUV;
+    #if EFX_FAST_SAMPLING_AVAILABLE
+                if (EFX_Fog_RTUseFAST)
+                {
+                    const float2 disk = EFX_FAST_UniformCircleSample(
+                        floor(uv / px), EFX_RT_FASTSampleIndex((float)marchRays, (float)r));
+                    anchorUV = EFX_ClampUV(uv + disk * px * fogRadiusPx);
+                }
+                else
+    #endif
+                {
+                    const float2 xi = EFX_RT_SampleXi(jitterPhase * 91.7, r);
+                    const float anchorAngle = xi.x * 6.2831853;
+                    const float anchorDist = sqrt(xi.y) * fogRadiusPx;
+                    anchorUV = EFX_ClampUV(
+                        uv + float2(cos(anchorAngle) * px.x, sin(anchorAngle) * px.y) * anchorDist);
+                }
+                // The estimator dispatch (the shared march family in
+                // Core/EchelonFX_RayTracingVolumetric.fxh): implementations 0-2 share the
+                // single-scatter march core (they differ only in their stride
+                // schedule and reach); implementation 3 runs the volumetric
+                // path tracer (the bounded multiple-scattering ladder, its
+                // event probability the Scattering Albedo control, its phase
+                // the shared Anisotropy); implementation 4 runs the hybrid
+                // estimator (the march merged with the closed-form analytic
+                // single-scatter integral, weighted by the Hybrid Weight
+                // control). All three estimator structs carry the same
+                // light/transmittance/occlusion contract, so the downstream
+                // plumbing is shared across every implementation.
+                if (EFX_Fog_RTImplementation == 3)
+                {
+                    const EFX_RT_VolumetricPT marchPT = EFX_RT_VolumetricPathTraceRay(uv, fogDepth, anchorUV,
                                                                                       stepBudget, strideMode,
                                                                                       rayOpticalDepth, jitterPhase,
                                                                                       max(EFX_Fog_RTOcclusionBias, 1.0e-4),
                                                                                       1.0.xxx, EFX_Fog_Anisotropy,
-                                                                                      src.rgb, saturate(EFX_Fog_RTHybridWeight),
-                                                                                      tanV, tanH, EFX_Fog_RTOccludedStepExtinction);
-                lightSum += marchHybrid.light;
-                occlSum += marchHybrid.occlusion;
+                                                                                      saturate(EFX_Fog_RTScatteringAlbedo),
+                                                                                      EFX_Fog_RTOccludedStepExtinction);
+                    lightSum += marchPT.light;
+                    occlSum += marchPT.occlusion;
+                }
+                else if (EFX_Fog_RTImplementation == 4)
+                {
+                    const EFX_RT_VolumetricMarch marchHybrid = EFX_RT_HybridVolumetricRay(uv, fogDepth, anchorUV,
+                                                                                          stepBudget, strideMode,
+                                                                                          rayOpticalDepth, jitterPhase,
+                                                                                          max(EFX_Fog_RTOcclusionBias, 1.0e-4),
+                                                                                          1.0.xxx, EFX_Fog_Anisotropy,
+                                                                                          src.rgb, saturate(EFX_Fog_RTHybridWeight),
+                                                                                          tanV, tanH, EFX_Fog_RTOccludedStepExtinction);
+                    lightSum += marchHybrid.light;
+                    occlSum += marchHybrid.occlusion;
+                }
+                else
+                {
+                    const EFX_RT_VolumetricMarch march = EFX_RT_VolumetricMarchRay(uv, fogDepth, anchorUV,
+                                                                                   stepBudget, strideMode,
+                                                                                   rayOpticalDepth, jitterPhase,
+                                                                                   max(EFX_Fog_RTOcclusionBias, 1.0e-4),
+                                                                                   rtPhaseGate.xxx, EFX_Fog_RTOccludedStepExtinction);
+                    lightSum += march.light;
+                    occlSum += march.occlusion;
+                }
             }
-            else
-            {
-                const EFX_RT_VolumetricMarch march = EFX_RT_VolumetricMarchRay(uv, fogDepth, anchorUV,
-                                                                               stepBudget, strideMode,
-                                                                               rayOpticalDepth, jitterPhase,
-                                                                               max(EFX_Fog_RTOcclusionBias, 1.0e-4),
-                                                                               rtPhaseGate.xxx, EFX_Fog_RTOccludedStepExtinction);
-                lightSum += march.light;
-                occlSum += march.occlusion;
+            const float rayInv = rcp(max((float)marchRays, 1.0));
+            ptLight = lightSum * rayInv;
+            ptOcclusion = occlSum * rayInv;
+            // The blocked evidence softly dims the collected radiance (rays whose
+            // shell evidence is heavy carry less trustworthy light) - bounded so
+            // the per-step suppression stays the primary occlusion response.
+            ptLight *= 1.0 - ptOcclusion * 0.35;
             }
         }
-        const float rayInv = rcp(max((float)marchRays, 1.0));
-        ptLight = lightSum * rayInv;
-        ptOcclusion = occlSum * rayInv;
-        // The blocked evidence softly dims the collected radiance (rays whose
-        // shell evidence is heavy carry less trustworthy light) - bounded so
-        // the per-step suppression stays the primary occlusion response.
-        ptLight *= 1.0 - ptOcclusion * 0.35;
+
+        // -------------------------------------------------------------------------
+        // Fog color: base color, ambient environmental coloration, scene-light
+        // scattering tint, animation light.
+        // -------------------------------------------------------------------------
+        // Path-traced radiance remains an independent additive layer (matching
+        // Volumetric Dust); it is not folded into the base fog-scattering
+        // response, which would make it depend on two unrelated sets of controls.
+        // The shaped fog light feeds only the scattering tint below, which is a
+        // no-op at Color Scattering 0 (the shipped default); the whole chain is
+        // skipped there (bit-identical: the tint returns the color unchanged).
+        if (EFX_Fog_ColorScattering > 0.0)
+        {
+        // Scene-brightness gate: pixels brighter than the threshold illuminate
+        // the fog; the response controls how strongly the fog glows near them.
+        // Routed through the shared VCore lighting subsystem (the same
+        // ToneMappedLuma / BrightnessGate / LightResponse cores the Volumetric
+        // Dust effect consumes - one shared implementation instead of a
+        // per-effect copy; the core returns the neutral 1.0 when threshold or
+        // response is 0). Evaluated here, inside the only consumer, so the
+        // default Color Scattering 0 configuration skips it entirely.
+        fogLightResponse = EFX_VCore_LightResponseAdvanced(
+            EFX_VCore_ToneMappedLuma(lumaC), EFX_Fog_BrightnessThreshold,
+            EFX_Fog_LightResponse, EFX_Fog_LightingContrast,
+            EFX_Fog_LightingCurve, EFX_Fog_ContrastPivotOffset,
+            0.0, 0.0);
+        fogLight *= fogLightResponse;
+        fogLight *= max(EFX_Fog_Scattering, 0.0);
+        // Atmospheric Perspective (the Volumetric Dust principles): the fog's
+        // luminous scattering response builds toward the far end of the fog span
+        // - the aerial-perspective law, atmosphere accumulates with distance -
+        // while the fog body keeps its extinction shape (the same span-normalized
+        // fade the dust elements apply to their per-step responses). 0 (the
+        // default) is the neutral 1.0 factor, bit-identical.
+        fogLight *= lerp(1.0, saturate((fogDepth - fogStart) / fogSpan), saturate(EFX_Fog_AtmosphericPerspective));
+
+        // Henyey-Greenstein phase shaping for the fog light (routed through the
+        // shared EFX_VCore_HGLightResponse core, the Volumetric Dust effect's
+        // phase response - one shared implementation instead of a per-effect
+        // copy). The phase angle resolves from the screen-space luminance proxy
+        // (luma-mapped to [-1,1]), the same convention the shared core uses; a
+        // 2D post pass carries no true view/light angle. Neutral at the
+        // isotropic default (the core returns the response unchanged there).
+        fogLight = EFX_VCore_HGLightResponse(lumaC, fogLight, EFX_Fog_Anisotropy);
         }
+
+        float3 fogColor = EFX_Fog_ResolveColor(uv, src.rgb);
+        fogColor *= multiScatterGain;
+        // Ambient environmental coloration (the centralized shared source): a
+        // bounded wide-radius ambient estimate — the shared
+        // EFX_VCore_AmbientColorLayered core (an 8-tap coarse ring at 0.3 x
+        // frame height blended with a fine 4-tap cross at 0.1, both isotropic
+        // in pixels and scaled by the shared Fog Radius over its shipped 24.0
+        // default — the ring is bit-identical at the default configuration)
+        // supplies the environment's chroma and illumination; the fog color
+        // keeps its base character but is re-weighted by that estimate (fog
+        // chroma x environment chroma, brightness coupled to the ambient light
+        // level). Bounded: the environment chroma is per-unit-luma normalized
+        // and the brightness coupling saturates. Skipped entirely at response 0
+        // (12 marginal fetches; the pixel itself anchors both rings).
+        if (EFX_Fog_AmbientColorResponse > 0.0)
+        {
+            // Radius: scaled proportionally by the shared Fog Radius (the fog's
+            // cross-pixel neighborhood scale - every implementation utilizes Fog
+            // Radius through this ambient estimate, the Scattered spiral through
+            // its own disk, the path-traced layer through its anchor disk; the
+            // 24.0 normalizer is the shipped Fog Radius default).
+            const float ambScale = max(EFX_Fog_Radius, 0.0) / 24.0;
+            const float3 combinedEnv = EFX_VCore_AmbientColorLayered(uv, src.rgb, ambScale);
+            const float envLuma = EFX_Luma(combinedEnv);
+            const float3 envChroma = combinedEnv * rcp(max(envLuma, EFX_EPSILON));
+            const float3 ambientFog = saturate(fogColor * envChroma * saturate(0.5 + envLuma));
+            fogColor = lerp(fogColor, ambientFog, saturate(EFX_Fog_AmbientColorResponse));
+        }
+        // Luminance-preserving scattering tint (the shared EFX_VCore_
+        // ScatteringTint core: chroma offsets kept, brightness driven by the
+        // implementation's fog light - the pixel's own luminance, or the
+        // diffused scattered field on the Scattered model; the same component
+        // the Volumetric Dust color post-process chain consumes). The aerial
+        // atmospheric tint (the shared EFX_VCore_AtmosphericTint law) drifts the
+        // fog color toward the cool aerial palette with depth BEFORE the
+        // light-driven tint and the chroma shaping - the color response of
+        // aerial perspective, independent of the Atmospheric Perspective
+        // intensity shaping above. Skipped entirely at 0 (the default,
+        // bit-identical).
+        fogColor = EFX_VCore_AtmosphericTint(fogColor, fogDepth, EFX_Fog_AtmosphericTint);
+        // The tint core replaces the fog's luminance with the light scalar, so the
+        // scalar is the fog's own luminance plus the in-scattered scene light:
+        // neutral (bit-identical) at Scattering Intensity 0 instead of collapsing
+        // the fog toward black, and the scene-luminance adaptation above it.
+        [flatten]
+        if (EFX_Fog_ColorScattering > 0.0)
+            fogColor = EFX_VCore_ScatteringTint(fogColor, EFX_Luma(fogColor) + fogLight, EFX_Fog_ColorScattering);
+        // Scattered model adds its diffused scene light on top, so bright sources
+        // genuinely glow through the haze.
+        if (EFX_Fog_Implementation == 3)
+        {
+            const float3 glow = scatteringColor * saturate(EFX_Fog_ColorScattering)
+                * max(EFX_Fog_GlowGain, 0.0) * max(EFX_Fog_Visibility, 0.0) * fogLightResponse;
+            // Only a nonzero glow is clamped into range: with the glow off the fog
+            // color is left unclamped exactly like the other density models.
+            if (any(glow != 0.0))
+                fogColor = saturate(fogColor + glow);
+        }
+        // The path-traced layer's collected radiance is independent of the
+        // base scene-light tint chain and adds to every density model, including
+        // Scattered. Its own strength and the resolved fog opacity are the only
+        // output gates; the shared path estimator handles depth-shell occlusion.
+        if (rtState.enabled && rtLightingStrength > 0.0)
+            fogColor = saturate(fogColor + ptLight * rtLightingStrength * saturate(fogAmount * 2.0));
+
+        // Fog Saturation shapes chroma around the shared Rec.709 luminance.
+        // Values below 1 desaturate toward gray; values above 1 exaggerate
+        // chroma. Apply it before the animation light so the pulse retains its
+        // own color. A value of 1 is an exact no-op.
+        // Keep the documented [0,2] control range; saturate would clamp values
+        // above 1 and disable the stylized oversaturation range. The Rec.709
+        // pivot preserves perceived luminance before channel clamping.
+        [flatten]
+        if (EFX_Fog_Saturation != 1.0)
+            fogColor = lerp(EFX_Luma(fogColor).xxx, fogColor, max(EFX_Fog_Saturation, 0.0));
+
+        // Animation: the light pulse, weighted by the local fog amount so the
+        // animated light glows only where fog exists. Bounded: the sin term
+        // lives in [0,1] and the depth slider in [0,1].
+        float pulseBright = 0.0;
+        if (EFX_Fog_PulseEnable && EFX_Fog_PulseDepth > 0.0)
+        {
+            float pulsePhase = 0.5 + 0.5 * sin(6.2831853 * EFX_Fog_Timer * 0.001 / max(EFX_Fog_PulseInterval, 0.1));
+            pulseBright = saturate(EFX_Fog_PulseDepth) * pulsePhase;
+        }
+        animDebug = saturate(pulseBright);
+        // Add the pulse before compositing; the resolved fog opacity gates it
+        // once alongside the rest of the fog color.
+        fogColor = saturate(fogColor + EFX_Fog_PulseColor * pulseBright);
+
+        // RGB is physical scattering; A is opacity (one minus transmittance).
+        // Publish before regional blending and post-processing.
+        physicalLayerOut = float4(max(fogColor, 0.0.xxx), saturate(fogAmount));
+        [branch] if (physicalOnly)
+            return physicalLayerOut;
+
+        // -------------------------------------------------------------------------
+        // Composite through the shared systems (identical contract for every
+        // implementation): region gate, artistic blending, DD stage, debug routing.
+        // -------------------------------------------------------------------------
+        // Effect-specific diagnostics return their signal directly before the
+        // final blend and local Debanding/Dithering stages.
+        [branch] if (debugMode >= 6 && debugMode <= 9)
+        {
+            float3 diagnostic = (debugMode == 6) ? fogAmount.xxx
+                              : (debugMode == 7) ? fogColor
+                              : (debugMode == 8) ? animDebug.xxx
+                              : noiseDebug.xxx;
+            return float4(diagnostic, 1.0);
+        }
+        // The path-traced light diagnostic (view 13): the RT layer's
+        // collected radiance with its occlusion dimming; black while the layer is
+        // disabled (the truthful zero readout). Lives outside the 6-9 window so
+        // the shared DD diagnostic window (10-12) stays contiguous.
+        if (debugMode == 13)
+            return float4(ptLight, 1.0);
+        rawFog = float4(lerp(src.rgb, fogColor, saturate(fogAmount * strength)), src.a);
+        // Reuse the pixel's resolved linearized depth so the gate does not fetch
+        // the same texel again. Pass neutral presence: rawFog already carries fog
+        // opacity, and the gate must not apply that fade a second time.
+        region = EFX_Kernel_DepthGateD(fogDepth, depthState, 1.0);
+        fogPresence = saturate(fogAmount * 4.0);
+        // Keep opacity independent of presence. Artistic blend modes scope the
+        // composite region so untouched source pixels are not blended with
+        // themselves; Normal mode already returns the source where fog is absent.
+        float effectiveOpacity = opacity;
+        float effectiveRegion = (blendMode != 0) ? region * fogPresence : region;
+        // Artistic blend modes already carry fog presence in the region;
+        // Normal mode uses a depth-only region, so its grain delta is scaled here.
+        const float grainPresence = (blendMode != 0) ? 1.0 : fogPresence;
+        float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Fog_OverrideGrain, grainState, pos.xy, rawFog.rgb, grainPresence, EFX_Fog_Timer * 0.001, debugMode);
+        finalColor = EFX_CompositeMasked(src, rawFog, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
     }
 
-    // -------------------------------------------------------------------------
-    // Fog color: base color, ambient environmental coloration, scene-light
-    // scattering tint, animation light.
-    // -------------------------------------------------------------------------
-    // Path-traced radiance remains an independent additive layer (matching
-    // Volumetric Dust); it is not folded into the base fog-scattering
-    // response, which would make it depend on two unrelated sets of controls.
-    // The shaped fog light feeds only the scattering tint below, which is a
-    // no-op at Color Scattering 0 (the shipped default); the whole chain is
-    // skipped there (bit-identical: the tint returns the color unchanged).
-    if (EFX_Fog_ColorScattering > 0.0)
-    {
-    // Scene-brightness gate: pixels brighter than the threshold illuminate
-    // the fog; the response controls how strongly the fog glows near them.
-    // Routed through the shared VCore lighting subsystem (the same
-    // ToneMappedLuma / BrightnessGate / LightResponse cores the Volumetric
-    // Dust effect consumes - one shared implementation instead of a
-    // per-effect copy; the core returns the neutral 1.0 when threshold or
-    // response is 0). Evaluated here, inside the only consumer, so the
-    // default Color Scattering 0 configuration skips it entirely.
-    fogLightResponse = EFX_VCore_LightResponseAdvanced(
-        EFX_VCore_ToneMappedLuma(lumaC), EFX_Fog_BrightnessThreshold,
-        EFX_Fog_LightResponse, EFX_Fog_LightingContrast,
-        EFX_Fog_LightingCurve, EFX_Fog_ContrastPivotOffset,
-        0.0, 0.0);
-    fogLight *= fogLightResponse;
-    fogLight *= max(EFX_Fog_Scattering, 0.0);
-    // Atmospheric Perspective (the Volumetric Dust principles): the fog's
-    // luminous scattering response builds toward the far end of the fog span
-    // - the aerial-perspective law, atmosphere accumulates with distance -
-    // while the fog body keeps its extinction shape (the same span-normalized
-    // fade the dust elements apply to their per-step responses). 0 (the
-    // default) is the neutral 1.0 factor, bit-identical.
-    fogLight *= lerp(1.0, saturate((fogDepth - fogStart) / fogSpan), saturate(EFX_Fog_AtmosphericPerspective));
-
-    // Henyey-Greenstein phase shaping for the fog light (routed through the
-    // shared EFX_VCore_HGLightResponse core, the Volumetric Dust effect's
-    // phase response - one shared implementation instead of a per-effect
-    // copy). The phase angle resolves from the screen-space luminance proxy
-    // (luma-mapped to [-1,1]), the same convention the shared core uses; a
-    // 2D post pass carries no true view/light angle. Neutral at the
-    // isotropic default (the core returns the response unchanged there).
-    fogLight = EFX_VCore_HGLightResponse(lumaC, fogLight, EFX_Fog_Anisotropy);
-    }
-
-    float3 fogColor = EFX_Fog_ResolveColor(uv, src.rgb);
-    fogColor *= multiScatterGain;
-    // Ambient environmental coloration (the centralized shared source): a
-    // bounded wide-radius ambient estimate — the shared
-    // EFX_VCore_AmbientColorLayered core (an 8-tap coarse ring at 0.3 x
-    // frame height blended with a fine 4-tap cross at 0.1, both isotropic
-    // in pixels and scaled by the shared Fog Radius over its shipped 24.0
-    // default — the ring is bit-identical at the default configuration)
-    // supplies the environment's chroma and illumination; the fog color
-    // keeps its base character but is re-weighted by that estimate (fog
-    // chroma x environment chroma, brightness coupled to the ambient light
-    // level). Bounded: the environment chroma is per-unit-luma normalized
-    // and the brightness coupling saturates. Skipped entirely at response 0
-    // (12 marginal fetches; the pixel itself anchors both rings).
-    if (EFX_Fog_AmbientColorResponse > 0.0)
-    {
-        // Radius: scaled proportionally by the shared Fog Radius (the fog's
-        // cross-pixel neighborhood scale - every implementation utilizes Fog
-        // Radius through this ambient estimate, the Scattered spiral through
-        // its own disk, the path-traced layer through its anchor disk; the
-        // 24.0 normalizer is the shipped Fog Radius default).
-        const float ambScale = max(EFX_Fog_Radius, 0.0) / 24.0;
-        const float3 combinedEnv = EFX_VCore_AmbientColorLayered(uv, src.rgb, ambScale);
-        const float envLuma = EFX_Luma(combinedEnv);
-        const float3 envChroma = combinedEnv * rcp(max(envLuma, EFX_EPSILON));
-        const float3 ambientFog = saturate(fogColor * envChroma * saturate(0.5 + envLuma));
-        fogColor = lerp(fogColor, ambientFog, saturate(EFX_Fog_AmbientColorResponse));
-    }
-    // Luminance-preserving scattering tint (the shared EFX_VCore_
-    // ScatteringTint core: chroma offsets kept, brightness driven by the
-    // implementation's fog light - the pixel's own luminance, or the
-    // diffused scattered field on the Scattered model; the same component
-    // the Volumetric Dust color post-process chain consumes). The aerial
-    // atmospheric tint (the shared EFX_VCore_AtmosphericTint law) drifts the
-    // fog color toward the cool aerial palette with depth BEFORE the
-    // light-driven tint and the chroma shaping - the color response of
-    // aerial perspective, independent of the Atmospheric Perspective
-    // intensity shaping above. Skipped entirely at 0 (the default,
-    // bit-identical).
-    fogColor = EFX_VCore_AtmosphericTint(fogColor, fogDepth, EFX_Fog_AtmosphericTint);
-    // The tint core replaces the fog's luminance with the light scalar, so the
-    // scalar is the fog's own luminance plus the in-scattered scene light:
-    // neutral (bit-identical) at Scattering Intensity 0 instead of collapsing
-    // the fog toward black, and the scene-luminance adaptation above it.
-    [flatten]
-    if (EFX_Fog_ColorScattering > 0.0)
-        fogColor = EFX_VCore_ScatteringTint(fogColor, EFX_Luma(fogColor) + fogLight, EFX_Fog_ColorScattering);
-    // Scattered model adds its diffused scene light on top, so bright sources
-    // genuinely glow through the haze.
-    if (EFX_Fog_Implementation == 3)
-    {
-        const float3 glow = scatteringColor * saturate(EFX_Fog_ColorScattering)
-            * max(EFX_Fog_GlowGain, 0.0) * max(EFX_Fog_Visibility, 0.0) * fogLightResponse;
-        // Only a nonzero glow is clamped into range: with the glow off the fog
-        // color is left unclamped exactly like the other density models.
-        if (any(glow != 0.0))
-            fogColor = saturate(fogColor + glow);
-    }
-    // The path-traced layer's collected radiance is independent of the
-    // base scene-light tint chain and adds to every density model, including
-    // Scattered. Its own strength and the resolved fog opacity are the only
-    // output gates; the shared path estimator handles depth-shell occlusion.
-    if (rtState.enabled && rtLightingStrength > 0.0)
-        fogColor = saturate(fogColor + ptLight * rtLightingStrength * saturate(fogAmount * 2.0));
-
-    // Fog Saturation shapes chroma around the shared Rec.709 luminance.
-    // Values below 1 desaturate toward gray; values above 1 exaggerate
-    // chroma. Apply it before the animation light so the pulse retains its
-    // own color. A value of 1 is an exact no-op.
-    // Keep the documented [0,2] control range; saturate would clamp values
-    // above 1 and disable the stylized oversaturation range. The Rec.709
-    // pivot preserves perceived luminance before channel clamping.
-    [flatten]
-    if (EFX_Fog_Saturation != 1.0)
-        fogColor = lerp(EFX_Luma(fogColor).xxx, fogColor, max(EFX_Fog_Saturation, 0.0));
-
-    // Animation: the light pulse, weighted by the local fog amount so the
-    // animated light glows only where fog exists. Bounded: the sin term
-    // lives in [0,1] and the depth slider in [0,1].
-    float pulseBright = 0.0;
-    if (EFX_Fog_PulseEnable && EFX_Fog_PulseDepth > 0.0)
-    {
-        float pulsePhase = 0.5 + 0.5 * sin(6.2831853 * EFX_Fog_Timer * 0.001 / max(EFX_Fog_PulseInterval, 0.1));
-        pulseBright = saturate(EFX_Fog_PulseDepth) * pulsePhase;
-    }
-    animDebug = saturate(pulseBright);
-    // Add the pulse before compositing; the resolved fog opacity gates it
-    // once alongside the rest of the fog color.
-    fogColor = saturate(fogColor + EFX_Fog_PulseColor * pulseBright);
-
-    // RGB is physical scattering; A is opacity (one minus transmittance).
-    // Publish before regional blending and post-processing.
-    physicalLayerOut = float4(max(fogColor, 0.0.xxx), saturate(fogAmount));
-    [branch] if (physicalOnly)
-        return physicalLayerOut;
-
-    // -------------------------------------------------------------------------
-    // Composite through the shared systems (identical contract for every
-    // implementation): region gate, artistic blending, DD stage, debug routing.
-    // -------------------------------------------------------------------------
-    // Effect-specific diagnostics return their signal directly before the
-    // final blend and local Debanding/Dithering stages.
-    [branch] if (debugMode >= 6 && debugMode <= 9)
-    {
-        float3 diagnostic = (debugMode == 6) ? fogAmount.xxx
-                          : (debugMode == 7) ? fogColor
-                          : (debugMode == 8) ? animDebug.xxx
-                          : noiseDebug.xxx;
-        return float4(diagnostic, 1.0);
-    }
-    // The path-traced light diagnostic (view 13): the RT layer's
-    // collected radiance with its occlusion dimming; black while the layer is
-    // disabled (the truthful zero readout). Lives outside the 6-9 window so
-    // the shared DD diagnostic window (10-12) stays contiguous.
-    if (debugMode == 13)
-        return float4(ptLight, 1.0);
-    float4 rawFog = float4(lerp(src.rgb, fogColor, saturate(fogAmount * strength)), src.a);
-    // Reuse the pixel's resolved linearized depth so the gate does not fetch
-    // the same texel again. Pass neutral presence: rawFog already carries fog
-    // opacity, and the gate must not apply that fade a second time.
-    float region = EFX_Kernel_DepthGateD(fogDepth, depthState, 1.0);
-    float fogPresence = saturate(fogAmount * 4.0);
-    // Keep opacity independent of presence. Artistic blend modes scope the
-    // composite region so untouched source pixels are not blended with
-    // themselves; Normal mode already returns the source where fog is absent.
-    float effectiveOpacity = opacity;
-    float effectiveRegion = (blendMode != 0) ? region * fogPresence : region;
-    // Artistic blend modes already carry fog presence in the region;
-    // Normal mode uses a depth-only region, so its grain delta is scaled here.
-    const float grainPresence = (blendMode != 0) ? 1.0 : fogPresence;
-    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Fog_OverrideGrain, grainState, pos.xy, rawFog.rgb, grainPresence, EFX_Fog_Timer * 0.001, debugMode);
-    float4 finalColor = EFX_CompositeMasked(src, rawFog, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
-    // The shared Debanding & Dithering contract: with Override DD
-    // ON, the LOCAL systems are scoped to the fog presence (the strengths
-    // scaled by where the fog actively contributes). With the override OFF
-    // the composite passes through untouched: the framework's own full-screen
-    // DebandDither pass has already applied the shared global systems across
-    // the entire frame exactly once (before any EchelonFX effect runs), so
-    // re-applying them here would deband and dither the frame a second time.
-    // The shared DD diagnostic views (10-12) stay available in both override
-    // states as on-demand previews of the resolved systems.
-        // Shared Debanding & Dithering stage, single-site form (the Reconstruction
+    // Shared Debanding & Dithering stage, single-site form (the Reconstruction
     // family's contract, now suite-wide): one scoped call covers every override
     // state. Override ON blends the local systems only into this effect's active
     // contribution region (the resolved scope; the scoped kernel returns the
@@ -2007,7 +1993,8 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     const bool ddPreview = (debugMode >= 10 && debugMode <= 12);
     const float ddScope = ddPreview ? 1.0 : (EFX_Fog_OverrideDD ? saturate(region * fogPresence) : 0.0);
     finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 10, ddScope);
-    return EFX_DebugOutput(src, rawFog, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+    return EFX_DebugOutput(src, rawFog, finalColor, debugMode,
+                           (bypass && !depthState.usable) ? float3(1.0, 0.0, 1.0) : 0.0.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
                            depthState.cull, depthState.usable);
 }

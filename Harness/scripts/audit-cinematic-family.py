@@ -951,7 +951,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 code.count("EFX_VCore_LightResponseAdvanced(") == 2
                 and "EFX_Dust_Haze_LightingCurve" in code
                 and "EFX_Dust_Mote_LightingCurve" in code
-                and code.count("EFX_Dust_Haze_ContrastPivotOffset,\n                0.0, 0.0)") == 1
+                and code.count("EFX_Dust_Haze_ContrastPivotOffset,\n                    0.0, 0.0)") == 1
                 and "EFX_Dust_Haze_ShadowToe" not in code
                 and "EFX_Dust_Haze_HighlightShoulder" not in code
                 and "EFX_Dust_Mote_ShadowToe" not in code
@@ -1174,7 +1174,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 fog_density_pos >= 0
                 and fog_density_pos < fog_bypass_pos < fog_humidity_pos < fog_humidity_apply_pos
-                and "[branch] if (!depthState.usable || !fogConfigured)" in code[fog_bypass_pos:fog_bypass_pos + 220]
+                and "const bool bypass = !depthState.usable || !fogConfigured;" in code[fog_bypass_pos:fog_bypass_pos + 160]
+                and "[branch] if (!bypass)" in code
                 and bool(fog_coarse_body)
                 and "const bool localGrainActive = EFX_Fog_OverrideGrain" in fog_coarse_body
                 and "EFX_Fog_Grain > 0 && EFX_Fog_GrainAmount > 0.0" in fog_coarse_body
@@ -1616,8 +1617,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             dust_march_body = braced_body(code, dust_march_start) if dust_march_start >= 0 else ""
             check(
                 bool(dust_march_body)
-                and "[branch]\n        if (hazeConfiguredEnabled)" in dust_march_body
-                and "[branch]\n            if (!useReducedHaze)" in dust_march_body
+                and "[branch]\n            if (hazeConfiguredEnabled)" in dust_march_body
+                and "[branch]\n                if (!useReducedHaze)" in dust_march_body
                 and "[branch] if (moteEvalEnabled)" in dust_march_body
                 and "hazeCameraResponse" in dust_march_body
                 and "moteCameraResponse" in dust_march_body

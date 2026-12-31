@@ -2666,12 +2666,12 @@ def validate(root: Path) -> dict[str, Any]:
     vl_enable_tooltip = get_uniform_tooltip_text(virtual_lights_source, "EFX_VL_Enable")
     check(len(vl_enable_tooltip.splitlines()) <= 4 and "********" not in vl_enable_tooltip and "EchelonFX | Virtual Lights" not in vl_enable_tooltip,
           "Virtual Lights master-enable tooltip must be concise and describe the effect rather than use a banner")
-    check(virtual_lights_source.count("        EFX_VL_EvaluateLight(\n            lightIndex, selectedEnable,") == 1
+    check(virtual_lights_source.count("            EFX_VL_EvaluateLight(\n                lightIndex, selectedEnable,") == 1
           and "void EFX_VL_EvaluateLight(" in virtual_lights_source
           and "out float3 fieldOut, out float presenceOut," in virtual_lights_source
           and "out float visibilityOut, out float3 glowOut)" in virtual_lights_source
           and all(name in virtual_lights_source for name in ("fieldOut = 0.0.xxx;", "presenceOut = 0.0;", "visibilityOut = 1.0;", "glowOut = 0.0.xxx;"))
-          and "[loop]\n    for (int lightIndex = 0; lightIndex < 3; ++lightIndex)" in virtual_lights_source
+          and "[loop]\n        for (int lightIndex = 0; lightIndex < 3; ++lightIndex)" in virtual_lights_source
           and all(name in virtual_lights_source for name in ("light1Presence", "light2Presence", "light3Presence", "debugOcclusionSelected"))
           and "float3 lightField = lightFieldAccum;" in virtual_lights_source
           and "float totalPresence = saturate(totalPresenceAccum);" in virtual_lights_source
@@ -2722,8 +2722,8 @@ def validate(root: Path) -> dict[str, Any]:
     dust_source = dust_path.read_text(encoding="utf-8") if dust_path.is_file() else ""
     check("const bool hazeConfiguredEnabled = hazeStrength > 0.0 && hazeDensity > 0.0;" in dust_source
           and "const bool moteEvalEnabled = moteStrength > 0.0 && moteDensity > 0.0;" in dust_source
-          and "[branch]\n        if (hazeConfiguredEnabled)" in dust_source
-          and "[branch]\n            if (!useReducedHaze)" in dust_source
+          and "[branch]\n            if (hazeConfiguredEnabled)" in dust_source
+          and "[branch]\n                if (!useReducedHaze)" in dust_source
           and "[branch] if (moteEvalEnabled)" in dust_source,
           "Volumetric Dust's independent haze/mote procedural kernels must retain draw-uniform branch hints and the reduced-layer per-pixel guard")
     dust_haze_output_selection = (
@@ -2735,7 +2735,7 @@ def validate(root: Path) -> dict[str, Any]:
         or "moteColor = isHaze ? moteColor : elementColor;" in dust_source
     )
     check(dust_source.count("EFX_VCore_ApplyColorPostProcess(") == 1
-          and "[loop]\n    for (int element = 0; element < 2; ++element)" in dust_source
+          and "[loop]\n        for (int element = 0; element < 2; ++element)" in dust_source
           and all(name in dust_source for name in ("EFX_Dust_Haze_Saturation", "EFX_Dust_Mote_Saturation",
                                                    "EFX_Dust_Haze_ColorScattering", "EFX_Dust_Mote_ColorScattering",
                                                    "EFX_Dust_Haze_AmbientColorResponse", "EFX_Dust_Mote_AmbientColorResponse",
@@ -3904,7 +3904,7 @@ def validate(root: Path) -> dict[str, Any]:
             signature_start = src.find("void EFX_VL_EvaluateLight(")
             signature_end = src.find(")", signature_start)
             call_start = src.find("EFX_VL_EvaluateLight(\n", src.find("void EFX_VL_CompositeBody("))
-            call_end = src.find("\n        );", call_start)
+            call_end = src.find("\n            );", call_start)
             signature = src[signature_start:signature_end]
             call = src[call_start:call_end] if call_start >= 0 and call_end >= 0 else ""
             check(
@@ -3921,10 +3921,16 @@ def validate(root: Path) -> dict[str, Any]:
             check("debugMode, 10, 1.0)" not in src,
                   f"{eid}: inactive-light pass-through must not run a full-screen local DD override")
             vl_composite_body = _function_body_text(src, "EFX_VL_CompositeBody") or ""
-            inactive_light_body = _block_body_after(vl_composite_body, "if (!effectActive)") or ""
-            check("if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in inactive_light_body
-                  and "EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10)" in inactive_light_body
-                  and "if (EFX_VL_OverrideDD" not in inactive_light_body,
+            # Single-exit form: the inactive bypass skips the kernel body via
+            # [branch] on the hoisted flag; the hoisted zero presence makes the
+            # scoped stage a no-op under the override (a local override never
+            # processes a zero-contribution frame) while the stage's
+            # override-off ddPreview term renders the removed exit's preview.
+            check("const bool bypass = !effectActive;" in vl_composite_body
+                  and "[branch] if (!bypass)" in vl_composite_body
+                  and "float lightPresence = 0.0;" in vl_composite_body
+                  and "EFX_Kernel_DebandDither(finalOff" not in vl_composite_body
+                  and "float4 finalColor = src;" in vl_composite_body,
                   f"{eid}: inactive-light output may preview full-screen Framework DD diagnostics only; a local override must never process a zero-contribution frame")
         if eid == "EchelonFX_HDR":
             check("saturate(region * hdrPresence)" in src
@@ -6156,7 +6162,7 @@ def validate(root: Path) -> dict[str, Any]:
                 and "if (anyShaftCameraOffset)" in shaft_estimate_body,
                 f"{eid}: camera-offset history reads must be skipped when no contributing direct/shaft light can consume them",
             )
-            region_pos = vl_body.find("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
+            region_pos = vl_body.find("region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
             bypass_pos = vl_body.find("if (!(region > 0.0) && debugMode < 2)")
             rt_pos = vl_body.find("EFX_Kernel_RTState(EFX_VL_OverrideRT")
             adaptive_pos = vl_body.find("EFX_Kernel_AdaptiveSamplingState(EFX_VL_OverrideAS")
@@ -6167,7 +6173,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(
                 region_pos >= 0 and region_pos < bypass_pos < rt_pos < adaptive_pos < light_eval_pos
                 and ca_fringe_pos > bypass_pos
-                and vl_body.count("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);") == 1,
+                and vl_body.count("region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);") == 1,
                 f"{eid}: depth-region bypass must precede ray/adaptive/light evaluation and local CA sampling, with one reused region factor",
             )
         if eid == "EchelonFX_VolumetricFog":

@@ -490,7 +490,7 @@ def virtual_light_override_scope_issues(source: str) -> list[str]:
     required = (
         "const int caMode = EFX_VL_OverrideCA ? EFX_VL_CA : 0;",
         "const float caStrength = EFX_VL_OverrideCA ? EFX_VL_CAStrength : 0.0;",
-        "float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);",
+        "region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);",
         "if (!(region > 0.0) && debugMode < 2)",
         "if (EFX_VL_OverrideCA && caMode != 0 && caStrength > 0.0 && totalPresence > 0.0)",
         "const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caSpread);",
@@ -498,7 +498,7 @@ def virtual_light_override_scope_issues(source: str) -> list[str]:
         "EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);",
     )
     issues = [fragment for fragment in required if fragment not in code]
-    region_pos = code.find("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
+    region_pos = code.find("region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
     bypass_pos = code.find("if (!(region > 0.0) && debugMode < 2)")
     light_eval_pos = code.find("EFX_VL_EvaluateLight(")
     if not (0 <= region_pos < bypass_pos < light_eval_pos):
@@ -1665,11 +1665,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         if effect_id == "EchelonFX_VirtualLights":
             composite_start = code.find("void EFX_VL_CompositeBody(")
             composite_body = extract_braced_body(code, composite_start) if composite_start >= 0 else ""
-            inactive_start = composite_body.find("if (!effectActive)")
-            inactive_body = extract_braced_body(composite_body, inactive_start) if inactive_start >= 0 else ""
-            check("if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in inactive_body
-                  and "EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10)" in inactive_body
-                  and "if (EFX_VL_OverrideDD" not in inactive_body,
+            # Single-exit form: the inactive bypass skips the kernel body
+            # via [branch] on the hoisted flag; the hoisted zero presence makes
+            # the scoped stage a no-op under the override, while the stage's
+            # override-off ddPreview term renders the removed exit's preview.
+            check("const bool bypass = !effectActive;" in composite_body
+                  and "[branch] if (!bypass)" in composite_body
+                  and "float lightPresence = 0.0;" in composite_body
+                  and "EFX_Kernel_DebandDither(finalOff" not in composite_body
+                  and "float4 finalColor = src;" in composite_body,
                   "Virtual Lights inactive-effect diagnostics may preview Framework DD only; a local DD override cannot process a full-screen zero-contribution frame")
             check(
                 "const bool screenshotStateNeeded" in composite_body
@@ -1677,7 +1681,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "EFX_FW9AS = needsFrameworkAdaptiveBudget ? fw9" in composite_body
                 and "const bool frameworkRayTracing = EFX_FWActive && !EFX_VL_OverrideRT" in composite_body
                 and "const bool frameworkFov = EFX_FWActive && EFX_VL_FOVSource == 0" in composite_body
-                and composite_body.count("EFX_DebugOutputCached(") == 4,
+                and composite_body.count("EFX_DebugOutputCached(") == 3,
                 "Virtual Lights must reuse its screenshot/budget control fetch and gate unused Framework RT/FOV texels",
             )
             check(
@@ -1810,7 +1814,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             signature_start = code.find("void EFX_VL_EvaluateLight(")
             signature_end = code.find(")", signature_start)
             call_start = code.find("EFX_VL_EvaluateLight(\n", code.find("void EFX_VL_CompositeBody("))
-            call_end = code.find("\n        );", call_start)
+            call_end = code.find("\n            );", call_start)
             signature = code[signature_start:signature_end]
             call = code[call_start:call_end] if call_start >= 0 and call_end >= 0 else ""
             check(

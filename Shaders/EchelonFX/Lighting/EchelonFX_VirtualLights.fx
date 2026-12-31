@@ -2831,531 +2831,540 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // Per-light CA Visibility controls weight each light's contribution
     // to the local fringe. The effect enable and any-light-enabled state
     // remain the master activity gates.
-    if (!effectActive)
+    // Inactive-effect bypass (single-exit form): with no light enabled the
+    // composite of the source with itself at region 0 is exactly the source
+    // (bit-identical; with a non-Normal framework blend mode the full
+    // EFX_Blend - including the expensive W3C non-separable modes - would
+    // otherwise be evaluated and discarded), so the kernel body below is
+    // skipped through an explicit [branch] on the hoisted flag: the depth
+    // fetch, the region gate, the per-light marches, the shaft estimation
+    // and the CA fringe all fold out, and compositeDepth keeps its neutral
+    // 1.0 publish. The bypass shares the full path's one Debanding &
+    // Dithering stage and one debug compositor: the hoisted presence is
+    // zero, so the scoped stage is a no-op on normal output (a local DD
+    // override must never process a zero-contribution frame), while the
+    // shared previews (10-12) render on the untouched source through the
+    // same stage - the stage's override-off ddPreview term reproduces the
+    // removed exit's override-off preview exactly. The effect-specific
+    // diagnostics (6-9) keep their truthful black readout below; the
+    // unusable-depth and out-of-region exits live inside the body and keep
+    // their own early returns (they publish compositeDepth and the magenta
+    // depth diagnostic exactly as before).
+    const bool bypass = !effectActive;
+    float4 raw = src;
+    float4 finalColor = src;
+    float region = 0.0;
+    float lightPresence = 0.0;
+    [branch] if (bypass && debugMode >= 6 && debugMode <= 9)
     {
-        if (debugMode >= 6 && debugMode <= 9)
+        compositeOut = float4(0.0.xxx, 1.0);
+        return;
+    }
+    [branch] if (!bypass)
+    {
+        const float depth = EFX_SampleDepth(uv);
+        compositeDepth = depth;
+        // Unusable-depth early-out (the shared suite convention): with a
+        // degenerate/constant depth plane the occlusion march's binary test
+        // collapses (lights would flicker or vanish) while the full march cost is
+        // still paid - so the frame passes through untouched with the magenta
+        // depth diagnostic and the effect-specific views report their truthful
+        // zero signal.
+        if (!depthState.usable)
         {
-            compositeOut = float4(0.0.xxx, 1.0);
+            if (debugMode >= 6 && debugMode <= 9)
+            {
+                compositeOut = float4(0.0.xxx, 1.0);
+                return;
+            }
+            compositeOut = EFX_DebugOutputCached(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
+                                   depthState.layer, depthState.nearBound, depthState.farBound,
+                                   depthState.cull, depthState.usable, fw9);
             return;
         }
-        // Inactive-effect bypass: the composite of the source with itself at
-        // region 0 is exactly the source (bit-identical), so the pass-through
-        // skips the blend evaluation entirely (with a non-Normal framework
-        // blend mode the full EFX_Blend - including the expensive W3C
-        // non-separable modes - would otherwise be evaluated and discarded).
-        float4 finalOff = src;
-        // No light contributes here, so a local DD override must not process
-        // the pass-through image. Explicit diagnostic views remain available;
-        // normal output already inherits the Framework's full-screen DD pass.
-        if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)
-            finalOff = EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10);
-        compositeOut = EFX_DebugOutputCached(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
-                               depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable, fw9);
-        return;
-    }
 
-    const float depth = EFX_SampleDepth(uv);
-    compositeDepth = depth;
-    // Unusable-depth early-out (the shared suite convention): with a
-    // degenerate/constant depth plane the occlusion march's binary test
-    // collapses (lights would flicker or vanish) while the full march cost is
-    // still paid - so the frame passes through untouched with the magenta
-    // depth diagnostic and the effect-specific views report their truthful
-    // zero signal.
-    if (!depthState.usable)
-    {
-        if (debugMode >= 6 && debugMode <= 9)
+        // Resolve the active depth region before per-light work. Reuse this factor
+        // in the final composite so pixels outside the selected range do not run
+        // ray marching, adaptive sampling, color gathers or local post-processing.
+        // Diagnostic views remain full-screen for inspection.
+        region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
+        if (!(region > 0.0) && debugMode < 2)
         {
-            compositeOut = float4(0.0.xxx, 1.0);
+            compositeOut = EFX_DebugOutputCached(src, src, src, debugMode, 0.0.xxx, uv, EFX_FWActive,
+                                           depthState.layer, depthState.nearBound, depthState.farBound,
+                                           depthState.cull, depthState.usable, fw9);
             return;
         }
-        compositeOut = EFX_DebugOutputCached(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
-                               depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable, fw9);
-        return;
-    }
 
-    // Resolve the active depth region before per-light work. Reuse this factor
-    // in the final composite so pixels outside the selected range do not run
-    // ray marching, adaptive sampling, color gathers or local post-processing.
-    // Diagnostic views remain full-screen for inspection.
-    float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
-    if (!(region > 0.0) && debugMode < 2)
-    {
-        compositeOut = EFX_DebugOutputCached(src, src, src, debugMode, 0.0.xxx, uv, EFX_FWActive,
-                                       depthState.layer, depthState.nearBound, depthState.farBound,
-                                       depthState.cull, depthState.usable, fw9);
-        return;
-    }
+        // The ray/step contract: the local override routes the implementation's
+        // own uniforms; otherwise the framework's shared Ray Tracing values apply
+        // and the framework's global Enable Ray Tracing master switch governs the
+        // estimator's enable state (the override IS the enable when on).
+        const bool frameworkRayTracing = EFX_FWActive && !EFX_VL_OverrideRT;
+        const bool frameworkFov = EFX_FWActive && EFX_VL_FOVSource == 0;
+        float4 EFX_FW7RT = (frameworkRayTracing || frameworkFov)
+            ? EFX_Kernel_Texel(7) : 0.0.xxxx;
+        float4 EFX_FW8RT = frameworkRayTracing ? EFX_Kernel_Texel(8) : 0.0.xxxx;
+        const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_VL_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
+                                                             EFX_VL_RTRayLength,
+                                                             EFX_VL_RTJitterPattern);
+        // Adaptive Sampling resolution (the shared override contract): texel
+        // 6.y carries the framework's global Adaptive Sampling master switch,
+        // texel 6.z the global policy. Without the local override a framework
+        // switch that is off resolves the policy to Fixed Quality (0); with the
+        // override the local combo index maps onto the shared policy codes.
+        float4 EFX_FW6AS = (!EFX_VL_OverrideAS && EFX_FWActive)
+            ? EFX_Kernel_Texel(6) : 0.0.xxxx;
+        // Texel 9 is shared with the screenshot guard above. Load it here only
+        // when the global Frame-Time Guard / Hybrid policy consumes its budget
+        // floor and no diagnostic path has already fetched it.
+        const bool needsFrameworkAdaptiveBudget = !EFX_VL_OverrideAS
+            && EFX_FWActive && EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0;
+        if (needsFrameworkAdaptiveBudget && !screenshotStateNeeded)
+            fw9 = EFX_Kernel_Texel(9);
+        const float4 EFX_FW9AS = needsFrameworkAdaptiveBudget ? fw9 : 0.0.xxxx;
+        const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_VL_OverrideAS, EFX_VL_SamplingPolicy, EFX_VL_TargetFrameTimeMs, EFX_VL_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
+        const int samplingPolicyResolved = adaptiveState.policy;
 
-    // The ray/step contract: the local override routes the implementation's
-    // own uniforms; otherwise the framework's shared Ray Tracing values apply
-    // and the framework's global Enable Ray Tracing master switch governs the
-    // estimator's enable state (the override IS the enable when on).
-    const bool frameworkRayTracing = EFX_FWActive && !EFX_VL_OverrideRT;
-    const bool frameworkFov = EFX_FWActive && EFX_VL_FOVSource == 0;
-    float4 EFX_FW7RT = (frameworkRayTracing || frameworkFov)
-        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
-    float4 EFX_FW8RT = frameworkRayTracing ? EFX_Kernel_Texel(8) : 0.0.xxxx;
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_VL_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
-                                                         EFX_VL_RTRayLength,
-                                                         EFX_VL_RTJitterPattern);
-    // Adaptive Sampling resolution (the shared override contract): texel
-    // 6.y carries the framework's global Adaptive Sampling master switch,
-    // texel 6.z the global policy. Without the local override a framework
-    // switch that is off resolves the policy to Fixed Quality (0); with the
-    // override the local combo index maps onto the shared policy codes.
-    float4 EFX_FW6AS = (!EFX_VL_OverrideAS && EFX_FWActive)
-        ? EFX_Kernel_Texel(6) : 0.0.xxxx;
-    // Texel 9 is shared with the screenshot guard above. Load it here only
-    // when the global Frame-Time Guard / Hybrid policy consumes its budget
-    // floor and no diagnostic path has already fetched it.
-    const bool needsFrameworkAdaptiveBudget = !EFX_VL_OverrideAS
-        && EFX_FWActive && EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0;
-    if (needsFrameworkAdaptiveBudget && !screenshotStateNeeded)
-        fw9 = EFX_Kernel_Texel(9);
-    const float4 EFX_FW9AS = needsFrameworkAdaptiveBudget ? fw9 : 0.0.xxxx;
-    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_VL_OverrideAS, EFX_VL_SamplingPolicy, EFX_VL_TargetFrameTimeMs, EFX_VL_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
-    const int samplingPolicyResolved = adaptiveState.policy;
+        float tanV, tanH;
+        EFX_VL_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
+        const float3 viewPos = EFX_RT_ViewPos(uv, depth, tanV, tanH);
 
-    float tanV, tanH;
-    EFX_VL_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
-    const float3 viewPos = EFX_RT_ViewPos(uv, depth, tanV, tanH);
+        const float sceneLuma = max(EFX_Luma(src.rgb), 0.0);
+        // The per-light scene responses resolve inside each light's own
+        // evaluation (THIS light's Brightness Threshold / Luminance Response /
+        // Ambient Response / Anisotropy through the shared EFX_VCore_ cores -
+        // zero-cost at their neutral settings).
 
-    const float sceneLuma = max(EFX_Luma(src.rgb), 0.0);
-    // The per-light scene responses resolve inside each light's own
-    // evaluation (THIS light's Brightness Threshold / Luminance Response /
-    // Ambient Response / Anisotropy through the shared EFX_VCore_ cores -
-    // zero-cost at their neutral settings).
+        // The shared ambient environment estimate for the per-light atmospheric
 
-    // The shared ambient environment estimate for the per-light atmospheric
-
-    // fetched ONCE per pixel through the shared EFX_VCore_AmbientColor ring
-    // (the documented fixed-radius 9-tap pixel-isotropic ring at 0.3 x frame
-    // height) while ANY light's Ambient Color Response is above 0
-    // (uniform-coherent - the three per-light blends ride the same
-    // environment chroma), skipped entirely otherwise (the ring's 8 marginal
-    // fetches never execute).
-    const bool anyAmbientColor = (EFX_VL_Light1Enable && EFX_VL_Light1AmbientColorResponse > 0.0)
-                              || (EFX_VL_Light2Enable && EFX_VL_Light2AmbientColorResponse > 0.0)
-                              || (EFX_VL_Light3Enable && EFX_VL_Light3AmbientColorResponse > 0.0);
-    float3 envChroma = 0.0.xxx;
-    float envLuma = 0.0;
-    if (anyAmbientColor)
-    {
-        const float3 env = EFX_VCore_AmbientColor(uv, src.rgb, 0.3 * (float)BUFFER_HEIGHT);
-        envLuma = EFX_Luma(env);
-        envChroma = env * rcp(max(envLuma, EFX_EPSILON));
-    }
-
-    // The march budget uses the shared adaptive-sampling policy. Its local
-    // depth-edge complexity reuses the one-pixel cache when a light uses the
-    // same zero-spread footprint; wider per-light radii remain independent.
-    const int baseSteps = (quality <= 0) ? 4 : ((quality == 1) ? 6 : ((quality == 2) ? 8 : 12));
-    const bool policyUsesComplexity = (samplingPolicyResolved == 1 || samplingPolicyResolved == 3);
-    // Adaptive complexity uses the shared axial one-pixel edge evidence.
-    // Zero-spread highlights consume the same cache; wider per-light radii
-    // fetch their own samples inside the evaluator.
-    const bool anyZeroSpreadHighlights =
-        (EFX_VL_Light1Enable && ((EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0)
-            && EFX_VL_Light1HighlightSpread <= 0.0))
-        || (EFX_VL_Light2Enable && ((EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0)
-            && EFX_VL_Light2HighlightSpread <= 0.0))
-        || (EFX_VL_Light3Enable && ((EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0)
-            && EFX_VL_Light3HighlightSpread <= 0.0));
-    const int highlightCacheQuality = anyZeroSpreadHighlights ? quality : 0;
-    EFX_Highlight_EdgeCache highlightEdgeCache;
-    highlightEdgeCache.axialDepths = 0.0.xxxx;
-    highlightEdgeCache.diagonalDepths = 0.0.xxxx;
-    highlightEdgeCache.quality = -1;
-    if (depthState.usable && (policyUsesComplexity || anyZeroSpreadHighlights))
-        highlightEdgeCache = EFX_Highlight_LoadEdgeCache(uv, highlightCacheQuality);
-
-    float edgeComplexity = 1.0;
-    if (policyUsesComplexity && depthState.usable)
-        edgeComplexity = saturate(EFX_Highlight_EdgeMagnitude(
-            uv, depth, 0.0, 0, highlightEdgeCache.axialDepths,
-            highlightEdgeCache.diagonalDepths, highlightEdgeCache.quality) * 12.0);
-    // The frame-time guard's budget resolution: while Override Adaptive
-    // Sampling is off, the FRAMEWORK's own global target and floor (its
-    // Adaptive Sampling group: texel 6.w and texel 9.y) drive the guard -
-    // the local sliders are inert exactly as their tooltips document. With
-    // the framework inactive the shipped local defaults keep rendering
-    // identical.
-    // Texel 9's budget channel (.y) is consumed only in the framework-global
-    // adaptive path: the local override routes to this effect's own slider,
-    // and the fixed policy (0) exits EFX_AdaptiveSampleCount before reading
-    // the budget - so the fetch folds into the exact consuming condition
-    // (bit-identical; the default configuration saves one control fetch per
-    // pixel). Where the live sets overlap with the screenshot guard above,
-    // the fw9 hoist is reused instead of re-fetching the same texel.
-    const float asTargetMs   = adaptiveState.targetFrameTimeMs;
-    const float asMinRatio   = adaptiveState.minimumBudgetRatio;
-    const int marchSteps = EFX_AdaptiveSampleCount(baseSteps, 3, samplingPolicyResolved,
-                                                   edgeComplexity,
-                                                   EFX_VL_FrameTime, asTargetMs, asMinRatio);
-    // The jitter phase: 0 keeps the frame-stable deterministic probes
-    // (bit-identical to the default march); the temporal phase comes from
-    // the shared jitter source.
-    const float jitterPhase = rtState.temporalJitter
-        ? EFX_RT_JitterEx(pos.xy, rtState.temporalJitter, rtState.jitterPattern)
-        : 0.0;
-    // Fetch the small per-light camera offsets only while an enabled,
-    // contributing light has a nonzero movement response. All four positioning
-    // spaces consume these offsets; zero-response lights skip the history reads.
-    const bool anyCameraOffset = EFX_VL_Enable
-        && ((EFX_VL_Light1Enable && (EFX_VL_Light1Intensity > 0.0 || (EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1ShaftsTrackingStrength > 0.0 && EFX_VL_Light1ShaftsSourceMode == 0) || EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0) && EFX_VL_Light1CameraResponse > 0.0)
-            || (EFX_VL_Light2Enable && (EFX_VL_Light2Intensity > 0.0 || (EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2ShaftsTrackingStrength > 0.0 && EFX_VL_Light2ShaftsSourceMode == 0) || EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0) && EFX_VL_Light2CameraResponse > 0.0)
-            || (EFX_VL_Light3Enable && (EFX_VL_Light3Intensity > 0.0 || (EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3ShaftsTrackingStrength > 0.0 && EFX_VL_Light3ShaftsSourceMode == 0) || EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0) && EFX_VL_Light3CameraResponse > 0.0));
-    float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
-    if (anyCameraOffset)
-    {
-        anchor1 = tex2Dlod(EFX_VL_AnchorSampler, float4(1.0 / 6.0, 0.5, 0.0, 0.0)).xy;
-        anchor2 = tex2Dlod(EFX_VL_AnchorSampler, float4(3.0 / 6.0, 0.5, 0.0, 0.0)).xy;
-        anchor3 = tex2Dlod(EFX_VL_AnchorSampler, float4(5.0 / 6.0, 0.5, 0.0, 0.0)).xy;
-    }
-
-    const float timeSeconds = EFX_VL_Timer * 0.001;
-
-    // The per-light emission colors, resolved through the centralized Color
-    // Preset table (EchelonFX_SceneColor.fxh) exactly like the Volumetric
-    // Fog / Dust media palettes: each light's own tailored Natural (the same
-    // value its Color control defaults to, so the default rendering is
-    // bit-identical), the pixel's LOCAL light chromaticity for Chroma (no
-    // neighborhood fetch, so a bright source elsewhere cannot ghost into a
-    // light's glow), the two hybrid modes derived from source and the selected
-    // Color control, the pixel's source color for Source, and the light's own
-    // Color for Custom. The Color Adaptation path keeps the shared 8-tap
-    // ring, fetched only while any light carries an adaptation above 0.
-    const bool anyPresetChroma = (EFX_VL_Light1ColorPreset == EFX_PRESET_CHROMA)
-                              || (EFX_VL_Light2ColorPreset == EFX_PRESET_CHROMA)
-                              || (EFX_VL_Light3ColorPreset == EFX_PRESET_CHROMA);
-    const bool anyAdaptation = (EFX_VL_Light1Enable && EFX_VL_Light1ColorAdaptation > 0.0)
-                            || (EFX_VL_Light2Enable && EFX_VL_Light2ColorAdaptation > 0.0)
-                            || (EFX_VL_Light3Enable && EFX_VL_Light3ColorAdaptation > 0.0);
-    const float3 lightLocalChroma = anyPresetChroma ? EFX_VCore_LocalChroma(src.rgb) : 1.0.xxx;
-    const float3 lightEnvChroma = anyAdaptation ? EFX_VCore_DominantChroma(uv, src.rgb) : 1.0.xxx;
-    const float3 light1Color = EFX_ResolveColorPreset(EFX_VL_Light1ColorPreset, float3(1.0, 0.85, 0.6),
-                                                      EFX_VL_Light1Color, src.rgb, lightLocalChroma);
-    const float3 light2Color = EFX_ResolveColorPreset(EFX_VL_Light2ColorPreset, float3(0.6, 0.8, 1.0),
-                                                      EFX_VL_Light2Color, src.rgb, lightLocalChroma);
-    const float3 light3Color = EFX_ResolveColorPreset(EFX_VL_Light3ColorPreset, float3(1.0, 0.6, 0.8),
-                                                      EFX_VL_Light3Color, src.rgb, lightLocalChroma);
-
-    // Reconstruct only radial source gathers; all receiver-sensitive work below
-    // continues to run on the original full-resolution grid.
-    const int shaftResolution = EFX_Kernel_Resolution(
-        EFX_VL_Resolution, EFX_FWActive,
-        (int)((EFX_FWActive && EFX_VL_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
-            ? EFX_Kernel_Texel(8).y : 0.0));
-    const bool requestCoarseShafts = debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE
-        && (shaftResolution == EFX_KERNEL_RESOLUTION_HALF
-            || shaftResolution == EFX_KERNEL_RESOLUTION_QUARTER);
-    float3 coarseShaftSource1 = 0.0.xxx;
-    float3 coarseShaftSource2 = 0.0.xxx;
-    float3 coarseShaftSource3 = 0.0.xxx;
-    bool coarseShaft1Valid = false;
-    bool coarseShaft2Valid = false;
-    bool coarseShaft3Valid = false;
-    if (requestCoarseShafts)
-    {
-        float4 reconstructed1, reconstructed2, reconstructed3;
-        if (shaftResolution == EFX_KERNEL_RESOLUTION_HALF)
+        // fetched ONCE per pixel through the shared EFX_VCore_AmbientColor ring
+        // (the documented fixed-radius 9-tap pixel-isotropic ring at 0.3 x frame
+        // height) while ANY light's Ambient Color Response is above 0
+        // (uniform-coherent - the three per-light blends ride the same
+        // environment chroma), skipped entirely otherwise (the ring's 8 marginal
+        // fetches never execute).
+        const bool anyAmbientColor = (EFX_VL_Light1Enable && EFX_VL_Light1AmbientColorResponse > 0.0)
+                                  || (EFX_VL_Light2Enable && EFX_VL_Light2AmbientColorResponse > 0.0)
+                                  || (EFX_VL_Light3Enable && EFX_VL_Light3AmbientColorResponse > 0.0);
+        float3 envChroma = 0.0.xxx;
+        float envLuma = 0.0;
+        if (anyAmbientColor)
         {
-            const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
-            reconstructed1 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_HalfLight1SourcePoint, EFX_VL_HalfDepthGuidePoint, coarseTexel, 0.02);
-            reconstructed2 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_HalfLight2SourcePoint, EFX_VL_HalfDepthGuidePoint, coarseTexel, 0.02);
-            reconstructed3 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_HalfLight3SourcePoint, EFX_VL_HalfDepthGuidePoint, coarseTexel, 0.02);
+            const float3 env = EFX_VCore_AmbientColor(uv, src.rgb, 0.3 * (float)BUFFER_HEIGHT);
+            envLuma = EFX_Luma(env);
+            envChroma = env * rcp(max(envLuma, EFX_EPSILON));
         }
-        else
+
+        // The march budget uses the shared adaptive-sampling policy. Its local
+        // depth-edge complexity reuses the one-pixel cache when a light uses the
+        // same zero-spread footprint; wider per-light radii remain independent.
+        const int baseSteps = (quality <= 0) ? 4 : ((quality == 1) ? 6 : ((quality == 2) ? 8 : 12));
+        const bool policyUsesComplexity = (samplingPolicyResolved == 1 || samplingPolicyResolved == 3);
+        // Adaptive complexity uses the shared axial one-pixel edge evidence.
+        // Zero-spread highlights consume the same cache; wider per-light radii
+        // fetch their own samples inside the evaluator.
+        const bool anyZeroSpreadHighlights =
+            (EFX_VL_Light1Enable && ((EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0)
+                && EFX_VL_Light1HighlightSpread <= 0.0))
+            || (EFX_VL_Light2Enable && ((EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0)
+                && EFX_VL_Light2HighlightSpread <= 0.0))
+            || (EFX_VL_Light3Enable && ((EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0)
+                && EFX_VL_Light3HighlightSpread <= 0.0));
+        const int highlightCacheQuality = anyZeroSpreadHighlights ? quality : 0;
+        EFX_Highlight_EdgeCache highlightEdgeCache;
+        highlightEdgeCache.axialDepths = 0.0.xxxx;
+        highlightEdgeCache.diagonalDepths = 0.0.xxxx;
+        highlightEdgeCache.quality = -1;
+        if (depthState.usable && (policyUsesComplexity || anyZeroSpreadHighlights))
+            highlightEdgeCache = EFX_Highlight_LoadEdgeCache(uv, highlightCacheQuality);
+
+        float edgeComplexity = 1.0;
+        if (policyUsesComplexity && depthState.usable)
+            edgeComplexity = saturate(EFX_Highlight_EdgeMagnitude(
+                uv, depth, 0.0, 0, highlightEdgeCache.axialDepths,
+                highlightEdgeCache.diagonalDepths, highlightEdgeCache.quality) * 12.0);
+        // The frame-time guard's budget resolution: while Override Adaptive
+        // Sampling is off, the FRAMEWORK's own global target and floor (its
+        // Adaptive Sampling group: texel 6.w and texel 9.y) drive the guard -
+        // the local sliders are inert exactly as their tooltips document. With
+        // the framework inactive the shipped local defaults keep rendering
+        // identical.
+        // Texel 9's budget channel (.y) is consumed only in the framework-global
+        // adaptive path: the local override routes to this effect's own slider,
+        // and the fixed policy (0) exits EFX_AdaptiveSampleCount before reading
+        // the budget - so the fetch folds into the exact consuming condition
+        // (bit-identical; the default configuration saves one control fetch per
+        // pixel). Where the live sets overlap with the screenshot guard above,
+        // the fw9 hoist is reused instead of re-fetching the same texel.
+        const float asTargetMs   = adaptiveState.targetFrameTimeMs;
+        const float asMinRatio   = adaptiveState.minimumBudgetRatio;
+        const int marchSteps = EFX_AdaptiveSampleCount(baseSteps, 3, samplingPolicyResolved,
+                                                       edgeComplexity,
+                                                       EFX_VL_FrameTime, asTargetMs, asMinRatio);
+        // The jitter phase: 0 keeps the frame-stable deterministic probes
+        // (bit-identical to the default march); the temporal phase comes from
+        // the shared jitter source.
+        const float jitterPhase = rtState.temporalJitter
+            ? EFX_RT_JitterEx(pos.xy, rtState.temporalJitter, rtState.jitterPattern)
+            : 0.0;
+        // Fetch the small per-light camera offsets only while an enabled,
+        // contributing light has a nonzero movement response. All four positioning
+        // spaces consume these offsets; zero-response lights skip the history reads.
+        const bool anyCameraOffset = EFX_VL_Enable
+            && ((EFX_VL_Light1Enable && (EFX_VL_Light1Intensity > 0.0 || (EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1ShaftsTrackingStrength > 0.0 && EFX_VL_Light1ShaftsSourceMode == 0) || EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0) && EFX_VL_Light1CameraResponse > 0.0)
+                || (EFX_VL_Light2Enable && (EFX_VL_Light2Intensity > 0.0 || (EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2ShaftsTrackingStrength > 0.0 && EFX_VL_Light2ShaftsSourceMode == 0) || EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0) && EFX_VL_Light2CameraResponse > 0.0)
+                || (EFX_VL_Light3Enable && (EFX_VL_Light3Intensity > 0.0 || (EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3ShaftsTrackingStrength > 0.0 && EFX_VL_Light3ShaftsSourceMode == 0) || EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0) && EFX_VL_Light3CameraResponse > 0.0));
+        float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
+        if (anyCameraOffset)
         {
-            const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
-            reconstructed1 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_QuarterLight1SourcePoint, EFX_VL_QuarterDepthGuidePoint, coarseTexel, 0.02);
-            reconstructed2 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_QuarterLight2SourcePoint, EFX_VL_QuarterDepthGuidePoint, coarseTexel, 0.02);
-            reconstructed3 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_QuarterLight3SourcePoint, EFX_VL_QuarterDepthGuidePoint, coarseTexel, 0.02);
+            anchor1 = tex2Dlod(EFX_VL_AnchorSampler, float4(1.0 / 6.0, 0.5, 0.0, 0.0)).xy;
+            anchor2 = tex2Dlod(EFX_VL_AnchorSampler, float4(3.0 / 6.0, 0.5, 0.0, 0.0)).xy;
+            anchor3 = tex2Dlod(EFX_VL_AnchorSampler, float4(5.0 / 6.0, 0.5, 0.0, 0.0)).xy;
         }
-        // Per-light validity: one light's disocclusion sentinel (a negative
-        // alpha from the bilateral upsample) must not force the full-res
-        // shaft gather for the other lights whose coarse footprints are
-        // valid.
-        coarseShaft1Valid = reconstructed1.a >= 0.0;
-        coarseShaft2Valid = reconstructed2.a >= 0.0;
-        coarseShaft3Valid = reconstructed3.a >= 0.0;
-        if (coarseShaft1Valid)
-            coarseShaftSource1 = reconstructed1.rgb;
-        if (coarseShaft2Valid)
-            coarseShaftSource2 = reconstructed2.rgb;
-        if (coarseShaft3Valid)
-            coarseShaftSource3 = reconstructed3.rgb;
+
+        const float timeSeconds = EFX_VL_Timer * 0.001;
+
+        // The per-light emission colors, resolved through the centralized Color
+        // Preset table (EchelonFX_SceneColor.fxh) exactly like the Volumetric
+        // Fog / Dust media palettes: each light's own tailored Natural (the same
+        // value its Color control defaults to, so the default rendering is
+        // bit-identical), the pixel's LOCAL light chromaticity for Chroma (no
+        // neighborhood fetch, so a bright source elsewhere cannot ghost into a
+        // light's glow), the two hybrid modes derived from source and the selected
+        // Color control, the pixel's source color for Source, and the light's own
+        // Color for Custom. The Color Adaptation path keeps the shared 8-tap
+        // ring, fetched only while any light carries an adaptation above 0.
+        const bool anyPresetChroma = (EFX_VL_Light1ColorPreset == EFX_PRESET_CHROMA)
+                                  || (EFX_VL_Light2ColorPreset == EFX_PRESET_CHROMA)
+                                  || (EFX_VL_Light3ColorPreset == EFX_PRESET_CHROMA);
+        const bool anyAdaptation = (EFX_VL_Light1Enable && EFX_VL_Light1ColorAdaptation > 0.0)
+                                || (EFX_VL_Light2Enable && EFX_VL_Light2ColorAdaptation > 0.0)
+                                || (EFX_VL_Light3Enable && EFX_VL_Light3ColorAdaptation > 0.0);
+        const float3 lightLocalChroma = anyPresetChroma ? EFX_VCore_LocalChroma(src.rgb) : 1.0.xxx;
+        const float3 lightEnvChroma = anyAdaptation ? EFX_VCore_DominantChroma(uv, src.rgb) : 1.0.xxx;
+        const float3 light1Color = EFX_ResolveColorPreset(EFX_VL_Light1ColorPreset, float3(1.0, 0.85, 0.6),
+                                                          EFX_VL_Light1Color, src.rgb, lightLocalChroma);
+        const float3 light2Color = EFX_ResolveColorPreset(EFX_VL_Light2ColorPreset, float3(0.6, 0.8, 1.0),
+                                                          EFX_VL_Light2Color, src.rgb, lightLocalChroma);
+        const float3 light3Color = EFX_ResolveColorPreset(EFX_VL_Light3ColorPreset, float3(1.0, 0.6, 0.8),
+                                                          EFX_VL_Light3Color, src.rgb, lightLocalChroma);
+
+        // Reconstruct only radial source gathers; all receiver-sensitive work below
+        // continues to run on the original full-resolution grid.
+        const int shaftResolution = EFX_Kernel_Resolution(
+            EFX_VL_Resolution, EFX_FWActive,
+            (int)((EFX_FWActive && EFX_VL_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
+                ? EFX_Kernel_Texel(8).y : 0.0));
+        const bool requestCoarseShafts = debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE
+            && (shaftResolution == EFX_KERNEL_RESOLUTION_HALF
+                || shaftResolution == EFX_KERNEL_RESOLUTION_QUARTER);
+        float3 coarseShaftSource1 = 0.0.xxx;
+        float3 coarseShaftSource2 = 0.0.xxx;
+        float3 coarseShaftSource3 = 0.0.xxx;
+        bool coarseShaft1Valid = false;
+        bool coarseShaft2Valid = false;
+        bool coarseShaft3Valid = false;
+        if (requestCoarseShafts)
+        {
+            float4 reconstructed1, reconstructed2, reconstructed3;
+            if (shaftResolution == EFX_KERNEL_RESOLUTION_HALF)
+            {
+                const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
+                reconstructed1 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_HalfLight1SourcePoint, EFX_VL_HalfDepthGuidePoint, coarseTexel, 0.02);
+                reconstructed2 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_HalfLight2SourcePoint, EFX_VL_HalfDepthGuidePoint, coarseTexel, 0.02);
+                reconstructed3 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_HalfLight3SourcePoint, EFX_VL_HalfDepthGuidePoint, coarseTexel, 0.02);
+            }
+            else
+            {
+                const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
+                reconstructed1 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_QuarterLight1SourcePoint, EFX_VL_QuarterDepthGuidePoint, coarseTexel, 0.02);
+                reconstructed2 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_QuarterLight2SourcePoint, EFX_VL_QuarterDepthGuidePoint, coarseTexel, 0.02);
+                reconstructed3 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_QuarterLight3SourcePoint, EFX_VL_QuarterDepthGuidePoint, coarseTexel, 0.02);
+            }
+            // Per-light validity: one light's disocclusion sentinel (a negative
+            // alpha from the bilateral upsample) must not force the full-res
+            // shaft gather for the other lights whose coarse footprints are
+            // valid.
+            coarseShaft1Valid = reconstructed1.a >= 0.0;
+            coarseShaft2Valid = reconstructed2.a >= 0.0;
+            coarseShaft3Valid = reconstructed3.a >= 0.0;
+            if (coarseShaft1Valid)
+                coarseShaftSource1 = reconstructed1.rgb;
+            if (coarseShaft2Valid)
+                coarseShaftSource2 = reconstructed2.rgb;
+            if (coarseShaft3Valid)
+                coarseShaftSource3 = reconstructed3.rgb;
+        }
+
+        // The three lights: one identical implementation, three parameter sets.
+        // Each light consumes its own scene-response controls (Brightness
+        // Threshold / Luminance Response / Ambient Response / Scattering
+        // Intensity / Anisotropy / Depth Perception) and its own atmospheric
+        // coloring controls (Color Scattering / Ambient Color Response /
+        // Saturation) - the shared environment estimate rides in once.
+        // Keep the three configured lights behind one rolled helper call site.
+        // HLSL functions inline by default; the fixed draw-uniform loop prevents
+        // FXC from cloning the full animation, lighting, highlight and occlusion
+        // helper tree three times. Each iteration selects the original parameter
+        // set in Light 1 -> Light 3 order.
+        float3 lightFieldAccum = 0.0.xxx;
+        float totalPresenceAccum = 0.0;
+        float light1Presence = 0.0;
+        float light2Presence = 0.0;
+        float light3Presence = 0.0;
+        float debugOcclusion = 1.0;
+        bool debugOcclusionSelected = false;
+        [loop]
+        for (int lightIndex = 0; lightIndex < 3; ++lightIndex)
+        {
+            const bool selectedEnable = (lightIndex == 0) ? EFX_VL_Light1Enable
+                                      : (lightIndex == 1) ? EFX_VL_Light2Enable
+                                                          : EFX_VL_Light3Enable;
+            const float selectedIntensity = (lightIndex == 0) ? EFX_VL_Light1Intensity
+                                           : (lightIndex == 1) ? EFX_VL_Light2Intensity
+                                                               : EFX_VL_Light3Intensity;
+            const float selectedShaftIntensity = (lightIndex == 0) ? EFX_VL_Light1ShaftsIntensity
+                                                  : (lightIndex == 1) ? EFX_VL_Light2ShaftsIntensity
+                                                                      : EFX_VL_Light3ShaftsIntensity;
+            const float selectedHighlights = (lightIndex == 0)
+                ? max(EFX_VL_Light1Highlights, EFX_VL_Light1HighlightBloom)
+                : (lightIndex == 1)
+                    ? max(EFX_VL_Light2Highlights, EFX_VL_Light2HighlightBloom)
+                    : max(EFX_VL_Light3Highlights, EFX_VL_Light3HighlightBloom);
+            float3 evaluatedField = 0.0.xxx;
+            float evaluatedPresence = 0.0;
+            float evaluatedVisibility = 1.0;
+            float3 evaluatedGlow = 0.0.xxx;
+            const float3 selectedCoarseShaftSource = lightIndex == 0
+                ? coarseShaftSource1 : (lightIndex == 1 ? coarseShaftSource2 : coarseShaftSource3);
+            const bool selectedCoarseShaftValid = lightIndex == 0
+                ? coarseShaft1Valid : (lightIndex == 1 ? coarseShaft2Valid : coarseShaft3Valid);
+            EFX_VL_EvaluateLight(
+                lightIndex, selectedEnable,
+                clamp((lightIndex == 0 ? EFX_VL_Light1Space
+                    : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space)), 0, 3),
+                (lightIndex == 0 ? EFX_VL_Light1Position : (lightIndex == 1 ? EFX_VL_Light2Position : EFX_VL_Light3Position)),
+                (lightIndex == 0 ? anchor1 : (lightIndex == 1 ? anchor2 : anchor3)),
+                (lightIndex == 0 ? light1Color : (lightIndex == 1 ? light2Color : light3Color)),
+                selectedIntensity,
+                (lightIndex == 0 ? EFX_VL_Light1Size : (lightIndex == 1 ? EFX_VL_Light2Size : EFX_VL_Light3Size)),
+                (lightIndex == 0 ? EFX_VL_Light1Bloom : (lightIndex == 1 ? EFX_VL_Light2Bloom : EFX_VL_Light3Bloom)),
+                (lightIndex == 0 ? EFX_VL_Light1Scale : (lightIndex == 1 ? EFX_VL_Light2Scale : EFX_VL_Light3Scale)),
+                selectedCoarseShaftSource, selectedCoarseShaftValid,
+                (lightIndex == 0 ? EFX_VL_Light1Softness : (lightIndex == 1 ? EFX_VL_Light2Softness : EFX_VL_Light3Softness)),
+                (lightIndex == 0 ? EFX_VL_Light1Luminescence : (lightIndex == 1 ? EFX_VL_Light2Luminescence : EFX_VL_Light3Luminescence)),
+                (lightIndex == 0 ? EFX_VL_Light1Attenuation : (lightIndex == 1 ? EFX_VL_Light2Attenuation : EFX_VL_Light3Attenuation)),
+                (lightIndex == 0 ? EFX_VL_Light1BrightnessThreshold : (lightIndex == 1 ? EFX_VL_Light2BrightnessThreshold : EFX_VL_Light3BrightnessThreshold)),
+                (lightIndex == 0 ? EFX_VL_Light1LightingContrast : (lightIndex == 1 ? EFX_VL_Light2LightingContrast : EFX_VL_Light3LightingContrast)),
+                (lightIndex == 0 ? EFX_VL_Light1LightingCurve : (lightIndex == 1 ? EFX_VL_Light2LightingCurve : EFX_VL_Light3LightingCurve)),
+                (lightIndex == 0 ? EFX_VL_Light1ContrastPivotOffset : (lightIndex == 1 ? EFX_VL_Light2ContrastPivotOffset : EFX_VL_Light3ContrastPivotOffset)),
+                (lightIndex == 0 ? EFX_VL_Light1LuminanceResponse : (lightIndex == 1 ? EFX_VL_Light2LuminanceResponse : EFX_VL_Light3LuminanceResponse)),
+                (lightIndex == 0 ? EFX_VL_Light1AmbientResponse : (lightIndex == 1 ? EFX_VL_Light2AmbientResponse : EFX_VL_Light3AmbientResponse)),
+                (lightIndex == 0 ? EFX_VL_Light1Scattering : (lightIndex == 1 ? EFX_VL_Light2Scattering : EFX_VL_Light3Scattering)),
+                (lightIndex == 0 ? EFX_VL_Light1Glow : (lightIndex == 1 ? EFX_VL_Light2Glow : EFX_VL_Light3Glow)),
+                (lightIndex == 0 ? EFX_VL_Light1Anisotropy : (lightIndex == 1 ? EFX_VL_Light2Anisotropy : EFX_VL_Light3Anisotropy)),
+                (lightIndex == 0 ? EFX_VL_Light1DepthPerception : (lightIndex == 1 ? EFX_VL_Light2DepthPerception : EFX_VL_Light3DepthPerception)),
+                (lightIndex == 0 ? EFX_VL_Light1Highlights : (lightIndex == 1 ? EFX_VL_Light2Highlights : EFX_VL_Light3Highlights)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightThreshold : (lightIndex == 1 ? EFX_VL_Light2HighlightThreshold : EFX_VL_Light3HighlightThreshold)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightSpread : (lightIndex == 1 ? EFX_VL_Light2HighlightSpread : EFX_VL_Light3HighlightSpread)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightScattering : (lightIndex == 1 ? EFX_VL_Light2HighlightScattering : EFX_VL_Light3HighlightScattering)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightThickness : (lightIndex == 1 ? EFX_VL_Light2HighlightThickness : EFX_VL_Light3HighlightThickness)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightOcclusion : (lightIndex == 1 ? EFX_VL_Light2HighlightOcclusion : EFX_VL_Light3HighlightOcclusion)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightGloss : (lightIndex == 1 ? EFX_VL_Light2HighlightGloss : EFX_VL_Light3HighlightGloss)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightBloom : (lightIndex == 1 ? EFX_VL_Light2HighlightBloom : EFX_VL_Light3HighlightBloom)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightBlur : (lightIndex == 1 ? EFX_VL_Light2HighlightBlur : EFX_VL_Light3HighlightBlur)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightDepthBias : (lightIndex == 1 ? EFX_VL_Light2HighlightDepthBias : EFX_VL_Light3HighlightDepthBias)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightFalloff : (lightIndex == 1 ? EFX_VL_Light2HighlightFalloff : EFX_VL_Light3HighlightFalloff)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightDepthSensitivity : (lightIndex == 1 ? EFX_VL_Light2HighlightDepthSensitivity : EFX_VL_Light3HighlightDepthSensitivity)),
+                (lightIndex == 0 ? EFX_VL_Light1HighlightSurfaceResponse : (lightIndex == 1 ? EFX_VL_Light2HighlightSurfaceResponse : EFX_VL_Light3HighlightSurfaceResponse)),
+                highlightEdgeCache,
+                (lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : (lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity)),
+                (lightIndex == 0 ? EFX_VL_Light1ShaftsReach : (lightIndex == 1 ? EFX_VL_Light2ShaftsReach : EFX_VL_Light3ShaftsReach)),
+                (lightIndex == 0 ? EFX_VL_Light1ShaftsCurve : (lightIndex == 1 ? EFX_VL_Light2ShaftsCurve : EFX_VL_Light3ShaftsCurve)),
+                (lightIndex == 0 ? EFX_VL_Light1ShaftsAnisotropy : (lightIndex == 1 ? EFX_VL_Light2ShaftsAnisotropy : EFX_VL_Light3ShaftsAnisotropy)),
+                (lightIndex == 0 ? EFX_VL_Light1ShaftsBrightPass : (lightIndex == 1 ? EFX_VL_Light2ShaftsBrightPass : EFX_VL_Light3ShaftsBrightPass)),
+                (lightIndex == 0 ? EFX_VL_Light1ShaftsThreshold : (lightIndex == 1 ? EFX_VL_Light2ShaftsThreshold : EFX_VL_Light3ShaftsThreshold)),
+                (lightIndex == 0 ? EFX_VL_Light1ShaftsSoftKnee : (lightIndex == 1 ? EFX_VL_Light2ShaftsSoftKnee : EFX_VL_Light3ShaftsSoftKnee)),
+                (lightIndex == 0 ? EFX_VL_Light1ShaftsNearDepthFloor : (lightIndex == 1 ? EFX_VL_Light2ShaftsNearDepthFloor : EFX_VL_Light3ShaftsNearDepthFloor)),
+                (lightIndex == 0 ? EFX_VL_Light1ShaftsExtinction : (lightIndex == 1 ? EFX_VL_Light2ShaftsExtinction : EFX_VL_Light3ShaftsExtinction)),
+                (lightIndex == 0 ? EFX_VL_Light1AnimMode : (lightIndex == 1 ? EFX_VL_Light2AnimMode : EFX_VL_Light3AnimMode)),
+                (lightIndex == 0 ? EFX_VL_Light1AnimSpeed : (lightIndex == 1 ? EFX_VL_Light2AnimSpeed : EFX_VL_Light3AnimSpeed)),
+                (lightIndex == 0 ? EFX_VL_Light1AnimStrength : (lightIndex == 1 ? EFX_VL_Light2AnimStrength : EFX_VL_Light3AnimStrength)),
+                depthState.usable,
+                uv,
+                viewPos,
+                depth,
+                tanV,
+                tanH,
+                quality, EFX_FWActive, EFX_FW7RT.z,
+                EFX_VL_FOVSource, EFX_VL_FieldOfView, EFX_VL_FieldOfViewAxis,
+                rtState.enabled ? EFX_VL_RTImplementation : 0,
+                marchSteps,
+                // The shared ray length applies only while the Framework RT master
+                // (or the local override) enables ray tracing; otherwise the
+                // evaluator falls back to its unit-length binary march on
+                // shaft/highlight pixels only.
+                rtState.enabled ? rtState.rayLength : 0.0,
+                EFX_VL_RTStepLength,
+                jitterPhase,
+                EFX_VL_RTOcclusionBias,
+                EFX_VL_RTOcclusionDensity,
+                EFX_VL_AtmosphericPerspective,
+                sceneLuma,
+                timeSeconds,
+                (lightIndex == 0 ? EFX_VL_Light1Turbulence : (lightIndex == 1 ? EFX_VL_Light2Turbulence : EFX_VL_Light3Turbulence)),
+                (lightIndex == 0 ? EFX_VL_Light1Gusts : (lightIndex == 1 ? EFX_VL_Light2Gusts : EFX_VL_Light3Gusts)),
+                (float)(lightIndex + 1),
+                (lightIndex == 0 ? EFX_VL_Light1ColorAdaptation : (lightIndex == 1 ? EFX_VL_Light2ColorAdaptation : EFX_VL_Light3ColorAdaptation)),
+                (lightIndex == 0 ? EFX_VL_Light1ColorScattering : (lightIndex == 1 ? EFX_VL_Light2ColorScattering : EFX_VL_Light3ColorScattering)),
+                (lightIndex == 0 ? EFX_VL_Light1AmbientColorResponse : (lightIndex == 1 ? EFX_VL_Light2AmbientColorResponse : EFX_VL_Light3AmbientColorResponse)),
+                (lightIndex == 0 ? EFX_VL_Light1AtmosphericTint : (lightIndex == 1 ? EFX_VL_Light2AtmosphericTint : EFX_VL_Light3AtmosphericTint)),
+                (lightIndex == 0 ? EFX_VL_Light1Saturation : (lightIndex == 1 ? EFX_VL_Light2Saturation : EFX_VL_Light3Saturation)),
+                (lightIndex == 0 ? EFX_VL_Light1SurfaceResponse : (lightIndex == 1 ? EFX_VL_Light2SurfaceResponse : EFX_VL_Light3SurfaceResponse)),
+                src.rgb,
+                lightEnvChroma,
+                envChroma,
+                envLuma,
+                anyAmbientColor,
+                debugMode == 9,
+                evaluatedField, evaluatedPresence, evaluatedVisibility, evaluatedGlow
+            );
+            lightFieldAccum += evaluatedField;
+            totalPresenceAccum += evaluatedPresence;
+            if (lightIndex == 0)
+            {
+                light1Presence = evaluatedPresence;
+            }
+            else if (lightIndex == 1)
+            {
+                light2Presence = evaluatedPresence;
+            }
+            else
+            {
+                light3Presence = evaluatedPresence;
+            }
+            if (!debugOcclusionSelected && selectedEnable
+                && (selectedIntensity > 0.0 || selectedShaftIntensity > 0.0
+                    || selectedHighlights > 0.0))
+            {
+                debugOcclusion = evaluatedVisibility;
+                debugOcclusionSelected = true;
+            }
+        }
+        // The evaluate helper folds its volumetric glow into the field before
+        // returning, so the accumulated fields are the complete light field.
+        float3 lightField = lightFieldAccum;
+        float totalPresence = saturate(totalPresenceAccum);
+
+        // Scene luminance adaptation (the shared EFX_VCore_SceneLumaAdapt core,
+        // the same contract both Volumetric Fog and Dust elements consume): dark
+        // scenes carry dimmer virtual lights, bright scenes brighter - the lights
+        // quiet in the dark instead of glowing artificially. Applied once to the
+        // accumulated field (and its composite weight) after every per-light
+        // response and per-light atmospheric coloring (the per-light responses
+        // and the Fog/Dust color chain resolve inside EFX_VL_EvaluateLight above,
+        // so the adaptation is the last stage the accumulated field passes
+        // through). 0 (the default) resolves the neutral 1.0 factor,
+        // bit-identical. The tone-mapped luminance uses the pixel's own scene
+        // light, exactly like the Fog/Dust consumers.
+        const float sceneLumaAdapt = EFX_VCore_SceneLumaAdapt(EFX_VCore_ToneMappedLuma(sceneLuma),
+                                                              EFX_VL_SceneLuminanceAdaptation);
+        lightField *= sceneLumaAdapt;
+        totalPresence = saturate(totalPresence * sceneLumaAdapt);
+        // Each light applies its own shaft-highlight response and atmospheric
+        // color before the light fields are accumulated. Shared response helpers
+        // keep those controls local to the contributing light.
+        float3 fringeDelta = 0.0.xxx;
+        // When OverrideCA is OFF, this effect applies NO CA itself (the Framework
+        // applies CA full-screen, so the local fringe must be zeroed to avoid
+        // double-application). When OverrideCA is ON, the CA pipeline is the
+        // Suite's two-tier per-feature CA Visibility architecture:
+        //   Tier 1 - the GLOBAL CA: the centralized Chromatic Aberration group's
+        //     Implementation / CA Strength / CA Spread fringe, applied across
+        //     the lights' combined contribution.
+        //   Tier 2 - the PER-LIGHT ADDITIVE ENHANCEMENTS: each light's CA
+        //     Visibility scales an additive copy of the same centralized fringe,
+        //     weighted by that light's own presence.
+        //
+        // EFX_CompositeMasked multiplies fringeDelta by its resolved region.
+        // Normal blending uses the depth region alone, so the delta carries
+        // totalPresence. Artistic blending already folds totalPresence into the
+        // region; normalize the delta by that same presence so the composite
+        // applies the contribution exactly once, not presence-squared.
+        if (EFX_VL_OverrideCA && caMode != 0 && caStrength > 0.0 && totalPresence > 0.0)
+        {
+            const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caSpread);
+            const float caVisibilityWeight =
+                saturate(light1Presence) * saturate(EFX_VL_Light1CAVisibility)
+                + saturate(light2Presence) * saturate(EFX_VL_Light2CAVisibility)
+                + saturate(light3Presence) * saturate(EFX_VL_Light3CAVisibility);
+            const float caScale = (blendMode == 0)
+                ? totalPresence + caVisibilityWeight
+                : 1.0 + caVisibilityWeight / max(totalPresence, 1e-6);
+            fringeDelta = baseFringe * caScale;
+        }
+
+        // Lights illuminate independently of the CA gates - the fringe tiers above
+        // only scale the chromatic fringe.
+        float3 rawRGB = src.rgb + lightField;
+
+        float3 diagnostic = 0.0.xxx;
+        if (debugMode == 6) diagnostic = min(1.0, lightField * 4.0);
+        else if (debugMode == 7)
+        {
+            // Show the CA signal after the same region and opacity factors used
+            // by EFX_CompositeMasked. This keeps the diagnostic invariant across
+            // Normal and artistic blend modes despite their different region
+            // presence contracts.
+            const float caCompositeRegion = region * ((blendMode == 0) ? 1.0 : totalPresence);
+            diagnostic = min(1.0, abs(fringeDelta * caCompositeRegion * saturate(opacity)) * 8.0);
+        }
+        else if (debugMode == 8)
+        {
+            // Brightness Gate: the per-light scene-brightness response (each
+            // light resolves its own gate from its own Brightness Threshold
+            // through the shared EFX_VCore_BrightnessGate core) - the FIRST
+            // ENABLED light's gate, the same pick convention the Occlusion view
+            // below uses. With no light enabled the first light's gate renders
+            // as the neutral diagnostic.
+            const float debugGate = EFX_VL_Light1Enable ? EFX_VCore_BrightnessGate(sceneLuma, EFX_VL_Light1BrightnessThreshold)
+                                  : EFX_VL_Light2Enable ? EFX_VCore_BrightnessGate(sceneLuma, EFX_VL_Light2BrightnessThreshold)
+                                  : EFX_VL_Light3Enable ? EFX_VCore_BrightnessGate(sceneLuma, EFX_VL_Light3BrightnessThreshold)
+                                                        : EFX_VCore_BrightnessGate(sceneLuma, EFX_VL_Light1BrightnessThreshold);
+            diagnostic = debugGate.xxx;
+        }
+        else if (debugMode == 9)
+        {
+            // Occlusion: the first enabled AND LIT light's visibility resolution
+            // (1 = fully visible, 0 = fully occluded), matching the Debug View
+            // tooltip. A light with Intensity 0 is bypassed before its march (its
+            // visibility stays the neutral 1.0), so the pick skips unlit lights
+            // instead of showing their constant non-marched value.
+            diagnostic = debugOcclusion.xxx;
+        }
+        if (debugMode >= 6 && debugMode <= 9)
+        {
+            compositeOut = float4(diagnostic, 1.0);
+            return;
+        }
+
+        raw = float4(rawRGB, src.a);
+        // Light presence drives the per-pixel region mask and must NOT be gated
+        // by any CA visibility (the lights illuminate regardless of the CA fringe
+        // tiers).
+        // The shared compositor scopes artistic blend modes to contributing
+        // pixels while keeping user opacity independent of presence. Grain
+        // coverage is resolved by the same helper and applied exactly once.
+        lightPresence = saturate(totalPresence);
+        float effectiveOpacity, effectiveRegion, grainPresence;
+        EFX_CompositeScoping(blendMode, opacity, region, lightPresence,
+                             effectiveOpacity, effectiveRegion, grainPresence);
+        float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_VL_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_VL_Timer * 0.001, debugMode);
+        finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);
     }
 
-    // The three lights: one identical implementation, three parameter sets.
-    // Each light consumes its own scene-response controls (Brightness
-    // Threshold / Luminance Response / Ambient Response / Scattering
-    // Intensity / Anisotropy / Depth Perception) and its own atmospheric
-    // coloring controls (Color Scattering / Ambient Color Response /
-    // Saturation) - the shared environment estimate rides in once.
-    // Keep the three configured lights behind one rolled helper call site.
-    // HLSL functions inline by default; the fixed draw-uniform loop prevents
-    // FXC from cloning the full animation, lighting, highlight and occlusion
-    // helper tree three times. Each iteration selects the original parameter
-    // set in Light 1 -> Light 3 order.
-    float3 lightFieldAccum = 0.0.xxx;
-    float totalPresenceAccum = 0.0;
-    float light1Presence = 0.0;
-    float light2Presence = 0.0;
-    float light3Presence = 0.0;
-    float debugOcclusion = 1.0;
-    bool debugOcclusionSelected = false;
-    [loop]
-    for (int lightIndex = 0; lightIndex < 3; ++lightIndex)
-    {
-        const bool selectedEnable = (lightIndex == 0) ? EFX_VL_Light1Enable
-                                  : (lightIndex == 1) ? EFX_VL_Light2Enable
-                                                      : EFX_VL_Light3Enable;
-        const float selectedIntensity = (lightIndex == 0) ? EFX_VL_Light1Intensity
-                                       : (lightIndex == 1) ? EFX_VL_Light2Intensity
-                                                           : EFX_VL_Light3Intensity;
-        const float selectedShaftIntensity = (lightIndex == 0) ? EFX_VL_Light1ShaftsIntensity
-                                              : (lightIndex == 1) ? EFX_VL_Light2ShaftsIntensity
-                                                                  : EFX_VL_Light3ShaftsIntensity;
-        const float selectedHighlights = (lightIndex == 0)
-            ? max(EFX_VL_Light1Highlights, EFX_VL_Light1HighlightBloom)
-            : (lightIndex == 1)
-                ? max(EFX_VL_Light2Highlights, EFX_VL_Light2HighlightBloom)
-                : max(EFX_VL_Light3Highlights, EFX_VL_Light3HighlightBloom);
-        float3 evaluatedField = 0.0.xxx;
-        float evaluatedPresence = 0.0;
-        float evaluatedVisibility = 1.0;
-        float3 evaluatedGlow = 0.0.xxx;
-        const float3 selectedCoarseShaftSource = lightIndex == 0
-            ? coarseShaftSource1 : (lightIndex == 1 ? coarseShaftSource2 : coarseShaftSource3);
-        const bool selectedCoarseShaftValid = lightIndex == 0
-            ? coarseShaft1Valid : (lightIndex == 1 ? coarseShaft2Valid : coarseShaft3Valid);
-        EFX_VL_EvaluateLight(
-            lightIndex, selectedEnable,
-            clamp((lightIndex == 0 ? EFX_VL_Light1Space
-                : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space)), 0, 3),
-            (lightIndex == 0 ? EFX_VL_Light1Position : (lightIndex == 1 ? EFX_VL_Light2Position : EFX_VL_Light3Position)),
-            (lightIndex == 0 ? anchor1 : (lightIndex == 1 ? anchor2 : anchor3)),
-            (lightIndex == 0 ? light1Color : (lightIndex == 1 ? light2Color : light3Color)),
-            selectedIntensity,
-            (lightIndex == 0 ? EFX_VL_Light1Size : (lightIndex == 1 ? EFX_VL_Light2Size : EFX_VL_Light3Size)),
-            (lightIndex == 0 ? EFX_VL_Light1Bloom : (lightIndex == 1 ? EFX_VL_Light2Bloom : EFX_VL_Light3Bloom)),
-            (lightIndex == 0 ? EFX_VL_Light1Scale : (lightIndex == 1 ? EFX_VL_Light2Scale : EFX_VL_Light3Scale)),
-            selectedCoarseShaftSource, selectedCoarseShaftValid,
-            (lightIndex == 0 ? EFX_VL_Light1Softness : (lightIndex == 1 ? EFX_VL_Light2Softness : EFX_VL_Light3Softness)),
-            (lightIndex == 0 ? EFX_VL_Light1Luminescence : (lightIndex == 1 ? EFX_VL_Light2Luminescence : EFX_VL_Light3Luminescence)),
-            (lightIndex == 0 ? EFX_VL_Light1Attenuation : (lightIndex == 1 ? EFX_VL_Light2Attenuation : EFX_VL_Light3Attenuation)),
-            (lightIndex == 0 ? EFX_VL_Light1BrightnessThreshold : (lightIndex == 1 ? EFX_VL_Light2BrightnessThreshold : EFX_VL_Light3BrightnessThreshold)),
-            (lightIndex == 0 ? EFX_VL_Light1LightingContrast : (lightIndex == 1 ? EFX_VL_Light2LightingContrast : EFX_VL_Light3LightingContrast)),
-            (lightIndex == 0 ? EFX_VL_Light1LightingCurve : (lightIndex == 1 ? EFX_VL_Light2LightingCurve : EFX_VL_Light3LightingCurve)),
-            (lightIndex == 0 ? EFX_VL_Light1ContrastPivotOffset : (lightIndex == 1 ? EFX_VL_Light2ContrastPivotOffset : EFX_VL_Light3ContrastPivotOffset)),
-            (lightIndex == 0 ? EFX_VL_Light1LuminanceResponse : (lightIndex == 1 ? EFX_VL_Light2LuminanceResponse : EFX_VL_Light3LuminanceResponse)),
-            (lightIndex == 0 ? EFX_VL_Light1AmbientResponse : (lightIndex == 1 ? EFX_VL_Light2AmbientResponse : EFX_VL_Light3AmbientResponse)),
-            (lightIndex == 0 ? EFX_VL_Light1Scattering : (lightIndex == 1 ? EFX_VL_Light2Scattering : EFX_VL_Light3Scattering)),
-            (lightIndex == 0 ? EFX_VL_Light1Glow : (lightIndex == 1 ? EFX_VL_Light2Glow : EFX_VL_Light3Glow)),
-            (lightIndex == 0 ? EFX_VL_Light1Anisotropy : (lightIndex == 1 ? EFX_VL_Light2Anisotropy : EFX_VL_Light3Anisotropy)),
-            (lightIndex == 0 ? EFX_VL_Light1DepthPerception : (lightIndex == 1 ? EFX_VL_Light2DepthPerception : EFX_VL_Light3DepthPerception)),
-            (lightIndex == 0 ? EFX_VL_Light1Highlights : (lightIndex == 1 ? EFX_VL_Light2Highlights : EFX_VL_Light3Highlights)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightThreshold : (lightIndex == 1 ? EFX_VL_Light2HighlightThreshold : EFX_VL_Light3HighlightThreshold)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightSpread : (lightIndex == 1 ? EFX_VL_Light2HighlightSpread : EFX_VL_Light3HighlightSpread)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightScattering : (lightIndex == 1 ? EFX_VL_Light2HighlightScattering : EFX_VL_Light3HighlightScattering)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightThickness : (lightIndex == 1 ? EFX_VL_Light2HighlightThickness : EFX_VL_Light3HighlightThickness)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightOcclusion : (lightIndex == 1 ? EFX_VL_Light2HighlightOcclusion : EFX_VL_Light3HighlightOcclusion)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightGloss : (lightIndex == 1 ? EFX_VL_Light2HighlightGloss : EFX_VL_Light3HighlightGloss)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightBloom : (lightIndex == 1 ? EFX_VL_Light2HighlightBloom : EFX_VL_Light3HighlightBloom)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightBlur : (lightIndex == 1 ? EFX_VL_Light2HighlightBlur : EFX_VL_Light3HighlightBlur)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightDepthBias : (lightIndex == 1 ? EFX_VL_Light2HighlightDepthBias : EFX_VL_Light3HighlightDepthBias)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightFalloff : (lightIndex == 1 ? EFX_VL_Light2HighlightFalloff : EFX_VL_Light3HighlightFalloff)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightDepthSensitivity : (lightIndex == 1 ? EFX_VL_Light2HighlightDepthSensitivity : EFX_VL_Light3HighlightDepthSensitivity)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightSurfaceResponse : (lightIndex == 1 ? EFX_VL_Light2HighlightSurfaceResponse : EFX_VL_Light3HighlightSurfaceResponse)),
-            highlightEdgeCache,
-            (lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : (lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity)),
-            (lightIndex == 0 ? EFX_VL_Light1ShaftsReach : (lightIndex == 1 ? EFX_VL_Light2ShaftsReach : EFX_VL_Light3ShaftsReach)),
-            (lightIndex == 0 ? EFX_VL_Light1ShaftsCurve : (lightIndex == 1 ? EFX_VL_Light2ShaftsCurve : EFX_VL_Light3ShaftsCurve)),
-            (lightIndex == 0 ? EFX_VL_Light1ShaftsAnisotropy : (lightIndex == 1 ? EFX_VL_Light2ShaftsAnisotropy : EFX_VL_Light3ShaftsAnisotropy)),
-            (lightIndex == 0 ? EFX_VL_Light1ShaftsBrightPass : (lightIndex == 1 ? EFX_VL_Light2ShaftsBrightPass : EFX_VL_Light3ShaftsBrightPass)),
-            (lightIndex == 0 ? EFX_VL_Light1ShaftsThreshold : (lightIndex == 1 ? EFX_VL_Light2ShaftsThreshold : EFX_VL_Light3ShaftsThreshold)),
-            (lightIndex == 0 ? EFX_VL_Light1ShaftsSoftKnee : (lightIndex == 1 ? EFX_VL_Light2ShaftsSoftKnee : EFX_VL_Light3ShaftsSoftKnee)),
-            (lightIndex == 0 ? EFX_VL_Light1ShaftsNearDepthFloor : (lightIndex == 1 ? EFX_VL_Light2ShaftsNearDepthFloor : EFX_VL_Light3ShaftsNearDepthFloor)),
-            (lightIndex == 0 ? EFX_VL_Light1ShaftsExtinction : (lightIndex == 1 ? EFX_VL_Light2ShaftsExtinction : EFX_VL_Light3ShaftsExtinction)),
-            (lightIndex == 0 ? EFX_VL_Light1AnimMode : (lightIndex == 1 ? EFX_VL_Light2AnimMode : EFX_VL_Light3AnimMode)),
-            (lightIndex == 0 ? EFX_VL_Light1AnimSpeed : (lightIndex == 1 ? EFX_VL_Light2AnimSpeed : EFX_VL_Light3AnimSpeed)),
-            (lightIndex == 0 ? EFX_VL_Light1AnimStrength : (lightIndex == 1 ? EFX_VL_Light2AnimStrength : EFX_VL_Light3AnimStrength)),
-            depthState.usable,
-            uv,
-            viewPos,
-            depth,
-            tanV,
-            tanH,
-            quality, EFX_FWActive, EFX_FW7RT.z,
-            EFX_VL_FOVSource, EFX_VL_FieldOfView, EFX_VL_FieldOfViewAxis,
-            rtState.enabled ? EFX_VL_RTImplementation : 0,
-            marchSteps,
-            // The shared ray length applies only while the Framework RT master
-            // (or the local override) enables ray tracing; otherwise the
-            // evaluator falls back to its unit-length binary march on
-            // shaft/highlight pixels only.
-            rtState.enabled ? rtState.rayLength : 0.0,
-            EFX_VL_RTStepLength,
-            jitterPhase,
-            EFX_VL_RTOcclusionBias,
-            EFX_VL_RTOcclusionDensity,
-            EFX_VL_AtmosphericPerspective,
-            sceneLuma,
-            timeSeconds,
-            (lightIndex == 0 ? EFX_VL_Light1Turbulence : (lightIndex == 1 ? EFX_VL_Light2Turbulence : EFX_VL_Light3Turbulence)),
-            (lightIndex == 0 ? EFX_VL_Light1Gusts : (lightIndex == 1 ? EFX_VL_Light2Gusts : EFX_VL_Light3Gusts)),
-            (float)(lightIndex + 1),
-            (lightIndex == 0 ? EFX_VL_Light1ColorAdaptation : (lightIndex == 1 ? EFX_VL_Light2ColorAdaptation : EFX_VL_Light3ColorAdaptation)),
-            (lightIndex == 0 ? EFX_VL_Light1ColorScattering : (lightIndex == 1 ? EFX_VL_Light2ColorScattering : EFX_VL_Light3ColorScattering)),
-            (lightIndex == 0 ? EFX_VL_Light1AmbientColorResponse : (lightIndex == 1 ? EFX_VL_Light2AmbientColorResponse : EFX_VL_Light3AmbientColorResponse)),
-            (lightIndex == 0 ? EFX_VL_Light1AtmosphericTint : (lightIndex == 1 ? EFX_VL_Light2AtmosphericTint : EFX_VL_Light3AtmosphericTint)),
-            (lightIndex == 0 ? EFX_VL_Light1Saturation : (lightIndex == 1 ? EFX_VL_Light2Saturation : EFX_VL_Light3Saturation)),
-            (lightIndex == 0 ? EFX_VL_Light1SurfaceResponse : (lightIndex == 1 ? EFX_VL_Light2SurfaceResponse : EFX_VL_Light3SurfaceResponse)),
-            src.rgb,
-            lightEnvChroma,
-            envChroma,
-            envLuma,
-            anyAmbientColor,
-            debugMode == 9,
-            evaluatedField, evaluatedPresence, evaluatedVisibility, evaluatedGlow
-        );
-        lightFieldAccum += evaluatedField;
-        totalPresenceAccum += evaluatedPresence;
-        if (lightIndex == 0)
-        {
-            light1Presence = evaluatedPresence;
-        }
-        else if (lightIndex == 1)
-        {
-            light2Presence = evaluatedPresence;
-        }
-        else
-        {
-            light3Presence = evaluatedPresence;
-        }
-        if (!debugOcclusionSelected && selectedEnable
-            && (selectedIntensity > 0.0 || selectedShaftIntensity > 0.0
-                || selectedHighlights > 0.0))
-        {
-            debugOcclusion = evaluatedVisibility;
-            debugOcclusionSelected = true;
-        }
-    }
-    // The evaluate helper folds its volumetric glow into the field before
-    // returning, so the accumulated fields are the complete light field.
-    float3 lightField = lightFieldAccum;
-    float totalPresence = saturate(totalPresenceAccum);
-
-    // Scene luminance adaptation (the shared EFX_VCore_SceneLumaAdapt core,
-    // the same contract both Volumetric Fog and Dust elements consume): dark
-    // scenes carry dimmer virtual lights, bright scenes brighter - the lights
-    // quiet in the dark instead of glowing artificially. Applied once to the
-    // accumulated field (and its composite weight) after every per-light
-    // response and per-light atmospheric coloring (the per-light responses
-    // and the Fog/Dust color chain resolve inside EFX_VL_EvaluateLight above,
-    // so the adaptation is the last stage the accumulated field passes
-    // through). 0 (the default) resolves the neutral 1.0 factor,
-    // bit-identical. The tone-mapped luminance uses the pixel's own scene
-    // light, exactly like the Fog/Dust consumers.
-    const float sceneLumaAdapt = EFX_VCore_SceneLumaAdapt(EFX_VCore_ToneMappedLuma(sceneLuma),
-                                                          EFX_VL_SceneLuminanceAdaptation);
-    lightField *= sceneLumaAdapt;
-    totalPresence = saturate(totalPresence * sceneLumaAdapt);
-    // Each light applies its own shaft-highlight response and atmospheric
-    // color before the light fields are accumulated. Shared response helpers
-    // keep those controls local to the contributing light.
-    float3 fringeDelta = 0.0.xxx;
-    // When OverrideCA is OFF, this effect applies NO CA itself (the Framework
-    // applies CA full-screen, so the local fringe must be zeroed to avoid
-    // double-application). When OverrideCA is ON, the CA pipeline is the
-    // Suite's two-tier per-feature CA Visibility architecture:
-    //   Tier 1 - the GLOBAL CA: the centralized Chromatic Aberration group's
-    //     Implementation / CA Strength / CA Spread fringe, applied across
-    //     the lights' combined contribution.
-    //   Tier 2 - the PER-LIGHT ADDITIVE ENHANCEMENTS: each light's CA
-    //     Visibility scales an additive copy of the same centralized fringe,
-    //     weighted by that light's own presence.
-    //
-    // EFX_CompositeMasked multiplies fringeDelta by its resolved region.
-    // Normal blending uses the depth region alone, so the delta carries
-    // totalPresence. Artistic blending already folds totalPresence into the
-    // region; normalize the delta by that same presence so the composite
-    // applies the contribution exactly once, not presence-squared.
-    if (EFX_VL_OverrideCA && caMode != 0 && caStrength > 0.0 && totalPresence > 0.0)
-    {
-        const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caSpread);
-        const float caVisibilityWeight =
-            saturate(light1Presence) * saturate(EFX_VL_Light1CAVisibility)
-            + saturate(light2Presence) * saturate(EFX_VL_Light2CAVisibility)
-            + saturate(light3Presence) * saturate(EFX_VL_Light3CAVisibility);
-        const float caScale = (blendMode == 0)
-            ? totalPresence + caVisibilityWeight
-            : 1.0 + caVisibilityWeight / max(totalPresence, 1e-6);
-        fringeDelta = baseFringe * caScale;
-    }
-
-    // Lights illuminate independently of the CA gates - the fringe tiers above
-    // only scale the chromatic fringe.
-    float3 rawRGB = src.rgb + lightField;
-
-    float3 diagnostic = 0.0.xxx;
-    if (debugMode == 6) diagnostic = min(1.0, lightField * 4.0);
-    else if (debugMode == 7)
-    {
-        // Show the CA signal after the same region and opacity factors used
-        // by EFX_CompositeMasked. This keeps the diagnostic invariant across
-        // Normal and artistic blend modes despite their different region
-        // presence contracts.
-        const float caCompositeRegion = region * ((blendMode == 0) ? 1.0 : totalPresence);
-        diagnostic = min(1.0, abs(fringeDelta * caCompositeRegion * saturate(opacity)) * 8.0);
-    }
-    else if (debugMode == 8)
-    {
-        // Brightness Gate: the per-light scene-brightness response (each
-        // light resolves its own gate from its own Brightness Threshold
-        // through the shared EFX_VCore_BrightnessGate core) - the FIRST
-        // ENABLED light's gate, the same pick convention the Occlusion view
-        // below uses. With no light enabled the first light's gate renders
-        // as the neutral diagnostic.
-        const float debugGate = EFX_VL_Light1Enable ? EFX_VCore_BrightnessGate(sceneLuma, EFX_VL_Light1BrightnessThreshold)
-                              : EFX_VL_Light2Enable ? EFX_VCore_BrightnessGate(sceneLuma, EFX_VL_Light2BrightnessThreshold)
-                              : EFX_VL_Light3Enable ? EFX_VCore_BrightnessGate(sceneLuma, EFX_VL_Light3BrightnessThreshold)
-                                                    : EFX_VCore_BrightnessGate(sceneLuma, EFX_VL_Light1BrightnessThreshold);
-        diagnostic = debugGate.xxx;
-    }
-    else if (debugMode == 9)
-    {
-        // Occlusion: the first enabled AND LIT light's visibility resolution
-        // (1 = fully visible, 0 = fully occluded), matching the Debug View
-        // tooltip. A light with Intensity 0 is bypassed before its march (its
-        // visibility stays the neutral 1.0), so the pick skips unlit lights
-        // instead of showing their constant non-marched value.
-        diagnostic = debugOcclusion.xxx;
-    }
-    if (debugMode >= 6 && debugMode <= 9)
-    {
-        compositeOut = float4(diagnostic, 1.0);
-        return;
-    }
-
-    float4 raw = float4(rawRGB, src.a);
-    // Light presence drives the per-pixel region mask and must NOT be gated
-    // by any CA visibility (the lights illuminate regardless of the CA fringe
-    // tiers).
-    // The shared compositor scopes artistic blend modes to contributing
-    // pixels while keeping user opacity independent of presence. Grain
-    // coverage is resolved by the same helper and applied exactly once.
-    float lightPresence = saturate(totalPresence);
-    float effectiveOpacity, effectiveRegion, grainPresence;
-    EFX_CompositeScoping(blendMode, opacity, region, lightPresence,
-                         effectiveOpacity, effectiveRegion, grainPresence);
-    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_VL_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_VL_Timer * 0.001, debugMode);
-    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);
-        // Shared Debanding & Dithering stage, single-site form (the Reconstruction
+    // Shared Debanding & Dithering stage, single-site form (the Reconstruction
     // family's contract, now suite-wide): one scoped call covers every override
     // state. Override ON blends the local systems only into this effect's active
     // contribution region (the resolved scope; the scoped kernel returns the

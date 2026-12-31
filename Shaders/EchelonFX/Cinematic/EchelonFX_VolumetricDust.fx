@@ -1878,1027 +1878,1021 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     float hazeDensity = max(EFX_Dust_Haze_Density + saturate(EFX_Dust_Haze_Humidity) * 0.10, 0.0);
     float moteDensity = max(EFX_Dust_Mote_Density + saturate(EFX_Dust_Mote_Humidity) * 0.10, 0.0);
 
-    // Early-Bypass: the composite is exactly the source when the depth is
-    // unusable (the dust can't run without depth) or when neither element is
-    // active (no haze strength above 0 with a positive density, no mote
-    // strength above 0 with a positive density). The branch skips the depth
-    // fetch, the motion-vector sample, both wind evaluations, the entire
-    // march, the per-element scattering sums and the composite-masked path's
-    // presence/region rescaling. The effect-specific diagnostics (6-11)
-    // return their truthful zero readout; the shared Debanding & Dithering
-    // previews (12-14) need no dust and render on the untouched source, as
-    // they do at the end of the normal path. One shared exit keeps the
-    // deband/dither kernel and the debug dispatcher at a single inline site
-    // (fxc inlines every textual call site; the previous depth bypass and
-    // strength bypass each carried their own copy). The Depth Buffer view
-    // tints an unusable depth magenta exactly as before.
-    // [branch] on the bypass exit: the guard is uniform-coherent, and without
-    // the explicit attribute fxc flattens the conditional return,
-    // speculatively evaluating the debug dispatcher on the normal path and
-    // merging the return paths into a potentially uninitialized value
-    // (warning X4000).
+    // Early-Bypass (single-exit form): the composite is exactly the source
+    // when the depth is unusable (the dust can't run without depth) or when
+    // neither element is active (no haze strength above 0 with a positive
+    // density, no mote strength above 0 with a positive density). The bypass
+    // skips the kernel body below through an explicit [branch] on the hoisted
+    // flag: the depth fetch, the motion-vector sample, both wind evaluations,
+    // the entire march, the per-element scattering sums and the composite-
+    // masked path's presence/region rescaling all fold out (bit-identical fast
+    // path to the source; the out-parameters keep their neutral publishes -
+    // dustDepthOut stays -1 and motionOut stays unfetched). The bypass shares
+    // the full path's one Debanding & Dithering stage and one debug
+    // compositor: the hoisted presence is zero, so the scoped stage is a
+    // no-op on normal output, while the shared previews (12-14) render on the
+    // untouched source through the same stage exactly as the removed exit did
+    // (ddPreview pins the scope at 1.0 in both override states). The
+    // effect-specific diagnostics (6-11) keep their truthful zero readout
+    // (the constant black return below), and the Depth Buffer view tints an
+    // unusable depth magenta exactly as before, through the shared tail's
+    // diagnostic argument.
     const bool anyActive = (hazeStrength > 0.0 && hazeDensity > 0.0) ||
                            (moteStrength > 0.0 && moteDensity > 0.0);
-    [branch] if (!depthState.usable || !anyActive)
+    const bool bypass = !depthState.usable || !anyActive;
+    float4 raw = src;
+    float4 finalColor = src;
+    float region = 0.0;
+    float dustPresence = 0.0;
+    [branch] if (bypass && debugMode >= 6 && debugMode <= 11)
+        return float4(0.0.xxx, 1.0);
+    [branch] if (!bypass)
     {
-        if (debugMode >= 6 && debugMode <= 11)
-            return float4(0.0.xxx, 1.0);
-        float4 bypassPreview = src;
-        if (debugMode >= 12 && debugMode <= 14)
-            bypassPreview = EFX_Kernel_DebandDither(bypassPreview, uv, pos.xy, ddState, debugMode, 12);
-        return EFX_DebugOutput(src, src, bypassPreview, debugMode,
-                               depthState.usable ? 0.0.xxx : float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
-                               depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
-    }
+        const float dustDepth = (receiverDepth >= 0.0) ? receiverDepth : EFX_SampleDepth(uv);
+        // Published for the layer pass's motion-compensated history (the shared
+        // temporal chain's relative-depth rejection reads the receiver depth).
+        dustDepthOut = dustDepth;
+        // Keep the density enable as a draw-uniform predicate for the
+        // per-step branch hint. Reduced-layer ownership is pixel-dependent, so it
+        // remains a separate guard and is folded only into the work-activity flag.
+        const bool hazeConfiguredEnabled = hazeStrength > 0.0 && hazeDensity > 0.0;
+        const bool hazeEvalEnabled = hazeConfiguredEnabled && !useReducedHaze;
+        const bool moteEvalEnabled = moteStrength > 0.0 && moteDensity > 0.0;
 
-    const float dustDepth = (receiverDepth >= 0.0) ? receiverDepth : EFX_SampleDepth(uv);
-    // Published for the layer pass's motion-compensated history (the shared
-    // temporal chain's relative-depth rejection reads the receiver depth).
-    dustDepthOut = dustDepth;
-    // Keep the density enable as a draw-uniform predicate for the
-    // per-step branch hint. Reduced-layer ownership is pixel-dependent, so it
-    // remains a separate guard and is folded only into the work-activity flag.
-    const bool hazeConfiguredEnabled = hazeStrength > 0.0 && hazeDensity > 0.0;
-    const bool hazeEvalEnabled = hazeConfiguredEnabled && !useReducedHaze;
-    const bool moteEvalEnabled = moteStrength > 0.0 && moteDensity > 0.0;
+        // Mote sizing controls are draw-uniform. Clamp them once per receiver
+        // pixel rather than rebuilding the same bounds at every march step.
+        const float moteBaseSize = max(EFX_Dust_Mote_Size, 0.1);
+        // The march interpolates the original raw Near/Far values. Their clamped
+        // counterparts are used only by the adaptive step-coverage estimate.
+        const float moteNearSize = EFX_Dust_Mote_NearSize;
+        const float moteFarSize = EFX_Dust_Mote_FarSize;
+        const float moteNearSizeForBudget = max(moteNearSize, 0.25);
+        const float moteFarSizeForBudget = max(moteFarSize, 0.25);
 
-    // Mote sizing controls are draw-uniform. Clamp them once per receiver
-    // pixel rather than rebuilding the same bounds at every march step.
-    const float moteBaseSize = max(EFX_Dust_Mote_Size, 0.1);
-    // The march interpolates the original raw Near/Far values. Their clamped
-    // counterparts are used only by the adaptive step-coverage estimate.
-    const float moteNearSize = EFX_Dust_Mote_NearSize;
-    const float moteFarSize = EFX_Dust_Mote_FarSize;
-    const float moteNearSizeForBudget = max(moteNearSize, 0.25);
-    const float moteFarSizeForBudget = max(moteFarSize, 0.25);
+        // Reduced haze is reconstructed only by the full-resolution owner pass.
+        const float lumaC = EFX_Luma(src.rgb);
 
-    // Reduced haze is reconstructed only by the full-resolution owner pass.
-    const float lumaC = EFX_Luma(src.rgb);
+        // Scene luminance adaptation (shared: both elements read the same
+        // scene): dark scenes have less visible dust, bright scenes have more.
+        // The adaptation uses the pixel's tone-mapped luminance so it tracks the
+        // scene's actual brightness rather than a fixed threshold.
+        float toneMappedLuma = EFX_VCore_ToneMappedLuma(lumaC);
+        float sceneLumaAdapt = EFX_VCore_SceneLumaAdapt(toneMappedLuma, EFX_Dust_SceneLuminanceAdaptation);
 
-    // Scene luminance adaptation (shared: both elements read the same
-    // scene): dark scenes have less visible dust, bright scenes have more.
-    // The adaptation uses the pixel's tone-mapped luminance so it tracks the
-    // scene's actual brightness rather than a fixed threshold.
-    float toneMappedLuma = EFX_VCore_ToneMappedLuma(lumaC);
-    float sceneLumaAdapt = EFX_VCore_SceneLumaAdapt(toneMappedLuma, EFX_Dust_SceneLuminanceAdaptation);
+        // Per-element max distance — the march uses the larger of the two so both
+        // elements fit inside a single view ray. Each element's distance is gated
+        // by its own activity so an inactive element does not extend the march.
+        const float hazeMaxDistance = hazeConfiguredEnabled ? max(EFX_Dust_Haze_MaxDistance, 0.01) : 0.0;
+        const float moteMaxDistance = moteEvalEnabled ? max(EFX_Dust_Mote_MaxDistance, 0.01) : 0.0;
+        const float maxDistance = max(hazeMaxDistance, moteMaxDistance);
+        const float marchDistance = min(saturate(dustDepth) * maxDistance, maxDistance);
 
-    // Per-element max distance — the march uses the larger of the two so both
-    // elements fit inside a single view ray. Each element's distance is gated
-    // by its own activity so an inactive element does not extend the march.
-    const float hazeMaxDistance = hazeConfiguredEnabled ? max(EFX_Dust_Haze_MaxDistance, 0.01) : 0.0;
-    const float moteMaxDistance = moteEvalEnabled ? max(EFX_Dust_Mote_MaxDistance, 0.01) : 0.0;
-    const float maxDistance = max(hazeMaxDistance, moteMaxDistance);
-    const float marchDistance = min(saturate(dustDepth) * maxDistance, maxDistance);
+        // Near-camera mote field scaling (the foreground fix): the mote cell
+        // lattice rescales with the march reach, so every march - however short
+        // its receiver - crosses a similarly populated field. Without this, near
+        // receivers march a volume thinner than one hash cell (the frustum spans
+        // only a few absolute units near the camera), and every sample lands in
+        // the corner of the origin cell while the mote centers sit at random
+        // interior points: no foreground motes at all. At full depth the scale is
+        // exactly 1 (the legacy lattice, bit-identical); shorter marches compress
+        // the lattice into near-camera space where foreground motes then exist.
+        const float moteCellScale = marchDistance / max(maxDistance, EFX_EPSILON);
 
-    // Near-camera mote field scaling (the foreground fix): the mote cell
-    // lattice rescales with the march reach, so every march - however short
-    // its receiver - crosses a similarly populated field. Without this, near
-    // receivers march a volume thinner than one hash cell (the frustum spans
-    // only a few absolute units near the camera), and every sample lands in
-    // the corner of the origin cell while the mote centers sit at random
-    // interior points: no foreground motes at all. At full depth the scale is
-    // exactly 1 (the legacy lattice, bit-identical); shorter marches compress
-    // the lattice into near-camera space where foreground motes then exist.
-    const float moteCellScale = marchDistance / max(maxDistance, EFX_EPSILON);
-
-    // Positioning Mode resolution (the centralized EFX_Spatial_ contract,
-    // Core/EchelonFX_RayTracingSpatial.fxh): one tangent pair for every consumer
-    // (the element march's haze and mote sample positions AND the path-
-    // traced layer's rays all reconstruct through the same aspect-corrected
-    // pair). The Camera Field of View follows the FOV Source control (the
-    // framework FOV or the custom one) independently of the Ray Tracing
-    // override - one camera, one FOV per effect).
-    float tanV, tanH;
-    EFX_Dust_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
-    const int positionSpace = (EFX_Dust_PositionSpace >= 0 && EFX_Dust_PositionSpace <= 3) ? EFX_Dust_PositionSpace : 0;
-    // Consolidated Camera Movement Response (the Volumetric Dust : Camera
-    // Projection subgroup): one shared control drives both elements'
-    // positioning-space movement. Each element still gates the response by
-    // its own activity so an inactive element performs no per-step
-    // positioning math; at response 0 the shared helpers return exact
-    // neutral offsets.
-    const float sharedCameraResponse = saturate(EFX_Dust_CameraResponse);
-    const float hazeCameraResponse = hazeEvalEnabled
-        ? sharedCameraResponse : 0.0;
-    const float moteCameraResponse = moteEvalEnabled
-        ? sharedCameraResponse : 0.0;
-    const float maxCameraResponse = max(hazeCameraResponse, moteCameraResponse);
-
-    // Share one depth-derived cursor surface fit across the two elements.
-    // The combined Camera Movement Response also drives normal refinement.
-    float3 mouseOffsetPerDepth = 0.0.xxx;
-    if (maxCameraResponse > 0.0 && (positionSpace == 0 || positionSpace == 3))
-        mouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
-            tanV, tanH, maxCameraResponse);
-
-    // Share one trusted Framework flow sample. A zero response bypasses both
-    // publication checks and the per-pixel motion texture fetch. The mote
-    // Movement Fade and Movement Spawn controls and the motion-compensated
-    // contribution history also read the flow, so they keep the fetch alive
-    // independently of the positioning-space selection. The consumer-side
-    // Confidence Threshold (the Motion Vectors group) applies only while
-    // Override Motion Vectors is enabled; otherwise the Framework provider's
-    // own validity gate decides.
-    const float motionConfidenceThreshold = EFX_Dust_OverrideMotion ? EFX_Dust_MotionConfidence : -1.0;
-    const bool motionFadeActive = moteEvalEnabled && EFX_Dust_Mote_MotionFade > 0.0
-        && moteCameraResponse > 0.0;
-    const bool movementSpawnActive = moteEvalEnabled && EFX_Dust_Mote_MovementSpawn > 0.0;
-    const bool historyChainActive = !hazeOnlyEstimate && EFX_Dust_HistoryWeight > 0.0
-        && sharedCameraResponse > 0.0;
-    bool motionValid = false;
-    float2 motionUV = 0.0.xx;
-    float motionConfidence = 0.0;
-    float4 motionSample = 0.0.xxxx;
-    const bool motionConsumerActive = (maxCameraResponse > 0.0
-        && (positionSpace == 1 || positionSpace == 2 || positionSpace == 3)
-        && (hazeEvalEnabled || moteEvalEnabled))
-        || motionFadeActive || movementSpawnActive
-        || (historyChainActive && (hazeEvalEnabled || moteEvalEnabled));
-#if EFX_API_D3D9
-    [flatten]
-#else
-    [branch]
-#endif
-    if (motionConsumerActive && EFX_Motion_Published(EFX_Dust_FrameCount))
-    {
-        motionSample = EFX_Motion_Sample(uv);
-        motionValid = EFX_Motion_IsValid(motionSample)
-            && (motionConfidenceThreshold < 0.0
-                || EFX_Motion_Confidence(motionSample) >= motionConfidenceThreshold);
-        motionConfidence = EFX_Motion_Confidence(motionSample);
-        motionUV = motionSample.rg;
-    }
-    motionOut = motionSample;
-    const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
-    const float2 receiverTangentMotionUV = (positionSpace == 3 && motionValid)
-        ? motionUV * EFX_CameraProjection_MotionWeightedFactor(
-            motionConfidence, motionPixels)
-        : motionUV;
-
-    const float timeSeconds = EFX_Dust_Timer * 0.001;
-    const float atmosphericPerspective = saturate(EFX_Dust_AtmosphericPerspective);
-
-    // Per-element depth-anchored wind evaluations (each system's own chain).
-    // The wind phase is anchored to the scene depth so the motion does NOT
-    // shift with the camera. The ComputeWind helper modulates the passed
-    // density by its motion/gust factors; seeding it with the element's base
-    // density exposes the multiplicative factor directly. An inactive
-    // element skips its wind evaluation entirely (its density stays at the
-    // base value the march never consumes).
-    float3 hazeWindOffset = 0.0.xxx;
-    float3 moteWindOffset = 0.0.xxx;
-    [flatten] if (hazeEvalEnabled)
-    {
-        EFX_VCore_ComputeWind(EFX_Dust_Haze_WindEnable, EFX_Dust_Haze_WindBehavior,
-                              EFX_Dust_Haze_WindSpeed, EFX_Dust_Haze_WindStrength,
-                              EFX_Dust_Haze_WindTurbulence, EFX_Dust_Haze_WindGusts,
-                              dustDepth, timeSeconds,
-                              hazeDensity, hazeWindOffset);
-    }
-#if EFX_API_D3D9
-    [flatten]
-#else
-    // Mote activation is uniform; skip wind and float evaluation when the element is inactive.
-    [branch]
-#endif
-    if (moteStrength > 0.0 && moteDensity > 0.0)
-    {
-        EFX_VCore_ComputeWind(EFX_Dust_Mote_WindEnable, EFX_Dust_Mote_WindBehavior,
-                              EFX_Dust_Mote_WindSpeed, EFX_Dust_Mote_WindStrength,
-                              EFX_Dust_Mote_WindTurbulence, EFX_Dust_Mote_WindGusts,
-                              dustDepth, timeSeconds,
-                              moteDensity, moteWindOffset);
-        // Mote floating motion (the dancing flake drift on top of the
-        // mote wind). Anchored to the scene depth so the float phase
-        // varies with depth. The combined mote offset advects the motes'
-        // cell field through the heritage advection scale below.
-        EFX_VCore_MoteFloatMotion(dustDepth, timeSeconds,
-                                  EFX_Dust_Mote_FloatSpeed, EFX_Dust_Mote_FloatStrength,
-                                  moteWindOffset);
-    }
-
-    // Per-element dust color resolution (each system's own palette + post-
-    // process chain: the chroma adaptation, the ambient environmental
-    // coloration, the atmospheric tint, the luminance-preserving scattering
-    // tint and the saturation). The centralized preset resolver carries the
-    // palette; the Chroma preset uses the pixel's LOCAL luminance-normalized
-    // light chromaticity (no neighborhood fetch, so a bright source elsewhere
-    // cannot ghost into the haze or motes). The Color Adaptation path keeps
-    // the shared 8-tap ring, gathered only while an element's adaptation is
-    // above 0, so the neutral configuration pays nothing for it.
-    // The selected implementation and each element's strength/density pair
-    // determine whether its color chain can reach the output. Disabled
-    // elements skip preset resolution and all optional neighborhood work.
-    const bool hazeColorActive = hazeEvalEnabled;
-    const bool moteColorActive = moteStrength > 0.0 && moteDensity > 0.0;
-    const bool hazeUsesChromaPreset = hazeColorActive && EFX_Dust_Haze_ColorPreset == EFX_PRESET_CHROMA;
-    const bool moteUsesChromaPreset = moteColorActive && EFX_Dust_Mote_ColorPreset == EFX_PRESET_CHROMA;
-    const float3 dustPresetChroma = (hazeUsesChromaPreset || moteUsesChromaPreset)
-        ? EFX_VCore_LocalChroma(src.rgb) : 1.0.xxx;
-    const bool hazeNeedsColorAdaptation = hazeColorActive && EFX_Dust_Haze_ColorAdaptation > 0.0;
-    const bool moteNeedsColorAdaptation = moteColorActive && EFX_Dust_Mote_ColorAdaptation > 0.0;
-    const float3 dustEnvChroma = (hazeNeedsColorAdaptation || moteNeedsColorAdaptation)
-        ? EFX_VCore_DominantChroma(uv, src.rgb) : 1.0.xxx;
-
-    // Ambient Color Response for haze and motes reads the same source image
-    // at the same radius. Gather it once and share the exact result across
-    // whichever elements are active, matching Virtual Lights' per-pixel
-    // environment-cache pattern.
-    const bool anyAmbientColorResponse =
-        (hazeColorActive && EFX_Dust_Haze_AmbientColorResponse > 0.0)
-        || (moteColorActive && EFX_Dust_Mote_AmbientColorResponse > 0.0);
-    float3 dustAmbientChroma = 1.0.xxx;
-    float dustAmbientLuma = 0.0;
-    if (anyAmbientColorResponse)
-    {
-        const float3 ambientEstimate = EFX_VCore_AmbientColor(uv, src.rgb, 3.0);
-        dustAmbientLuma = EFX_Luma(ambientEstimate);
-        dustAmbientChroma = ambientEstimate * rcp(max(dustAmbientLuma, EFX_EPSILON));
-    }
-
-    float3 hazeColor = 0.0.xxx;
-    float3 moteColor = 0.0.xxx;
-    if (hazeColorActive)
-    {
-        hazeColor = EFX_ResolveColorPreset(EFX_Dust_Haze_ColorPreset, float3(0.78, 0.72, 0.60),
-                                           EFX_Dust_Haze_CustomColor, src.rgb, dustPresetChroma);
-    }
-    if (moteColorActive)
-    {
-        moteColor = EFX_ResolveColorPreset(EFX_Dust_Mote_ColorPreset, float3(0.78, 0.72, 0.60),
-                                           EFX_Dust_Mote_CustomColor, src.rgb, dustPresetChroma);
-    }
-
-    // One rolled call site keeps the post-process helper body shared. Active
-    // elements retain their original haze-then-mote order; an inactive
-    // element contributes no color and incurs no optional color processing.
-    float3 elementColor = 0.0.xxx;
-    [loop]
-    for (int element = 0; element < 2; ++element)
-    {
-        const bool isHaze = (element == 0);
-        const bool elementActive = isHaze ? hazeColorActive : moteColorActive;
-        [branch]
-        if (elementActive)
-        {
-            elementColor = isHaze ? hazeColor : moteColor;
-            EFX_VCore_ApplyColorPostProcess(
-                elementColor, lumaC.xxx, dustAmbientChroma, dustAmbientLuma,
-                isHaze ? EFX_Dust_Haze_Saturation : EFX_Dust_Mote_Saturation,
-                isHaze ? EFX_Dust_Haze_ColorScattering : EFX_Dust_Mote_ColorScattering,
-                isHaze ? EFX_Dust_Haze_AmbientColorResponse : EFX_Dust_Mote_AmbientColorResponse,
-                isHaze ? EFX_Dust_Haze_ColorAdaptation : EFX_Dust_Mote_ColorAdaptation,
-                dustEnvChroma,
-                isHaze ? EFX_Dust_Haze_AtmosphericTint : EFX_Dust_Mote_AtmosphericTint,
-                dustDepth);
-            if (isHaze)
-                hazeColor = elementColor;
-            else
-                moteColor = elementColor;
-        }
-    }
-
-    // Per-element scattering/extinction coefficients and visibility
-    // multipliers.
-    const float hazeExtinctionCoef = max(EFX_Dust_Haze_Extinction, 0.0);
-    const float hazeScatteringCoef = max(EFX_Dust_Haze_Scattering, 0.0);
-    float hazeVisibility           = max(EFX_Dust_Haze_Visibility, 0.0);
-    const float moteExtinctionCoef = max(EFX_Dust_Mote_Extinction, 0.0);
-    const float moteScatteringCoef = max(EFX_Dust_Mote_Scattering, 0.0);
-    const float moteVisibility     = max(EFX_Dust_Mote_Visibility, 0.0);
-
-    // Quality-scaled march step count.
-    int requestedSteps = (quality == 0) ? 8 : (quality == 1 ? 12 : (quality == 2 ? 16 : 20));
-    int stepCount = requestedSteps;
-    if (moteEvalEnabled)
-    {
-        // The Near/Far Depth Size pair is always active, so the smallest
-        // cell any march must resolve is the far-end size on the scaled
-        // lattice (the near-camera compression included).
-        const float smallestDepthScale = min(moteNearSizeForBudget, moteFarSizeForBudget);
-        const float smallestMoteCell = max(
-            moteBaseSize * smallestDepthScale * moteCellScale, 1.0e-4);
-        const float tierStepScale = lerp(0.38, 0.28,
-                                         saturate((float)quality / 3.0));
-        // The floor bounds the coverage step per tier: Performance marches
-        // coarser than a mote cell (cheaper), Quality and Ultra finer than the
-        // default's 0.75, so the tiers stay monotonic at every depth (the
-        // 48-step cap bounds the far field). The floor scales with the
-        // lattice so every depth keeps the same coverage-steps-per-cell
-        // ratio: a foreground march resolves its compressed cells exactly
-        // like the full-depth march resolves the legacy lattice.
-        const float tierStepFloor = ((quality == 0) ? 1.5 : ((quality == 2) ? 0.6 : ((quality == 3) ? 0.5 : 0.75)))
-                                    * moteCellScale;
-        const float targetMoteStep = max(smallestMoteCell * tierStepScale, tierStepFloor);
-        const int moteCoverageSteps = min(
-            int(ceil(marchDistance / max(targetMoteStep, 1.0e-4))), 48);
-        stepCount = max(requestedSteps, moteCoverageSteps);
-    }
-
-    // The deterministic per-pixel spatial offset below breaks regular march
-    // bands. There is deliberately no frame-random temporal jitter: without a
-    // validated history reprojection path it would make stationary motes shimmer.
-
-    // ---- Independent transmittances per element (no-interference contract) ----
-    // The haze and mote elements maintain fully independent transmittances:
-    // neither element's extinction affects the other's radiance accumulation.
-    // The combined dust amount for the composite is the product of the two
-    // (1 - hazeT * moteT), which gives the screen-darkening factor without
-    // one element occluding the other's in-scattered radiance.
-    float hazeTransmittance = 1.0;
-    float moteTransmittance = 1.0;
-    float3 hazeRadiance = 0.0.xxx;
-    float3 moteRadiance = 0.0.xxx;
-    float densityFieldDebug = 0.0;
-
-    // Per-element light responses are independent from particle placement.
-    // Haze still uses its scene-brightness gate to shape the haze density;
-    // the mote response uses brightness only to scale scattering and glints.
-    // The phase response modulates (rather than dominates) each active
-    // element's light response.
-    float hazeBrightGate = 0.0;
-    float hazeLightResponseVal = 0.0;
-    float moteLightResponseVal = 0.0;
-    [flatten] if (hazeEvalEnabled)
-    {
-        hazeBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold), EFX_Dust_Haze_LightingContrast);
-        hazeLightResponseVal = EFX_VCore_HGLightResponse(lumaC,
-            EFX_VCore_LightResponseAdvanced(
-                toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold,
-                EFX_Dust_Haze_LightResponse, EFX_Dust_Haze_LightingContrast,
-                EFX_Dust_Haze_LightingCurve, EFX_Dust_Haze_ContrastPivotOffset,
-                0.0, 0.0),
-            EFX_Dust_Haze_Anisotropy);
-    }
-
-    // Screen-space light direction, gathered once per pixel and shared by
-    // the sprite relief shading and the light-aligned haze field. Neither
-    // consumer is active in the neutral configuration, so the default march
-    // pays nothing for the four gradient fetches.
-    const bool spriteReliefActive = moteEvalEnabled && EFX_Dust_Mote_UseSpriteTexture
-        && EFX_Dust_Mote_SpriteRelief > 0.0;
-    const bool lightShaftActive = hazeEvalEnabled && EFX_Dust_Haze_LightShaftStructure > 0.0;
-    float2 dustLightDir = 0.0.xx;
-    float dustLightStrength = 0.0;
-    if (spriteReliefActive || lightShaftActive)
-        EFX_Dust_LightDirection(uv, dustLightDir, dustLightStrength);
-    // The sprite light sits in the screen plane toward the brighter content
-    // and tilts toward the viewer, so a dome normal reads as a lit sphere
-    // even under even lighting (the gradient direction is then zero).
-    const float3 spriteLightVector = normalize(float3(dustLightDir * 0.8, 0.6));
-    const float spriteRelief = saturate(EFX_Dust_Mote_SpriteRelief);
-    // Light-aligned haze pull per unit of march depth (noise-field units).
-    const float lightShaftPull = saturate(EFX_Dust_Haze_LightShaftStructure)
-        * dustLightStrength * 0.75;
-
-    // Light-Weighted Spawn (opt-in): the pixel's own mote brightness gate
-    // biases the per-cell occupancy; the depth weighting (applied per step)
-    // favors the near march depth where particles are legible.
-    float lightSpawnBase = 0.0;
-    [branch] if (moteEvalEnabled && EFX_Dust_Mote_LightWeightedSpawn > 0.0)
-    {
-        const float moteSpawnGate = EFX_VCore_ContrastResponse(
-            EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold),
-            EFX_Dust_Mote_LightingContrast);
-        lightSpawnBase = saturate(EFX_Dust_Mote_LightWeightedSpawn)
-            * (moteSpawnGate - 0.35) * 0.4;
-    }
-
-    // Oklab distance attenuation (the Global Illumination Ray Tracing
-    // attenuation ported to the haze march). The eighth-power curve stays
-    // subtle at low settings and rises toward a 30x lightness divisor; the
-    // divisor is neutral at control zero. The haze payload is an untinted
-    // scalar until the post-march palette, so dividing its Oklab lightness
-    // by d divides the linear radiance by d^3 exactly.
-    const float distanceAttenuationControl = saturate(EFX_Dust_Haze_DistanceAttenuation);
-    const float distanceAttenuationCoeff = 1.0 + 29.0 * pow(distanceAttenuationControl, 8.0);
-#if EFX_API_D3D9
-    [flatten]
-#else
-    // Mote strength is uniform; skip the phase-response math when mote lighting is inactive.
-    [branch]
-#endif
-    if (moteStrength > 0.0)
-    {
-        // The mote light response stays pure scene-light scattering: the
-        // scene-luminance VISIBILITY scaling (including this term, the glints
-        // and any opt-in emission) is applied once, after the march, so the
-        // whole element dims coherently in dark scenes.
-        moteLightResponseVal = EFX_Dust_MotePhaseResponse(lumaC,
-            EFX_VCore_LightResponseAdvanced(
-                toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold,
-                EFX_Dust_Mote_LightResponse, EFX_Dust_Mote_LightingContrast,
-                EFX_Dust_Mote_LightingCurve, EFX_Dust_Mote_ContrastPivotOffset,
-                0.0, 0.0),
-            EFX_Dust_Mote_Anisotropy);
-    }
-
-    // The mote wind's cell-field advection (the wind offset + the floating
-    // drift advect the mote hash lattice through the heritage scale, so the
-    // wind and float controls genuinely move the particles through space).
-    // The advection scales with the lattice: a compressed near-camera field
-    // advects by the same fraction of its cells as the full-depth field.
-    float3 moteAdvect = 0.0.xxx;
-    [branch] if (moteEvalEnabled)
-        moteAdvect = moteWindOffset * EFX_DUST_MOTE_FIELD_ADVECTION_SCALE
-                   * moteCellScale;
-
-    // Loop-invariant hoists (the Fog march's documented hoisting discipline):
-    // the per-step length, the glint chain (a function of the pixel's own
-    // luminance and uniforms only) and the mote emission floor are resolved
-    // once before the march instead of on every accepted step.
-    const float stepLen = marchDistance / float(stepCount);
-    // Per-step radiance weight: the Riemann step length, normalized so the
-    // 12-step Balanced tier at full march distance keeps the reference energy
-    // (higher tiers evaluate more, shorter steps and sum to the same total).
-    // Because stepLen / maxDistance is saturate(dustDepth) / stepCount, the
-    // weight equals 12 / stepCount at full depth and scales the in-scattered
-    // radiance with the march distance exactly like the extinction term, so
-    // the volume stays uniform with depth.
-    const float radianceStepWeight = (stepLen / max(maxDistance, EFX_EPSILON)) * 12.0;
-    // The mote element normalizes its own step weight to its OWN march:
-    // discrete particles each scatter a fixed amount, so a mote's brightness
-    // must not depend on how deep the receiver behind it is. At full depth
-    // this equals the haze weight exactly (bit-identical legacy energy);
-    // shorter marches keep their foreground motes at full per-particle
-    // energy while their total column still dims through the extinction.
-    const float moteRadianceStepWeight = (stepLen / max(marchDistance, EFX_EPSILON)) * 12.0;
-    const float moteGlint = smoothstep(EFX_Dust_Mote_GlintThreshold, EFX_Dust_Mote_GlintThreshold + 0.25, lumaC);
-    const float glintBoost = 1.0 + moteGlint * EFX_Dust_Mote_GlintStrength;
-    // Glints shift the neutral mote emission toward the warm-white tint as
-    // the glint response increases.
-    const float3 moteGlintColor = lerp(1.0.xxx, EFX_DUST_GLINT_TINT, moteGlint * EFX_DUST_GLINT_TINT_AMOUNT * saturate(EFX_Dust_Mote_GlintStrength));
-    const float moteLightEmission = max(EFX_Dust_Mote_LightEmission, 0.0);
-
-    // Camera-movement fade (the mote lifecycle's movement response, the
-    // Sprite & Lifecycle group's Movement Fade control): the swarm smoothly
-    // dims while the camera moves so the particles do not read as a static
-    // pattern attached to the view, and returns at full strength as the
-    // camera settles. Cursor movement (the shared mouse delta) and, when the
-    // Framework publishes it, the per-pixel camera flow drive one motion
-    // magnitude; the fade scales with the shared Camera Movement Response,
-    // so a zero response bypasses the movement samplings and keeps the swarm
-    // at full strength exactly.
-    float moteMotionFade = 1.0;
-#if EFX_API_D3D9
-    [flatten]
-#else
-    // The control is uniform; skip the movement samplings when disabled.
-    [branch]
-#endif
-    if (motionFadeActive)
-    {
-        float cameraMotionPixels = length(EFX_CameraProjection_MouseDelta);
-        if (motionValid)
-            cameraMotionPixels = max(cameraMotionPixels, motionPixels);
-        moteMotionFade = 1.0 - saturate(EFX_Dust_Mote_MotionFade) * moteCameraResponse
-            * smoothstep(0.0, 32.0, cameraMotionPixels);
-    }
-
-    // A static blue-noise phase distributes residual depth-integration error
-    // across pixels without introducing frame-random temporal shimmer.
-    const float2 marchPixel = floor(uv / ReShade::PixelSize);
-    const float marchJitter = EFX_RT_JitterEx(marchPixel, false, 1);
-    [loop] for (int i = 0; i < stepCount && marchDistance > 0.0 && (hazeEvalEnabled || moteEvalEnabled); ++i)
-    {
-        float stepT = ((float)i + marchJitter) / float(stepCount);
-        float stepDepth = stepT * marchDistance;
-        // Positioning Mode (the centralized EFX_Spatial_ contract): the
-        // per-element noise sample positions resolve through the shared
-        // EFX_Spatial_MarchPosition component. The depth stays at
-        // stepDepth for the depth-based fade in every space (the
-        // positioning affects WHERE the noise field is sampled, not how
-        // the depth-based responses read the ray).
-        // Both elements read the shared Camera Movement Response (gated by
-        // each element's activity). Inactive elements avoid all per-step
+        // Positioning Mode resolution (the centralized EFX_Spatial_ contract,
+        // Core/EchelonFX_RayTracingSpatial.fxh): one tangent pair for every consumer
+        // (the element march's haze and mote sample positions AND the path-
+        // traced layer's rays all reconstruct through the same aspect-corrected
+        // pair). The Camera Field of View follows the FOV Source control (the
+        // framework FOV or the custom one) independently of the Ray Tracing
+        // override - one camera, one FOV per effect).
+        float tanV, tanH;
+        EFX_Dust_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
+        const int positionSpace = (EFX_Dust_PositionSpace >= 0 && EFX_Dust_PositionSpace <= 3) ? EFX_Dust_PositionSpace : 0;
+        // Consolidated Camera Movement Response (the Volumetric Dust : Camera
+        // Projection subgroup): one shared control drives both elements'
+        // positioning-space movement. Each element still gates the response by
+        // its own activity so an inactive element performs no per-step
         // positioning math; at response 0 the shared helpers return exact
         // neutral offsets.
-        float3 hazePos = 0.0.xxx;
-        if (hazeEvalEnabled)
-        {
-            float3 hazeCameraOffset = 0.0.xxx;
-            if (positionSpace == 0)
-                hazeCameraOffset = EFX_Spatial_ViewMouseOffset(
-                    mouseOffsetPerDepth, stepDepth, hazeCameraResponse);
-            else if (positionSpace == 1)
-                hazeCameraOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
-                    motionUV, motionValid, motionConfidence, stepDepth,
-                    tanV, tanH, hazeCameraResponse);
-            else if (positionSpace == 2)
-                hazeCameraOffset = EFX_Spatial_ScreenCameraOffset(
-                    motionUV, motionValid, motionConfidence, marchDistance,
-                    tanV, tanH, hazeCameraResponse);
+        const float sharedCameraResponse = saturate(EFX_Dust_CameraResponse);
+        const float hazeCameraResponse = hazeEvalEnabled
+            ? sharedCameraResponse : 0.0;
+        const float moteCameraResponse = moteEvalEnabled
+            ? sharedCameraResponse : 0.0;
+        const float maxCameraResponse = max(hazeCameraResponse, moteCameraResponse);
 
-            hazePos = positionSpace == 3
-                ? EFX_Spatial_HybridMarchPosition(
-                    uv, stepDepth, marchDistance, dustDepth, receiverTangentMotionUV, motionValid,
-                    hazeCameraResponse, mouseOffsetPerDepth, tanV, tanH)
-                : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
-                                            marchDistance, hazeCameraOffset,
-                                            tanV, tanH);
-        }
+        // Share one depth-derived cursor surface fit across the two elements.
+        // The combined Camera Movement Response also drives normal refinement.
+        float3 mouseOffsetPerDepth = 0.0.xxx;
+        if (maxCameraResponse > 0.0 && (positionSpace == 0 || positionSpace == 3))
+            mouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
+                tanV, tanH, maxCameraResponse);
 
-        float3 motePos = 0.0.xxx;
-        [branch] if (moteEvalEnabled)
-        {
-            float3 moteCameraOffset = 0.0.xxx;
-            if (positionSpace == 0)
-                moteCameraOffset = EFX_Spatial_ViewMouseOffset(
-                    mouseOffsetPerDepth, stepDepth, moteCameraResponse);
-            else if (positionSpace == 1)
-                moteCameraOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
-                    motionUV, motionValid, motionConfidence, stepDepth,
-                    tanV, tanH, moteCameraResponse);
-            else if (positionSpace == 2)
-                moteCameraOffset = EFX_Spatial_ScreenCameraOffset(
-                    motionUV, motionValid, motionConfidence, marchDistance,
-                    tanV, tanH, moteCameraResponse);
-
-            motePos = positionSpace == 3
-                ? EFX_Spatial_HybridMarchPosition(
-                    uv, stepDepth, marchDistance, dustDepth, receiverTangentMotionUV, motionValid,
-                    moteCameraResponse, mouseOffsetPerDepth, tanV, tanH) + moteAdvect
-                : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
-                                            marchDistance, moteCameraOffset,
-                                            tanV, tanH) + moteAdvect;
-        }
-
-        float hazeD = 0.0;
-        float moteD = 0.0;
-        float2 moteTexUV = 0.0;
-        float2 moteSpriteFrame = float2(1.0, 0.0);
-        float4 moteSpriteSample = float4(1.0, 1.0, 1.0, 1.0);
-        const float depthRatio = EFX_VCore_DepthRatio(stepDepth, marchDistance);
-
-        // Reuse the draw-uniform enable test while retaining a separate
-        // per-pixel guard for receivers already supplied by the coarse layer.
+        // Share one trusted Framework flow sample. A zero response bypasses both
+        // publication checks and the per-pixel motion texture fetch. The mote
+        // Movement Fade and Movement Spawn controls and the motion-compensated
+        // contribution history also read the flow, so they keep the fetch alive
+        // independently of the positioning-space selection. The consumer-side
+        // Confidence Threshold (the Motion Vectors group) applies only while
+        // Override Motion Vectors is enabled; otherwise the Framework provider's
+        // own validity gate decides.
+        const float motionConfidenceThreshold = EFX_Dust_OverrideMotion ? EFX_Dust_MotionConfidence : -1.0;
+        const bool motionFadeActive = moteEvalEnabled && EFX_Dust_Mote_MotionFade > 0.0
+            && moteCameraResponse > 0.0;
+        const bool movementSpawnActive = moteEvalEnabled && EFX_Dust_Mote_MovementSpawn > 0.0;
+        const bool historyChainActive = !hazeOnlyEstimate && EFX_Dust_HistoryWeight > 0.0
+            && sharedCameraResponse > 0.0;
+        bool motionValid = false;
+        float2 motionUV = 0.0.xx;
+        float motionConfidence = 0.0;
+        float4 motionSample = 0.0.xxxx;
+        const bool motionConsumerActive = (maxCameraResponse > 0.0
+            && (positionSpace == 1 || positionSpace == 2 || positionSpace == 3)
+            && (hazeEvalEnabled || moteEvalEnabled))
+            || motionFadeActive || movementSpawnActive
+            || (historyChainActive && (hazeEvalEnabled || moteEvalEnabled));
+    #if EFX_API_D3D9
+        [flatten]
+    #else
         [branch]
-        if (hazeConfiguredEnabled)
+    #endif
+        if (motionConsumerActive && EFX_Motion_Published(EFX_Dust_FrameCount))
         {
+            motionSample = EFX_Motion_Sample(uv);
+            motionValid = EFX_Motion_IsValid(motionSample)
+                && (motionConfidenceThreshold < 0.0
+                    || EFX_Motion_Confidence(motionSample) >= motionConfidenceThreshold);
+            motionConfidence = EFX_Motion_Confidence(motionSample);
+            motionUV = motionSample.rg;
+        }
+        motionOut = motionSample;
+        const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+        const float2 receiverTangentMotionUV = (positionSpace == 3 && motionValid)
+            ? motionUV * EFX_CameraProjection_MotionWeightedFactor(
+                motionConfidence, motionPixels)
+            : motionUV;
+
+        const float timeSeconds = EFX_Dust_Timer * 0.001;
+        const float atmosphericPerspective = saturate(EFX_Dust_AtmosphericPerspective);
+
+        // Per-element depth-anchored wind evaluations (each system's own chain).
+        // The wind phase is anchored to the scene depth so the motion does NOT
+        // shift with the camera. The ComputeWind helper modulates the passed
+        // density by its motion/gust factors; seeding it with the element's base
+        // density exposes the multiplicative factor directly. An inactive
+        // element skips its wind evaluation entirely (its density stays at the
+        // base value the march never consumes).
+        float3 hazeWindOffset = 0.0.xxx;
+        float3 moteWindOffset = 0.0.xxx;
+        [flatten] if (hazeEvalEnabled)
+        {
+            EFX_VCore_ComputeWind(EFX_Dust_Haze_WindEnable, EFX_Dust_Haze_WindBehavior,
+                                  EFX_Dust_Haze_WindSpeed, EFX_Dust_Haze_WindStrength,
+                                  EFX_Dust_Haze_WindTurbulence, EFX_Dust_Haze_WindGusts,
+                                  dustDepth, timeSeconds,
+                                  hazeDensity, hazeWindOffset);
+        }
+    #if EFX_API_D3D9
+        [flatten]
+    #else
+        // Mote activation is uniform; skip wind and float evaluation when the element is inactive.
+        [branch]
+    #endif
+        if (moteStrength > 0.0 && moteDensity > 0.0)
+        {
+            EFX_VCore_ComputeWind(EFX_Dust_Mote_WindEnable, EFX_Dust_Mote_WindBehavior,
+                                  EFX_Dust_Mote_WindSpeed, EFX_Dust_Mote_WindStrength,
+                                  EFX_Dust_Mote_WindTurbulence, EFX_Dust_Mote_WindGusts,
+                                  dustDepth, timeSeconds,
+                                  moteDensity, moteWindOffset);
+            // Mote floating motion (the dancing flake drift on top of the
+            // mote wind). Anchored to the scene depth so the float phase
+            // varies with depth. The combined mote offset advects the motes'
+            // cell field through the heritage advection scale below.
+            EFX_VCore_MoteFloatMotion(dustDepth, timeSeconds,
+                                      EFX_Dust_Mote_FloatSpeed, EFX_Dust_Mote_FloatStrength,
+                                      moteWindOffset);
+        }
+
+        // Per-element dust color resolution (each system's own palette + post-
+        // process chain: the chroma adaptation, the ambient environmental
+        // coloration, the atmospheric tint, the luminance-preserving scattering
+        // tint and the saturation). The centralized preset resolver carries the
+        // palette; the Chroma preset uses the pixel's LOCAL luminance-normalized
+        // light chromaticity (no neighborhood fetch, so a bright source elsewhere
+        // cannot ghost into the haze or motes). The Color Adaptation path keeps
+        // the shared 8-tap ring, gathered only while an element's adaptation is
+        // above 0, so the neutral configuration pays nothing for it.
+        // The selected implementation and each element's strength/density pair
+        // determine whether its color chain can reach the output. Disabled
+        // elements skip preset resolution and all optional neighborhood work.
+        const bool hazeColorActive = hazeEvalEnabled;
+        const bool moteColorActive = moteStrength > 0.0 && moteDensity > 0.0;
+        const bool hazeUsesChromaPreset = hazeColorActive && EFX_Dust_Haze_ColorPreset == EFX_PRESET_CHROMA;
+        const bool moteUsesChromaPreset = moteColorActive && EFX_Dust_Mote_ColorPreset == EFX_PRESET_CHROMA;
+        const float3 dustPresetChroma = (hazeUsesChromaPreset || moteUsesChromaPreset)
+            ? EFX_VCore_LocalChroma(src.rgb) : 1.0.xxx;
+        const bool hazeNeedsColorAdaptation = hazeColorActive && EFX_Dust_Haze_ColorAdaptation > 0.0;
+        const bool moteNeedsColorAdaptation = moteColorActive && EFX_Dust_Mote_ColorAdaptation > 0.0;
+        const float3 dustEnvChroma = (hazeNeedsColorAdaptation || moteNeedsColorAdaptation)
+            ? EFX_VCore_DominantChroma(uv, src.rgb) : 1.0.xxx;
+
+        // Ambient Color Response for haze and motes reads the same source image
+        // at the same radius. Gather it once and share the exact result across
+        // whichever elements are active, matching Virtual Lights' per-pixel
+        // environment-cache pattern.
+        const bool anyAmbientColorResponse =
+            (hazeColorActive && EFX_Dust_Haze_AmbientColorResponse > 0.0)
+            || (moteColorActive && EFX_Dust_Mote_AmbientColorResponse > 0.0);
+        float3 dustAmbientChroma = 1.0.xxx;
+        float dustAmbientLuma = 0.0;
+        if (anyAmbientColorResponse)
+        {
+            const float3 ambientEstimate = EFX_VCore_AmbientColor(uv, src.rgb, 3.0);
+            dustAmbientLuma = EFX_Luma(ambientEstimate);
+            dustAmbientChroma = ambientEstimate * rcp(max(dustAmbientLuma, EFX_EPSILON));
+        }
+
+        float3 hazeColor = 0.0.xxx;
+        float3 moteColor = 0.0.xxx;
+        if (hazeColorActive)
+        {
+            hazeColor = EFX_ResolveColorPreset(EFX_Dust_Haze_ColorPreset, float3(0.78, 0.72, 0.60),
+                                               EFX_Dust_Haze_CustomColor, src.rgb, dustPresetChroma);
+        }
+        if (moteColorActive)
+        {
+            moteColor = EFX_ResolveColorPreset(EFX_Dust_Mote_ColorPreset, float3(0.78, 0.72, 0.60),
+                                               EFX_Dust_Mote_CustomColor, src.rgb, dustPresetChroma);
+        }
+
+        // One rolled call site keeps the post-process helper body shared. Active
+        // elements retain their original haze-then-mote order; an inactive
+        // element contributes no color and incurs no optional color processing.
+        float3 elementColor = 0.0.xxx;
+        [loop]
+        for (int element = 0; element < 2; ++element)
+        {
+            const bool isHaze = (element == 0);
+            const bool elementActive = isHaze ? hazeColorActive : moteColorActive;
             [branch]
-            if (!useReducedHaze)
+            if (elementActive)
             {
-                // Light-Shaft Structure (opt-in): the noise domain is drawn
-                // toward the screen-space light direction, more so as the
-                // step recedes, so the field structure streaks toward
-                // illuminated regions with depth instead of sitting on the
-                // screen. Zero pull keeps the plain field bit-identical.
-                float2 hazeLightWarp = 0.0.xx;
-                [flatten] if (lightShaftActive)
-                    hazeLightWarp = dustLightDir * (lightShaftPull * depthRatio);
-                hazeD = EFX_Dust_HazeDensity(hazePos, stepDepth, marchDistance,
-                    hazeBrightGate, hazeLightResponseVal, sceneLumaAdapt, atmosphericPerspective,
-                    hazeWindOffset, hazeLightWarp);
+                elementColor = isHaze ? hazeColor : moteColor;
+                EFX_VCore_ApplyColorPostProcess(
+                    elementColor, lumaC.xxx, dustAmbientChroma, dustAmbientLuma,
+                    isHaze ? EFX_Dust_Haze_Saturation : EFX_Dust_Mote_Saturation,
+                    isHaze ? EFX_Dust_Haze_ColorScattering : EFX_Dust_Mote_ColorScattering,
+                    isHaze ? EFX_Dust_Haze_AmbientColorResponse : EFX_Dust_Mote_AmbientColorResponse,
+                    isHaze ? EFX_Dust_Haze_ColorAdaptation : EFX_Dust_Mote_ColorAdaptation,
+                    dustEnvChroma,
+                    isHaze ? EFX_Dust_Haze_AtmosphericTint : EFX_Dust_Mote_AtmosphericTint,
+                    dustDepth);
+                if (isHaze)
+                    hazeColor = elementColor;
+                else
+                    moteColor = elementColor;
             }
         }
 
-        // moteEvalEnabled is the same strength/density predicate used for
-        // position generation and light-response setup; reuse it here rather
-        // than repeating both comparisons on every march step.
-        [branch]
+        // Per-element scattering/extinction coefficients and visibility
+        // multipliers.
+        const float hazeExtinctionCoef = max(EFX_Dust_Haze_Extinction, 0.0);
+        const float hazeScatteringCoef = max(EFX_Dust_Haze_Scattering, 0.0);
+        float hazeVisibility           = max(EFX_Dust_Haze_Visibility, 0.0);
+        const float moteExtinctionCoef = max(EFX_Dust_Mote_Extinction, 0.0);
+        const float moteScatteringCoef = max(EFX_Dust_Mote_Scattering, 0.0);
+        const float moteVisibility     = max(EFX_Dust_Mote_Visibility, 0.0);
+
+        // Quality-scaled march step count.
+        int requestedSteps = (quality == 0) ? 8 : (quality == 1 ? 12 : (quality == 2 ? 16 : 20));
+        int stepCount = requestedSteps;
         if (moteEvalEnabled)
         {
-            // Mote size scales across the march — larger at the camera end,
-            // smaller at the far end (the always-active Near/Far Depth Size
-            // pair) — and the lattice itself compresses with the march (the
-            // near-camera cell scale above), so foreground receivers sample a
-            // fully populated field.
-            const float moteSizeFade = lerp(moteNearSize, moteFarSize, depthRatio);
-            const float effectiveMoteSize = moteBaseSize * moteSizeFade * moteCellScale;
-            // Movement Spawn (opt-in): the lattice advects along the trusted
-            // camera flow (direction and speed, depth-proportional like the
-            // Motion-Weighted positioning), so fresh cells stream into view
-            // while the camera moves. Zero spawn keeps the lattice exactly
-            // camera-anchored.
-            float3 moteSpawnOffset = 0.0.xxx;
-            [branch] if (movementSpawnActive && motionValid)
-                moteSpawnOffset = EFX_Spatial_MotionAnchorOffset(
-                    motionUV, motionValid, stepDepth, tanV, tanH,
-                    EFX_Dust_Mote_MovementSpawn);
-            // Light-Weighted Spawn (opt-in): the light bias fades to half
-            // toward the far end of the march (the near field is legible).
-            const float moteSpawnBias = lightSpawnBase * (1.0 - 0.5 * depthRatio);
-            moteD = EFX_Dust_MoteDensity(motePos + moteSpawnOffset, effectiveMoteSize,
-                timeSeconds, moteSpawnBias, moteTexUV, moteSpriteFrame);
-            // Atmospheric perspective thins far motes (the same density fade
-            // the haze applies; 0 keeps the swarm uniform with depth).
-            moteD *= EFX_VCore_AtmosphericFade(stepDepth, marchDistance, atmosphericPerspective);
-            // Camera-movement fade (hoisted above): the swarm smoothly dims
-            // while the camera moves; 1.0 when the control is bypassed.
-            moteD *= moteMotionFade;
-            // Atlas alpha is actual particle coverage, so it masks the
-            // density before Beer-Lambert extinction and radiance integrate it.
-            [branch] if (EFX_Dust_Mote_UseSpriteTexture && moteD > 0.0)
+            // The Near/Far Depth Size pair is always active, so the smallest
+            // cell any march must resolve is the far-end size on the scaled
+            // lattice (the near-camera compression included).
+            const float smallestDepthScale = min(moteNearSizeForBudget, moteFarSizeForBudget);
+            const float smallestMoteCell = max(
+                moteBaseSize * smallestDepthScale * moteCellScale, 1.0e-4);
+            const float tierStepScale = lerp(0.38, 0.28,
+                                             saturate((float)quality / 3.0));
+            // The floor bounds the coverage step per tier: Performance marches
+            // coarser than a mote cell (cheaper), Quality and Ultra finer than the
+            // default's 0.75, so the tiers stay monotonic at every depth (the
+            // 48-step cap bounds the far field). The floor scales with the
+            // lattice so every depth keeps the same coverage-steps-per-cell
+            // ratio: a foreground march resolves its compressed cells exactly
+            // like the full-depth march resolves the legacy lattice.
+            const float tierStepFloor = ((quality == 0) ? 1.5 : ((quality == 2) ? 0.6 : ((quality == 3) ? 0.5 : 0.75)))
+                                        * moteCellScale;
+            const float targetMoteStep = max(smallestMoteCell * tierStepScale, tierStepFloor);
+            const int moteCoverageSteps = min(
+                int(ceil(marchDistance / max(targetMoteStep, 1.0e-4))), 48);
+            stepCount = max(requestedSteps, moteCoverageSteps);
+        }
+
+        // The deterministic per-pixel spatial offset below breaks regular march
+        // bands. There is deliberately no frame-random temporal jitter: without a
+        // validated history reprojection path it would make stationary motes shimmer.
+
+        // ---- Independent transmittances per element (no-interference contract) ----
+        // The haze and mote elements maintain fully independent transmittances:
+        // neither element's extinction affects the other's radiance accumulation.
+        // The combined dust amount for the composite is the product of the two
+        // (1 - hazeT * moteT), which gives the screen-darkening factor without
+        // one element occluding the other's in-scattered radiance.
+        float hazeTransmittance = 1.0;
+        float moteTransmittance = 1.0;
+        float3 hazeRadiance = 0.0.xxx;
+        float3 moteRadiance = 0.0.xxx;
+        float densityFieldDebug = 0.0;
+
+        // Per-element light responses are independent from particle placement.
+        // Haze still uses its scene-brightness gate to shape the haze density;
+        // the mote response uses brightness only to scale scattering and glints.
+        // The phase response modulates (rather than dominates) each active
+        // element's light response.
+        float hazeBrightGate = 0.0;
+        float hazeLightResponseVal = 0.0;
+        float moteLightResponseVal = 0.0;
+        [flatten] if (hazeEvalEnabled)
+        {
+            hazeBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold), EFX_Dust_Haze_LightingContrast);
+            hazeLightResponseVal = EFX_VCore_HGLightResponse(lumaC,
+                EFX_VCore_LightResponseAdvanced(
+                    toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold,
+                    EFX_Dust_Haze_LightResponse, EFX_Dust_Haze_LightingContrast,
+                    EFX_Dust_Haze_LightingCurve, EFX_Dust_Haze_ContrastPivotOffset,
+                    0.0, 0.0),
+                EFX_Dust_Haze_Anisotropy);
+        }
+
+        // Screen-space light direction, gathered once per pixel and shared by
+        // the sprite relief shading and the light-aligned haze field. Neither
+        // consumer is active in the neutral configuration, so the default march
+        // pays nothing for the four gradient fetches.
+        const bool spriteReliefActive = moteEvalEnabled && EFX_Dust_Mote_UseSpriteTexture
+            && EFX_Dust_Mote_SpriteRelief > 0.0;
+        const bool lightShaftActive = hazeEvalEnabled && EFX_Dust_Haze_LightShaftStructure > 0.0;
+        float2 dustLightDir = 0.0.xx;
+        float dustLightStrength = 0.0;
+        if (spriteReliefActive || lightShaftActive)
+            EFX_Dust_LightDirection(uv, dustLightDir, dustLightStrength);
+        // The sprite light sits in the screen plane toward the brighter content
+        // and tilts toward the viewer, so a dome normal reads as a lit sphere
+        // even under even lighting (the gradient direction is then zero).
+        const float3 spriteLightVector = normalize(float3(dustLightDir * 0.8, 0.6));
+        const float spriteRelief = saturate(EFX_Dust_Mote_SpriteRelief);
+        // Light-aligned haze pull per unit of march depth (noise-field units).
+        const float lightShaftPull = saturate(EFX_Dust_Haze_LightShaftStructure)
+            * dustLightStrength * 0.75;
+
+        // Light-Weighted Spawn (opt-in): the pixel's own mote brightness gate
+        // biases the per-cell occupancy; the depth weighting (applied per step)
+        // favors the near march depth where particles are legible.
+        float lightSpawnBase = 0.0;
+        [branch] if (moteEvalEnabled && EFX_Dust_Mote_LightWeightedSpawn > 0.0)
+        {
+            const float moteSpawnGate = EFX_VCore_ContrastResponse(
+                EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold),
+                EFX_Dust_Mote_LightingContrast);
+            lightSpawnBase = saturate(EFX_Dust_Mote_LightWeightedSpawn)
+                * (moteSpawnGate - 0.35) * 0.4;
+        }
+
+        // Oklab distance attenuation (the Global Illumination Ray Tracing
+        // attenuation ported to the haze march). The eighth-power curve stays
+        // subtle at low settings and rises toward a 30x lightness divisor; the
+        // divisor is neutral at control zero. The haze payload is an untinted
+        // scalar until the post-march palette, so dividing its Oklab lightness
+        // by d divides the linear radiance by d^3 exactly.
+        const float distanceAttenuationControl = saturate(EFX_Dust_Haze_DistanceAttenuation);
+        const float distanceAttenuationCoeff = 1.0 + 29.0 * pow(distanceAttenuationControl, 8.0);
+    #if EFX_API_D3D9
+        [flatten]
+    #else
+        // Mote strength is uniform; skip the phase-response math when mote lighting is inactive.
+        [branch]
+    #endif
+        if (moteStrength > 0.0)
+        {
+            // The mote light response stays pure scene-light scattering: the
+            // scene-luminance VISIBILITY scaling (including this term, the glints
+            // and any opt-in emission) is applied once, after the march, so the
+            // whole element dims coherently in dark scenes.
+            moteLightResponseVal = EFX_Dust_MotePhaseResponse(lumaC,
+                EFX_VCore_LightResponseAdvanced(
+                    toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold,
+                    EFX_Dust_Mote_LightResponse, EFX_Dust_Mote_LightingContrast,
+                    EFX_Dust_Mote_LightingCurve, EFX_Dust_Mote_ContrastPivotOffset,
+                    0.0, 0.0),
+                EFX_Dust_Mote_Anisotropy);
+        }
+
+        // The mote wind's cell-field advection (the wind offset + the floating
+        // drift advect the mote hash lattice through the heritage scale, so the
+        // wind and float controls genuinely move the particles through space).
+        // The advection scales with the lattice: a compressed near-camera field
+        // advects by the same fraction of its cells as the full-depth field.
+        float3 moteAdvect = 0.0.xxx;
+        [branch] if (moteEvalEnabled)
+            moteAdvect = moteWindOffset * EFX_DUST_MOTE_FIELD_ADVECTION_SCALE
+                       * moteCellScale;
+
+        // Loop-invariant hoists (the Fog march's documented hoisting discipline):
+        // the per-step length, the glint chain (a function of the pixel's own
+        // luminance and uniforms only) and the mote emission floor are resolved
+        // once before the march instead of on every accepted step.
+        const float stepLen = marchDistance / float(stepCount);
+        // Per-step radiance weight: the Riemann step length, normalized so the
+        // 12-step Balanced tier at full march distance keeps the reference energy
+        // (higher tiers evaluate more, shorter steps and sum to the same total).
+        // Because stepLen / maxDistance is saturate(dustDepth) / stepCount, the
+        // weight equals 12 / stepCount at full depth and scales the in-scattered
+        // radiance with the march distance exactly like the extinction term, so
+        // the volume stays uniform with depth.
+        const float radianceStepWeight = (stepLen / max(maxDistance, EFX_EPSILON)) * 12.0;
+        // The mote element normalizes its own step weight to its OWN march:
+        // discrete particles each scatter a fixed amount, so a mote's brightness
+        // must not depend on how deep the receiver behind it is. At full depth
+        // this equals the haze weight exactly (bit-identical legacy energy);
+        // shorter marches keep their foreground motes at full per-particle
+        // energy while their total column still dims through the extinction.
+        const float moteRadianceStepWeight = (stepLen / max(marchDistance, EFX_EPSILON)) * 12.0;
+        const float moteGlint = smoothstep(EFX_Dust_Mote_GlintThreshold, EFX_Dust_Mote_GlintThreshold + 0.25, lumaC);
+        const float glintBoost = 1.0 + moteGlint * EFX_Dust_Mote_GlintStrength;
+        // Glints shift the neutral mote emission toward the warm-white tint as
+        // the glint response increases.
+        const float3 moteGlintColor = lerp(1.0.xxx, EFX_DUST_GLINT_TINT, moteGlint * EFX_DUST_GLINT_TINT_AMOUNT * saturate(EFX_Dust_Mote_GlintStrength));
+        const float moteLightEmission = max(EFX_Dust_Mote_LightEmission, 0.0);
+
+        // Camera-movement fade (the mote lifecycle's movement response, the
+        // Sprite & Lifecycle group's Movement Fade control): the swarm smoothly
+        // dims while the camera moves so the particles do not read as a static
+        // pattern attached to the view, and returns at full strength as the
+        // camera settles. Cursor movement (the shared mouse delta) and, when the
+        // Framework publishes it, the per-pixel camera flow drive one motion
+        // magnitude; the fade scales with the shared Camera Movement Response,
+        // so a zero response bypasses the movement samplings and keeps the swarm
+        // at full strength exactly.
+        float moteMotionFade = 1.0;
+    #if EFX_API_D3D9
+        [flatten]
+    #else
+        // The control is uniform; skip the movement samplings when disabled.
+        [branch]
+    #endif
+        if (motionFadeActive)
+        {
+            float cameraMotionPixels = length(EFX_CameraProjection_MouseDelta);
+            if (motionValid)
+                cameraMotionPixels = max(cameraMotionPixels, motionPixels);
+            moteMotionFade = 1.0 - saturate(EFX_Dust_Mote_MotionFade) * moteCameraResponse
+                * smoothstep(0.0, 32.0, cameraMotionPixels);
+        }
+
+        // A static blue-noise phase distributes residual depth-integration error
+        // across pixels without introducing frame-random temporal shimmer.
+        const float2 marchPixel = floor(uv / ReShade::PixelSize);
+        const float marchJitter = EFX_RT_JitterEx(marchPixel, false, 1);
+        [loop] for (int i = 0; i < stepCount && marchDistance > 0.0 && (hazeEvalEnabled || moteEvalEnabled); ++i)
+        {
+            float stepT = ((float)i + marchJitter) / float(stepCount);
+            float stepDepth = stepT * marchDistance;
+            // Positioning Mode (the centralized EFX_Spatial_ contract): the
+            // per-element noise sample positions resolve through the shared
+            // EFX_Spatial_MarchPosition component. The depth stays at
+            // stepDepth for the depth-based fade in every space (the
+            // positioning affects WHERE the noise field is sampled, not how
+            // the depth-based responses read the ray).
+            // Both elements read the shared Camera Movement Response (gated by
+            // each element's activity). Inactive elements avoid all per-step
+            // positioning math; at response 0 the shared helpers return exact
+            // neutral offsets.
+            float3 hazePos = 0.0.xxx;
+            if (hazeEvalEnabled)
             {
-                moteSpriteSample = tex2Dlod(
-                    EFX_Dust_MoteSampler, float4(moteTexUV, 0.0, 0.0));
-                float spriteCoverage = saturate(moteSpriteSample.a);
-                if (EFX_Dust_Mote_ParticleSoftness > 0.0)
+                float3 hazeCameraOffset = 0.0.xxx;
+                if (positionSpace == 0)
+                    hazeCameraOffset = EFX_Spatial_ViewMouseOffset(
+                        mouseOffsetPerDepth, stepDepth, hazeCameraResponse);
+                else if (positionSpace == 1)
+                    hazeCameraOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
+                        motionUV, motionValid, motionConfidence, stepDepth,
+                        tanV, tanH, hazeCameraResponse);
+                else if (positionSpace == 2)
+                    hazeCameraOffset = EFX_Spatial_ScreenCameraOffset(
+                        motionUV, motionValid, motionConfidence, marchDistance,
+                        tanV, tanH, hazeCameraResponse);
+
+                hazePos = positionSpace == 3
+                    ? EFX_Spatial_HybridMarchPosition(
+                        uv, stepDepth, marchDistance, dustDepth, receiverTangentMotionUV, motionValid,
+                        hazeCameraResponse, mouseOffsetPerDepth, tanV, tanH)
+                    : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
+                                                marchDistance, hazeCameraOffset,
+                                                tanV, tanH);
+            }
+
+            float3 motePos = 0.0.xxx;
+            [branch] if (moteEvalEnabled)
+            {
+                float3 moteCameraOffset = 0.0.xxx;
+                if (positionSpace == 0)
+                    moteCameraOffset = EFX_Spatial_ViewMouseOffset(
+                        mouseOffsetPerDepth, stepDepth, moteCameraResponse);
+                else if (positionSpace == 1)
+                    moteCameraOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
+                        motionUV, motionValid, motionConfidence, stepDepth,
+                        tanV, tanH, moteCameraResponse);
+                else if (positionSpace == 2)
+                    moteCameraOffset = EFX_Spatial_ScreenCameraOffset(
+                        motionUV, motionValid, motionConfidence, marchDistance,
+                        tanV, tanH, moteCameraResponse);
+
+                motePos = positionSpace == 3
+                    ? EFX_Spatial_HybridMarchPosition(
+                        uv, stepDepth, marchDistance, dustDepth, receiverTangentMotionUV, motionValid,
+                        moteCameraResponse, mouseOffsetPerDepth, tanV, tanH) + moteAdvect
+                    : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
+                                                marchDistance, moteCameraOffset,
+                                                tanV, tanH) + moteAdvect;
+            }
+
+            float hazeD = 0.0;
+            float moteD = 0.0;
+            float2 moteTexUV = 0.0;
+            float2 moteSpriteFrame = float2(1.0, 0.0);
+            float4 moteSpriteSample = float4(1.0, 1.0, 1.0, 1.0);
+            const float depthRatio = EFX_VCore_DepthRatio(stepDepth, marchDistance);
+
+            // Reuse the draw-uniform enable test while retaining a separate
+            // per-pixel guard for receivers already supplied by the coarse layer.
+            [branch]
+            if (hazeConfiguredEnabled)
+            {
+                [branch]
+                if (!useReducedHaze)
                 {
-                    // Compress low-alpha atlas texture so faint pixel-scale
-                    // fragments do not survive as isolated bright speckles.
-                    const float cleanSpriteCoverage = smoothstep(
-                        0.08, 0.92, spriteCoverage);
-                    spriteCoverage = lerp(spriteCoverage, cleanSpriteCoverage,
-                        saturate(EFX_Dust_Mote_ParticleSoftness));
+                    // Light-Shaft Structure (opt-in): the noise domain is drawn
+                    // toward the screen-space light direction, more so as the
+                    // step recedes, so the field structure streaks toward
+                    // illuminated regions with depth instead of sitting on the
+                    // screen. Zero pull keeps the plain field bit-identical.
+                    float2 hazeLightWarp = 0.0.xx;
+                    [flatten] if (lightShaftActive)
+                        hazeLightWarp = dustLightDir * (lightShaftPull * depthRatio);
+                    hazeD = EFX_Dust_HazeDensity(hazePos, stepDepth, marchDistance,
+                        hazeBrightGate, hazeLightResponseVal, sceneLumaAdapt, atmosphericPerspective,
+                        hazeWindOffset, hazeLightWarp);
                 }
-                // Footprint-aware coverage: a particle whose lattice cell
-                // spans only a few pixels cannot resolve its sprite, and the
-                // point-sampled alpha aliases into grain and holes. Blend the
-                // sampled alpha toward the sprite's mean coverage as the cell
-                // shrinks, so thin faint motes keep the sprite's energy
-                // without the sub-pixel noise.
-                const float spriteCellPixels = effectiveMoteSize * float(BUFFER_HEIGHT)
-                    * rcp(max(2.0 * tanV * stepDepth, EFX_EPSILON));
-                const float unresolvedSprite = 1.0 - smoothstep(1.5, 6.0, spriteCellPixels);
-                spriteCoverage = lerp(spriteCoverage, EFX_DUST_SPRITE_MEAN_COVERAGE, unresolvedSprite);
-                moteD *= spriteCoverage;
-                // Sprite Relief (opt-in): the tangent-space dome normal,
-                // rotated into view axes by the particle's sprite frame,
-                // shades the albedo against the screen-space light direction.
-                [branch] if (spriteReliefActive)
+            }
+
+            // moteEvalEnabled is the same strength/density predicate used for
+            // position generation and light-response setup; reuse it here rather
+            // than repeating both comparisons on every march step.
+            [branch]
+            if (moteEvalEnabled)
+            {
+                // Mote size scales across the march — larger at the camera end,
+                // smaller at the far end (the always-active Near/Far Depth Size
+                // pair) — and the lattice itself compresses with the march (the
+                // near-camera cell scale above), so foreground receivers sample a
+                // fully populated field.
+                const float moteSizeFade = lerp(moteNearSize, moteFarSize, depthRatio);
+                const float effectiveMoteSize = moteBaseSize * moteSizeFade * moteCellScale;
+                // Movement Spawn (opt-in): the lattice advects along the trusted
+                // camera flow (direction and speed, depth-proportional like the
+                // Motion-Weighted positioning), so fresh cells stream into view
+                // while the camera moves. Zero spawn keeps the lattice exactly
+                // camera-anchored.
+                float3 moteSpawnOffset = 0.0.xxx;
+                [branch] if (movementSpawnActive && motionValid)
+                    moteSpawnOffset = EFX_Spatial_MotionAnchorOffset(
+                        motionUV, motionValid, stepDepth, tanV, tanH,
+                        EFX_Dust_Mote_MovementSpawn);
+                // Light-Weighted Spawn (opt-in): the light bias fades to half
+                // toward the far end of the march (the near field is legible).
+                const float moteSpawnBias = lightSpawnBase * (1.0 - 0.5 * depthRatio);
+                moteD = EFX_Dust_MoteDensity(motePos + moteSpawnOffset, effectiveMoteSize,
+                    timeSeconds, moteSpawnBias, moteTexUV, moteSpriteFrame);
+                // Atmospheric perspective thins far motes (the same density fade
+                // the haze applies; 0 keeps the swarm uniform with depth).
+                moteD *= EFX_VCore_AtmosphericFade(stepDepth, marchDistance, atmosphericPerspective);
+                // Camera-movement fade (hoisted above): the swarm smoothly dims
+                // while the camera moves; 1.0 when the control is bypassed.
+                moteD *= moteMotionFade;
+                // Atlas alpha is actual particle coverage, so it masks the
+                // density before Beer-Lambert extinction and radiance integrate it.
+                [branch] if (EFX_Dust_Mote_UseSpriteTexture && moteD > 0.0)
                 {
-                    const float4 normalSample = tex2Dlod(
-                        EFX_Dust_MoteNormalSampler, float4(moteTexUV, 0.0, 0.0));
-                    float3 spriteNormal = normalSample.xyz * 2.0 - 1.0;
-                    spriteNormal = normalize(float3(
-                        spriteNormal.x * moteSpriteFrame.x - spriteNormal.y * moteSpriteFrame.y,
-                        spriteNormal.x * moteSpriteFrame.y + spriteNormal.y * moteSpriteFrame.x,
-                        spriteNormal.z));
-                    spriteNormal = normalize(float3(spriteNormal.xy * spriteRelief, spriteNormal.z));
-                    const float spriteShade = lerp(1.0, 0.55 + 0.9 * saturate(dot(spriteNormal, spriteLightVector)), spriteRelief);
-                    moteSpriteSample.rgb *= spriteShade;
+                    moteSpriteSample = tex2Dlod(
+                        EFX_Dust_MoteSampler, float4(moteTexUV, 0.0, 0.0));
+                    float spriteCoverage = saturate(moteSpriteSample.a);
+                    if (EFX_Dust_Mote_ParticleSoftness > 0.0)
+                    {
+                        // Compress low-alpha atlas texture so faint pixel-scale
+                        // fragments do not survive as isolated bright speckles.
+                        const float cleanSpriteCoverage = smoothstep(
+                            0.08, 0.92, spriteCoverage);
+                        spriteCoverage = lerp(spriteCoverage, cleanSpriteCoverage,
+                            saturate(EFX_Dust_Mote_ParticleSoftness));
+                    }
+                    // Footprint-aware coverage: a particle whose lattice cell
+                    // spans only a few pixels cannot resolve its sprite, and the
+                    // point-sampled alpha aliases into grain and holes. Blend the
+                    // sampled alpha toward the sprite's mean coverage as the cell
+                    // shrinks, so thin faint motes keep the sprite's energy
+                    // without the sub-pixel noise.
+                    const float spriteCellPixels = effectiveMoteSize * float(BUFFER_HEIGHT)
+                        * rcp(max(2.0 * tanV * stepDepth, EFX_EPSILON));
+                    const float unresolvedSprite = 1.0 - smoothstep(1.5, 6.0, spriteCellPixels);
+                    spriteCoverage = lerp(spriteCoverage, EFX_DUST_SPRITE_MEAN_COVERAGE, unresolvedSprite);
+                    moteD *= spriteCoverage;
+                    // Sprite Relief (opt-in): the tangent-space dome normal,
+                    // rotated into view axes by the particle's sprite frame,
+                    // shades the albedo against the screen-space light direction.
+                    [branch] if (spriteReliefActive)
+                    {
+                        const float4 normalSample = tex2Dlod(
+                            EFX_Dust_MoteNormalSampler, float4(moteTexUV, 0.0, 0.0));
+                        float3 spriteNormal = normalSample.xyz * 2.0 - 1.0;
+                        spriteNormal = normalize(float3(
+                            spriteNormal.x * moteSpriteFrame.x - spriteNormal.y * moteSpriteFrame.y,
+                            spriteNormal.x * moteSpriteFrame.y + spriteNormal.y * moteSpriteFrame.x,
+                            spriteNormal.z));
+                        spriteNormal = normalize(float3(spriteNormal.xy * spriteRelief, spriteNormal.z));
+                        const float spriteShade = lerp(1.0, 0.55 + 0.9 * saturate(dot(spriteNormal, spriteLightVector)), spriteRelief);
+                        moteSpriteSample.rgb *= spriteShade;
+                    }
                 }
             }
+
+            // Track the density field for the Debug view (the volumetric
+            // density noise sampled at the current cell). The max-of-elements
+            // form keeps the diagnostic non-zero whenever either element
+            // contributes at this step.
+            densityFieldDebug = max(densityFieldDebug, max(hazeD, moteD));
+
+            // Per-element contributions (density * element density * element
+            // strength; the mote element additionally carries the heritage
+            // contribution scale).
+            const float hazeContribution = hazeD * hazeDensity * hazeStrength;
+            const float moteContribution = moteD * moteDensity * EFX_DUST_MOTE_CONTRIBUTION_SCALE * moteStrength;
+
+            // ---- Independent Beer-Lambert extinction per element ----
+            // Each element's transmittance only affects its own radiance
+            // accumulation. The step length is marchDistance / stepCount.
+
+            [flatten] if (hazeContribution > 0.0)
+            {
+                float hazeSigma = hazeContribution * hazeExtinctionCoef;
+                float hazeStepT = EFX_VCore_StepTransmittance(hazeSigma, stepLen);
+                float hazeMidT = EFX_VCore_MidTransmittance(hazeTransmittance, hazeStepT);
+                // Oklab distance attenuation (opt-in): the step's share of the
+                // reference march depth sets the lightness divisor, so only
+                // genuinely distant haze recedes regardless of the receiver.
+                // At control zero the gain is exactly 1.
+                float hazeDistanceGain = 1.0;
+                [flatten] if (distanceAttenuationControl > 0.0)
+                {
+                    const float distanceT = saturate(stepDepth / max(maxDistance, EFX_EPSILON));
+                    const float distanceDivisor = max(1.0,
+                        distanceAttenuationCoeff * distanceT + 1.0 - distanceT);
+                    hazeDistanceGain = rcp(distanceDivisor * distanceDivisor * distanceDivisor);
+                }
+                // Accumulate untinted in-scattered radiance here. The palette is
+                // applied once after the march, so it is not squared and the
+                // Scattering Radiance diagnostic continues to show pre-tint data.
+                hazeRadiance += hazeMidT * (hazeLightResponseVal * hazeScatteringCoef) * hazeContribution * radianceStepWeight * hazeDistanceGain;
+                hazeTransmittance *= hazeStepT;
+            }
+
+            [flatten] if (moteContribution > 0.0)
+            {
+                // The glint chain (moteGlint/glintBoost/moteGlintColor) is hoisted
+                // above the march (loop-invariant: it depends only on the pixel's
+                // luminance and uniforms).
+                // Sprite RGB is a restrained albedo tint; its alpha has already
+                // shaped the density and extinction before this radiance block.
+                const float3 moteLightColor = moteGlintColor * moteSpriteSample.rgb;
+                // Mote light emission control (hoisted above the march).
+                float moteSigma = moteContribution * moteExtinctionCoef;
+                float moteStepT = EFX_VCore_StepTransmittance(moteSigma, stepLen);
+                float moteMidT = EFX_VCore_MidTransmittance(moteTransmittance, moteStepT);
+                // Accumulate sprite-tinted scattering plus independent particle
+                // self-emission. The composite applies moteColor once, while
+                // moteGlintColor gives the particle light a restrained warm shift.
+                // The mote weight is march-normalized (see the hoist above): each
+                // particle scatters a fixed amount regardless of receiver depth.
+                moteRadiance += moteMidT * moteLightColor
+                    * (moteLightResponseVal * moteScatteringCoef + moteLightEmission)
+                    * glintBoost * moteContribution * moteRadianceStepWeight;
+                moteTransmittance *= moteStepT;
+            }
         }
 
-        // Track the density field for the Debug view (the volumetric
-        // density noise sampled at the current cell). The max-of-elements
-        // form keeps the diagnostic non-zero whenever either element
-        // contributes at this step.
-        densityFieldDebug = max(densityFieldDebug, max(hazeD, moteD));
-
-        // Per-element contributions (density * element density * element
-        // strength; the mote element additionally carries the heritage
-        // contribution scale).
-        const float hazeContribution = hazeD * hazeDensity * hazeStrength;
-        const float moteContribution = moteD * moteDensity * EFX_DUST_MOTE_CONTRIBUTION_SCALE * moteStrength;
-
-        // ---- Independent Beer-Lambert extinction per element ----
-        // Each element's transmittance only affects its own radiance
-        // accumulation. The step length is marchDistance / stepCount.
-
-        [flatten] if (hazeContribution > 0.0)
+        [branch] if (hazeOnlyEstimate)
         {
-            float hazeSigma = hazeContribution * hazeExtinctionCoef;
-            float hazeStepT = EFX_VCore_StepTransmittance(hazeSigma, stepLen);
-            float hazeMidT = EFX_VCore_MidTransmittance(hazeTransmittance, hazeStepT);
-            // Oklab distance attenuation (opt-in): the step's share of the
-            // reference march depth sets the lightness divisor, so only
-            // genuinely distant haze recedes regardless of the receiver.
-            // At control zero the gain is exactly 1.
-            float hazeDistanceGain = 1.0;
-            [flatten] if (distanceAttenuationControl > 0.0)
-            {
-                const float distanceT = saturate(stepDepth / max(maxDistance, EFX_EPSILON));
-                const float distanceDivisor = max(1.0,
-                    distanceAttenuationCoeff * distanceT + 1.0 - distanceT);
-                hazeDistanceGain = rcp(distanceDivisor * distanceDivisor * distanceDivisor);
-            }
-            // Accumulate untinted in-scattered radiance here. The palette is
-            // applied once after the march, so it is not squared and the
-            // Scattering Radiance diagnostic continues to show pre-tint data.
-            hazeRadiance += hazeMidT * (hazeLightResponseVal * hazeScatteringCoef) * hazeContribution * radianceStepWeight * hazeDistanceGain;
-            hazeTransmittance *= hazeStepT;
+            // Store final tinted haze radiance plus transmittance. Reapplying the
+            // haze palette after reconstruction would double-tint the payload.
+            hazeLayerOut = float4(
+                max(hazeColor * hazeRadiance * hazeVisibility, 0.0.xxx),
+                saturate(hazeTransmittance));
+            return float4(0.0.xxx, src.a);
         }
 
-        [flatten] if (moteContribution > 0.0)
+        if (useReducedHaze)
         {
-            // The glint chain (moteGlint/glintBoost/moteGlintColor) is hoisted
-            // above the march (loop-invariant: it depends only on the pixel's
-            // luminance and uniforms).
-            // Sprite RGB is a restrained albedo tint; its alpha has already
-            // shaped the density and extinction before this radiance block.
-            const float3 moteLightColor = moteGlintColor * moteSpriteSample.rgb;
-            // Mote light emission control (hoisted above the march).
-            float moteSigma = moteContribution * moteExtinctionCoef;
-            float moteStepT = EFX_VCore_StepTransmittance(moteSigma, stepLen);
-            float moteMidT = EFX_VCore_MidTransmittance(moteTransmittance, moteStepT);
-            // Accumulate sprite-tinted scattering plus independent particle
-            // self-emission. The composite applies moteColor once, while
-            // moteGlintColor gives the particle light a restrained warm shift.
-            // The mote weight is march-normalized (see the hoist above): each
-            // particle scatters a fixed amount regardless of receiver depth.
-            moteRadiance += moteMidT * moteLightColor
-                * (moteLightResponseVal * moteScatteringCoef + moteLightEmission)
-                * glintBoost * moteContribution * moteRadianceStepWeight;
-            moteTransmittance *= moteStepT;
+            hazeRadiance = max(coarseHazeLayer.rgb, 0.0.xxx);
+            hazeTransmittance = saturate(coarseHazeLayer.a);
+            hazeColor = 1.0.xxx;
+            hazeVisibility = 1.0;
         }
-    }
 
-    [branch] if (hazeOnlyEstimate)
-    {
-        // Store final tinted haze radiance plus transmittance. Reapplying the
-        // haze palette after reconstruction would double-tint the payload.
-        hazeLayerOut = float4(
-            max(hazeColor * hazeRadiance * hazeVisibility, 0.0.xxx),
-            saturate(hazeTransmittance));
-        return float4(0.0.xxx, src.a);
-    }
+        // -------------------------------------------------------------------------
+        // Ray Tracing layer: the screen-space path-traced dust light. ADDITIVE
+        // to the haze and mote elements (the reference PT-fog methodology:
+        // jittered depth-screened rays collect the in-scattered scene light and
+        // absorb it through the Beer-Lambert dust body). The estimator family
+        // lives in Core/EchelonFX_RayTracingVolumetric.fxh; its ray/step budget scales
+        // through the Adaptive Sampling group.
+        // -------------------------------------------------------------------------
+        // Combined dust amount (hoisted ahead of the Ray Tracing block: the PT
+        // activity gate and the adaptive complexity probe below consume it - the
+        // product of the two transmittances gives the screen-darkening factor
+        // without one element occluding the other's in-scattered radiance, the
+        // no-interference contract).
+        const float dustAmount = saturate(1.0 - hazeTransmittance * moteTransmittance);
+        const float rtLightingStrength = max(EFX_Dust_RTLightingStrength, 0.0);
 
-    if (useReducedHaze)
-    {
-        hazeRadiance = max(coarseHazeLayer.rgb, 0.0.xxx);
-        hazeTransmittance = saturate(coarseHazeLayer.a);
-        hazeColor = 1.0.xxx;
-        hazeVisibility = 1.0;
-    }
-
-    // -------------------------------------------------------------------------
-    // Ray Tracing layer: the screen-space path-traced dust light. ADDITIVE
-    // to the haze and mote elements (the reference PT-fog methodology:
-    // jittered depth-screened rays collect the in-scattered scene light and
-    // absorb it through the Beer-Lambert dust body). The estimator family
-    // lives in Core/EchelonFX_RayTracingVolumetric.fxh; its ray/step budget scales
-    // through the Adaptive Sampling group.
-    // -------------------------------------------------------------------------
-    // Combined dust amount (hoisted ahead of the Ray Tracing block: the PT
-    // activity gate and the adaptive complexity probe below consume it - the
-    // product of the two transmittances gives the screen-darkening factor
-    // without one element occluding the other's in-scattered radiance, the
-    // no-interference contract).
-    const float dustAmount = saturate(1.0 - hazeTransmittance * moteTransmittance);
-    const float rtLightingStrength = max(EFX_Dust_RTLightingStrength, 0.0);
-
-    float3 ptDustLight = 0.0.xxx;
-    float ptDustOcclusion = 0.0;
-    // Activity gate: the collected light joins the composite only through
-    // saturate(dustAmount * 2.0), so at dustAmount 0 (both transmittances
-    // survived at 1.0 - the empty-medium fast path) the rays were provably
-    // discarded work. The gate folds the whole block out there (the debug
-    // view's PT readout renders the same truthful zero the composite would).
-    if (rtState.enabled && rtState.rayLength > 0.0 && dustAmount > 0.0
-        && (rtLightingStrength > 0.0 || debugMode == 11))
-    {
-
-        // Ray/step budget (the quality ladder, scaled by the resolved adaptive
-        // sampling policy): rays 2/2/3/4 and steps 3/4/6/8 from Performance
-        // through Ultra - bounded fetch counts comparable to the fog's
-        // path-traced layer (the same shared estimator family).
-        const int requestedRaysPT = (quality <= 0) ? 2 : ((quality == 1) ? 2 : ((quality == 2) ? 3 : 4));
-        const int requestedStepsPT = (quality <= 0) ? 3 : ((quality == 1) ? 4 : ((quality == 2) ? 6 : 8));
-        // Fixed Quality ignores the adaptive complexity scalar. Keep its
-        // default at 1 and evaluate per-pixel dust opacity only for the
-        // Depth/Edge Adaptive and Hybrid Adaptive policies; denser dust then
-        // receives a larger ray/step budget than clear regions.
-        float dustAdaptiveComplexity = 1.0;
-        if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
-            dustAdaptiveComplexity = saturate(dustAmount * 2.0);
-        // The frame-time guard's budget resolution: while Override Adaptive
-        // Sampling is off, the FRAMEWORK's own global target and floor (its
-        // Adaptive Sampling group: texel 6.w and texel 9.y) drive the guard - the
-        // local sliders are inert exactly as their tooltips document. With the
-        // framework inactive the shipped local defaults keep rendering
-        // identical.
-        const float asTargetMs   = adaptiveState.targetFrameTimeMs;
-        const float asMinRatio   = adaptiveState.minimumBudgetRatio;
-        const int rayBudget = EFX_AdaptiveSampleCount(requestedRaysPT, 1, samplingPolicyResolved, dustAdaptiveComplexity,
-                                                      EFX_Dust_FrameTime, asTargetMs, asMinRatio);
-        const int stepBudget = EFX_AdaptiveSampleCount(requestedStepsPT, 2, samplingPolicyResolved, dustAdaptiveComplexity,
-                                                       EFX_Dust_FrameTime, asTargetMs, asMinRatio);
-        // The stride schedule per RT implementation (the shared march
-        // taxonomy; identical to the fog's path-traced layer).
-        const int strideMode = (EFX_Dust_RTImplementation == 1) ? 2 : ((EFX_Dust_RTImplementation == 2) ? 1 : 0);
-        const float rayReach = rtState.rayLength * ((EFX_Dust_RTImplementation == 2) ? 2.5 : 1.0);
-        // Adaptive sampling enforces a positive ray budget. Convert to
-        // unsigned before halving so the integer operation stays non-negative.
-        const int marchRays = (EFX_Dust_RTImplementation == 2) ? max((int)((uint)rayBudget / 2u), 1) : rayBudget;
-        // The optical depth each ray integrates: the combined dust body
-        // density (haze + mote, the elements the layer works in tandem with)
-        // over the ray's reach, shaped by the advanced March Step Length
-        // control.
-        const float dustOpticalDepth = (hazeDensity * hazeStrength + moteDensity * moteStrength)
-                                     * rayReach * max(EFX_Dust_RTStepLength, 0.05) * 0.5;
-        // The rays reconstruct through the SAME shared tangent pair the
-        // element march uses above (the centralized EFX_Spatial_ contract:
-        // one resolved Camera Field of View, one aspect-corrected pair for
-        // every consumer - the per-block pair call was consolidated).
-        const float jitterPhase = EFX_RT_JitterEx(floor(uv / ReShade::PixelSize),
-                                                  rtState.temporalJitter, rtState.jitterPattern);
-        // The rays' anchors: a stratified uniform distribution over the
-        // advanced Gather Radius disk.
-        const float gatherRadiusPx = max(EFX_Dust_RTGatherRadius, 0.0);
-        const float2 pxPT = ReShade::PixelSize;
-        // The RT phase-shaped implementations fold both elements'
-        // anisotropies into their phase response (the shared layer
-        // illuminates both systems), weighted by each deployed element's
-        // strength (deployed = positive strength AND positive density) so an
-        // undeployed or density-neutralized element's slider cannot steer the
-        // phase.
-        const float hazePhaseWeight = hazeConfiguredEnabled ? hazeStrength : 0.0;
-        const float motePhaseWeight = moteEvalEnabled ? moteStrength : 0.0;
-        const float rtAnisoWeight = hazePhaseWeight + motePhaseWeight;
-        const float rtAnisotropy = (rtAnisoWeight > EFX_EPSILON)
-            ? (hazePhaseWeight * EFX_Dust_Haze_Anisotropy + motePhaseWeight * EFX_Dust_Mote_Anisotropy) / rtAnisoWeight
-            : 0.5 * (EFX_Dust_Haze_Anisotropy + EFX_Dust_Mote_Anisotropy);
-        // Phase gate for the single-scatter march (implementations 0-2): the
-        // same HG response the haze light receives (screen-luminance phase
-        // proxy) gates its in-scatter; the path-traced and hybrid estimators
-        // consume rtAnisotropy through their own phase parameter. An
-        // isotropic 0 resolves the neutral 1.0 gate (bit-identical).
-        const float rtPhaseGate = EFX_VCore_HGLightResponse(lumaC, 1.0, rtAnisotropy);
-        float3 lightSumPT = 0.0.xxx;
-        float occlSumPT = 0.0;
-        [loop]
-        for (int rPT = 0; rPT < marchRays; ++rPT)
+        float3 ptDustLight = 0.0.xxx;
+        float ptDustOcclusion = 0.0;
+        // Activity gate: the collected light joins the composite only through
+        // saturate(dustAmount * 2.0), so at dustAmount 0 (both transmittances
+        // survived at 1.0 - the empty-medium fast path) the rays were provably
+        // discarded work. The gate folds the whole block out there (the debug
+        // view's PT readout renders the same truthful zero the composite would).
+        if (rtState.enabled && rtState.rayLength > 0.0 && dustAmount > 0.0
+            && (rtLightingStrength > 0.0 || debugMode == 11))
         {
-            float2 anchorUV;
-#if EFX_FAST_SAMPLING_AVAILABLE
-            if (EFX_Dust_RTUseFAST)
+
+            // Ray/step budget (the quality ladder, scaled by the resolved adaptive
+            // sampling policy): rays 2/2/3/4 and steps 3/4/6/8 from Performance
+            // through Ultra - bounded fetch counts comparable to the fog's
+            // path-traced layer (the same shared estimator family).
+            const int requestedRaysPT = (quality <= 0) ? 2 : ((quality == 1) ? 2 : ((quality == 2) ? 3 : 4));
+            const int requestedStepsPT = (quality <= 0) ? 3 : ((quality == 1) ? 4 : ((quality == 2) ? 6 : 8));
+            // Fixed Quality ignores the adaptive complexity scalar. Keep its
+            // default at 1 and evaluate per-pixel dust opacity only for the
+            // Depth/Edge Adaptive and Hybrid Adaptive policies; denser dust then
+            // receives a larger ray/step budget than clear regions.
+            float dustAdaptiveComplexity = 1.0;
+            if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
+                dustAdaptiveComplexity = saturate(dustAmount * 2.0);
+            // The frame-time guard's budget resolution: while Override Adaptive
+            // Sampling is off, the FRAMEWORK's own global target and floor (its
+            // Adaptive Sampling group: texel 6.w and texel 9.y) drive the guard - the
+            // local sliders are inert exactly as their tooltips document. With the
+            // framework inactive the shipped local defaults keep rendering
+            // identical.
+            const float asTargetMs   = adaptiveState.targetFrameTimeMs;
+            const float asMinRatio   = adaptiveState.minimumBudgetRatio;
+            const int rayBudget = EFX_AdaptiveSampleCount(requestedRaysPT, 1, samplingPolicyResolved, dustAdaptiveComplexity,
+                                                          EFX_Dust_FrameTime, asTargetMs, asMinRatio);
+            const int stepBudget = EFX_AdaptiveSampleCount(requestedStepsPT, 2, samplingPolicyResolved, dustAdaptiveComplexity,
+                                                           EFX_Dust_FrameTime, asTargetMs, asMinRatio);
+            // The stride schedule per RT implementation (the shared march
+            // taxonomy; identical to the fog's path-traced layer).
+            const int strideMode = (EFX_Dust_RTImplementation == 1) ? 2 : ((EFX_Dust_RTImplementation == 2) ? 1 : 0);
+            const float rayReach = rtState.rayLength * ((EFX_Dust_RTImplementation == 2) ? 2.5 : 1.0);
+            // Adaptive sampling enforces a positive ray budget. Convert to
+            // unsigned before halving so the integer operation stays non-negative.
+            const int marchRays = (EFX_Dust_RTImplementation == 2) ? max((int)((uint)rayBudget / 2u), 1) : rayBudget;
+            // The optical depth each ray integrates: the combined dust body
+            // density (haze + mote, the elements the layer works in tandem with)
+            // over the ray's reach, shaped by the advanced March Step Length
+            // control.
+            const float dustOpticalDepth = (hazeDensity * hazeStrength + moteDensity * moteStrength)
+                                         * rayReach * max(EFX_Dust_RTStepLength, 0.05) * 0.5;
+            // The rays reconstruct through the SAME shared tangent pair the
+            // element march uses above (the centralized EFX_Spatial_ contract:
+            // one resolved Camera Field of View, one aspect-corrected pair for
+            // every consumer - the per-block pair call was consolidated).
+            const float jitterPhase = EFX_RT_JitterEx(floor(uv / ReShade::PixelSize),
+                                                      rtState.temporalJitter, rtState.jitterPattern);
+            // The rays' anchors: a stratified uniform distribution over the
+            // advanced Gather Radius disk.
+            const float gatherRadiusPx = max(EFX_Dust_RTGatherRadius, 0.0);
+            const float2 pxPT = ReShade::PixelSize;
+            // The RT phase-shaped implementations fold both elements'
+            // anisotropies into their phase response (the shared layer
+            // illuminates both systems), weighted by each deployed element's
+            // strength (deployed = positive strength AND positive density) so an
+            // undeployed or density-neutralized element's slider cannot steer the
+            // phase.
+            const float hazePhaseWeight = hazeConfiguredEnabled ? hazeStrength : 0.0;
+            const float motePhaseWeight = moteEvalEnabled ? moteStrength : 0.0;
+            const float rtAnisoWeight = hazePhaseWeight + motePhaseWeight;
+            const float rtAnisotropy = (rtAnisoWeight > EFX_EPSILON)
+                ? (hazePhaseWeight * EFX_Dust_Haze_Anisotropy + motePhaseWeight * EFX_Dust_Mote_Anisotropy) / rtAnisoWeight
+                : 0.5 * (EFX_Dust_Haze_Anisotropy + EFX_Dust_Mote_Anisotropy);
+            // Phase gate for the single-scatter march (implementations 0-2): the
+            // same HG response the haze light receives (screen-luminance phase
+            // proxy) gates its in-scatter; the path-traced and hybrid estimators
+            // consume rtAnisotropy through their own phase parameter. An
+            // isotropic 0 resolves the neutral 1.0 gate (bit-identical).
+            const float rtPhaseGate = EFX_VCore_HGLightResponse(lumaC, 1.0, rtAnisotropy);
+            float3 lightSumPT = 0.0.xxx;
+            float occlSumPT = 0.0;
+            [loop]
+            for (int rPT = 0; rPT < marchRays; ++rPT)
             {
-                const float2 disk = EFX_FAST_UniformCircleSample(
-                    floor(uv / pxPT), EFX_RT_FASTSampleIndex((float)marchRays, (float)rPT));
-                anchorUV = EFX_ClampUV(uv + disk * pxPT * gatherRadiusPx);
-            }
-            else
-#endif
-            {
-                const float2 xiPT = EFX_RT_SampleXi(jitterPhase * 91.7, rPT);
-                const float anchorAngle = xiPT.x * 6.2831853;
-                const float anchorDist = sqrt(xiPT.y) * gatherRadiusPx;
-                anchorUV = EFX_ClampUV(
-                    uv + float2(cos(anchorAngle) * pxPT.x, sin(anchorAngle) * pxPT.y) * anchorDist);
-            }
-            // The estimator dispatch (the shared estimator family in
-            // Core/EchelonFX_RayTracingVolumetric.fxh): implementations 0-2 share
-            // the single-scatter march core (they differ only in their
-            // stride schedule and reach); implementation 3 runs the
-            // volumetric path tracer (the bounded multiple-scattering
-            // ladder, its event probability the Scattering Albedo
-            // control); implementation 4 runs the hybrid estimator (the
-            // march merged with the closed-form analytic single-scatter
-            // integral, weighted by the Hybrid Weight control). All
-            // three estimator structs carry the same
-            // light/transmittance/occlusion contract, so the downstream
-            // plumbing is shared across every implementation.
-            [branch] if (EFX_Dust_RTImplementation == 3)
-            {
-                const EFX_RT_VolumetricPT marchPT = EFX_RT_VolumetricPathTraceRay(uv, dustDepth, anchorUV,
-                                                                                  stepBudget, strideMode,
-                                                                                  dustOpticalDepth, jitterPhase,
-                                                                                  max(EFX_Dust_RTOcclusionBias, 1.0e-4),
-                                                                                  1.0.xxx, rtAnisotropy,
-                                                                                  saturate(EFX_Dust_RTScatteringAlbedo),
-                                                                                  EFX_Dust_RTOccludedStepExtinction);
-                lightSumPT += marchPT.light;
-                occlSumPT += marchPT.occlusion;
-            }
-            else if (EFX_Dust_RTImplementation == 4)
-            {
-                const EFX_RT_VolumetricMarch marchHybrid = EFX_RT_HybridVolumetricRay(uv, dustDepth, anchorUV,
+                float2 anchorUV;
+    #if EFX_FAST_SAMPLING_AVAILABLE
+                if (EFX_Dust_RTUseFAST)
+                {
+                    const float2 disk = EFX_FAST_UniformCircleSample(
+                        floor(uv / pxPT), EFX_RT_FASTSampleIndex((float)marchRays, (float)rPT));
+                    anchorUV = EFX_ClampUV(uv + disk * pxPT * gatherRadiusPx);
+                }
+                else
+    #endif
+                {
+                    const float2 xiPT = EFX_RT_SampleXi(jitterPhase * 91.7, rPT);
+                    const float anchorAngle = xiPT.x * 6.2831853;
+                    const float anchorDist = sqrt(xiPT.y) * gatherRadiusPx;
+                    anchorUV = EFX_ClampUV(
+                        uv + float2(cos(anchorAngle) * pxPT.x, sin(anchorAngle) * pxPT.y) * anchorDist);
+                }
+                // The estimator dispatch (the shared estimator family in
+                // Core/EchelonFX_RayTracingVolumetric.fxh): implementations 0-2 share
+                // the single-scatter march core (they differ only in their
+                // stride schedule and reach); implementation 3 runs the
+                // volumetric path tracer (the bounded multiple-scattering
+                // ladder, its event probability the Scattering Albedo
+                // control); implementation 4 runs the hybrid estimator (the
+                // march merged with the closed-form analytic single-scatter
+                // integral, weighted by the Hybrid Weight control). All
+                // three estimator structs carry the same
+                // light/transmittance/occlusion contract, so the downstream
+                // plumbing is shared across every implementation.
+                [branch] if (EFX_Dust_RTImplementation == 3)
+                {
+                    const EFX_RT_VolumetricPT marchPT = EFX_RT_VolumetricPathTraceRay(uv, dustDepth, anchorUV,
                                                                                       stepBudget, strideMode,
                                                                                       dustOpticalDepth, jitterPhase,
                                                                                       max(EFX_Dust_RTOcclusionBias, 1.0e-4),
                                                                                       1.0.xxx, rtAnisotropy,
-                                                                                      src.rgb, saturate(EFX_Dust_RTHybridWeight),
-                                                                                      tanV, tanH, EFX_Dust_RTOccludedStepExtinction);
-                lightSumPT += marchHybrid.light;
-                occlSumPT += marchHybrid.occlusion;
+                                                                                      saturate(EFX_Dust_RTScatteringAlbedo),
+                                                                                      EFX_Dust_RTOccludedStepExtinction);
+                    lightSumPT += marchPT.light;
+                    occlSumPT += marchPT.occlusion;
+                }
+                else if (EFX_Dust_RTImplementation == 4)
+                {
+                    const EFX_RT_VolumetricMarch marchHybrid = EFX_RT_HybridVolumetricRay(uv, dustDepth, anchorUV,
+                                                                                          stepBudget, strideMode,
+                                                                                          dustOpticalDepth, jitterPhase,
+                                                                                          max(EFX_Dust_RTOcclusionBias, 1.0e-4),
+                                                                                          1.0.xxx, rtAnisotropy,
+                                                                                          src.rgb, saturate(EFX_Dust_RTHybridWeight),
+                                                                                          tanV, tanH, EFX_Dust_RTOccludedStepExtinction);
+                    lightSumPT += marchHybrid.light;
+                    occlSumPT += marchHybrid.occlusion;
+                }
+                else
+                {
+                    const EFX_RT_VolumetricMarch marchPT0 = EFX_RT_VolumetricMarchRay(uv, dustDepth, anchorUV,
+                                                                                      stepBudget, strideMode,
+                                                                                      dustOpticalDepth, jitterPhase,
+                                                                                      max(EFX_Dust_RTOcclusionBias, 1.0e-4),
+                                                                                      rtPhaseGate.xxx, EFX_Dust_RTOccludedStepExtinction);
+                    lightSumPT += marchPT0.light;
+                    occlSumPT += marchPT0.occlusion;
+                }
             }
-            else
-            {
-                const EFX_RT_VolumetricMarch marchPT0 = EFX_RT_VolumetricMarchRay(uv, dustDepth, anchorUV,
-                                                                                  stepBudget, strideMode,
-                                                                                  dustOpticalDepth, jitterPhase,
-                                                                                  max(EFX_Dust_RTOcclusionBias, 1.0e-4),
-                                                                                  rtPhaseGate.xxx, EFX_Dust_RTOccludedStepExtinction);
-                lightSumPT += marchPT0.light;
-                occlSumPT += marchPT0.occlusion;
-            }
+            const float rayInvPT = rcp(max((float)marchRays, 1.0));
+            ptDustLight = lightSumPT * rayInvPT;
+            ptDustOcclusion = occlSumPT * rayInvPT;
+            // The blocked evidence softly dims the collected radiance (the same
+            // bounded form the fog's path-traced layer applies).
+            ptDustLight *= 1.0 - ptDustOcclusion * 0.35;
         }
-        const float rayInvPT = rcp(max((float)marchRays, 1.0));
-        ptDustLight = lightSumPT * rayInvPT;
-        ptDustOcclusion = occlSumPT * rayInvPT;
-        // The blocked evidence softly dims the collected radiance (the same
-        // bounded form the fog's path-traced layer applies).
-        ptDustLight *= 1.0 - ptDustOcclusion * 0.35;
+        // Per-element opacities (1 - T) — each element's screen-darkening factor.
+        // (The combined dustAmount was hoisted ahead of the Ray Tracing block,
+        // which consumes it for the PT activity gate and the adaptive complexity.)
+        const float hazeAmount = EFX_VCore_OpacityFromTransmittance(hazeTransmittance);
+        const float moteAmount = EFX_VCore_OpacityFromTransmittance(moteTransmittance);
+
+        // Per-element scattering contributions (radiance * visibility), with the
+        // opt-in multi-scatter energy compensation: each element's radiance is
+        // scaled by the tapered higher-order aggregate E(tau) of its own
+        // resolved optical depth (tau = -ln(transmittance)), the same octave
+        // form Volumetric Fog applies - thick haze and dense mote clouds stay
+        // bright and translucent instead of going dark and muddy. Extinction is
+        // untouched; 0 keeps E = 1 exactly.
+        float multiScatterGainHaze = 1.0;
+        float multiScatterGainMote = 1.0;
+        [branch] if (EFX_Dust_MultiScatter > 0.0)
+        {
+            const float amount = saturate(EFX_Dust_MultiScatter);
+            const float tauHaze = -log2(max(hazeTransmittance, 1.0e-4)) * 0.6931471805599453;
+            const float tauMote = -log2(max(moteTransmittance, 1.0e-4)) * 0.6931471805599453;
+            const float octaveH1 = 1.0 - exp2(-tauHaze * 0.5 * 1.4426950408889634);
+            const float octaveH2 = 1.0 - exp2(-tauHaze * 0.25 * 1.4426950408889634);
+            const float octaveH3 = 1.0 - exp2(-tauHaze * (1.0 / 6.0) * 1.4426950408889634);
+            multiScatterGainHaze = 1.0 + amount * (0.30 * octaveH1 + 0.12 * octaveH2 + 0.05 * octaveH3);
+            const float octaveM1 = 1.0 - exp2(-tauMote * 0.5 * 1.4426950408889634);
+            const float octaveM2 = 1.0 - exp2(-tauMote * 0.25 * 1.4426950408889634);
+            const float octaveM3 = 1.0 - exp2(-tauMote * (1.0 / 6.0) * 1.4426950408889634);
+            multiScatterGainMote = 1.0 + amount * (0.30 * octaveM1 + 0.12 * octaveM2 + 0.05 * octaveM3);
+        }
+        const float3 hazeScatter = max(hazeRadiance * hazeVisibility * multiScatterGainHaze, 0.0.xxx);
+        // Scene-luminance visibility scaling (the mote redesign's adaptation):
+        // the motes' ENTIRE additive element - scattered light, glints and any
+        // opt-in emission - scales with the scene's tone-mapped brightness
+        // through a squared response. Point-like particles carry no
+        // self-shadowing surface, so they fade deeper into the dark than the
+        // extended haze medium (whose gentler linear adaptation drives its
+        // density). Geometric occupancy is untouched; 0 keeps the unadapted
+        // result exactly.
+        const float moteLumaAdapt = lerp(1.0, sceneLumaAdapt * sceneLumaAdapt,
+                                         saturate(EFX_Dust_SceneLuminanceAdaptation));
+        const float3 moteScatter = max(
+            moteRadiance * moteVisibility * multiScatterGainMote * moteLumaAdapt, 0.0.xxx);
+        // Combined dust result: the haze and mote radiances are added
+        // additively to the scene (each element's own palette tints its own
+        // radiance; the elements stay distinct through their structure). The
+        // path-traced layer's collected radiance joins the additive composition,
+        // gated by the combined dust amount so the light glows only where the
+        // dust volume actually exists (the same local-glow contract the
+        // elements' own radiances follow).
+        float3 dustResult = hazeColor * hazeScatter + moteColor * moteScatter
+                          + ptDustLight * rtLightingStrength * saturate(dustAmount * 2.0);
+
+        // Element diagnostic signals.
+        const float3 hazeSubsystemColor = saturate(hazeColor * hazeScatter + hazeAmount.xxx * 0.25);
+        const float3 moteSubsystemColor = saturate(moteColor * moteScatter + moteAmount.xxx * 0.25);
+        const float3 scatterDebug = saturate(hazeScatter + moteScatter);
+
+        // Effect-specific diagnostic views (6-11) bypass the composite + DD stage
+        // entirely and return their diagnostic signal directly (the shared
+        // exemption policy; the DD debug base is 12).
+        float3 diagnostic = 0.0.xxx;
+        if (debugMode == 6) diagnostic = dustAmount.xxx;             // Dust Opacity (combined)
+        else if (debugMode == 7) diagnostic = scatterDebug;          // Scattering Radiance (combined)
+        else if (debugMode == 8) diagnostic = densityFieldDebug.xxx; // Density Field (combined)
+        else if (debugMode == 9) diagnostic = hazeSubsystemColor;    // Haze Subsystem
+        else if (debugMode == 10) diagnostic = moteSubsystemColor;   // Mote Subsystem
+        else if (debugMode == 11) diagnostic = ptDustLight;          // Path-Traced Light
+        [branch] if (debugMode >= 6 && debugMode <= 11)
+            return float4(diagnostic, 1.0);
+
+        // Apply extinction to the source once, then add the haze/mote and
+        // path-traced radiance. Each element's Strength already scales its
+        // extinction and radiance inside the march, so the composite adds the
+        // evaluated volume directly (a second blend here squared the response).
+        float3 rawDust = dustResult + src.rgb * (1.0 - dustAmount);
+        raw = float4(rawDust, src.a);
+        region = EFX_Kernel_DepthGateD(dustDepth, depthState, 1.0);
+        // Presence scaling: every artistic blend mode - the local Override's or
+        // a Framework-published one - is restricted to the areas where dust is
+        // active (the dust presence factor); Normal mode uses the depth region.
+        dustPresence = saturate(dustAmount * 4.0);
+        // Keep opacity independent from dust presence. The raw layer already
+        // contains extinction; artistic blend modes fold presence into the region
+        // so untouched source pixels are not blended with themselves. Normal mode
+        // needs only the depth region because its raw layer is the source at zero
+        // density.
+        float effectiveOpacity = opacity;
+        float effectiveRegion = (blendMode != 0) ? region * dustPresence : region;
+        // Artistic blend modes already carry dust presence in the region;
+        // Normal mode uses a depth-only region, so its grain delta is scaled here.
+        const float grainPresence = (blendMode != 0) ? 1.0 : dustPresence;
+        float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Dust_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_Dust_Timer * 0.001, debugMode);
+        finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
     }
-    // Per-element opacities (1 - T) — each element's screen-darkening factor.
-    // (The combined dustAmount was hoisted ahead of the Ray Tracing block,
-    // which consumes it for the PT activity gate and the adaptive complexity.)
-    const float hazeAmount = EFX_VCore_OpacityFromTransmittance(hazeTransmittance);
-    const float moteAmount = EFX_VCore_OpacityFromTransmittance(moteTransmittance);
 
-    // Per-element scattering contributions (radiance * visibility), with the
-    // opt-in multi-scatter energy compensation: each element's radiance is
-    // scaled by the tapered higher-order aggregate E(tau) of its own
-    // resolved optical depth (tau = -ln(transmittance)), the same octave
-    // form Volumetric Fog applies - thick haze and dense mote clouds stay
-    // bright and translucent instead of going dark and muddy. Extinction is
-    // untouched; 0 keeps E = 1 exactly.
-    float multiScatterGainHaze = 1.0;
-    float multiScatterGainMote = 1.0;
-    [branch] if (EFX_Dust_MultiScatter > 0.0)
-    {
-        const float amount = saturate(EFX_Dust_MultiScatter);
-        const float tauHaze = -log2(max(hazeTransmittance, 1.0e-4)) * 0.6931471805599453;
-        const float tauMote = -log2(max(moteTransmittance, 1.0e-4)) * 0.6931471805599453;
-        const float octaveH1 = 1.0 - exp2(-tauHaze * 0.5 * 1.4426950408889634);
-        const float octaveH2 = 1.0 - exp2(-tauHaze * 0.25 * 1.4426950408889634);
-        const float octaveH3 = 1.0 - exp2(-tauHaze * (1.0 / 6.0) * 1.4426950408889634);
-        multiScatterGainHaze = 1.0 + amount * (0.30 * octaveH1 + 0.12 * octaveH2 + 0.05 * octaveH3);
-        const float octaveM1 = 1.0 - exp2(-tauMote * 0.5 * 1.4426950408889634);
-        const float octaveM2 = 1.0 - exp2(-tauMote * 0.25 * 1.4426950408889634);
-        const float octaveM3 = 1.0 - exp2(-tauMote * (1.0 / 6.0) * 1.4426950408889634);
-        multiScatterGainMote = 1.0 + amount * (0.30 * octaveM1 + 0.12 * octaveM2 + 0.05 * octaveM3);
-    }
-    const float3 hazeScatter = max(hazeRadiance * hazeVisibility * multiScatterGainHaze, 0.0.xxx);
-    // Scene-luminance visibility scaling (the mote redesign's adaptation):
-    // the motes' ENTIRE additive element - scattered light, glints and any
-    // opt-in emission - scales with the scene's tone-mapped brightness
-    // through a squared response. Point-like particles carry no
-    // self-shadowing surface, so they fade deeper into the dark than the
-    // extended haze medium (whose gentler linear adaptation drives its
-    // density). Geometric occupancy is untouched; 0 keeps the unadapted
-    // result exactly.
-    const float moteLumaAdapt = lerp(1.0, sceneLumaAdapt * sceneLumaAdapt,
-                                     saturate(EFX_Dust_SceneLuminanceAdaptation));
-    const float3 moteScatter = max(
-        moteRadiance * moteVisibility * multiScatterGainMote * moteLumaAdapt, 0.0.xxx);
-    // Combined dust result: the haze and mote radiances are added
-    // additively to the scene (each element's own palette tints its own
-    // radiance; the elements stay distinct through their structure). The
-    // path-traced layer's collected radiance joins the additive composition,
-    // gated by the combined dust amount so the light glows only where the
-    // dust volume actually exists (the same local-glow contract the
-    // elements' own radiances follow).
-    float3 dustResult = hazeColor * hazeScatter + moteColor * moteScatter
-                      + ptDustLight * rtLightingStrength * saturate(dustAmount * 2.0);
-
-    // Element diagnostic signals.
-    const float3 hazeSubsystemColor = saturate(hazeColor * hazeScatter + hazeAmount.xxx * 0.25);
-    const float3 moteSubsystemColor = saturate(moteColor * moteScatter + moteAmount.xxx * 0.25);
-    const float3 scatterDebug = saturate(hazeScatter + moteScatter);
-
-    // Effect-specific diagnostic views (6-11) bypass the composite + DD stage
-    // entirely and return their diagnostic signal directly (the shared
-    // exemption policy; the DD debug base is 12).
-    float3 diagnostic = 0.0.xxx;
-    if (debugMode == 6) diagnostic = dustAmount.xxx;             // Dust Opacity (combined)
-    else if (debugMode == 7) diagnostic = scatterDebug;          // Scattering Radiance (combined)
-    else if (debugMode == 8) diagnostic = densityFieldDebug.xxx; // Density Field (combined)
-    else if (debugMode == 9) diagnostic = hazeSubsystemColor;    // Haze Subsystem
-    else if (debugMode == 10) diagnostic = moteSubsystemColor;   // Mote Subsystem
-    else if (debugMode == 11) diagnostic = ptDustLight;          // Path-Traced Light
-    [branch] if (debugMode >= 6 && debugMode <= 11)
-        return float4(diagnostic, 1.0);
-
-    // Apply extinction to the source once, then add the haze/mote and
-    // path-traced radiance. Each element's Strength already scales its
-    // extinction and radiance inside the march, so the composite adds the
-    // evaluated volume directly (a second blend here squared the response).
-    float3 rawDust = dustResult + src.rgb * (1.0 - dustAmount);
-    float4 raw = float4(rawDust, src.a);
-    float region = EFX_Kernel_DepthGateD(dustDepth, depthState, 1.0);
-    // Presence scaling: every artistic blend mode - the local Override's or
-    // a Framework-published one - is restricted to the areas where dust is
-    // active (the dust presence factor); Normal mode uses the depth region.
-    float dustPresence = saturate(dustAmount * 4.0);
-    // Keep opacity independent from dust presence. The raw layer already
-    // contains extinction; artistic blend modes fold presence into the region
-    // so untouched source pixels are not blended with themselves. Normal mode
-    // needs only the depth region because its raw layer is the source at zero
-    // density.
-    float effectiveOpacity = opacity;
-    float effectiveRegion = (blendMode != 0) ? region * dustPresence : region;
-    // Artistic blend modes already carry dust presence in the region;
-    // Normal mode uses a depth-only region, so its grain delta is scaled here.
-    const float grainPresence = (blendMode != 0) ? 1.0 : dustPresence;
-    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Dust_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_Dust_Timer * 0.001, debugMode);
-    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
-    // Shared Debanding & Dithering stage. When Override Debanding &
-    // Dithering is enabled the stage is restricted to the areas or regions
-    // where the volumetric dust is active; when disabled the framework's
-    // global full-screen settings process this effect's output.
-        // Shared Debanding & Dithering stage, single-site form (the Reconstruction
+    // Shared Debanding & Dithering stage, single-site form (the Reconstruction
     // family's contract, now suite-wide): one scoped call covers every override
     // state. Override ON blends the local systems only into this effect's active
     // contribution region (the resolved scope; the scoped kernel returns the
     // composite before any sampler work at scope 0). The shared diagnostic views
-    // render their on-demand preview at full scope. Override OFF normal output
-    // passes through untouched (scope exactly 0) and inherits the Framework's
+    // render their on-demand preview at full scope in both override states
+    // (ddPreview pins the scope at 1.0). Override OFF normal output passes
+    // through untouched (scope exactly 0) and inherits the Framework's
     // full-screen DebandDither pass, which has already covered the frame exactly
     // once before any EchelonFX effect runs - the global settings are never
     // applied a second time.
-        // Explicit shared DD diagnostics are full-frame previews under both
-        // override states (ddPreview pins the scope at 1.0).
     const bool ddPreview = (debugMode >= 12 && debugMode <= 14);
     const float ddScope = ddPreview ? 1.0 : (EFX_Dust_OverrideDD ? saturate(region * dustPresence) : 0.0);
     finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 12, ddScope);
     // Override OFF, normal output: inherits the framework's full-screen
     // debanding & dithering application (no per-effect re-application).
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+    return EFX_DebugOutput(src, raw, finalColor, debugMode,
+                           (bypass && !depthState.usable) ? float3(1.0, 0.0, 1.0) : 0.0.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
                            depthState.cull, depthState.usable);
 }
