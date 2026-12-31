@@ -1119,37 +1119,6 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     const float asTargetMs   = adaptiveState.targetFrameTimeMs;
     const float asMinRatio   = adaptiveState.minimumBudgetRatio;
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Fog_OverrideDD, EFX_Fog_DebandMode, EFX_Fog_DebandStrength, EFX_Fog_DebandThreshold, EFX_Fog_DebandSampling, EFX_Fog_DitherMode, EFX_Fog_DitherStrength, EFX_Fog_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    // Unusable depth: every implementation fundamentally requires the depth
-    // buffer, so the documented neutral fallback returns the untouched frame
-    // (the magenta diagnostic surfaces only in the Fog Amount debug view;
-    // views 7-9 return the zero diagnostic matching the bypass path's
-    // contract — the fog can't run without depth, so the Color / Animation
-    // / Motion diagnostics are the truthful zero readout, not the source frame
-    // the kernel's EFX_DebugOutput fall-through would render).
-    // [branch] on the bypass exits below: the guard conditions are
-    // uniform-coherent, and without the explicit attribute fxc flattens the
-    // conditional returns, speculatively evaluating the debug dispatcher on
-    // the normal path and merging the return paths into a potentially
-    // uninitialized value (warning X4000).
-    [branch] if (!depthState.usable)
-    {
-        // View 13 (Path-Traced Light) joins the zero window here and in the
-        // strength/density bypass below: the RT layer cannot run without
-        // depth either, so black is the truthful readout - its tooltip
-        // ("black while the layer is disabled") and the sibling Dust file's
-        // equivalent PT view both document this contract.
-        if ((debugMode >= 7 && debugMode <= 9) || debugMode == 13)
-            return float4(0.0.xxx, 1.0);
-        // The shared Debanding & Dithering previews need no depth, so they
-        // render here exactly as on the strength/density bypass below.
-        float4 ddPreview = src;
-        if (debugMode >= 10 && debugMode <= 12)
-            ddPreview = EFX_Kernel_DebandDither(ddPreview, uv, pos.xy, ddState, debugMode, 10);
-        return EFX_DebugOutput(src, src, ddPreview, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
-                               depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
-    }
-
     const float strength = saturate(EFX_Fog_Strength);
     // The shared fog parameters as mutable locals: the Atmospheric Motion
     // animation strategically modulates them (density patches, boundary
@@ -1160,39 +1129,39 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     float fogEnd = EFX_Fog_FogEnd;
     float density = max(EFX_Fog_Density, 0.0);
     float fogCurve = max(EFX_Fog_FogCurve, 0.05);
-    // Neutral bypass: zero strength, or zero base density with no humidity,
-    // produces exactly the source frame - skip every fog computation, sample and animation. The
-    // region factor is 0 (the gate is documented to return saturate(0)=0 in
-    // every depth configuration), so the depth fetch and band-mask
-    // the gate would perform on its way to multiplying by 0 are skipped as
-    // well (the shared stage and debug compositor still run, matching every
-    // integrating effect's neutral-state contract).
-    // Early-Bypass: present — Strength <= 0 or (Density <= 0 AND Humidity <= 0)
-    // skips the depth fetch, scene-brightness gate, every fog density model branch, the
-    // atmospheric motion block, the band-mask depth gate computation and the
-    // composite-masked contribution math (bit-identical fast path to the
-    // source; debug 6-9 keep their zero diagnostic readout through the
-    // exemption). The strength-zero gate is uniform-coherent (per draw).
-    [branch] if (strength <= 0.0 || (density <= 0.0 && EFX_Fog_Humidity <= 0.0))
+    // Early-Bypass (one shared exit): the composite is exactly the source
+    // when the depth is unusable (every implementation needs the depth
+    // buffer) or when the fog is not configured (Strength <= 0, or zero base
+    // density with no Humidity). The branch skips the depth fetch, the
+    // scene-brightness gate, every density model branch, the atmospheric
+    // motion block, the band-mask depth gate and the composite-masked
+    // contribution math (bit-identical fast path to the source). The own
+    // diagnostics return their truthful readout: views 7-9 and 13 (Color /
+    // Animation / Motion / Path-Traced Light) are zero on both paths, and
+    // view 6 (Fog Amount) is zero on the configuration bypass but keeps the
+    // magenta depth-unusable signal of the Depth Buffer view (it passes
+    // through the debug dispatcher below). The shared Debanding & Dithering
+    // previews (10-12) need no fog and render on the untouched source, as at
+    // the end of the normal path. One exit keeps the deband/dither kernel and
+    // the debug dispatcher at a single inline site (fxc inlines every textual
+    // call site; the previous depth bypass and strength bypass each carried
+    // their own copy).
+    // [branch] on the bypass exit: the guard is uniform-coherent, and without
+    // the explicit attribute fxc flattens the conditional return,
+    // speculatively evaluating the debug dispatcher on the normal path and
+    // merging the return paths into a potentially uninitialized value
+    // (warning X4000).
+    const bool fogConfigured = strength > 0.0 && (density > 0.0 || EFX_Fog_Humidity > 0.0);
+    [branch] if (!depthState.usable || !fogConfigured)
     {
-        // The own-diagnostic views 6-9 bypass the composite entirely and
-        // return their (zero) diagnostic signal directly: the fog
-        // computations were skipped, so every diagnostic is the truthful
-        // zero readout (matching the comment on the noiseDebug local below
-        // for view 9, and the same neutral-zero contract for views 6-8).
-        // View 13 (Path-Traced Light) joins the window: the layer was
-        // skipped with everything else, so black is the truthful readout.
-        if ((debugMode >= 6 && debugMode <= 9) || debugMode == 13)
+        if (((debugMode >= 6 && debugMode <= 9) || debugMode == 13)
+            && (depthState.usable || debugMode != 6))
             return float4(0.0.xxx, 1.0);
-        float4 finalOff = EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx);
-        // The override-OFF contract: the framework's own full-screen
-        // DebandDither pass has already applied the shared global systems
-        // across the entire frame exactly once (before any EchelonFX effect
-        // runs), so this neutral path passes through untouched and only the
-        // shared DD diagnostic previews remain.
+        float4 bypassPreview = src;
         if (debugMode >= 10 && debugMode <= 12)
-            finalOff = EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10);
-        return EFX_DebugOutput(src, src, finalOff, debugMode, 0.0.xxx,
+            bypassPreview = EFX_Kernel_DebandDither(bypassPreview, uv, pos.xy, ddState, debugMode, 10);
+        return EFX_DebugOutput(src, src, bypassPreview, debugMode,
+                               depthState.usable ? 0.0.xxx : float3(1.0, 0.0, 1.0),
                                uv, EFX_FWActive, depthState.layer, depthState.nearBound,
                                depthState.farBound, depthState.cull, depthState.usable);
     }

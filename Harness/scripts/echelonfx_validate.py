@@ -2393,9 +2393,25 @@ def validate(root: Path) -> dict[str, Any]:
         "Depth of Field polygon indexing must avoid SM4-only integer bitwise operators for D3D9/SM3 portability",
     )
     anamorphic_body = _function_body_text(dof_source, "EFX_DOF_AnamorphicLadder") or ""
+    circle_ladder_body = _function_body_text(dof_source, "EFX_DOF_Ladder") or ""
+    check(all("EFX_DOF_FieldVignetteBase(uv, fieldR2, fieldCos4);" in body
+              and "ringCtx.colorScale = ctx.colorScale" in body
+              and "EFX_DOF_FieldVignette(fieldR2, fieldCos4, ringFraction)" in body
+              and "[branch] if (EFX_DOF_SphericalAberration != 0.0)" in body
+              and "EFX_DOF_SphericalAberrationScale(ringFraction)" in body
+              # The aperture-radius fraction is the ring radius over the
+              # ladder's outer ring (3.4); it must not follow the
+              # quality-scaled ring spacing (pxScale).
+              and "ringFraction = " in body
+              and "* (1.0 / 3.4);" in body
+              and "ringFraction = saturate(" not in body
+              for body in (circle_ladder_body, anamorphic_body))
+          and "float EFX_DOF_SphericalAberrationScale(float ringFraction)" in dof_source,
+          "Depth of Field Optical Vignette and Spherical Aberration must reach the circle and anamorphic ring ladders through the shared ring helpers (bit-identical at 0)")
     check(
-        "px *= (quality >= 3) ? (1.0 / 3.4)" in anamorphic_body
-        and "(quality >= 2) ? (1.0 / 1.8) : 1.0" in anamorphic_body,
+        "const float pxScale = (quality >= 3) ? (1.0 / 3.4)" in anamorphic_body
+        and "(quality >= 2) ? (1.0 / 1.8) : 1.0" in anamorphic_body
+        and "px *= pxScale;" in anamorphic_body,
         "Depth of Field Anamorphic Bokeh must preserve its maximum ellipse radius across quality tiers",
     )
     check(_function_loop_annotation_count(
@@ -2742,8 +2758,8 @@ def validate(root: Path) -> dict[str, Any]:
     diffusion_composite = diffusion_source.split("float4 EFX_Diffusion_CompositePS", 1)[-1].split("technique EchelonFX_Diffusion", 1)[0]
     diffusion_master = diffusion_source.split("bool EFX_Diffusion_MasterActive()", 1)[-1].split("}", 1)[0]
     check(diffusion_composite.count("EFX_Diffusion_RingGather(") == 2
-          and "[loop]\n        for (int gatherIndex = 0; gatherIndex < gatherCount; ++gatherIndex)" in diffusion_composite
-          and "[loop]\n        for (int channel = 0; channel < halationGatherCount; ++channel)" in diffusion_composite
+          and "[loop]\n            for (int gatherIndex = 0; gatherIndex < gatherCount; ++gatherIndex)" in diffusion_composite
+          and "[loop]\n            for (int channel = 0; channel < halationGatherCount; ++channel)" in diffusion_composite
           and "const int gatherCount = !gatherImplementation ? 0" in diffusion_composite
           and "const int halationGatherCount = (spectral > 0.0) ? 3 : 1;" in diffusion_composite
           and "if (gatherIndex < gatherCount)" not in diffusion_composite
@@ -3834,15 +3850,29 @@ def validate(root: Path) -> dict[str, Any]:
             bypass_body = _block_body_after(
                 composite_body, f"if (!{prefix}_MasterActive()"
             )
+            # Single-exit form: the master gate skips the kernel body, the
+            # hoisted presence/region stay at zero (scoped local DD is a
+            # no-op on the untouched source) and the one DD stage previews
+            # the Framework systems only from its override-off else-if.
+            single_exit = (
+                f"const bool bypass = !{prefix}_MasterActive() && !(debugMode >= 6 && debugMode <= 8);" in composite_body
+                and "[branch] if (!bypass)" in composite_body
+                and f"float {presence} = 0.0;" in composite_body
+                and "float region = 0.0;" in composite_body
+                and "float4 finalColor = src;" in composite_body
+                and f"if ({prefix}_OverrideDD)" in composite_body
+                and "else if (debugMode >= 9 && debugMode <= 11)" in composite_body
+                and "EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx)" not in composite_body
+            )
             # A zero-contribution bypass has no active region for local DD.
             # Only the explicit Framework diagnostic preview may run here,
             # and only when the effect-local override is disabled.
             check(
-                bool(composite_body) and bool(bypass_body)
+                bool(composite_body) and (bool(bypass_body) or single_exit)
                 and "EFX_Kernel_DebandDitherScoped(" in composite_body
-                and f"if (!{prefix}_OverrideDD && debugMode >= 9 && debugMode <= 11)" in bypass_body
-                and "EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9)" in bypass_body
-                and "EFX_Kernel_DebandDitherScoped(" not in bypass_body
+                and (not bypass_body or f"if (!{prefix}_OverrideDD && debugMode >= 9 && debugMode <= 11)" in bypass_body)
+                and "EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9)" in composite_body
+                and (not bypass_body or "EFX_Kernel_DebandDitherScoped(" not in bypass_body)
                 and f"saturate(region * {presence})" in composite_body
                 and re.search(
                     rf"const bool ddNeeded\\s*=\\s*\\(\\s*{prefix}_OverrideDD"

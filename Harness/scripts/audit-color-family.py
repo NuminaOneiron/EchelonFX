@@ -210,12 +210,28 @@ def audit(root):
    ck(len(grain_args)==7 and re.sub(r"\s+","",grain_args[4])=="grainPresence",
       f"{family}: local film grain must use contribution-scoped grainPresence")
   if master:
+   # Two accepted forms: the early-return bypass block, or the single-exit
+   # composite where the master gate skips the kernel body ([branch] if
+   # (!bypass)) and the hoisted presence/region locals stay at zero so the
+   # scoped local DD stage is a no-op on the untouched source.
    m=re.search(rf"if\s*\(\s*!{master}\s*\(\)",cb);bp=body(cb,cb.find("{",m.end())) if m else None
-   ck(bp is not None,f"{family}: missing zero-contribution fast path")
+   single=re.search(rf"const bool bypass = !{master}\(\) && !\(debugMode >= \d+ && debugMode <= \d+\);",cb)
+   single_ok=single is not None and "[branch] if (!bypass)" in cb and bool(presence) and f"float {presence} = 0.0;" in cb and "float4 finalColor = src;" in cb
+   ck(bp is not None or single_ok,f"{family}: missing zero-contribution fast path")
    if bp is not None:
     ck("EFX_Kernel_DebandDitherScoped" not in bp,f"{family}: local DD must be absent in zero-contribution fast path")
-    prefix="EFX_Bloom" if family=="Bloom" else "EFX_Diffusion"
+   if single_ok:
+    ck(bp is None and "EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx)" not in cb,
+       f"{family}: single-exit composite must not keep a duplicate bypass compositor")
+   prefix="EFX_Bloom" if family=="Bloom" else "EFX_Diffusion"
+   if bp is not None:
     ck(f"!{prefix}_OverrideDD" in bp and "EFX_Kernel_DebandDither(" in bp,f"{family}: Framework DD preview must remain unscoped only with local override off")
+   else:
+    # Single-exit form: the unscoped kernel sits in the else-if branch of
+    # the one DD stage, so it runs only with the local override off.
+    ck(f"if ({prefix}_OverrideDD)" in cb and "else if (debugMode >= 9 && debugMode <= 11)" in cb
+       and "EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9)" in cb,
+       f"{family}: Framework DD preview must remain unscoped only with local override off")
  for family,expected_pool in POOL.items():
   effect_path=root/f"Shaders/EchelonFX/Color/EchelonFX_{family}.fx"
   effect_source=strip(effect_path.read_text(encoding="utf-8"))
@@ -581,7 +597,8 @@ def audit(root):
     and "EFX_BrightPass(c, threshold, EFX_Bloom_Knee, EFX_Bloom_MaxBrightness)" in bloom_extract,
     "Bloom Orton: threshold-free full-scene extraction must bypass the highlight threshold and knee")
  bloom_composite=fn(bloom_source,"EFX_Bloom_CompositePS") or ""
- ck("float bloomPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);" in bloom_composite
+ ck("float bloomPresence = 0.0;" in bloom_composite
+    and "bloomPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);" in bloom_composite
     and "max(bloom.r, max(bloom.g, bloom.b)) * 4.0" not in bloom_composite,
     "Bloom: local overrides must use the visible post-master frame delta, not the intermediate glow")
  bloom_taps=fn(bloom_source,"EFX_Bloom_LineTaps") or ""
@@ -622,7 +639,8 @@ def audit(root):
     and "clamp(quality, 0, 3) + 1" in core_gather,
     "Diffusion: quality must increase gather radius and active ring count monotonically")
  diff_composite=fn(strip(diff_source),"EFX_Diffusion_CompositePS") or ""
- ck("float diffusionPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);" in diff_composite
+ ck("float diffusionPresence = 0.0;" in diff_composite
+    and "diffusionPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);" in diff_composite
     and "max(diffuseLayer.r, max(diffuseLayer.g, diffuseLayer.b)) * 4.0" not in diff_composite,
     "Diffusion: local overrides must use the visible post-master screen-veil delta, not the gather layer")
  diff_source_tap=fn(strip(diff_source),"EFX_Diffusion_SourceTap") or ""

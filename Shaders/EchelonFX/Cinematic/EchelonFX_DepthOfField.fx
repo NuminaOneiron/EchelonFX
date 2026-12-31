@@ -238,19 +238,22 @@ uniform bool EFX_DOF_UseFASTCircleSampling < ui_category = "Depth of Field"; ui_
         "Requires ReShade 5.9+. Disabled by default."; > = false;
 
 uniform float EFX_DOF_OpticalVignette < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Optical Vignette"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Polygonal Bokeh (and Physically-based Bokeh with a\n"
-        "non-Circle shape): edge darkening of the bokeh, the\n"
-        "cat's-eye effect of a real lens whose barrel partially\n"
-        "occludes the aperture off-axis. 0 = no darkening (the\n"
+        "Edge darkening of the bokeh toward the frame edges,\n"
+        "the cat's-eye effect of a real lens whose barrel\n"
+        "partially occludes the aperture off-axis. Applies to\n"
+        "every implementation's bokeh gather (the circle,\n"
+        "polygon and anamorphic ring ladders weight each ring\n"
+        "by its radius fraction). 0 = no darkening (the\n"
         "default)."; > = 0.0;
 
 uniform float EFX_DOF_SphericalAberration < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Spherical Aberration"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Polygonal Bokeh and Physically-based Bokeh (polygon\n"
-        "shapes): spherical aberration of the aperture. Positive\n"
-        "values (undercorrected) brighten the aperture rim, giving\n"
-        "the soft glowing bokeh of an undercorrected lens; negative\n"
+        "Spherical aberration of the aperture for every\n"
+        "implementation's bokeh gather. Positive values\n"
+        "(undercorrected) brighten the aperture rim, giving the\n"
+        "soft glowing bokeh of an undercorrected lens; negative\n"
         "values (overcorrected) brighten the core for the harsher\n"
-        "look of an overcorrected lens."; > = 0.0;
+        "look of an overcorrected lens. 0 keeps the neutral\n"
+        "aperture exactly."; > = 0.0;
 
 uniform int EFX_DOF_AnamorphicBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Anamorphic Bokeh"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -808,6 +811,52 @@ float EFX_DOF_LadderExpected(int quality)
     return e;
 }
 
+// Optical (cat's-eye) vignette: the real-lens darkening of the bokeh at
+// field edges. Real apertures are partially occluded by the lens barrel at
+// wide angles, so an off-axis highlight loses the rim of its disc. The
+// classic photographic cos^4(theta) form models this: a tap at the disc's
+// outer ring at field angle theta weighs cos^4(theta) * (1 - sin(theta) *
+// discRadius). The pixel's screen radius is the field-angle proxy (a unit
+// vector at the corner is ~45 degrees off-axis) and the ring's fraction is
+// the disc-radius term. The 0.25 floor keeps the cat's eye from inverting at
+// extreme settings and matches the aperture window's minimum brightness.
+// Every ring ladder (circle, polygon and anamorphic) consumes the pair: the
+// pixel-invariant base is hoisted once per layer pixel, the per-ring factor
+// once per ring. Bit-identical at Optical Vignette 0 (the default).
+void EFX_DOF_FieldVignetteBase(float2 uv, out float r2, out float cos4)
+{
+    float2 d = uv - 0.5;
+    r2 = dot(d, d) * 4.0;  // 0 at center, 1 at edge midpoints, 2 at corner
+    float cosTheta = rsqrt(1.0 + r2);  // cos(atan(r)) = 1/sqrt(1+r^2)
+    cos4 = pow(max(cosTheta, 0.0), 4.0);
+}
+// Spherical-aberration ring shaping for the ring ladders (the Spherical
+// Aberration control, the polygon ladder's aperture-window response): an
+// undercorrected lens (positive) brightens the aperture rim, an overcorrected
+// one (negative) brightens the core. Applied to the ring's spatial weight so
+// the normalized gather redistributes brightness between rings without
+// changing the disc's total energy. Exactly 1 at 0 (the default).
+float EFX_DOF_SphericalAberrationScale(float ringFraction)
+{
+    const float sa = EFX_DOF_SphericalAberration;
+    const float rim = smoothstep(0.5, 1.0, ringFraction);
+    const float rimScale = 1.0 + max(sa, 0.0) * 0.5;
+    const float coreScale = 1.0 + max(-sa, 0.0) * 0.5;
+    return lerp(coreScale, rimScale, rim);
+}
+
+float EFX_DOF_FieldVignette(float r2, float cos4, float ringFraction)
+{
+    float result = 1.0;
+    if (!(EFX_DOF_OpticalVignette <= 0.0))
+    {
+        float occlusion = saturate(sqrt(saturate(r2)) * ringFraction * saturate(EFX_DOF_OpticalVignette));
+        result = lerp(1.0, max(cos4 * (1.0 - occlusion), 0.25), saturate(EFX_DOF_OpticalVignette * 0.5));
+    }
+    return result;
+}
+
+
 // Shared axial/diagonal tap ladder (implementations 0, 1, 2 and 5 with the
 // Circle shape). The
 // center tap is consumed by the caller through EFX_DOF_AccumulateCenter (its
@@ -819,10 +868,18 @@ void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, ino
 {
     // Five statically bounded, explicitly rolled rings keep one accumulator
     // call site and avoid expanding its inlined color/depth sampling tree.
-    px *= (quality >= 3) ? (1.0 / 3.677) : ((quality >= 2) ? (1.0 / 1.8) : 1.0);
+    const float pxScale = (quality >= 3) ? (1.0 / 3.677) : ((quality >= 2) ? (1.0 / 1.8) : 1.0);
+    px *= pxScale;
     const int ringCount = (quality >= 3) ? 5
                         : (quality >= 2) ? 3
                         : (quality >= 1) ? 2 : 1;
+    // Opt-in cat's-eye aperture shading (the Optical Vignette control), the
+    // same field-vignette response the polygon ladder applies: one hoisted
+    // field base per pixel, then one per-ring color scale from the ring's
+    // radius fraction. Bit-identical at 0 (the scale stays exactly 1).
+    float fieldR2 = 0.0, fieldCos4 = 1.0;
+    [branch] if (EFX_DOF_OpticalVignette > 0.0)
+        EFX_DOF_FieldVignetteBase(uv, fieldR2, fieldCos4);
     // Loop-invariant hash coordinate of the opt-in tap jitter.
     const float2 jitterPixel = uv * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
     [loop]
@@ -835,11 +892,26 @@ void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, ino
             const float axialScale = (ring == 0) ? 1.0
                                    : (ring == 2) ? 1.8
                                                  : 3.4;
-            const float spatial = (ring == 0) ? 1.0
-                                : (ring == 1) ? 0.85
-                                : (ring == 2) ? 0.45
-                                : (ring == 3) ? 0.28
-                                              : 0.22;
+            const float ringRadius = (ring == 0) ? 1.0
+                                   : (ring == 1) ? 0.70710678
+                                   : (ring == 2) ? 1.8
+                                   : (ring == 3) ? 2.6
+                                                 : 3.4;
+            // Fraction of the ladder's outer ring (3.4): the aperture-radius
+            // fraction is independent of the quality-scaled ring spacing.
+            const float ringFraction = ringRadius * (1.0 / 3.4);
+            EFX_DOF_LayerCtx ringCtx = ctx;
+            [branch] if (EFX_DOF_OpticalVignette > 0.0)
+                ringCtx.colorScale = ctx.colorScale
+                    * EFX_DOF_FieldVignette(fieldR2, fieldCos4, ringFraction);
+            float spatial = (ring == 0) ? 1.0
+                          : (ring == 1) ? 0.85
+                          : (ring == 2) ? 0.45
+                          : (ring == 3) ? 0.28
+                                        : 0.22;
+            // Opt-in spherical aberration (bit-identical at 0: scale 1).
+            [branch] if (EFX_DOF_SphericalAberration != 0.0)
+                spatial *= EFX_DOF_SphericalAberrationScale(ringFraction);
             [loop]
             for (int tap = 0; tap < 4; ++tap)
             {
@@ -870,7 +942,7 @@ void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, ino
                                          EFX_Deband_Hash12(jitterPixel + tapSalt + 53.1)) - 0.5)
                                  * saturate(EFX_DOF_TapJitter);
                 }
-                EFX_DOF_Accumulate(uv + px * direction, spatial, ctx, accum, weightSum);
+                EFX_DOF_Accumulate(uv + px * direction, spatial, ringCtx, accum, weightSum);
             }
         }
     }
@@ -910,46 +982,6 @@ float EFX_DOF_ApertureWindow(float ringFraction)
     float rimScale = 1.0 + max(sa, 0.0) * 0.5;
     float coreScale = 1.0 + max(-sa, 0.0) * 0.5;
     return window * lerp(coreScale, rimScale, rim);
-}
-
-// reference optical (cat's-eye) vignette: the real-
-// lens cat's-eye darkening at field edges, the cosine-fourth-law form.
-// Real lens apertures are partially occluded by the lens barrel at wide
-// angles, producing the characteristic cat's-eye shape on off-axis
-// highlights. The classic photographic cos^4(theta) form models this: a
-// tap at the disc's outer ring at field angle theta has weight
-// cos^4(theta) * (1 - sin(theta) * discRadius). The pixel's screen
-// radius is the field-angle proxy (a unit vector at the corner is ~45
-// degrees off-axis), and the ring's fraction is the disc-radius term.
-// Combined with the existing ring-fraction form (which models the
-// aperture's own radial darkening), this produces the cat's-eye at the
-// screen edges where real lenses show it. Bit-identical at OpticalVignette
-// 0 (the default). The 0.25 floor on the result keeps the cat's-eye from
-// inverting at extreme settings and matches the aperture window's minimum,
-// so the outer ring stays at the same minimum brightness.
-// The pixel-invariant part of the optical-vignette response (the
-// cosine-fourth field factor and the squared field radius), hoisted out of
-// the per-ring evaluation: every ring of a layer pixel reads the same
-
-// rsqrt/pow pair once per ring (up to 4 times per layer pixel).
-// Bit-identical results - the per-ring form below consumes exactly these
-// two values.
-void EFX_DOF_FieldVignetteBase(float2 uv, out float r2, out float cos4)
-{
-    float2 d = uv - 0.5;
-    r2 = dot(d, d) * 4.0;  // 0 at center, 1 at edge midpoints, 2 at corner
-    float cosTheta = rsqrt(1.0 + r2);  // cos(atan(r)) = 1/sqrt(1+r^2)
-    cos4 = pow(max(cosTheta, 0.0), 4.0);
-}
-float EFX_DOF_FieldVignette(float r2, float cos4, float ringFraction)
-{
-    float result = 1.0;
-    if (!(EFX_DOF_OpticalVignette <= 0.0))
-    {
-        float occlusion = saturate(sqrt(saturate(r2)) * ringFraction * saturate(EFX_DOF_OpticalVignette));
-        result = lerp(1.0, max(cos4 * (1.0 - occlusion), 0.25), saturate(EFX_DOF_OpticalVignette * 0.5));
-    }
-    return result;
 }
 
 void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, inout float3 accum, inout float weightSum)
@@ -1092,9 +1124,15 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
     const float TWO_PI = 6.2831853;
     // Keep the maximum elliptical radius fixed as quality adds wider rings.
     // The tier changes sample density without changing apparent defocus size.
-    px *= (quality >= 3) ? (1.0 / 3.4)
-         : ((quality >= 2) ? (1.0 / 1.8) : 1.0);
+    const float pxScale = (quality >= 3) ? (1.0 / 3.4)
+                        : ((quality >= 2) ? (1.0 / 1.8) : 1.0);
+    px *= pxScale;
     const int ringCount = (quality >= 3) ? 5 : max(quality + 1, 1);
+    // Opt-in cat's-eye aperture shading (Optical Vignette): the same
+    // hoisted field base and per-ring color scale as the circle ladder.
+    float fieldR2 = 0.0, fieldCos4 = 1.0;
+    [branch] if (EFX_DOF_OpticalVignette > 0.0)
+        EFX_DOF_FieldVignetteBase(uv, fieldR2, fieldCos4);
 
     // A fixed rolled bound keeps the trigonometric gather at one accumulator
     // call site; the guard selects the rings for the resolved quality tier.
@@ -1108,11 +1146,20 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
                                : (ring == 3) ? 2.6
                                              : 3.4;
             const float phase = (ring == 1 || ring == 3) ? 0.5 : 0.0;
-            const float ringWeight = (ring == 0) ? 1.0
-                                   : (ring == 1) ? 0.85
-                                   : (ring == 2) ? 0.45
-                                   : (ring == 3) ? 0.28
-                                                 : 0.22;
+            float ringWeight = (ring == 0) ? 1.0
+                             : (ring == 1) ? 0.85
+                             : (ring == 2) ? 0.45
+                             : (ring == 3) ? 0.28
+                                           : 0.22;
+            // Fraction of the ladder's outer ring (3.4), as in the circle ladder.
+            const float ringFraction = radius * (1.0 / 3.4);
+            EFX_DOF_LayerCtx ringCtx = ctx;
+            [branch] if (EFX_DOF_OpticalVignette > 0.0)
+                ringCtx.colorScale = ctx.colorScale
+                    * EFX_DOF_FieldVignette(fieldR2, fieldCos4, ringFraction);
+            // Opt-in spherical aberration (bit-identical at 0: scale 1).
+            [branch] if (EFX_DOF_SphericalAberration != 0.0)
+                ringWeight *= EFX_DOF_SphericalAberrationScale(ringFraction);
             [loop]
             for (int i = 0; i < 4; ++i)
             {
@@ -1125,7 +1172,7 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
                 float2 scaled = px * dir;
                 dir = float2(scaled.x * rot.x - scaled.y * rot.y,
                              scaled.x * rot.y + scaled.y * rot.x);
-                EFX_DOF_Accumulate(uv + dir, ringWeight, ctx, accum, weightSum);
+                EFX_DOF_Accumulate(uv + dir, ringWeight, ringCtx, accum, weightSum);
             }
         }
     }
@@ -1697,112 +1744,37 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     const int blendMode = EFX_Kernel_PickI(EFX_DOF_OverrideBlend, EFX_DOF_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
     const float opacity = EFX_Kernel_PickF(EFX_DOF_OverrideBlend, EFX_DOF_Opacity, EFX_FWActive, EFX_FW2.y, EFX_KERNEL_OPACITY);
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_DOF_OverrideDepth, EFX_DOF_DepthLayer, EFX_DOF_DepthNear, EFX_DOF_DepthFar, EFX_DOF_DepthCull, EFX_DOF_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
-    // Pass-through fast path: with the master Strength at zero the raw layer
-    // is exactly the source (every defocus contribution is strength-scaled),
-    // so the composite output is exactly the untouched source in every blend
-    // mode regardless of the region factor (zero here) - the focus fetch,
-    // both layer fetches, the depth fetch, the circle-of-confusion model and
-    // the CA fringe are skipped. The effect-specific diagnostics 6-10 keep
-    // their full computation; the shared debug views and the Debanding &
-    // Dithering diagnostics stay available through the shared contract.
-    // Early-Bypass: present — Strength <= 0 (and not in a debug view 6-10
-    // that needs the kernel content for tuning) skips the focus fetch, the
-    // CoC model, both half-resolution layer fetches, the chain depth fetch
-    // and the CA fringe computation (bit-identical fast path to the source;
-    // the CoC and the near/far layer passes mirror the same Strength gate at
-    // their own entry points). Lazy state resolution: the fast paths below
-    // return before the CA / Debanding & Dithering / Film Grain control
-    // texels (3, 4, 5, 10, 11) are ever fetched - those resolutions moved
-    // below the early-outs, so a strength-zero frame pays only the texel
-    // 0/1/2 trio the fast paths actually consume (the DD diagnostic preview
-    // resolves its own state on demand inside its debug-only branch).
-    if (EFX_DOF_Strength <= 0.0 && !(debugMode >= 6 && debugMode <= 10))
-    {
-        float4 finalColor = EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx);
-        // Strength-0 bypass: the effect has no active regions, so the local
-        // Debanding & Dithering stage is inert - with Override Debanding &
-        // Dithering enabled the region-restricted systems have nowhere to land
-        // and are skipped entirely. With the override OFF the framework's
-        // full-screen DebandDither pass has already covered the frame exactly
-        // once before any EchelonFX effect runs, so the composite passes through
-        // untouched here and the shared settings are never applied a second
-        // time. Only the shared diagnostic views 11-13 keep their on-demand
-        // preview through the kernel call below, in both override states.
-        if (debugMode >= 11 && debugMode <= 13)
-        {
-            // On-demand DD state (bit-identical lazy form): the resolver is a
-            // pure function of the override uniforms and texels 4/5, so
-            // resolving it inside the diagnostic branch - instead of at the
-            // composite head - leaves the strength-zero frame free of the two
-            // control-texel fetches on the (overwhelmingly common) non-debug
-            // path while producing the exact same state the preview consumed
-            // before.
-            const bool ddGlobalPreview = !EFX_DOF_OverrideDD && EFX_FWActive;
-            // Under the override, texel 4 stays reachable while the local
-            // Sampling Quality is Global: the resolver's two-hop reads the
-            // framework's sampling tier from texel 4.w in that combination,
-            // so zeroing it would silently demote the local Global entry to
-            // the Performance tier. Texel 5 is never consumed under the
-            // override (every texel-5 field routes to the local controls).
-            const bool ddLocalGlobalSampling = EFX_DOF_OverrideDD && EFX_FWActive
-                && clamp(EFX_DOF_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
-            float4 EFX_FW4DD = (ddGlobalPreview || ddLocalGlobalSampling)
-                             ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-            float4 EFX_FW5DD = ddGlobalPreview ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
-            const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_DOF_OverrideDD, EFX_DOF_DebandMode, EFX_DOF_DebandStrength, EFX_DOF_DebandThreshold, EFX_DOF_DebandSampling, EFX_DOF_DitherMode, EFX_DOF_DitherStrength, EFX_DOF_OutputBitDepth, EFX_FWActive, EFX_FW4DD, EFX_FW5DD, (int)EFX_FW2.z);
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 11);
-        }
-        return EFX_DebugOutputCached(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
-                                     depthState.layer, depthState.nearBound, depthState.farBound,
-                                     depthState.cull, depthState.usable, fw9);
-    }
-    if (!depthState.usable)
-    {
-        // Debug modes 7-10 are field/focus-specific and bypass the common 0-6
-        // debug contract, so return an explicit unavailable marker for them.
-        if (debugMode >= 7 && debugMode <= 10) return float4(1.0, 0.0, 1.0, 1.0);
-        // Depth-unavailable pass-through: the composite output is the source
-        // itself (the zero region keeps every blend mode at the untouched
-        // frame), routed through the shared Debanding & Dithering stage
-        // exactly like every other composite output - except the effect
-        // diagnostic 6, which never renders the composite (the documented
-        // exemption policy).
-        float4 passColor = EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx);
-        // Depth-unavailable passthrough: the effect contributes nothing, so the
-        // local Debanding & Dithering stage is inert - with Override Debanding &
-        // Dithering enabled the region-restricted systems have nowhere to land
-        // and are skipped entirely. With the override OFF the framework's
-        // full-screen DebandDither pass has already covered the frame exactly
-        // once before any EchelonFX effect runs, so the composite passes through
-        // untouched here and the shared settings are never applied a second
-        // time. Only the shared diagnostic views 11-13 keep their on-demand
-        // preview through the kernel call below, in both override states (the
-        // effect diagnostic 6 keeps its documented exemption: it never renders
-        // the composite, and 6 falls outside the shared-view window below).
-        if (debugMode >= 11 && debugMode <= 13)
-        {
-            // On-demand DD state (the same lazy form as the strength-zero
-            // path above: texels 4/5 fetched only inside the diagnostic
-            // branch, bit-identical state).
-            const bool ddGlobalPreview = !EFX_DOF_OverrideDD && EFX_FWActive;
-            // Under the override, texel 4 stays reachable while the local
-            // Sampling Quality is Global: the resolver's two-hop reads the
-            // framework's sampling tier from texel 4.w in that combination,
-            // so zeroing it would silently demote the local Global entry to
-            // the Performance tier. Texel 5 is never consumed under the
-            // override (every texel-5 field routes to the local controls).
-            const bool ddLocalGlobalSampling = EFX_DOF_OverrideDD && EFX_FWActive
-                && clamp(EFX_DOF_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;
-            float4 EFX_FW4DD = (ddGlobalPreview || ddLocalGlobalSampling)
-                             ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-            float4 EFX_FW5DD = ddGlobalPreview ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
-            const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_DOF_OverrideDD, EFX_DOF_DebandMode, EFX_DOF_DebandStrength, EFX_DOF_DebandThreshold, EFX_DOF_DebandSampling, EFX_DOF_DitherMode, EFX_DOF_DitherStrength, EFX_DOF_OutputBitDepth, EFX_FWActive, EFX_FW4DD, EFX_FW5DD, (int)EFX_FW2.z);
-            passColor = EFX_Kernel_DebandDither(passColor, uv, pos.xy, ddState, debugMode, 11);
-        }
-        return EFX_DebugOutputCached(src, src, passColor, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
-                                     depthState.layer, depthState.nearBound, depthState.farBound,
-                                     depthState.cull, depthState.usable, fw9);
-    }
+    // Pass-through fast path (single-exit form): with the master Strength at
+    // zero the raw layer is exactly the source (every defocus contribution is
+    // strength-scaled), so the composite output is exactly the untouched
+    // source in every blend mode regardless of the region factor. Both
+    // bypasses - Strength <= 0 outside the effect diagnostics 6-10 (which
+    // keep their full computation for tuning) and unusable depth - skip the
+    // kernel body below: the focus fetch, both half-resolution layer fetches,
+    // the chain depth fetch, the circle-of-confusion model and the CA fringe
+    // (bit-identical fast path to the source; the CoC and the near/far layer
+    // passes mirror the same Strength gate at their own entry points). The
+    // bypasses share the full path's one Debanding & Dithering stage and one
+    // debug compositor: the composited output starts out as the untouched
+    // source and the defocus presence is zero, so the scoped Debanding &
+    // Dithering stage is a no-op on normal output (scope 0) while the shared
+    // diagnostic views 11-13 keep their on-demand preview through the same
+    // stage, in both override states. The depth-unusable bypass tints the
+    // shared debug views with the unavailable marker; the effect diagnostics
+    // 7-10 are field/focus specific and return an explicit unavailable marker
+    // instead. Lazy state resolution: the CA / Debanding & Dithering / Film
+    // Grain control texels (3, 4, 5, 10, 11) are fetched only when their
+    // consumer is active, so a strength-zero frame pays only the texel 0/1/2
+    // trio plus the Debanding & Dithering diagnostic preview's own texels.
+    const bool strengthBypass = EFX_DOF_Strength <= 0.0 && !(debugMode >= 6 && debugMode <= 10);
+    const bool bypass = strengthBypass || !depthState.usable;
+    if (!depthState.usable && debugMode >= 7 && debugMode <= 10)
+        return float4(1.0, 0.0, 1.0, 1.0);
+    float4 raw = src;
+    float4 finalColor = src;
+    float depthRegion = 0.0;
+    float dofPresence = 0.0;
+    float3 cocDebug = (strengthBypass || depthState.usable) ? 0.0.xxx : float3(1.0, 0.0, 1.0);
 
     // Resolve local CA only while its override is enabled. When the override
     // is off, the Framework has already applied global full-screen CA, so
@@ -1845,278 +1817,282 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                                                             EFX_DOF_GrainAnchor, EFX_DOF_GrainShadowReach, EFX_DOF_GrainHighlightReach,
                                                             EFX_DOF_GrainDecorrelation, EFX_DOF_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
 
-    float focus = tex2Dlod(EFX_DOF_FocusSampler, float4(0.5, 0.5, 0.0, 0.0)).r;
-    float depth = EFX_SampleDepth(uv);
-    float signedCoC = depth - focus;
-    float coc = EFX_DOF_CoCRamp(depth, focus);
-    // EFX_DOF_CoCRamp already applies the shared ramp shaping for
-    // every implementation. Fast Defocus keeps the composite's circle-of-
-    // confusion gate in sync with the layer passes.
-    float nearW = EFX_DOF_NearGate(signedCoC);
-    float cocGate = smoothstep(0.01, 0.20, coc);
-    float4 nearLayer = 0.0.xxxx;
-    float4 farLayer = 0.0.xxxx;
-    [branch] if (cocGate > 0.0 || (debugMode >= 7 && debugMode <= 9))
+    [branch] if (!bypass)
     {
-        // Fetch a layer only when its value survives the substitution below:
-        // a field pass whose multiplier is 0 writes zeros that the
-        // composite replaces with the sharp source, so fetching them is a
-        // wasted read (the layer debug views keep the raw pass output).
-        const bool layerDebug = (debugMode >= 7 && debugMode <= 9);
-        const bool nearLayerUsed = EFX_DOF_NearBlur > 0.0 || layerDebug;
-        const bool farLayerUsed = EFX_DOF_FarBlur > 0.0 || layerDebug
-            || (EFX_DOF_Implementation != 0 && EFX_DOF_ForegroundHoleFill > 0.0 && EFX_DOF_NearBlur > 0.0);
-        if (nearLayerUsed)
-            nearLayer = tex2Dlod(EFX_DOF_NearLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
-        if (farLayerUsed)
-            farLayer = tex2Dlod(EFX_DOF_FarLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    }
-    // A field pass whose multiplier is 0 (the far layer also without a
-    // requested hole fill) writes (0,0,0,0). Substitute the sharp source there
-    // so the soft pick fades toward the live layer instead of toward black,
-    // which darkened the near/far feather band. The layer debug views keep
-    // the raw pass output.
-    if (debugMode < 7 || debugMode > 9)
-    {
-        if (EFX_DOF_NearBlur <= 0.0)
-            nearLayer = float4(src.rgb, 0.0);
-        if (EFX_DOF_FarBlur <= 0.0
-            && !(EFX_DOF_Implementation != 0 && EFX_DOF_ForegroundHoleFill > 0.0 && EFX_DOF_NearBlur > 0.0))
-            farLayer = float4(src.rgb, 0.0);
-    }
-
-    // Effect-specific diagnostics 7-10 return right after their dependencies
-    // (the layer textures, the near/far classification, the focus and depth)
-    // are available - before the implementation branches, the raw layer, the
-    // CA fringe, the region gate and the composite blend. The work between
-    // here and the shared debug compositor never reaches these views, so it
-    // is skipped (the documented exemption policy; the DD debug base is 11).
-    if (debugMode == 7) return float4(nearLayer.rgb, 1.0);
-    if (debugMode == 8) return float4(farLayer.rgb, 1.0);
-    if (debugMode == 9) return float4(nearW, 1.0 - nearW, 0.0, 1.0);
-    if (debugMode == 10) return EFX_DOF_FocusDebug(uv, focus, depth);
-
-    // Tier 2 wiring: the edge-aware joint-bilateral layer lift (opt-in, the
-    // shared EFX_BilateralUpsample core). The half-resolution layer colors
-    // lift against the receiver's already-fetched full-resolution depth; the
-    // layer alpha (coverage) keeps its bilinear lift. Applied after the
-    // layer diagnostics so views 7/8 keep rendering the stored layers.
-    // Gated on the pixel's own layer gates: where cocGate or coverage is 0
-    // the lifted colors are provably discarded by the composite lerp below,
-    // so the 16 coarse fetches (8 layer + 8 depth) fold out of the dead
-    // regions. The coarse texel size is the exact reciprocal of the layer
-    // targets' ceil-half dimensions (2.0 * PixelSize was exact only at even
-    // resolutions; at odd sizes it misaligned the coarse-texel lattice).
-    if (EFX_DOF_EdgeAwareLift && cocGate > 0.0)
-    {
-        float2 liftTexel = rcp(float2((BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
-        // Lift only a layer that carries a field: a zero-multiplier pass holds
-        // zeros, which the substitution above replaced with the sharp source.
-        const bool farFillActive = EFX_DOF_Implementation != 0
-            && EFX_DOF_ForegroundHoleFill > 0.0 && EFX_DOF_NearBlur > 0.0;
-        if (EFX_DOF_NearBlur > 0.0)
-            nearLayer.rgb = EFX_BilateralUpsample(uv, depth, EFX_DOF_NearLayerSampler, liftTexel, EFX_DOF_LiftDepthThreshold);
-        if (EFX_DOF_FarBlur > 0.0 || farFillActive)
-            farLayer.rgb = EFX_BilateralUpsample(uv, depth, EFX_DOF_FarLayerSampler, liftTexel, EFX_DOF_LiftDepthThreshold);
-    }
-
-    float3 defocused;
-    float coverage;
-    // The far-layer pass is a fill source only in the fully-near region. At
-    // zero amount it must remain the original zero-coverage/source fallback;
-    // outside this region it remains the ordinary far-field gather.
-    const float nearFillWeight = smoothstep(0.998, 1.0, nearW);
-    const bool holeFillActive = EFX_DOF_Implementation != 0
-        && EFX_DOF_ForegroundHoleFill > 0.0
-        && EFX_DOF_NearBlur > 0.0
-        && nearW >= 0.998;
-    if (EFX_DOF_Implementation == 1)
-    {
-        // Foreground/background separation composites the far blur over the
-        // source first, then alpha-composites the near blur over that result.
-        // This preserves foreground occlusion: near blur covers far blur.
-        // `baseColor` avoids the HLSL-reserved identifier `base`, which FXC
-        // rejects even though ReShade's parser accepts it.
-        const float farFillScale = holeFillActive
-            ? saturate(EFX_DOF_ForegroundHoleFill) * nearFillWeight
-            : 1.0;
-        const float farCoverage = farLayer.a * farFillScale;
-        float3 baseColor = lerp(src.rgb, farLayer.rgb, saturate(cocGate * farCoverage));
-        float nearAlpha = saturate(nearLayer.a * nearW * cocGate);
-        defocused = lerp(baseColor, nearLayer.rgb, nearAlpha);
-        coverage = holeFillActive
-            ? saturate(farCoverage + nearLayer.a * nearW * (1.0 - farCoverage))
-            : saturate(max(farLayer.a * (1.0 - nearW), nearLayer.a * nearW));
-    }
-    else if (holeFillActive)
-    {
-        // When enabled, compose the reconstructed far background beneath the
-        // foreground layer. This branch is unreachable at the zero default,
-        // where the original symmetric layer pick below remains unchanged.
-        const float fillCoverage = saturate(
-            farLayer.a * saturate(EFX_DOF_ForegroundHoleFill) * nearFillWeight);
-        const float fillAlpha = saturate(cocGate * fillCoverage);
-        const float nearAlpha = saturate(nearLayer.a * nearW * cocGate);
-        const float3 baseColor = lerp(src.rgb, farLayer.rgb, fillAlpha);
-        defocused = lerp(baseColor, nearLayer.rgb, nearAlpha);
-        coverage = saturate(fillCoverage + nearLayer.a * nearW * (1.0 - fillCoverage));
-    }
-    else
-    {
-        // The original symmetric pick is preserved exactly unless opt-in
-        // foreground hole fill is active.
-        float3 layerColor = lerp(farLayer.rgb, nearLayer.rgb, nearW);
-        coverage = lerp(farLayer.a, nearLayer.a, nearW);
-        defocused = lerp(src.rgb, layerColor, saturate(cocGate * coverage));
-    }
-    float4 raw = float4(lerp(src.rgb, defocused, saturate(EFX_DOF_Strength)), src.a);
-
-    // Depth/effect-aware composite: artistic blend modes activate only inside
-    // the blurred region (circle-of-confusion gate x layer coverage), further
-    // narrowed by the user-selected depth range. The chromatic-aberration
-    // fringe is the shared compositing-stage signal; it never touches the
-    // focus system, the circle-of-confusion generation or the classification.
-    // The fringe lands ONLY where the depth of field is actually utilized:
-    // the fringe gate folds the focus system's circle-of-confusion response,
-    // the layer coverage and the active field's blur multiplier (Near-Field
-    // Blur / Far-Field Blur - a resting near field carries no fringe) into
-    // the shared depth-range band, so in-focus regions and disabled fields
-    // carry no chromatic aberration. The displaced-source fetch is skipped
-    // entirely wherever the gated value is provably zero, and the
-    // diagnostics 6-10 (which never render the composite) skip it as well -
-    // the same exemption policy the Debanding & Dithering stage below applies.
-    // (The shared compositor multiplies the fringe by the region factor once
-    // more, so the band's soft feather narrows slightly at its very edge -
-    // strictly inside-band fringing, the documented intent.)
-    float fieldBlur = lerp(saturate(EFX_DOF_FarBlur), saturate(EFX_DOF_NearBlur), nearW);
-    // Strength is the master mix: the fringe, grain and deband scope follow
-    // it exactly as the blur does (1 keeps the unscaled gate).
-    const float defocusGate = saturate(cocGate * coverage * fieldBlur * saturate(EFX_DOF_Strength));
-    const float depthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
-    const float fringeGate = depthRegion * defocusGate;
-    // Defocus presence is shared by local post-process overrides and artistic
-    // compositing. The raw layer already contains its CoC/coverage fade, so
-    // presence is used only where an explicit active-region mask is required.
-    const float dofPresence = saturate(defocusGate * 4.0);
-    // Normal blending has no presence term in the compositor region, so its
-    // fringe receives the defocus gate here. Artistic modes already include
-    // DoF presence in that region; applying it here as well would square the
-    // partial-coverage fade. Keep the extra depth feather from fringeGate.
-    const float fringeCompositeScale = depthRegion * ((blendMode == 0) ? defocusGate : 1.0);
-    // Local DoF fringe is active only when Override CA is enabled. Its
-    // strength follows circle-of-confusion magnitude, while `caGate` below
-    // restricts it to defocused pixels in the selected depth region.
-    // With Override CA disabled, the Framework owns full-screen CA and this
-    // effect contributes no additional fringe.
-    //
-    // Tailored CA per DoF implementation (the multiplier applies only while
-    // OverrideCA is on - the framework CA path is unchanged when off):
-    //   Fast Defocus (0): CA * 0.5 - minimal low-cost radial shift on the
-    //     cheap mode (the cheapest implementation carries the cheapest fringe).
-    //   FG/BG Separated (1): standard-strength CA; the shared gate confines
-    //     the fringe to the far field for every implementation, so near-field
-    //     blur is never fringed.
-    //   Soft CoC (2): standard CA at the defocus edges (the baseline).
-    //   Polygonal Bokeh (3): CA * 1.2 with the Blade Edge Gain ramped by the
-    //     circle of confusion, so the fringe strengthens toward the defocus
-    //     rim (the cocGate x coverage x fieldBlur gate confines it there).
-    //   Anamorphic Bokeh (4): directional CA stretched horizontally to match
-    //     the anamorphic squeeze direction; the EFX_DOF_AnamorphicFringe
-    //     helper applies a horizontal-only displacement (the cylindrical-
-    //     element axis). The multiplier stays 1.0 (the stretch is the
-    //     tailoring, not a magnitude boost).
-    //   Physically-based Bokeh (5): standard CA strength with physical radial
-    //     falloff (the per-pixel coc is the thin-lens form with near-heavy/
-    //     far-light asymmetry from EFX_DOF_CoCRampPhysical, so the CA inherits
-    //     the physical radial response automatically through the coc scaling).
-    // The CA always scales with the CoC (more defocus = more fringe).
-    float implCaMult = 1.0;
-    if (EFX_DOF_Implementation == 0) implCaMult = 0.5;
-    // Polygonal Bokeh uses a 1.2x baseline and ramps the Blade Edge Gain
-    // with CoC, concentrating additional fringe toward the aperture edge.
-    else if (EFX_DOF_Implementation == 3) implCaMult = 1.2 * lerp(1.0, 1.0 + EFX_DOF_CABladeEdgeGain, saturate(coc));
-    else if (EFX_DOF_Implementation == 5)
-    {
-        // Physically-based Bokeh adds a smooth CoC-edge gain. A value of 1.0
-        // leaves the baseline fringe unchanged; larger values increase the
-        // local CA multiplier toward the outer defocus region.
-        float cocEdge = smoothstep(0.3, 0.8, saturate(coc));
-        implCaMult = 1.0 + cocEdge * (EFX_DOF_CARadialPower - 1.0);
-    }
-    // Soft Circle of Confusion and Anamorphic Bokeh use the baseline
-    // multiplier; Anamorphic Bokeh adds its directional streak separately.
-    // Polygonal Bokeh applies its CoC-weighted blade-edge gain, while
-    // Physically-based Bokeh applies its radial CoC-edge gain.
-    float dofCaStrength = EFX_DOF_OverrideCA
-        ? (caStrength * saturate(coc * 2.0) * implCaMult)
-        : caStrength;
-    // When OverrideCA is off, caGate is zero so the DoF effect does not
-    // duplicate the Framework's full-screen Chromatic Aberration.
-    // The local fringe is evaluated only when its pre-sampled gate is
-    // nonzero. That gate combines CoC, layer coverage, field blur and the
-    // resolved depth band; the far-field cutoff then limits it to distant
-    // objects without another presence multiplier.
-
-    float caGate = EFX_DOF_OverrideCA ? (fringeGate * saturate(signedCoC * EFX_DOF_CAFarFieldCutoff)) : 0.0;
-    float3 fringeDelta = 0.0.xxx;
-    // The strength guard is a provably dead-call skip: at dofCaStrength <= 0
-    // the shared EFX_CA_Fringe returns exactly 0 (its own strength <= 0
-    // early-out) and EFX_DOF_AnamorphicFringe returns exactly 0 (its
-    // saturate(strength) <= 0 early-out), so fringeDelta stays 0 whether or
-    // not the block runs - skipping it saves the helper-call setup on the
-    // CA-Strength-0 configuration without touching any other (dofCaStrength
-    // is provably non-negative: the strength slider floors at 0 and every
-    // implCaMult factor is non-negative).
-    if ((debugMode < 6 || debugMode > 10) && caGate > 0.0 && dofCaStrength > 0.0)
-    {
-        // The shared dispatcher selects the requested CA model (RGB Shift,
-        // Radial Zoom, Spectral Dispersion, Spectral Fringe or Lens Profile).
-        // The DoF implementation only modifies the spatial gate and gain.
-        fringeDelta = EFX_CA_Fringe(src.rgb, uv, caMode, dofCaStrength,
-                                     caSpread) * fringeCompositeScale;
-        // Anamorphic Bokeh adds a directional streak on top of the selected
-        // CA fringe for Implementation 4 only. The CA Streak Axis controls
-        // its horizontal displacement along the aperture's squeeze axis.
-        // The default value 2.0 preserves the calibrated streak magnitude;
-        // 0.5 halves it and 4.0 doubles it. The streak shares the base
-        // fringe's resolved strength, spread and far-field gate.
-        if (EFX_DOF_Implementation == 4 && caMode > 0)
+        float focus = tex2Dlod(EFX_DOF_FocusSampler, float4(0.5, 0.5, 0.0, 0.0)).r;
+        float depth = EFX_SampleDepth(uv);
+        float signedCoC = depth - focus;
+        float coc = EFX_DOF_CoCRamp(depth, focus);
+        // EFX_DOF_CoCRamp already applies the shared ramp shaping for
+        // every implementation. Fast Defocus keeps the composite's circle-of-
+        // confusion gate in sync with the layer passes.
+        float nearW = EFX_DOF_NearGate(signedCoC);
+        float cocGate = smoothstep(0.01, 0.20, coc);
+        float4 nearLayer = 0.0.xxxx;
+        float4 farLayer = 0.0.xxxx;
+        [branch] if (cocGate > 0.0 || (debugMode >= 7 && debugMode <= 9))
         {
-            fringeDelta += EFX_DOF_AnamorphicFringe(src.rgb, uv, dofCaStrength,
-                                                    caSpread, EFX_DOF_CAStreakAxis) * fringeCompositeScale;
+            // Fetch a layer only when its value survives the substitution below:
+            // a field pass whose multiplier is 0 writes zeros that the
+            // composite replaces with the sharp source, so fetching them is a
+            // wasted read (the layer debug views keep the raw pass output).
+            const bool layerDebug = (debugMode >= 7 && debugMode <= 9);
+            const bool nearLayerUsed = EFX_DOF_NearBlur > 0.0 || layerDebug;
+            const bool farLayerUsed = EFX_DOF_FarBlur > 0.0 || layerDebug
+                || (EFX_DOF_Implementation != 0 && EFX_DOF_ForegroundHoleFill > 0.0 && EFX_DOF_NearBlur > 0.0);
+            if (nearLayerUsed)
+                nearLayer = tex2Dlod(EFX_DOF_NearLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
+            if (farLayerUsed)
+                farLayer = tex2Dlod(EFX_DOF_FarLayerSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
         }
+        // A field pass whose multiplier is 0 (the far layer also without a
+        // requested hole fill) writes (0,0,0,0). Substitute the sharp source there
+        // so the soft pick fades toward the live layer instead of toward black,
+        // which darkened the near/far feather band. The layer debug views keep
+        // the raw pass output.
+        if (debugMode < 7 || debugMode > 9)
+        {
+            if (EFX_DOF_NearBlur <= 0.0)
+                nearLayer = float4(src.rgb, 0.0);
+            if (EFX_DOF_FarBlur <= 0.0
+                && !(EFX_DOF_Implementation != 0 && EFX_DOF_ForegroundHoleFill > 0.0 && EFX_DOF_NearBlur > 0.0))
+                farLayer = float4(src.rgb, 0.0);
+        }
+
+        // Effect-specific diagnostics 7-10 return right after their dependencies
+        // (the layer textures, the near/far classification, the focus and depth)
+        // are available - before the implementation branches, the raw layer, the
+        // CA fringe, the region gate and the composite blend. The work between
+        // here and the shared debug compositor never reaches these views, so it
+        // is skipped (the documented exemption policy; the DD debug base is 11).
+        if (debugMode == 7) return float4(nearLayer.rgb, 1.0);
+        if (debugMode == 8) return float4(farLayer.rgb, 1.0);
+        if (debugMode == 9) return float4(nearW, 1.0 - nearW, 0.0, 1.0);
+        if (debugMode == 10) return EFX_DOF_FocusDebug(uv, focus, depth);
+
+        // Tier 2 wiring: the edge-aware joint-bilateral layer lift (opt-in, the
+        // shared EFX_BilateralUpsample core). The half-resolution layer colors
+        // lift against the receiver's already-fetched full-resolution depth; the
+        // layer alpha (coverage) keeps its bilinear lift. Applied after the
+        // layer diagnostics so views 7/8 keep rendering the stored layers.
+        // Gated on the pixel's own layer gates: where cocGate or coverage is 0
+        // the lifted colors are provably discarded by the composite lerp below,
+        // so the 16 coarse fetches (8 layer + 8 depth) fold out of the dead
+        // regions. The coarse texel size is the exact reciprocal of the layer
+        // targets' ceil-half dimensions (2.0 * PixelSize was exact only at even
+        // resolutions; at odd sizes it misaligned the coarse-texel lattice).
+        if (EFX_DOF_EdgeAwareLift && cocGate > 0.0)
+        {
+            float2 liftTexel = rcp(float2((BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
+            // Lift only a layer that carries a field: a zero-multiplier pass holds
+            // zeros, which the substitution above replaced with the sharp source.
+            const bool farFillActive = EFX_DOF_Implementation != 0
+                && EFX_DOF_ForegroundHoleFill > 0.0 && EFX_DOF_NearBlur > 0.0;
+            if (EFX_DOF_NearBlur > 0.0)
+                nearLayer.rgb = EFX_BilateralUpsample(uv, depth, EFX_DOF_NearLayerSampler, liftTexel, EFX_DOF_LiftDepthThreshold);
+            if (EFX_DOF_FarBlur > 0.0 || farFillActive)
+                farLayer.rgb = EFX_BilateralUpsample(uv, depth, EFX_DOF_FarLayerSampler, liftTexel, EFX_DOF_LiftDepthThreshold);
+        }
+
+        float3 defocused;
+        float coverage;
+        // The far-layer pass is a fill source only in the fully-near region. At
+        // zero amount it must remain the original zero-coverage/source fallback;
+        // outside this region it remains the ordinary far-field gather.
+        const float nearFillWeight = smoothstep(0.998, 1.0, nearW);
+        const bool holeFillActive = EFX_DOF_Implementation != 0
+            && EFX_DOF_ForegroundHoleFill > 0.0
+            && EFX_DOF_NearBlur > 0.0
+            && nearW >= 0.998;
+        if (EFX_DOF_Implementation == 1)
+        {
+            // Foreground/background separation composites the far blur over the
+            // source first, then alpha-composites the near blur over that result.
+            // This preserves foreground occlusion: near blur covers far blur.
+            // `baseColor` avoids the HLSL-reserved identifier `base`, which FXC
+            // rejects even though ReShade's parser accepts it.
+            const float farFillScale = holeFillActive
+                ? saturate(EFX_DOF_ForegroundHoleFill) * nearFillWeight
+                : 1.0;
+            const float farCoverage = farLayer.a * farFillScale;
+            float3 baseColor = lerp(src.rgb, farLayer.rgb, saturate(cocGate * farCoverage));
+            float nearAlpha = saturate(nearLayer.a * nearW * cocGate);
+            defocused = lerp(baseColor, nearLayer.rgb, nearAlpha);
+            coverage = holeFillActive
+                ? saturate(farCoverage + nearLayer.a * nearW * (1.0 - farCoverage))
+                : saturate(max(farLayer.a * (1.0 - nearW), nearLayer.a * nearW));
+        }
+        else if (holeFillActive)
+        {
+            // When enabled, compose the reconstructed far background beneath the
+            // foreground layer. This branch is unreachable at the zero default,
+            // where the original symmetric layer pick below remains unchanged.
+            const float fillCoverage = saturate(
+                farLayer.a * saturate(EFX_DOF_ForegroundHoleFill) * nearFillWeight);
+            const float fillAlpha = saturate(cocGate * fillCoverage);
+            const float nearAlpha = saturate(nearLayer.a * nearW * cocGate);
+            const float3 baseColor = lerp(src.rgb, farLayer.rgb, fillAlpha);
+            defocused = lerp(baseColor, nearLayer.rgb, nearAlpha);
+            coverage = saturate(fillCoverage + nearLayer.a * nearW * (1.0 - fillCoverage));
+        }
+        else
+        {
+            // The original symmetric pick is preserved exactly unless opt-in
+            // foreground hole fill is active.
+            float3 layerColor = lerp(farLayer.rgb, nearLayer.rgb, nearW);
+            coverage = lerp(farLayer.a, nearLayer.a, nearW);
+            defocused = lerp(src.rgb, layerColor, saturate(cocGate * coverage));
+        }
+        raw = float4(lerp(src.rgb, defocused, saturate(EFX_DOF_Strength)), src.a);
+
+        // Depth/effect-aware composite: artistic blend modes activate only inside
+        // the blurred region (circle-of-confusion gate x layer coverage), further
+        // narrowed by the user-selected depth range. The chromatic-aberration
+        // fringe is the shared compositing-stage signal; it never touches the
+        // focus system, the circle-of-confusion generation or the classification.
+        // The fringe lands ONLY where the depth of field is actually utilized:
+        // the fringe gate folds the focus system's circle-of-confusion response,
+        // the layer coverage and the active field's blur multiplier (Near-Field
+        // Blur / Far-Field Blur - a resting near field carries no fringe) into
+        // the shared depth-range band, so in-focus regions and disabled fields
+        // carry no chromatic aberration. The displaced-source fetch is skipped
+        // entirely wherever the gated value is provably zero, and the
+        // diagnostics 6-10 (which never render the composite) skip it as well -
+        // the same exemption policy the Debanding & Dithering stage below applies.
+        // (The shared compositor multiplies the fringe by the region factor once
+        // more, so the band's soft feather narrows slightly at its very edge -
+        // strictly inside-band fringing, the documented intent.)
+        float fieldBlur = lerp(saturate(EFX_DOF_FarBlur), saturate(EFX_DOF_NearBlur), nearW);
+        // Strength is the master mix: the fringe, grain and deband scope follow
+        // it exactly as the blur does (1 keeps the unscaled gate).
+        const float defocusGate = saturate(cocGate * coverage * fieldBlur * saturate(EFX_DOF_Strength));
+        depthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
+        const float fringeGate = depthRegion * defocusGate;
+        // Defocus presence is shared by local post-process overrides and artistic
+        // compositing. The raw layer already contains its CoC/coverage fade, so
+        // presence is used only where an explicit active-region mask is required.
+        dofPresence = saturate(defocusGate * 4.0);
+        // Normal blending has no presence term in the compositor region, so its
+        // fringe receives the defocus gate here. Artistic modes already include
+        // DoF presence in that region; applying it here as well would square the
+        // partial-coverage fade. Keep the extra depth feather from fringeGate.
+        const float fringeCompositeScale = depthRegion * ((blendMode == 0) ? defocusGate : 1.0);
+        // Local DoF fringe is active only when Override CA is enabled. Its
+        // strength follows circle-of-confusion magnitude, while `caGate` below
+        // restricts it to defocused pixels in the selected depth region.
+        // With Override CA disabled, the Framework owns full-screen CA and this
+        // effect contributes no additional fringe.
+        //
+        // Tailored CA per DoF implementation (the multiplier applies only while
+        // OverrideCA is on - the framework CA path is unchanged when off):
+        //   Fast Defocus (0): CA * 0.5 - minimal low-cost radial shift on the
+        //     cheap mode (the cheapest implementation carries the cheapest fringe).
+        //   FG/BG Separated (1): standard-strength CA; the shared gate confines
+        //     the fringe to the far field for every implementation, so near-field
+        //     blur is never fringed.
+        //   Soft CoC (2): standard CA at the defocus edges (the baseline).
+        //   Polygonal Bokeh (3): CA * 1.2 with the Blade Edge Gain ramped by the
+        //     circle of confusion, so the fringe strengthens toward the defocus
+        //     rim (the cocGate x coverage x fieldBlur gate confines it there).
+        //   Anamorphic Bokeh (4): directional CA stretched horizontally to match
+        //     the anamorphic squeeze direction; the EFX_DOF_AnamorphicFringe
+        //     helper applies a horizontal-only displacement (the cylindrical-
+        //     element axis). The multiplier stays 1.0 (the stretch is the
+        //     tailoring, not a magnitude boost).
+        //   Physically-based Bokeh (5): standard CA strength with physical radial
+        //     falloff (the per-pixel coc is the thin-lens form with near-heavy/
+        //     far-light asymmetry from EFX_DOF_CoCRampPhysical, so the CA inherits
+        //     the physical radial response automatically through the coc scaling).
+        // The CA always scales with the CoC (more defocus = more fringe).
+        float implCaMult = 1.0;
+        if (EFX_DOF_Implementation == 0) implCaMult = 0.5;
+        // Polygonal Bokeh uses a 1.2x baseline and ramps the Blade Edge Gain
+        // with CoC, concentrating additional fringe toward the aperture edge.
+        else if (EFX_DOF_Implementation == 3) implCaMult = 1.2 * lerp(1.0, 1.0 + EFX_DOF_CABladeEdgeGain, saturate(coc));
+        else if (EFX_DOF_Implementation == 5)
+        {
+            // Physically-based Bokeh adds a smooth CoC-edge gain. A value of 1.0
+            // leaves the baseline fringe unchanged; larger values increase the
+            // local CA multiplier toward the outer defocus region.
+            float cocEdge = smoothstep(0.3, 0.8, saturate(coc));
+            implCaMult = 1.0 + cocEdge * (EFX_DOF_CARadialPower - 1.0);
+        }
+        // Soft Circle of Confusion and Anamorphic Bokeh use the baseline
+        // multiplier; Anamorphic Bokeh adds its directional streak separately.
+        // Polygonal Bokeh applies its CoC-weighted blade-edge gain, while
+        // Physically-based Bokeh applies its radial CoC-edge gain.
+        float dofCaStrength = EFX_DOF_OverrideCA
+            ? (caStrength * saturate(coc * 2.0) * implCaMult)
+            : caStrength;
+        // When OverrideCA is off, caGate is zero so the DoF effect does not
+        // duplicate the Framework's full-screen Chromatic Aberration.
+        // The local fringe is evaluated only when its pre-sampled gate is
+        // nonzero. That gate combines CoC, layer coverage, field blur and the
+        // resolved depth band; the far-field cutoff then limits it to distant
+        // objects without another presence multiplier.
+
+        float caGate = EFX_DOF_OverrideCA ? (fringeGate * saturate(signedCoC * EFX_DOF_CAFarFieldCutoff)) : 0.0;
+        float3 fringeDelta = 0.0.xxx;
+        // The strength guard is a provably dead-call skip: at dofCaStrength <= 0
+        // the shared EFX_CA_Fringe returns exactly 0 (its own strength <= 0
+        // early-out) and EFX_DOF_AnamorphicFringe returns exactly 0 (its
+        // saturate(strength) <= 0 early-out), so fringeDelta stays 0 whether or
+        // not the block runs - skipping it saves the helper-call setup on the
+        // CA-Strength-0 configuration without touching any other (dofCaStrength
+        // is provably non-negative: the strength slider floors at 0 and every
+        // implCaMult factor is non-negative).
+        if ((debugMode < 6 || debugMode > 10) && caGate > 0.0 && dofCaStrength > 0.0)
+        {
+            // The shared dispatcher selects the requested CA model (RGB Shift,
+            // Radial Zoom, Spectral Dispersion, Spectral Fringe or Lens Profile).
+            // The DoF implementation only modifies the spatial gate and gain.
+            fringeDelta = EFX_CA_Fringe(src.rgb, uv, caMode, dofCaStrength,
+                                         caSpread) * fringeCompositeScale;
+            // Anamorphic Bokeh adds a directional streak on top of the selected
+            // CA fringe for Implementation 4 only. The CA Streak Axis controls
+            // its horizontal displacement along the aperture's squeeze axis.
+            // The default value 2.0 preserves the calibrated streak magnitude;
+            // 0.5 halves it and 4.0 doubles it. The streak shares the base
+            // fringe's resolved strength, spread and far-field gate.
+            if (EFX_DOF_Implementation == 4 && caMode > 0)
+            {
+                fringeDelta += EFX_DOF_AnamorphicFringe(src.rgb, uv, dofCaStrength,
+                                                        caSpread, EFX_DOF_CAStreakAxis) * fringeCompositeScale;
+            }
+        }
+        // The raw layer already contains the CoC/coverage fade. Normal mode
+        // therefore needs only the resolved depth region; artistic modes also need
+        // an explicit defocus-presence mask so operations such as Add or Difference
+        // cannot alter in-focus pixels where rawColor is identical to sourceColor.
+        // Apply presence in the region once, keep user opacity unchanged, and let
+        // the shared compositor perform the final source/effect blend.
+        const float presence = (blendMode == 0) ? 1.0 : dofPresence;
+        const float region = EFX_Kernel_DepthGateD(depth, depthState, presence);
+        const float effectiveRegion = region;
+        const float effectiveOpacity = opacity;
+        // Local film grain (Override Film Grain contract): when the override is
+        // ON, the shared EFX_Grain_Apply family rides the DoF output scaled by
+        // the DoF presence factor, so the grain lands only where the defocus
+        // actively contributes; the region gate inside EFX_CompositeMasked
+        // restricts it exactly like the CA fringe. When the override is OFF the
+        // framework's global full-screen grain pass covers the frame and no local
+        // grain applies. Presence-guarded lazy evaluation: at dofPresence <= 0
+        // the helper's return is provably exactly 0 (delta * saturate(0), and
+        // every grain implementation is finite - the Box-Muller / quasi-HDR
+        // helpers floor their denominators), so the synthesis itself is skipped
+        // on in-focus pixels instead of running and being multiplied by zero
+        // (bit-identical output; the majority of most frames never pays the
+        // hash/noise evaluation).
+        // Artistic-mode region already carries DoF presence. Normal mode leaves
+        // it out of the region because rawColor has its own content fade, so only
+        // the Normal-mode grain delta needs explicit presence scaling.
+        const float grainPresence = (blendMode != 0) ? 1.0 : dofPresence;
+        float3 grainDelta = (EFX_DOF_OverrideGrain && dofPresence > 0.0 && debugMode < 6)
+            ? EFX_Kernel_FilmGrainDelta(EFX_DOF_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_DOF_Timer * 0.001, debugMode)
+            : 0.0.xxx;
+        finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);
+        cocDebug = float3(coc, nearW, saturate(abs(signedCoC) * 4.0));
     }
-    // The raw layer already contains the CoC/coverage fade. Normal mode
-    // therefore needs only the resolved depth region; artistic modes also need
-    // an explicit defocus-presence mask so operations such as Add or Difference
-    // cannot alter in-focus pixels where rawColor is identical to sourceColor.
-    // Apply presence in the region once, keep user opacity unchanged, and let
-    // the shared compositor perform the final source/effect blend.
-    const float presence = (blendMode == 0) ? 1.0 : dofPresence;
-    const float region = EFX_Kernel_DepthGateD(depth, depthState, presence);
-    const float effectiveRegion = region;
-    const float effectiveOpacity = opacity;
-    // Local film grain (Override Film Grain contract): when the override is
-    // ON, the shared EFX_Grain_Apply family rides the DoF output scaled by
-    // the DoF presence factor, so the grain lands only where the defocus
-    // actively contributes; the region gate inside EFX_CompositeMasked
-    // restricts it exactly like the CA fringe. When the override is OFF the
-    // framework's global full-screen grain pass covers the frame and no local
-    // grain applies. Presence-guarded lazy evaluation: at dofPresence <= 0
-    // the helper's return is provably exactly 0 (delta * saturate(0), and
-    // every grain implementation is finite - the Box-Muller / quasi-HDR
-    // helpers floor their denominators), so the synthesis itself is skipped
-    // on in-focus pixels instead of running and being multiplied by zero
-    // (bit-identical output; the majority of most frames never pays the
-    // hash/noise evaluation).
-    // Artistic-mode region already carries DoF presence. Normal mode leaves
-    // it out of the region because rawColor has its own content fade, so only
-    // the Normal-mode grain delta needs explicit presence scaling.
-    const float grainPresence = (blendMode != 0) ? 1.0 : dofPresence;
-    float3 grainDelta = (EFX_DOF_OverrideGrain && dofPresence > 0.0 && debugMode < 6)
-        ? EFX_Kernel_FilmGrainDelta(EFX_DOF_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_DOF_Timer * 0.001, debugMode)
-        : 0.0.xxx;
-    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);
 
     // Shared Debanding & Dithering stage: debanding first, dithering last,
     // applied to the composite output exactly once. The effect-specific
@@ -2159,7 +2135,6 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // debanding & dithering application (no per-effect re-application).
     }
 
-    float3 cocDebug = float3(coc, nearW, saturate(abs(signedCoC) * 4.0));
     return EFX_DebugOutputCached(src, raw, finalColor, debugMode, cocDebug, uv, EFX_FWActive,
                                  depthState.layer, depthState.nearBound, depthState.farBound,
                                  depthState.cull, depthState.usable, fw9);

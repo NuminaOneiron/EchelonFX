@@ -3576,17 +3576,18 @@ def self_test() -> int:
                                              float sampleDepth,
                                              float smoothness)
         {
+            float3 result = fullResolutionColor;
             const float strength = saturate(smoothness);
-            if (strength > 0.0)
+            [branch] if (strength > 0.0)
             {
                 const float skyConfidence = saturate((EFX_RT_SKY_Z - max(receiverDepth, sampleDepth)) * 12.5);
                 const float depthConfidence = saturate(1.0 - abs(receiverDepth - sampleDepth) * 16.0);
                 const float filterWeight = strength * skyConfidence * depthConfidence;
                 const float mipLevel = 2.0 * strength;
                 const float3 mipRadiance = tex2Dlod(EFX_RT_SceneMipsLinear, float4(sampleUV, 0.0, mipLevel)).rgb;
-                return lerp(fullResolutionColor, mipRadiance, filterWeight);
+                result = lerp(fullResolutionColor, mipRadiance, filterWeight);
             }
-            return fullResolutionColor;
+            return result;
         }
         float3 EmitterTap(float3 neighbor) {
             float neighborLuma = EFX_Luma(neighbor);

@@ -891,217 +891,213 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
                                                             EFX_Bloom_GrainDecorrelation, EFX_Bloom_GrainAnimationSpeed, EFX_FWActive, float4(0.0, 0.0, 0.0, 0.0), float4(0.0, 0.0, 0.0, 0.0));
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Bloom_OverrideDD, EFX_Bloom_DebandMode, EFX_Bloom_DebandStrength, EFX_Bloom_DebandThreshold, EFX_Bloom_DebandSampling, EFX_Bloom_DitherMode, EFX_Bloom_DitherStrength, EFX_Bloom_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
 
-    // Pass-through fast path: with the master Strength or Intensity at zero
-    // the composite output is exactly the untouched source, so the buffer
-    // fetches are skipped. The buffer diagnostics 6-8 keep their full
-    // computation; the shared debug views and the Debanding and Dithering
-    // diagnostics stay available through the shared contract.
-    // Early-Bypass: present — Strength=0 (or Intensity=0) skips both BlurTex
-    // and ExtractTex fetches, the chain depth fetch and the contribution
-    // math (bit-identical fast path to the source through the composite-masked
-    // contract; debug 6-8 keep their full computation through the exemption).
-    if (!EFX_Bloom_MasterActive() && !(debugMode >= 6 && debugMode <= 8))
+    // Pass-through fast path (single-exit form): with the master Strength or
+    // Intensity at zero the composite output is exactly the untouched source,
+    // so the kernel body below is skipped (bit-identical fast path to the
+    // source: the layer starts out as the source and the bloom presence as
+    // zero). The buffer diagnostics 6-8 keep their full computation; the
+    // shared debug views and the Debanding and Dithering diagnostics stay
+    // available through the one shared stage and debug compositor below: the
+    // local DD scope is zero on normal output, and only the explicit
+    // Framework diagnostic preview (override off, views 9-11) processes the
+    // untouched source.
+    const bool bypass = !EFX_Bloom_MasterActive() && !(debugMode >= 6 && debugMode <= 8);
+    float4 raw = src;
+    float4 finalColor = src;
+    float region = 0.0;
+    float bloomPresence = 0.0;
+    // The buffer diagnostics 7-8 (never bypassed) read these after the stage.
+    float3 bloomB = 0.0.xxx;
+    float3 bloom = 0.0.xxx;
+
+    [branch] if (!bypass)
     {
-        float4 finalColor = EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx);
-        // No local DD override is applied here: the effect contribution is
-        // empty, so its active region is empty. The Framework's global pass
-        // already covers normal output; an explicit diagnostic preview below
-        // remains available when this effect-local override is disabled.
-        // The bypass has no active Bloom contribution, so local DD must not
-        // process the untouched full-screen source. Keep only the explicit
-        // Framework diagnostic preview when the local override is disabled.
-        if (!EFX_Bloom_OverrideDD && debugMode >= 9 && debugMode <= 11)
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
-        return EFX_DebugOutputCached(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
-                                     depthState.layer, depthState.nearBound, depthState.farBound,
-                                     depthState.cull, depthState.usable, fw9);
-    }
+        // Sample depth only when the resolved composite gate needs it. Bloom
+        // gathers are depth-independent; the shared depth mask is applied once
+        // during composition rather than rejecting individual blur taps.
+        // Full Screen mode also needs the sample when the Framework publishes a
+        // positive depth baseline, because the gate applies that baseline to the
+        // near boundary.
+        const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
+        const float chainDepth = gateNeedsDepth ? EFX_SampleDepth(uv) : 0.0;
 
-    // Sample depth only when the resolved composite gate needs it. Bloom
-    // gathers are depth-independent; the shared depth mask is applied once
-    // during composition rather than rejecting individual blur taps.
-    // Full Screen mode also needs the sample when the Framework publishes a
-    // positive depth baseline, because the gate applies that baseline to the
-    // near boundary.
-    const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
-    const float chainDepth = gateNeedsDepth ? EFX_SampleDepth(uv) : 0.0;
+        // BlurTex (bloomA) feeds the Multi-Scale/Orton/HDR recombination only:
+        // Dual-Filter (the only recombination that never consumes bloomA) skips
+        // the fetch. The master-off fast path above returns before this point.
+        float3 bloomA = 0.0.xxx;
+        if (EFX_Bloom_Implementation != 1)
+            bloomA = tex2Dlod(EFX_Bloom_BlurSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+        bloomB = tex2Dlod(EFX_Bloom_ExtractSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
 
-    // BlurTex (bloomA) feeds the Multi-Scale/Orton/HDR recombination only:
-    // Dual-Filter (the only recombination that never consumes bloomA) skips
-    // the fetch. The master-off fast path above returns before this point.
-    float3 bloomA = 0.0.xxx;
-    if (EFX_Bloom_Implementation != 1)
-        bloomA = tex2Dlod(EFX_Bloom_BlurSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
-    float3 bloomB = tex2Dlod(EFX_Bloom_ExtractSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
-    float3 bloom;
-
-    if (EFX_Bloom_Implementation == 1)
-    {
-        // Dual-Filter Bloom: the up-chain finished in ExtractTex (bloomB).
-        // The coarse level in BlurTex is not consumed by this recombination
-        // (the bloomA fetch above is skipped). Spectral Spread is the one
-        // exception: its red/blue fringe pulls toward the neighboring scales
-        // (two extra fetches, only while the control is above zero).
-        bloom = bloomB;
-        [flatten] if (EFX_Bloom_SpectralSpread > 0.0)
+        if (EFX_Bloom_Implementation == 1)
         {
+            // Dual-Filter Bloom: the up-chain finished in ExtractTex (bloomB).
+            // The coarse level in BlurTex is not consumed by this recombination
+            // (the bloomA fetch above is skipped). Spectral Spread is the one
+            // exception: its red/blue fringe pulls toward the neighboring scales
+            // (two extra fetches, only while the control is above zero).
+            bloom = bloomB;
+            [flatten] if (EFX_Bloom_SpectralSpread > 0.0)
+            {
+                const float spectralShift = saturate(EFX_Bloom_SpectralSpread) * 0.25;
+                const float3 tightLevel = tex2Dlod(EFX_Bloom_BlurSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+                const float3 wideLevel = tex2Dlod(EFX_Bloom_Scale3Sampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+                bloom = float3(
+                    lerp(bloomB.r, tightLevel.r, spectralShift),
+                    bloomB.g,
+                    lerp(bloomB.b, wideLevel.b, spectralShift));
+            }
+        }
+        else if (EFX_Bloom_Implementation == 2)
+        {
+            // Orton Glow is threshold-free. Its screen-style curve is defined
+            // over [0,1], so clamp the glow and source operands before applying
+            // it. The original source remains untouched by this shaping, while
+            // only a nonnegative glow delta is added to the extended-range frame.
+            // The wide scale dominates the Orton mix (0.65 at the default Curve
+            // Spread) over the tight one; Curve Spread is the scale blend on this
+            // implementation too (lower = more wide wash, higher = more structure).
+            const float wideMix = saturate(0.65 + (0.45 - EFX_Bloom_CurveSpread) * 0.6);
+            // Spectral Spread (opt-in): per-channel wide/tight balance (blue
+            // wider, red tighter). Equal weights reproduce the scalar lerp exactly.
             const float spectralShift = saturate(EFX_Bloom_SpectralSpread) * 0.25;
-            const float3 tightLevel = tex2Dlod(EFX_Bloom_BlurSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
-            const float3 wideLevel = tex2Dlod(EFX_Bloom_Scale3Sampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
-            bloom = float3(
-                lerp(bloomB.r, tightLevel.r, spectralShift),
-                bloomB.g,
-                lerp(bloomB.b, wideLevel.b, spectralShift));
+            float3 wide = lerp(bloomA, bloomB,
+                float3(saturate(wideMix - spectralShift), wideMix, saturate(wideMix + spectralShift)));
+            // Saturating the glow operand prevents the quadratic screen curve
+            // from folding extended-range values back toward zero. Keeping the
+            // source operand in the same [0,1] algebra and taking a nonnegative
+            // delta preserves highlights above white in the original frame.
+            float3 wideClamped = saturate(wide);
+            float3 screened = 1.0 - (1.0 - wideClamped) * (1.0 - wideClamped);
+            float3 srcClamped = saturate(src.rgb);
+            float3 orton = max(srcClamped, 1.0 - (1.0 - srcClamped) * (1.0 - screened));
+            bloom = max(orton - srcClamped, 0.0.xxx);
         }
-    }
-    else if (EFX_Bloom_Implementation == 2)
-    {
-        // Orton Glow is threshold-free. Its screen-style curve is defined
-        // over [0,1], so clamp the glow and source operands before applying
-        // it. The original source remains untouched by this shaping, while
-        // only a nonnegative glow delta is added to the extended-range frame.
-        // The wide scale dominates the Orton mix (0.65 at the default Curve
-        // Spread) over the tight one; Curve Spread is the scale blend on this
-        // implementation too (lower = more wide wash, higher = more structure).
-        const float wideMix = saturate(0.65 + (0.45 - EFX_Bloom_CurveSpread) * 0.6);
-        // Spectral Spread (opt-in): per-channel wide/tight balance (blue
-        // wider, red tighter). Equal weights reproduce the scalar lerp exactly.
-        const float spectralShift = saturate(EFX_Bloom_SpectralSpread) * 0.25;
-        float3 wide = lerp(bloomA, bloomB,
-            float3(saturate(wideMix - spectralShift), wideMix, saturate(wideMix + spectralShift)));
-        // Saturating the glow operand prevents the quadratic screen curve
-        // from folding extended-range values back toward zero. Keeping the
-        // source operand in the same [0,1] algebra and taking a nonnegative
-        // delta preserves highlights above white in the original frame.
-        float3 wideClamped = saturate(wide);
-        float3 screened = 1.0 - (1.0 - wideClamped) * (1.0 - wideClamped);
-        float3 srcClamped = saturate(src.rgb);
-        float3 orton = max(srcClamped, 1.0 - (1.0 - srcClamped) * (1.0 - screened));
-        bloom = max(orton - srcClamped, 0.0.xxx);
-    }
-    else if (EFX_Bloom_Implementation == 0 || EFX_Bloom_Implementation == 3)
-    {
-        // Multi-Scale Bloom (0) / HDR Highlight Bloom (3): Gaussian
-        // bloom-curve mix of the two pooled scales and the third-scale
-        // reconstruction (its own half-resolution pass; see
-        // EFX_Bloom_Scale3PS).
-        // Factor the minimum squared distance out of all Gaussian
-        // exponents. The nearest scale then has weight 1, keeping the
-        // normalized sum finite for narrow spreads without an epsilon floor.
-        // Bloom centers the mix at scale B (1.0); HDR Highlight Bloom uses
-        // a highlight-biased center at 0.75.
-        const float mean = (EFX_Bloom_Implementation == 3) ? 0.75 : 1.0;
-        float spread = EFX_Bloom_CurveSpread;
-        float spreadSq = 2.0 * max(spread * spread, 1.0e-6);
-        float d0 = mean * mean;
-        float d1 = (1.0 - mean) * (1.0 - mean);
-        float d2 = (2.0 - mean) * (2.0 - mean);
-        float dMin = min(d0, min(d1, d2));
-        float w0 = exp(-(d0 - dMin) / spreadSq);
-        float w1 = exp(-(d1 - dMin) / spreadSq);
-        float w2 = exp(-(d2 - dMin) / spreadSq);
-        // Hoist the per-pixel uniform-derived Blur magnitude once: the ternary
-        // test and the lerp weight both read it, and the FX compiler does not
-        // reliably CSE saturate(uniform) calls across a conditional branch
-        // (the value is constant per draw).
-        const float blurAmount = EFX_Bloom_BlurAmount();
-        float3 scale3 = (blurAmount > 0.0)
-            ? lerp(bloomA, tex2Dlod(EFX_Bloom_Scale3Sampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb, blurAmount)
-            : bloomA;
-        bloom = (bloomA * w0 + bloomB * w1 + scale3 * w2) / (w0 + w1 + w2);
-        // Spectral Spread (opt-in): red reads a tighter curve and blue a
-        // wider one through the same three fetches (per-channel scale
-        // weights). Zero spread keeps the shared weights bit-identical.
-        [flatten] if (EFX_Bloom_SpectralSpread > 0.0)
+        else if (EFX_Bloom_Implementation == 0 || EFX_Bloom_Implementation == 3)
         {
-            const float spectralShift = saturate(EFX_Bloom_SpectralSpread) * 0.35;
-            const float3 scalesR = EFX_Bloom_ScaleWeights(spread * (1.0 - spectralShift), mean);
-            const float3 scalesB = EFX_Bloom_ScaleWeights(spread * (1.0 + spectralShift), mean);
-            bloom = float3(
-                dot(scalesR, float3(bloomA.r, bloomB.r, scale3.r)),
-                dot(float3(w0, w1, w2) / (w0 + w1 + w2), float3(bloomA.g, bloomB.g, scale3.g)),
-                dot(scalesB, float3(bloomA.b, bloomB.b, scale3.b)));
+            // Multi-Scale Bloom (0) / HDR Highlight Bloom (3): Gaussian
+            // bloom-curve mix of the two pooled scales and the third-scale
+            // reconstruction (its own half-resolution pass; see
+            // EFX_Bloom_Scale3PS).
+            // Factor the minimum squared distance out of all Gaussian
+            // exponents. The nearest scale then has weight 1, keeping the
+            // normalized sum finite for narrow spreads without an epsilon floor.
+            // Bloom centers the mix at scale B (1.0); HDR Highlight Bloom uses
+            // a highlight-biased center at 0.75.
+            const float mean = (EFX_Bloom_Implementation == 3) ? 0.75 : 1.0;
+            float spread = EFX_Bloom_CurveSpread;
+            float spreadSq = 2.0 * max(spread * spread, 1.0e-6);
+            float d0 = mean * mean;
+            float d1 = (1.0 - mean) * (1.0 - mean);
+            float d2 = (2.0 - mean) * (2.0 - mean);
+            float dMin = min(d0, min(d1, d2));
+            float w0 = exp(-(d0 - dMin) / spreadSq);
+            float w1 = exp(-(d1 - dMin) / spreadSq);
+            float w2 = exp(-(d2 - dMin) / spreadSq);
+            // Hoist the per-pixel uniform-derived Blur magnitude once: the ternary
+            // test and the lerp weight both read it, and the FX compiler does not
+            // reliably CSE saturate(uniform) calls across a conditional branch
+            // (the value is constant per draw).
+            const float blurAmount = EFX_Bloom_BlurAmount();
+            float3 scale3 = (blurAmount > 0.0)
+                ? lerp(bloomA, tex2Dlod(EFX_Bloom_Scale3Sampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb, blurAmount)
+                : bloomA;
+            bloom = (bloomA * w0 + bloomB * w1 + scale3 * w2) / (w0 + w1 + w2);
+            // Spectral Spread (opt-in): red reads a tighter curve and blue a
+            // wider one through the same three fetches (per-channel scale
+            // weights). Zero spread keeps the shared weights bit-identical.
+            [flatten] if (EFX_Bloom_SpectralSpread > 0.0)
+            {
+                const float spectralShift = saturate(EFX_Bloom_SpectralSpread) * 0.35;
+                const float3 scalesR = EFX_Bloom_ScaleWeights(spread * (1.0 - spectralShift), mean);
+                const float3 scalesB = EFX_Bloom_ScaleWeights(spread * (1.0 + spectralShift), mean);
+                bloom = float3(
+                    dot(scalesR, float3(bloomA.r, bloomB.r, scale3.r)),
+                    dot(float3(w0, w1, w2) / (w0 + w1 + w2), float3(bloomA.g, bloomB.g, scale3.g)),
+                    dot(scalesB, float3(bloomA.b, bloomB.b, scale3.b)));
+            }
+            if (EFX_Bloom_Implementation == 3)
+            {
+                // HDR Highlight Bloom: ACES-Fit tonemap on the bloom layer
+                // (the reference Narkowicz compact ACES approximation, replacing the
+                // extended-Reinhard form). ACES-Fit preserves chromaticity
+                // better than Reinhard in the highlight rolloff (the Reinhard
+                // form desaturates the rolloff because its scalar multiplier
+                // applies uniformly across all channels, while the ACES-Fit's
+                // per-channel rational curve keeps the chroma ratio intact as
+                // the highlight rolls off) and produces a more filmic shoulder
+                // that prevents the bright bloom cores from clipping while
+                // preserving their hue. The white point is the highlight
+                // expansion ceiling (the documented pairing with the upstream
+                // bright-pass expansion).
+                // Apply the compact ACES-fit rational independently to each
+                // channel. Channel-wise compression shapes the highlight shoulder
+                // while retaining more hue detail than a shared scalar multiplier.
+                // The HDR working-domain conversion is reversed below before the
+                // result is composited with the source.
+                float wp = max(EFX_Bloom_MaxBrightness, 1.0);
+                float3 xn = max(bloom, 0.0) / wp;
+                // Narkowicz compact ACES fit per channel: x*(2.51x+0.03) / (x*(2.43x+0.59)+0.14).
+                // Reaches about 0.80 at x = 1 and 0.92 at x = 2 (soft shoulder
+                // above mid-white).
+                float3 yn = (xn * (2.51 * xn + 0.03)) / max(xn * (2.43 * xn + 0.59) + 0.14, EFX_EPSILON.xxx);
+                bloom = saturate(yn) * wp;
+                // Close the HDR working-domain round-trip: the extract stage
+                // uses EFX_ToLinearHDR for implementation 3; this converts LDR
+                // approximately and preserves all HDR encodings unchanged. The
+                // output is returned to the source encoding before compositing.
+                bloom = EFX_Bloom_FromLinearHDR(bloom);
+            }
         }
-        if (EFX_Bloom_Implementation == 3)
+        else
         {
-            // HDR Highlight Bloom: ACES-Fit tonemap on the bloom layer
-            // (the reference Narkowicz compact ACES approximation, replacing the
-            // extended-Reinhard form). ACES-Fit preserves chromaticity
-            // better than Reinhard in the highlight rolloff (the Reinhard
-            // form desaturates the rolloff because its scalar multiplier
-            // applies uniformly across all channels, while the ACES-Fit's
-            // per-channel rational curve keeps the chroma ratio intact as
-            // the highlight rolls off) and produces a more filmic shoulder
-            // that prevents the bright bloom cores from clipping while
-            // preserving their hue. The white point is the highlight
-            // expansion ceiling (the documented pairing with the upstream
-            // bright-pass expansion).
-            // Apply the compact ACES-fit rational independently to each
-            // channel. Channel-wise compression shapes the highlight shoulder
-            // while retaining more hue detail than a shared scalar multiplier.
-            // The HDR working-domain conversion is reversed below before the
-            // result is composited with the source.
-            float wp = max(EFX_Bloom_MaxBrightness, 1.0);
-            float3 xn = max(bloom, 0.0) / wp;
-            // Narkowicz compact ACES fit per channel: x*(2.51x+0.03) / (x*(2.43x+0.59)+0.14).
-            // Reaches about 0.80 at x = 1 and 0.92 at x = 2 (soft shoulder
-            // above mid-white).
-            float3 yn = (xn * (2.51 * xn + 0.03)) / max(xn * (2.43 * xn + 0.59) + 0.14, EFX_EPSILON.xxx);
-            bloom = saturate(yn) * wp;
-            // Close the HDR working-domain round-trip: the extract stage
-            // uses EFX_ToLinearHDR for implementation 3; this converts LDR
-            // approximately and preserves all HDR encodings unchanged. The
-            // output is returned to the source encoding before compositing.
-            bloom = EFX_Bloom_FromLinearHDR(bloom);
+            // Out-of-contract stored values (ReShade clamps UI selections, not
+            // preset files): the bypass form keeps every path definitely assigned.
+            bloom = 0.0.xxx;
         }
+
+        // Scale bloom gain with local source luminance. The 0.25 floor keeps
+        // the contribution from disappearing in dark regions; at the default
+        // Scene Intensity of 0, sceneScale is exactly 1.
+        float sceneLuma = saturate(EFX_Luma(src.rgb));
+
+        // Clamp the interpolated scale to its 0.25 floor so high Scene Intensity
+        // values cannot invert the contribution on dark pixels.
+        float sceneScale = max(0.25, lerp(1.0, max(0.25, sceneLuma * 2.0), EFX_Bloom_SceneIntensity));
+        // Blend bright-scene bloom toward its own luminance. A zero setting
+        // bypasses this adjustment; saturation of the blend weight prevents
+        // extrapolation beyond the monochrome target.
+        if (EFX_Bloom_SceneSaturation > 0.0)
+            bloom = lerp(bloom, EFX_Luma(bloom).xxx, saturate(EFX_Bloom_SceneSaturation * sceneLuma));
+        float3 contribution = bloom * EFX_Bloom_Intensity * EFX_Bloom_Strength * sceneScale;
+        raw = float4(src.rgb + contribution, src.a);
+
+        region = EFX_Kernel_DepthGateD(chainDepth, depthState, 1.0);
+        // Bloom-presence scoping (the suite-wide rule, centralized in
+        // EFX_CompositeScoping): the presence scopes the composite REGION under
+        // the artistic blend modes only - with the bloom content idle (nothing
+        // clears the knee, or the master Strength bypassed the chain) the raw
+        // layer equals the source, which an artistic mode would otherwise blend
+        // with itself (Add doubles the untouched frame, Difference blacks it).
+        // The user's opacity applies as-is: the raw layer already carries the
+        // bloom contribution. Folding presence into opacity as well would apply
+        // the factor twice under Override Blending and dim valid bloom at partial
+        // coverage.
+        // Scope local post-processing to the contribution that actually
+        // survives the master gains and screen composite. The intermediate glow
+        // can be nonzero while Strength/Intensity or a near-white source leaves
+        // little or no visible change in the frame.
+        bloomPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);
+        float effectiveOpacity, effectiveRegion, grainPresence;
+        EFX_CompositeScoping(blendMode, opacity, region, bloomPresence,
+                             effectiveOpacity, effectiveRegion, grainPresence);
+        // Grain presence: applied exactly once (the helper keys it on the blend
+        // mode - under the artistic modes the composite's region term already
+        // carries the presence, so the delta must not pre-scale by it again).
+        float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Bloom_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_Bloom_Timer * 0.001, debugMode);
+        finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
+
     }
-    else
-    {
-        // Out-of-contract stored values (ReShade clamps UI selections, not
-        // preset files): the bypass form keeps every path definitely assigned.
-        bloom = 0.0.xxx;
-    }
-
-    // Scale bloom gain with local source luminance. The 0.25 floor keeps
-    // the contribution from disappearing in dark regions; at the default
-    // Scene Intensity of 0, sceneScale is exactly 1.
-    float sceneLuma = saturate(EFX_Luma(src.rgb));
-
-    // Clamp the interpolated scale to its 0.25 floor so high Scene Intensity
-    // values cannot invert the contribution on dark pixels.
-    float sceneScale = max(0.25, lerp(1.0, max(0.25, sceneLuma * 2.0), EFX_Bloom_SceneIntensity));
-    // Blend bright-scene bloom toward its own luminance. A zero setting
-    // bypasses this adjustment; saturation of the blend weight prevents
-    // extrapolation beyond the monochrome target.
-    if (EFX_Bloom_SceneSaturation > 0.0)
-        bloom = lerp(bloom, EFX_Luma(bloom).xxx, saturate(EFX_Bloom_SceneSaturation * sceneLuma));
-    float3 contribution = bloom * EFX_Bloom_Intensity * EFX_Bloom_Strength * sceneScale;
-    float4 raw = float4(src.rgb + contribution, src.a);
-
-    float region = EFX_Kernel_DepthGateD(chainDepth, depthState, 1.0);
-    // Bloom-presence scoping (the suite-wide rule, centralized in
-    // EFX_CompositeScoping): the presence scopes the composite REGION under
-    // the artistic blend modes only - with the bloom content idle (nothing
-    // clears the knee, or the master Strength bypassed the chain) the raw
-    // layer equals the source, which an artistic mode would otherwise blend
-    // with itself (Add doubles the untouched frame, Difference blacks it).
-    // The user's opacity applies as-is: the raw layer already carries the
-    // bloom contribution. Folding presence into opacity as well would apply
-    // the factor twice under Override Blending and dim valid bloom at partial
-    // coverage.
-    // Scope local post-processing to the contribution that actually
-    // survives the master gains and screen composite. The intermediate glow
-    // can be nonzero while Strength/Intensity or a near-white source leaves
-    // little or no visible change in the frame.
-    float bloomPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);
-    float effectiveOpacity, effectiveRegion, grainPresence;
-    EFX_CompositeScoping(blendMode, opacity, region, bloomPresence,
-                         effectiveOpacity, effectiveRegion, grainPresence);
-    // Grain presence: applied exactly once (the helper keys it on the blend
-    // mode - under the artistic modes the composite's region term already
-    // carries the presence, so the delta must not pre-scale by it again).
-    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Bloom_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_Bloom_Timer * 0.001, debugMode);
-    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
 
     // Shared Debanding & Dithering stage: debanding first, dithering last,
     // applied to the composite output exactly once. The buffer diagnostics

@@ -571,301 +571,297 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
                                                             EFX_Diffusion_GrainDecorrelation, EFX_Diffusion_GrainAnimationSpeed, EFX_FWActive, float4(0.0, 0.0, 0.0, 0.0), float4(0.0, 0.0, 0.0, 0.0));
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Diffusion_OverrideDD, EFX_Diffusion_DebandMode, EFX_Diffusion_DebandStrength, EFX_Diffusion_DebandThreshold, EFX_Diffusion_DebandSampling, EFX_Diffusion_DitherMode, EFX_Diffusion_DitherStrength, EFX_Diffusion_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
 
-    // Pass-through fast path: with the master Strength or Intensity at zero
-    // the composite output is exactly the untouched source, so the buffer
-    // fetches and the gathers are skipped. The buffer diagnostics 6-8 keep
-    // their full computation; the shared debug views and the Debanding and
-    // Dithering diagnostics stay available through the shared contract.
-    // Early-Bypass: present — Strength=0 (or Intensity=0) skips the wide
-    // gather, the halation gather, the chain depth fetch and the veil
-    // composite math (bit-identical fast path to the source; debug 6-8 keep
-    // their full computation through the exemption).
-    if (!EFX_Diffusion_MasterActive() && !(debugMode >= 6 && debugMode <= 8))
-    {
-        float4 finalColor = EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx);
-        // No local DD override is applied here: the effect contribution is
-        // empty, so its active region is empty. The Framework's global pass
-        // already covers normal output; an explicit diagnostic preview below
-        // remains available when this effect-local override is disabled.
-        // The bypass has no active Diffusion contribution, so local DD must not
-        // process the untouched full-screen source. Keep only the explicit
-        // Framework diagnostic preview when the local override is disabled.
-        if (!EFX_Diffusion_OverrideDD && debugMode >= 9 && debugMode <= 11)
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
-        return EFX_DebugOutputCached(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
-                                     depthState.layer, depthState.nearBound, depthState.farBound,
-                                     depthState.cull, depthState.usable, fw9);
-    }
-
-    // The composite depth gate fetches depth once. No per-tap depth
-    // rejection runs in the gathers (the shared composite Depth Buffer group
-    // handles the regional gate), so the fetch collapses to the
-    // gate-predicate-only form.
-    // gateNeedsDepth carries the positive-baseline term: the pre-sampled-
-    // depth gate floors its near boundary at the framework baseline, so
-    // Full Screen consumes d whenever a baseline is published.
-    const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
-    const float chainDepth = gateNeedsDepth ? EFX_SampleDepth(uv) : 0.0;
-
+    // Pass-through fast path (single-exit form): with the master Strength,
+    // Intensity or Amount at zero the composite output is exactly the
+    // untouched source, so the kernel body below is skipped (bit-identical
+    // fast path to the source: the layer starts out as the source, the
+    // diffusion and halation gathers as zero and the presence as zero). The
+    // gather diagnostics 6-8 keep their full computation; the shared debug
+    // views and the Debanding and Dithering diagnostics stay available
+    // through the one shared stage and debug compositor below: the local DD
+    // scope is zero on normal output, and only the explicit Framework
+    // diagnostic preview (override off, views 9-11) processes the untouched
+    // source.
+    const bool bypass = !EFX_Diffusion_MasterActive() && !(debugMode >= 6 && debugMode <= 8);
+    float4 raw = src;
+    float4 finalColor = src;
+    float region = 0.0;
+    float diffusionPresence = 0.0;
+    // The gather diagnostics 6-8 (never bypassed) read these after the stage.
     float3 diffusion = 0.0.xxx;
     float3 halation = 0.0.xxx;
-    float3 diffuseCenter = tex2Dlod(EFX_Diffusion_SourceSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
-    // Wide gather: every active implementation gathers through its own
-    // shaping below, zero-cost-skipped while the Amount is zero
-    // (bit-identically zero contribution) through the plain ring gather
-    // (no per-tap depth rejection).
-    if (EFX_Diffusion_Amount > 0.0 || debugMode == 6)
+
+    [branch] if (!bypass)
     {
-        float2 spacing = EFX_Diffusion_Spacing(1.0, quality) * EFX_Diffusion_Scale * EFX_Diffusion_Radius;
-        float3 gathered = 0.0.xxx;
-        float3 wide = 0.0.xxx;
-        float3 tightWash = 0.0.xxx;
-        // A shared full-radius gather feeds implementations 0-3. Optical
-        // Printing additionally needs a half-radius wash. The rolled loop
-        // keeps both radii behind one inline RingGather call site.
-        const bool gatherImplementation = EFX_Diffusion_Implementation >= 0
-                                       && EFX_Diffusion_Implementation <= 3;
-        const int gatherCount = !gatherImplementation ? 0
-                              : (EFX_Diffusion_Implementation == 3 ? 2 : 1);
-        const float gatherFalloff = (EFX_Diffusion_Implementation == 1)
-            ? max(EFX_Diffusion_Falloff * 1.2, 0.25)
-            : EFX_Diffusion_Falloff;
-        [loop]
-        for (int gatherIndex = 0; gatherIndex < gatherCount; ++gatherIndex)
+        // The composite depth gate fetches depth once. No per-tap depth
+        // rejection runs in the gathers (the shared composite Depth Buffer group
+        // handles the regional gate), so the fetch collapses to the
+        // gate-predicate-only form.
+        // gateNeedsDepth carries the positive-baseline term: the pre-sampled-
+        // depth gate floors its near boundary at the framework baseline, so
+        // Full Screen consumes d whenever a baseline is published.
+        const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
+        const float chainDepth = gateNeedsDepth ? EFX_SampleDepth(uv) : 0.0;
+
+        float3 diffuseCenter = tex2Dlod(EFX_Diffusion_SourceSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+        // Wide gather: every active implementation gathers through its own
+        // shaping below, zero-cost-skipped while the Amount is zero
+        // (bit-identically zero contribution) through the plain ring gather
+        // (no per-tap depth rejection).
+        if (EFX_Diffusion_Amount > 0.0 || debugMode == 6)
         {
-            const float gatherScale = (gatherIndex == 1) ? 0.5 : 1.0;
-            const float3 gatherSample = EFX_Diffusion_RingGather(
-                EFX_Diffusion_SourceSampler, uv, spacing * gatherScale, quality,
-                gatherFalloff, diffuseCenter);
-            if (gatherIndex == 0)
-                wide = gatherSample;
-            else
-                tightWash = gatherSample;
-        }
-        if (EFX_Diffusion_Implementation == 0)
-        {
-            // Pro-Mist / Soft FX (0): a bidirectional gather with a highlight-
-            // keyed soft bloom. The wide gather is the bidirectional pass
-            // (the Schneider Digicon / Tiffen Soft-FX family's soft halation
-            // around highlights while maintaining shadow detail). The
-            // highlight-keyed bloom ramp is the Diffusion Threshold/Knee
-            // window: the gathered luminance mass is keyed through
-            // EFX_Diffusion_HighlightKey, so highlights bloom while the
-            // shadow detail the wide gather lifted is preserved by the
-            // (1 - key) residual. The desaturation dial pulls the bloom
-            // toward monochrome (the classic Soft-FX look). The falloff dial
-            // reshapes the ring weights (< 1 fattens the long optical scatter
-            // tails, > 1 tightens the core).
-            float wideLuma = EFX_Luma(wide);
-            float key = EFX_Diffusion_HighlightKey(wideLuma);
-            // The bidirectional blend: the keyed bloom lifts the highlights,
-            // the (1 - key) residual preserves the shadow detail the wide
-            // gather lifted - the Soft-FX contract, balanced by Shadow Veil.
-            float3 bloomPart = wide * key;
-            float3 shadowPart = wide * (1.0 - key) * EFX_Diffusion_ShadowVeil;
-            gathered = bloomPart + shadowPart;
-            gathered = lerp(gathered, EFX_Luma(gathered).xxx, saturate(EFX_Diffusion_Desaturation));
-            gathered = EFX_Diffusion_VeilGamma(gathered);
-        }
-        else if (EFX_Diffusion_Implementation == 1)
-        {
-            // Black Pro-Mist (1): gentle halation with controlled flare around
-            // highlights while darker shadows are preserved. The Tiffen Black
-            // Pro-Mist reduces contrast and creates a gentle halation with
-            // controlled flare - the black dot pattern in the filter absorbs
-            // some of the scatter so the shadows stay darker than the
-            // standard Pro-Mist. The wide gather is the same bidirectional
-            // pass, but the Black Pro-Mist shaping:
-            //   - desaturates the veil slightly more aggressively (the
-            //     contrast-reduction look is naturally soft and
-            //     monochrome-leaning; the desaturation dial is boosted by
-            //     1.25x, clamped, so the default 0.75 reads as ~0.94);
-            //   - applies a gentle contrast reduction (the shadows are
-            //     lifted toward a floor at the threshold/2 mark so the
-            //     darkest parts of the veil do not deepen the scene's
-            //     shadows);
-            //   - uses a tighter falloff bias (> 1 tightens the core - the
-            //     controlled flare is more concentrated than the Pro-Mist's
-            //     long scatter; the falloff dial is biased by 1.2x).
-            float wideLuma = EFX_Luma(wide);
-            float key = EFX_Diffusion_HighlightKey(wideLuma);
-            // The Black Pro-Mist contract: the bloom lifts the highlights,
-            // the shadow detail is preserved AND the darkest parts of the
-            // veil are floored at half the threshold (the black-dot
-            // absorption) so the scene's shadows are never deepened.
-            float shadowFloor = max(EFX_Diffusion_Threshold, 0.05) * 0.5;
-            float3 bloomPart = wide * key;
-            float3 shadowPart = max(wide, shadowFloor.xxx) * (1.0 - key) * EFX_Diffusion_ShadowVeil;
-            gathered = bloomPart + shadowPart;
-            float bpmDesat = saturate(EFX_Diffusion_Desaturation * 1.25);
-            gathered = lerp(gathered, EFX_Luma(gathered).xxx, bpmDesat);
-            gathered = EFX_Diffusion_VeilGamma(gathered);
-        }
-        else if (EFX_Diffusion_Implementation == 2)
-        {
-            // Vintage Film Halation (2): the silver-halide emulsion's spectral
-            // red-channel backscatter. Bright highlights create a warm red
-            // glow that spreads through the film base - the silver-halide
-            // emulsion's spectral response: longer wavelengths penetrate the
-            // emulsion base deeper and backscatter wider, so the red channel
-            // dominates the veil. The wide gather is the bidirectional pass,
-            // but the Vintage Film Halation shaping:
-            //   - the gather is tinted warm red-orange (the film-stock red-
-            //     halation heritage; the same warm tint the decoupled
-            //     halation sub-stage uses below);
-            //   - the spectral backscatter is keyed through the
-            //     Diffusion Threshold/Knee window (the bright-mass ramp is
-            //     the post-gather shaping pattern);
-            //   - the desaturation dial shapes the un-tinted residual (the
-            //     warm backscatter dominates, so the desaturation pulls the
-            //     non-tinted part of the veil toward monochrome; the tinted
-            //     backscatter keeps its color).
-            // The HalationTint (the same dial the decoupled halation sub-
-            // stage uses below) supplies the warm red-orange; if Enable
-            // Halation is also on, the decoupled sub-stage adds the wider
-            // spectral scatter on top. This implementation deliberately
-            // floors the tint at the silver-halide warm response (each
-            // channel keeps at least the default warm magnitude), so the
-            // vintage character always dominates while brighter user tint
-            // components still pass through; the decoupled halation
-            // sub-stage honors the dial without the floor.
-            float wideLuma = EFX_Luma(wide);
-            float key = EFX_Diffusion_HighlightKey(wideLuma);
-            // The warm red-orange tint: the silver-halide spectral response.
-            // Enforce the film-stock's warm red-orange floor, then normalize
-            // to a unit maximum so the tint does not change overall gain.
-            float3 tint = max(EFX_Diffusion_HalationTint, float3(1.0, 0.55, 0.35));
-            tint /= max(max(tint.r, tint.g), tint.b);
-            float3 bloomPart = wide * key;
-            // The tinted backscatter: the keyed bloom is tinted warm red-
-            // orange (the spectral response dominates), the residual is the
-            // un-tinted wide gather (the desaturation dial shapes this part).
-            float3 tintedBackscatter = EFX_Luma(bloomPart).xxx * tint;
-            // The un-tinted residual is the shadow part of the wide gather,
-            // shaped by the desaturation dial; the keyed bloom above is the
-            // only tinted term (the keyed bloom must not re-enter the shadow
-            // residual, which doubled the veil's shadow weight).
-            float3 unTintedResidual = wide * (1.0 - key) * EFX_Diffusion_ShadowVeil;
-            unTintedResidual = lerp(unTintedResidual, EFX_Luma(unTintedResidual).xxx,
-                                    saturate(EFX_Diffusion_Desaturation));
-            gathered = tintedBackscatter + unTintedResidual;
-            gathered = EFX_Diffusion_VeilGamma(gathered);
-        }
-        else if (EFX_Diffusion_Implementation == 3)
-        {
-            // Optical Printing Glow (3): the analog optical printer's lens
-            // bloom - a multi-stop soft glow that builds from repeated
-            // optical passes, creating a creamy diffusion without the harsh
-            // digital look. Two gathers at different radii are blended
-            // through the Diffusion Threshold/Knee window: the half-scale
-            // gather is the tight wash and the full-scale gather the broad
-            // halo; the implementation blends them through the highlight
-            // key. The falloff dial reshapes both ring weights; values < 1
-            // fatten the long optical scatter tails for the creamy
-            // optical-printer look.
-            float3 broadHalo = wide;
-            float tightLuma = EFX_Luma(tightWash);
-            float broadLuma = EFX_Luma(broadHalo);
-            // Each optical pass is keyed through the highlight window (the
-            // repeated optical passes build the bloom from the highlights
-            // outward).
-            float tightKey = EFX_Diffusion_HighlightKey(tightLuma);
-            float broadKey = EFX_Diffusion_HighlightKey(broadLuma);
-            // The multi-stop blend: the tight wash contributes its keyed
-            // bloom plus its residual (the creamy optical-printer base), the
-            // broad halo contributes its keyed bloom on top (the concentrated
-            // highlight). The 0.6 / 0.4 split mirrors the optical-printer's
-            // wash-dominated look.
-            // Shadow Veil scales the tight wash's residual on this
-            // implementation too (1.2 x Shadow Veil: the default 0.5 yields
-            // the 0.6 residual gain).
-            float3 washPass = tightWash * tightKey + tightWash * (1.0 - tightKey) * (1.2 * saturate(EFX_Diffusion_ShadowVeil));
-            float3 haloPass = broadHalo * broadKey * 0.4;
-            gathered = washPass + haloPass;
-            gathered = lerp(gathered, EFX_Luma(gathered).xxx, saturate(EFX_Diffusion_Desaturation));
-            gathered = EFX_Diffusion_VeilGamma(gathered);
-        }
-        diffusion = gathered;
-    }
-    // Halation: threshold-independent tinted scatter (fixed falloff 1.0,
-    // the default form) - "threshold-independent" means the halation
-    // applies no additional threshold of its own beyond the stage's own
-    // extracted scene-light source (the Diffusion Knee below still shapes
-    // what scatters through the post-gather ramp). The halation sub-stage
-    // is gated by the decoupled 'Enable Halation' toggle (it runs alongside
-    // any active implementation; Enable Halation off skips the gather
-    // entirely). Spectral Halation above 0 runs three channel-separated
-    // gathers at wavelength-scaled radii (longer wavelengths backscatter
-    // wider in the film base) instead of the single flat-radius gather;
-    // the tint still applies on top. The view-7 Halation Contribution
-    // diagnostic exempts BOTH the Enable Halation toggle and the Strength
-    // dial (the documented buffer-diagnostic policy: the gather stays
-    // computed while the diagnostic is active so the stage can be tuned
-    // before enabling it).
-    if (debugMode == 7 || (EFX_Diffusion_UseHalation && EFX_Diffusion_HalationStrength > 0.0))
-    {
-        float2 halSpacing = EFX_Diffusion_Spacing(1.0, quality) * EFX_Diffusion_HalationRadius;
-        float spectral = saturate(EFX_Diffusion_HalationSpectral);
-        // Spectral mode keeps three channel-separated radii. Flat mode
-        // executes the same gather call site once and retains its full RGB.
-        float3 hal3 = 0.0.xxx;
-        const int halationGatherCount = (spectral > 0.0) ? 3 : 1;
-        [loop]
-        for (int channel = 0; channel < halationGatherCount; ++channel)
-        {
-            const float radiusScale = (channel == 0) ? 1.0
-                : (channel == 1) ? lerp(1.0, 0.78, spectral)
-                                 : lerp(1.0, 0.6, spectral);
-            const float3 channelGather = EFX_Diffusion_RingGather(
-                EFX_Diffusion_SourceSampler, uv, halSpacing * radiusScale,
-                quality, 1.0, diffuseCenter);
-            if (spectral > 0.0)
+            float2 spacing = EFX_Diffusion_Spacing(1.0, quality) * EFX_Diffusion_Scale * EFX_Diffusion_Radius;
+            float3 gathered = 0.0.xxx;
+            float3 wide = 0.0.xxx;
+            float3 tightWash = 0.0.xxx;
+            // A shared full-radius gather feeds implementations 0-3. Optical
+            // Printing additionally needs a half-radius wash. The rolled loop
+            // keeps both radii behind one inline RingGather call site.
+            const bool gatherImplementation = EFX_Diffusion_Implementation >= 0
+                                           && EFX_Diffusion_Implementation <= 3;
+            const int gatherCount = !gatherImplementation ? 0
+                                  : (EFX_Diffusion_Implementation == 3 ? 2 : 1);
+            const float gatherFalloff = (EFX_Diffusion_Implementation == 1)
+                ? max(EFX_Diffusion_Falloff * 1.2, 0.25)
+                : EFX_Diffusion_Falloff;
+            [loop]
+            for (int gatherIndex = 0; gatherIndex < gatherCount; ++gatherIndex)
             {
-                if (channel == 0) hal3.r = channelGather.r;
-                else if (channel == 1) hal3.g = channelGather.g;
-                else hal3.b = channelGather.b;
+                const float gatherScale = (gatherIndex == 1) ? 0.5 : 1.0;
+                const float3 gatherSample = EFX_Diffusion_RingGather(
+                    EFX_Diffusion_SourceSampler, uv, spacing * gatherScale, quality,
+                    gatherFalloff, diffuseCenter);
+                if (gatherIndex == 0)
+                    wide = gatherSample;
+                else
+                    tightWash = gatherSample;
             }
-            else
-                hal3 = channelGather;
+            if (EFX_Diffusion_Implementation == 0)
+            {
+                // Pro-Mist / Soft FX (0): a bidirectional gather with a highlight-
+                // keyed soft bloom. The wide gather is the bidirectional pass
+                // (the Schneider Digicon / Tiffen Soft-FX family's soft halation
+                // around highlights while maintaining shadow detail). The
+                // highlight-keyed bloom ramp is the Diffusion Threshold/Knee
+                // window: the gathered luminance mass is keyed through
+                // EFX_Diffusion_HighlightKey, so highlights bloom while the
+                // shadow detail the wide gather lifted is preserved by the
+                // (1 - key) residual. The desaturation dial pulls the bloom
+                // toward monochrome (the classic Soft-FX look). The falloff dial
+                // reshapes the ring weights (< 1 fattens the long optical scatter
+                // tails, > 1 tightens the core).
+                float wideLuma = EFX_Luma(wide);
+                float key = EFX_Diffusion_HighlightKey(wideLuma);
+                // The bidirectional blend: the keyed bloom lifts the highlights,
+                // the (1 - key) residual preserves the shadow detail the wide
+                // gather lifted - the Soft-FX contract, balanced by Shadow Veil.
+                float3 bloomPart = wide * key;
+                float3 shadowPart = wide * (1.0 - key) * EFX_Diffusion_ShadowVeil;
+                gathered = bloomPart + shadowPart;
+                gathered = lerp(gathered, EFX_Luma(gathered).xxx, saturate(EFX_Diffusion_Desaturation));
+                gathered = EFX_Diffusion_VeilGamma(gathered);
+            }
+            else if (EFX_Diffusion_Implementation == 1)
+            {
+                // Black Pro-Mist (1): gentle halation with controlled flare around
+                // highlights while darker shadows are preserved. The Tiffen Black
+                // Pro-Mist reduces contrast and creates a gentle halation with
+                // controlled flare - the black dot pattern in the filter absorbs
+                // some of the scatter so the shadows stay darker than the
+                // standard Pro-Mist. The wide gather is the same bidirectional
+                // pass, but the Black Pro-Mist shaping:
+                //   - desaturates the veil slightly more aggressively (the
+                //     contrast-reduction look is naturally soft and
+                //     monochrome-leaning; the desaturation dial is boosted by
+                //     1.25x, clamped, so the default 0.75 reads as ~0.94);
+                //   - applies a gentle contrast reduction (the shadows are
+                //     lifted toward a floor at the threshold/2 mark so the
+                //     darkest parts of the veil do not deepen the scene's
+                //     shadows);
+                //   - uses a tighter falloff bias (> 1 tightens the core - the
+                //     controlled flare is more concentrated than the Pro-Mist's
+                //     long scatter; the falloff dial is biased by 1.2x).
+                float wideLuma = EFX_Luma(wide);
+                float key = EFX_Diffusion_HighlightKey(wideLuma);
+                // The Black Pro-Mist contract: the bloom lifts the highlights,
+                // the shadow detail is preserved AND the darkest parts of the
+                // veil are floored at half the threshold (the black-dot
+                // absorption) so the scene's shadows are never deepened.
+                float shadowFloor = max(EFX_Diffusion_Threshold, 0.05) * 0.5;
+                float3 bloomPart = wide * key;
+                float3 shadowPart = max(wide, shadowFloor.xxx) * (1.0 - key) * EFX_Diffusion_ShadowVeil;
+                gathered = bloomPart + shadowPart;
+                float bpmDesat = saturate(EFX_Diffusion_Desaturation * 1.25);
+                gathered = lerp(gathered, EFX_Luma(gathered).xxx, bpmDesat);
+                gathered = EFX_Diffusion_VeilGamma(gathered);
+            }
+            else if (EFX_Diffusion_Implementation == 2)
+            {
+                // Vintage Film Halation (2): the silver-halide emulsion's spectral
+                // red-channel backscatter. Bright highlights create a warm red
+                // glow that spreads through the film base - the silver-halide
+                // emulsion's spectral response: longer wavelengths penetrate the
+                // emulsion base deeper and backscatter wider, so the red channel
+                // dominates the veil. The wide gather is the bidirectional pass,
+                // but the Vintage Film Halation shaping:
+                //   - the gather is tinted warm red-orange (the film-stock red-
+                //     halation heritage; the same warm tint the decoupled
+                //     halation sub-stage uses below);
+                //   - the spectral backscatter is keyed through the
+                //     Diffusion Threshold/Knee window (the bright-mass ramp is
+                //     the post-gather shaping pattern);
+                //   - the desaturation dial shapes the un-tinted residual (the
+                //     warm backscatter dominates, so the desaturation pulls the
+                //     non-tinted part of the veil toward monochrome; the tinted
+                //     backscatter keeps its color).
+                // The HalationTint (the same dial the decoupled halation sub-
+                // stage uses below) supplies the warm red-orange; if Enable
+                // Halation is also on, the decoupled sub-stage adds the wider
+                // spectral scatter on top. This implementation deliberately
+                // floors the tint at the silver-halide warm response (each
+                // channel keeps at least the default warm magnitude), so the
+                // vintage character always dominates while brighter user tint
+                // components still pass through; the decoupled halation
+                // sub-stage honors the dial without the floor.
+                float wideLuma = EFX_Luma(wide);
+                float key = EFX_Diffusion_HighlightKey(wideLuma);
+                // The warm red-orange tint: the silver-halide spectral response.
+                // Enforce the film-stock's warm red-orange floor, then normalize
+                // to a unit maximum so the tint does not change overall gain.
+                float3 tint = max(EFX_Diffusion_HalationTint, float3(1.0, 0.55, 0.35));
+                tint /= max(max(tint.r, tint.g), tint.b);
+                float3 bloomPart = wide * key;
+                // The tinted backscatter: the keyed bloom is tinted warm red-
+                // orange (the spectral response dominates), the residual is the
+                // un-tinted wide gather (the desaturation dial shapes this part).
+                float3 tintedBackscatter = EFX_Luma(bloomPart).xxx * tint;
+                // The un-tinted residual is the shadow part of the wide gather,
+                // shaped by the desaturation dial; the keyed bloom above is the
+                // only tinted term (the keyed bloom must not re-enter the shadow
+                // residual, which doubled the veil's shadow weight).
+                float3 unTintedResidual = wide * (1.0 - key) * EFX_Diffusion_ShadowVeil;
+                unTintedResidual = lerp(unTintedResidual, EFX_Luma(unTintedResidual).xxx,
+                                        saturate(EFX_Diffusion_Desaturation));
+                gathered = tintedBackscatter + unTintedResidual;
+                gathered = EFX_Diffusion_VeilGamma(gathered);
+            }
+            else if (EFX_Diffusion_Implementation == 3)
+            {
+                // Optical Printing Glow (3): the analog optical printer's lens
+                // bloom - a multi-stop soft glow that builds from repeated
+                // optical passes, creating a creamy diffusion without the harsh
+                // digital look. Two gathers at different radii are blended
+                // through the Diffusion Threshold/Knee window: the half-scale
+                // gather is the tight wash and the full-scale gather the broad
+                // halo; the implementation blends them through the highlight
+                // key. The falloff dial reshapes both ring weights; values < 1
+                // fatten the long optical scatter tails for the creamy
+                // optical-printer look.
+                float3 broadHalo = wide;
+                float tightLuma = EFX_Luma(tightWash);
+                float broadLuma = EFX_Luma(broadHalo);
+                // Each optical pass is keyed through the highlight window (the
+                // repeated optical passes build the bloom from the highlights
+                // outward).
+                float tightKey = EFX_Diffusion_HighlightKey(tightLuma);
+                float broadKey = EFX_Diffusion_HighlightKey(broadLuma);
+                // The multi-stop blend: the tight wash contributes its keyed
+                // bloom plus its residual (the creamy optical-printer base), the
+                // broad halo contributes its keyed bloom on top (the concentrated
+                // highlight). The 0.6 / 0.4 split mirrors the optical-printer's
+                // wash-dominated look.
+                // Shadow Veil scales the tight wash's residual on this
+                // implementation too (1.2 x Shadow Veil: the default 0.5 yields
+                // the 0.6 residual gain).
+                float3 washPass = tightWash * tightKey + tightWash * (1.0 - tightKey) * (1.2 * saturate(EFX_Diffusion_ShadowVeil));
+                float3 haloPass = broadHalo * broadKey * 0.4;
+                gathered = washPass + haloPass;
+                gathered = lerp(gathered, EFX_Luma(gathered).xxx, saturate(EFX_Diffusion_Desaturation));
+                gathered = EFX_Diffusion_VeilGamma(gathered);
+            }
+            diffusion = gathered;
         }
-        // Flat and spectral paths share the same post-gather bright-mass ramp.
-        hal3 *= smoothstep(0.0, max(EFX_Diffusion_Knee, 0.05), EFX_Luma(hal3));
-        halation = hal3 * EFX_Diffusion_HalationTint;
+        // Halation: threshold-independent tinted scatter (fixed falloff 1.0,
+        // the default form) - "threshold-independent" means the halation
+        // applies no additional threshold of its own beyond the stage's own
+        // extracted scene-light source (the Diffusion Knee below still shapes
+        // what scatters through the post-gather ramp). The halation sub-stage
+        // is gated by the decoupled 'Enable Halation' toggle (it runs alongside
+        // any active implementation; Enable Halation off skips the gather
+        // entirely). Spectral Halation above 0 runs three channel-separated
+        // gathers at wavelength-scaled radii (longer wavelengths backscatter
+        // wider in the film base) instead of the single flat-radius gather;
+        // the tint still applies on top. The view-7 Halation Contribution
+        // diagnostic exempts BOTH the Enable Halation toggle and the Strength
+        // dial (the documented buffer-diagnostic policy: the gather stays
+        // computed while the diagnostic is active so the stage can be tuned
+        // before enabling it).
+        if (debugMode == 7 || (EFX_Diffusion_UseHalation && EFX_Diffusion_HalationStrength > 0.0))
+        {
+            float2 halSpacing = EFX_Diffusion_Spacing(1.0, quality) * EFX_Diffusion_HalationRadius;
+            float spectral = saturate(EFX_Diffusion_HalationSpectral);
+            // Spectral mode keeps three channel-separated radii. Flat mode
+            // executes the same gather call site once and retains its full RGB.
+            float3 hal3 = 0.0.xxx;
+            const int halationGatherCount = (spectral > 0.0) ? 3 : 1;
+            [loop]
+            for (int channel = 0; channel < halationGatherCount; ++channel)
+            {
+                const float radiusScale = (channel == 0) ? 1.0
+                    : (channel == 1) ? lerp(1.0, 0.78, spectral)
+                                     : lerp(1.0, 0.6, spectral);
+                const float3 channelGather = EFX_Diffusion_RingGather(
+                    EFX_Diffusion_SourceSampler, uv, halSpacing * radiusScale,
+                    quality, 1.0, diffuseCenter);
+                if (spectral > 0.0)
+                {
+                    if (channel == 0) hal3.r = channelGather.r;
+                    else if (channel == 1) hal3.g = channelGather.g;
+                    else hal3.b = channelGather.b;
+                }
+                else
+                    hal3 = channelGather;
+            }
+            // Flat and spectral paths share the same post-gather bright-mass ramp.
+            hal3 *= smoothstep(0.0, max(EFX_Diffusion_Knee, 0.05), EFX_Luma(hal3));
+            halation = hal3 * EFX_Diffusion_HalationTint;
+        }
+        float3 diffuseLayer = diffusion * EFX_Diffusion_Amount + halation * EFX_Diffusion_HalationStrength;
+        float3 contribution = diffuseLayer * EFX_Diffusion_Intensity * EFX_Diffusion_Strength;
+        // Screen-style veil: raise the [0,1] portion of the source most strongly
+        // in dark regions, while preserving any above-white HDR excess below.
+        float3 veil = saturate(contribution);
+        // Screen-composite the clamped [0,1] part of the source while preserving
+        // any above-white excess unchanged. Applying the screen term to values
+        // above 1 would turn a positive veil into a reduction of HDR highlights.
+        raw = float4(src.rgb + veil * (1.0 - saturate(src.rgb)), src.a);
+
+        region = EFX_Kernel_DepthGateD(chainDepth, depthState, 1.0);
+        // Diffusion-presence scoping: when the per-effect Override toggles are ON,
+        // the blending opacity, depth-gated region and deband/dither strengths are
+        // scaled by where diffusion is actually contributing to the frame. This
+        // keeps the per-effect override from re-blending, re-gating or re-dithering
+        // the unblurred parts of the image - matching DoF/AdaptiveLens/Fog/Dust.
+        // Use the post-master screen-veil delta, not the pre-gain gather.
+        // This keeps local overrides inactive where the veil is suppressed by
+        // Strength/Intensity or by a source pixel already at display white.
+        diffusionPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);
+        // Composite scoping (the shared suite-wide rule): the raw layer already
+        // carries the veil fade, so user opacity stays independent of presence;
+        // under artistic blend modes presence gates the composite region so an
+        // idle veil never blends the source with itself; grain presence follows
+        // the same condition so it is applied exactly once.
+        float effectiveOpacity, effectiveRegion, grainPresence;
+        EFX_CompositeScoping(blendMode, opacity, region, diffusionPresence,
+                             effectiveOpacity, effectiveRegion, grainPresence);
+        float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Diffusion_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_Diffusion_Timer * 0.001, debugMode);
+        finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
+
+        // Shared Debanding & Dithering stage: debanding first, dithering last,
+        // applied to the composite output exactly once. The buffer diagnostics
+        // 6-8 bypass it (their content never reaches the composite).
     }
-    float3 diffuseLayer = diffusion * EFX_Diffusion_Amount + halation * EFX_Diffusion_HalationStrength;
-    float3 contribution = diffuseLayer * EFX_Diffusion_Intensity * EFX_Diffusion_Strength;
-    // Screen-style veil: raise the [0,1] portion of the source most strongly
-    // in dark regions, while preserving any above-white HDR excess below.
-    float3 veil = saturate(contribution);
-    // Screen-composite the clamped [0,1] part of the source while preserving
-    // any above-white excess unchanged. Applying the screen term to values
-    // above 1 would turn a positive veil into a reduction of HDR highlights.
-    float4 raw = float4(src.rgb + veil * (1.0 - saturate(src.rgb)), src.a);
 
-    float region = EFX_Kernel_DepthGateD(chainDepth, depthState, 1.0);
-    // Diffusion-presence scoping: when the per-effect Override toggles are ON,
-    // the blending opacity, depth-gated region and deband/dither strengths are
-    // scaled by where diffusion is actually contributing to the frame. This
-    // keeps the per-effect override from re-blending, re-gating or re-dithering
-    // the unblurred parts of the image - matching DoF/AdaptiveLens/Fog/Dust.
-    // Use the post-master screen-veil delta, not the pre-gain gather.
-    // This keeps local overrides inactive where the veil is suppressed by
-    // Strength/Intensity or by a source pixel already at display white.
-    float diffusionPresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);
-    // Composite scoping (the shared suite-wide rule): the raw layer already
-    // carries the veil fade, so user opacity stays independent of presence;
-    // under artistic blend modes presence gates the composite region so an
-    // idle veil never blends the source with itself; grain presence follows
-    // the same condition so it is applied exactly once.
-    float effectiveOpacity, effectiveRegion, grainPresence;
-    EFX_CompositeScoping(blendMode, opacity, region, diffusionPresence,
-                         effectiveOpacity, effectiveRegion, grainPresence);
-    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Diffusion_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_Diffusion_Timer * 0.001, debugMode);
-    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
-
-    // Shared Debanding & Dithering stage: debanding first, dithering last,
-    // applied to the composite output exactly once. The buffer diagnostics
-    // 6-8 bypass it (their content never reaches the composite).
     if (debugMode < 6 || debugMode > 8)
     {
         if (EFX_Diffusion_OverrideDD)

@@ -1835,34 +1835,10 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_Dust_OverrideAS, EFX_Dust_SamplingPolicy, EFX_Dust_TargetFrameTimeMs, EFX_Dust_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
     const int samplingPolicyResolved = adaptiveState.policy;
 
-    // [branch] on the bypass exits below: the guard conditions are
-    // uniform-coherent, and without the explicit attribute fxc flattens the
-    // conditional returns, speculatively evaluating the debug dispatcher on
-    // the normal path and merging the return paths into a potentially
-    // uninitialized value (warning X4000).
-    [branch] if (!depthState.usable)
-    {
-        // The dust effect-specific diagnostic views (6-11) bypass the
-        // composite entirely and return their zero diagnostic signal
-        // directly: the dust can't run without depth, so the Dust Opacity /
-        // Scattering Radiance / Density Field / Haze Subsystem / Mote
-        // Subsystem / Path-Traced Light diagnostics are the truthful zero
-        // readout.
-        if (debugMode >= 6 && debugMode <= 11)
-            return float4(0.0.xxx, 1.0);
-        // The shared Debanding & Dithering previews need no depth, so they
-        // render here exactly as on the strength/density bypass below.
-        float4 ddPreview = src;
-        if (debugMode >= 12 && debugMode <= 14)
-            ddPreview = EFX_Kernel_DebandDither(ddPreview, uv, pos.xy, ddState, debugMode, 12);
-        return EFX_DebugOutput(src, src, ddPreview, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
-                               depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
-    }
-
     // -------------------------------------------------------------------------
     // Element deployment: the Implementation selector deploys the haze and
     // mote elements individually or together (the single-pass composite).
+    // Uniform-derived, so it resolves before any per-pixel work.
     // -------------------------------------------------------------------------
     bool enableHaze = false;
     bool enableMote = false;
@@ -1902,23 +1878,36 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     float hazeDensity = max(EFX_Dust_Haze_Density + saturate(EFX_Dust_Haze_Humidity) * 0.10, 0.0);
     float moteDensity = max(EFX_Dust_Mote_Density + saturate(EFX_Dust_Mote_Humidity) * 0.10, 0.0);
 
-    // Early-Bypass: when neither (haze strength > 0 AND haze density > 0)
-    // nor (mote strength > 0 AND mote density > 0), the dust composite is
-    // exactly the source. The branch skips the depth fetch, the motion-
-    // vector sample, both wind evaluations, the entire march, the
-    // per-element scattering sums and the composite-masked path's
-    // presence/region rescaling (bit-identical fast path; debug 6-11 keep
-    // their zero diagnostic signal).
+    // Early-Bypass: the composite is exactly the source when the depth is
+    // unusable (the dust can't run without depth) or when neither element is
+    // active (no haze strength above 0 with a positive density, no mote
+    // strength above 0 with a positive density). The branch skips the depth
+    // fetch, the motion-vector sample, both wind evaluations, the entire
+    // march, the per-element scattering sums and the composite-masked path's
+    // presence/region rescaling. The effect-specific diagnostics (6-11)
+    // return their truthful zero readout; the shared Debanding & Dithering
+    // previews (12-14) need no dust and render on the untouched source, as
+    // they do at the end of the normal path. One shared exit keeps the
+    // deband/dither kernel and the debug dispatcher at a single inline site
+    // (fxc inlines every textual call site; the previous depth bypass and
+    // strength bypass each carried their own copy). The Depth Buffer view
+    // tints an unusable depth magenta exactly as before.
+    // [branch] on the bypass exit: the guard is uniform-coherent, and without
+    // the explicit attribute fxc flattens the conditional return,
+    // speculatively evaluating the debug dispatcher on the normal path and
+    // merging the return paths into a potentially uninitialized value
+    // (warning X4000).
     const bool anyActive = (hazeStrength > 0.0 && hazeDensity > 0.0) ||
                            (moteStrength > 0.0 && moteDensity > 0.0);
-    [branch] if (!anyActive)
+    [branch] if (!depthState.usable || !anyActive)
     {
         if (debugMode >= 6 && debugMode <= 11)
             return float4(0.0.xxx, 1.0);
-        float4 finalOff = EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx);
+        float4 bypassPreview = src;
         if (debugMode >= 12 && debugMode <= 14)
-            finalOff = EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 12);
-        return EFX_DebugOutput(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
+            bypassPreview = EFX_Kernel_DebandDither(bypassPreview, uv, pos.xy, ddState, debugMode, 12);
+        return EFX_DebugOutput(src, src, bypassPreview, debugMode,
+                               depthState.usable ? 0.0.xxx : float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
     }

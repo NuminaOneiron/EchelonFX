@@ -1147,7 +1147,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             fog_density_pos = code.find("float density = max(EFX_Fog_Density, 0.0);")
             fog_humidity_pos = code.find("const float fogHumidity = saturate(EFX_Fog_Humidity);")
             fog_bypass_pos = code.find(
-                "if (strength <= 0.0 || (density <= 0.0 && EFX_Fog_Humidity <= 0.0))"
+                "const bool fogConfigured = strength > 0.0 && (density > 0.0 || EFX_Fog_Humidity > 0.0);"
             )
             fog_humidity_apply_pos = code.find("density = density + 0.10 * fogHumidity;")
             fog_coarse_start = code.find("bool EFX_Fog_CoarsePathAllowed()")
@@ -1174,7 +1174,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 fog_density_pos >= 0
                 and fog_density_pos < fog_bypass_pos < fog_humidity_pos < fog_humidity_apply_pos
-                and "EFX_Fog_Humidity <= 0.0" in code[fog_bypass_pos:fog_bypass_pos + 140]
+                and "[branch] if (!depthState.usable || !fogConfigured)" in code[fog_bypass_pos:fog_bypass_pos + 220]
                 and bool(fog_coarse_body)
                 and "const bool localGrainActive = EFX_Fog_OverrideGrain" in fog_coarse_body
                 and "EFX_Fog_Grain > 0 && EFX_Fog_GrainAmount > 0.0" in fog_coarse_body
@@ -1687,7 +1687,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 "[loop]\n    for (int ring = 0; ring < 5; ++ring)" in ladder_body
                 and "if (ring < ringCount)" in ladder_body
-                and "EFX_DOF_Accumulate(uv + px * direction, spatial, ctx, accum, weightSum);" in ladder_body
+                and "EFX_DOF_Accumulate(uv + px * direction, spatial, ringCtx, accum, weightSum);" in ladder_body
                 and "[loop]\n    for (int ring = 0; ring < 4; ++ring)" in polygon_body
                 and "if (ring < ringCount)" in polygon_body
                 and "[loop]\n            for (int tap = 0; tap < 16; ++tap)" in polygon_body
@@ -1696,7 +1696,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "if (ring < ringCount)" in anamorphic_body
                 # The anamorphic ladder scales into the ellipse before rotating
                 # (uv + dir), so Anamorphic Alignment actually rotates it.
-                and "EFX_DOF_Accumulate(uv + dir, ringWeight, ctx, accum, weightSum);" in anamorphic_body
+                and "EFX_DOF_Accumulate(uv + dir, ringWeight, ringCtx, accum, weightSum);" in anamorphic_body
                 and "float2 scaled = px * dir;" in anamorphic_body,
                 "Depth of Field gather ladders must keep bounded rolled loops and one accumulator call site for FXC compatibility",
             )
@@ -2847,7 +2847,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
     check(
         "EFX_DOF_OverrideGrain && dofPresence > 0.0" in dof
-        and "const float depthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);" in dof
+        and "float depthRegion = 0.0;" in dof
+        and "depthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);" in dof
         and "float ddScope = 1.0;" in dof
         and "if (debugMode < 11 || debugMode > 13)" in dof
         and "ddScope = saturate(dofPresence * depthRegion);" in dof
@@ -2873,7 +2874,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     )
     check(
         "const float defocusGate = saturate(cocGate * coverage * fieldBlur * saturate(EFX_DOF_Strength));" in dof
-        and "const float depthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);" in dof
+        and "depthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);" in dof
         and "const float fringeCompositeScale = depthRegion * ((blendMode == 0) ? defocusGate : 1.0);" in dof
         and "caSpread) * fringeCompositeScale;" in dof
         and "caSpread, EFX_DOF_CAStreakAxis) * fringeCompositeScale;" in dof
@@ -3142,9 +3143,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         )
 
     check(
-        "ddGlobalPreview = !EFX_DOF_OverrideDD && EFX_FWActive" in dof
-        and "(ddGlobalPreview || ddLocalGlobalSampling)" in dof
-        and "ddGlobalPreview ? EFX_Kernel_Texel(5)" in dof
+        # Single-exit composite: the bypasses share the one lazy DD state below
+        # (no per-bypass on-demand DD resolver may return).
+        "const bool bypass = strengthBypass || !depthState.usable;" in dof
+        and "[branch] if (!bypass)" in dof
+        and "float dofPresence = 0.0;" in dof
+        and "float depthRegion = 0.0;" in dof
+        and "ddGlobalPreview" not in dof
+        and "EFX_FW4DD" not in dof
+        and "EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx)" not in dof
         and "clamp(EFX_DOF_DebandSampling, 0, EFX_QUALITY_GLOBAL) == EFX_QUALITY_GLOBAL;" in dof
         and "ddNeeded = EFX_FWActive" in dof
         and "ddNeeded ? EFX_Kernel_Texel(4)" in dof
