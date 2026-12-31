@@ -1017,8 +1017,15 @@ def _policy_declared_mib(effect: dict, width: int, height: int) -> float:
             total += base_bytes * mip_factor
     return total / (1024 * 1024)
 
-def _advanced_contrast_control_issues(src: str, prefix: str, category: str) -> list[str]:
-    """Validate the four opt-in curve/pivot/toe/shoulder controls for one lighting consumer."""
+def _advanced_contrast_control_issues(src: str, prefix: str, category: str,
+                                      toe_shoulder_wired: bool = False) -> list[str]:
+    """Validate the opt-in curve/pivot (and optionally toe/shoulder) controls for one lighting consumer.
+
+    toe_shoulder_wired: the consumer intentionally exposes the shared core's
+    shadow-toe/highlight-shoulder parameters as controls (the Dust Haze
+    lighting chain); require the opt-in contract instead of absence. Every
+    other consumer keeps them retired (hardwired to the neutral 0).
+    """
     uniforms = {
         name: (kind, _annotation_attrs(annotation), default)
         for kind, name, annotation, default in _scan_uniforms(src)
@@ -1038,10 +1045,23 @@ def _advanced_contrast_control_issues(src: str, prefix: str, category: str) -> l
                 ]):
             issues.append(f"{curve_name}: selector/category/default contract changed")
 
-    for retired_suffix in ("ShadowToe", "HighlightShoulder"):
-        retired_name = prefix + retired_suffix
-        if retired_name in src:
-            issues.append(f"{retired_name}: retired shadow-toe/highlight-shoulder functionality must be absent")
+    for toe_suffix, toe_label in (("ShadowToe", "Shadow Toe"),
+                                  ("HighlightShoulder", "Highlight Shoulder")):
+        toe_name = prefix + toe_suffix
+        toe_decl = uniforms.get(toe_name)
+        if toe_shoulder_wired:
+            if toe_decl is None:
+                issues.append(f"{toe_name}: wired shadow-toe/highlight-shoulder control must be present")
+            else:
+                _kind, attrs, default = toe_decl
+                if (attrs.get("ui_category") != category
+                        or attrs.get("ui_label") != toe_label
+                        or _annotation_default(attrs.get("ui_min")) != 0.0
+                        or _annotation_default(attrs.get("ui_max")) != 1.0
+                        or _annotation_default(default) != 0.0):
+                    issues.append(f"{toe_name}: must be an opt-in 0-1 {toe_label} control in {category} with a neutral 0 default")
+        elif toe_name in src:
+            issues.append(f"{toe_name}: retired shadow-toe/highlight-shoulder functionality must be absent")
 
     for suffix, label, minimum, maximum in (
         ("ContrastPivotOffset", "Contrast Pivot Offset", -0.25, 0.25),
@@ -4355,14 +4375,15 @@ def validate(root: Path) -> dict[str, Any]:
                 and "EFX_Spatial_ScreenCameraOffset(" in src
                 and "Motion-Weighted (Flow-Compensated)" in src
                 and "Receiver-Tangent (Depth + Normal)" in src
-                and "Each element uses its own Camera Movement Response" in dust_position_tooltip_flat
-                and "0 bypasses movement" in dust_position_tooltip_flat
+                and "Both elements share the Camera Movement Response" in dust_position_tooltip_flat
+                and "0 bypasses" in dust_position_tooltip_flat
                 and "not game-authored normal maps" in dust_position_tooltip_flat
                 and len(dust_position_tooltip.splitlines()) <= 16,
-                f"{eid}: Positioning Space must document all four movement modes, depth-derived normals and the per-element zero-response bypass",
+                f"{eid}: Positioning Space must document all four movement modes, depth-derived normals and the consolidated zero-response bypass",
             )
             check(
-                "const float maxCameraResponse = max(hazeCameraResponse, moteCameraResponse);" in src
+                "const float sharedCameraResponse = saturate(EFX_Dust_CameraResponse);" in src
+                and "const float maxCameraResponse = max(hazeCameraResponse, moteCameraResponse);" in src
                 and "if (maxCameraResponse > 0.0 && (positionSpace == 0 || positionSpace == 3))" in src
                 and "EFX_Dust_DepthAwareRefinement" not in src
                 and src.count("EFX_Spatial_HybridMouseOffsetPerDepthRefined(") == 1
@@ -4370,8 +4391,8 @@ def validate(root: Path) -> dict[str, Any]:
                 and src.count("EFX_Spatial_ViewMouseOffset(") == 2
                 and src.count("EFX_Spatial_MotionAnchorOffsetWeighted(") == 2
                 and src.count("EFX_Spatial_ScreenCameraOffset(") == 2
-                and "const bool motionConsumerActive = maxCameraResponse > 0.0" in src,
-                f"{eid}: Haze and Motes must share one depth-normal fit/flow sample while applying independent response in all four spaces",
+                and "const bool motionConsumerActive = (maxCameraResponse > 0.0" in src,
+                f"{eid}: Haze and Motes must share one depth-normal fit/flow sample while both elements apply the consolidated Camera Movement Response in all four spaces",
             )
             new_controls = {
                 "EFX_Dust_Haze_PlumeStrength": ("Dust Haze", "Plume Strength"),
@@ -4398,7 +4419,7 @@ def validate(root: Path) -> dict[str, Any]:
                       and _annotation_default(default_value) == 0.0,
                       f"{eid}: {control_name} must be an opt-in 0-1 control with a neutral 0 default")
             haze_contrast_issues = _advanced_contrast_control_issues(
-                src, "EFX_Dust_Haze_", "Dust Haze"
+                src, "EFX_Dust_Haze_", "Dust Haze", toe_shoulder_wired=True
             )
             mote_contrast_issues = _advanced_contrast_control_issues(
                 src, "EFX_Dust_Mote_", "Dust Mote"
@@ -4437,7 +4458,9 @@ def validate(root: Path) -> dict[str, Any]:
                 "Humidity",
                 "Plume Strength",
                 "Smoke Billows",
-                "Camera Movement Response",
+                "Noise Scale",
+                "Noise Strength",
+                "Cluster Strength",
             ]
             haze_structure_positions = [
                 haze_structure.index(label) for label in haze_structure_order
@@ -6524,7 +6547,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "return lerp(0.99999, EFX_RT_SKY_Z, saturate(EFX_AO_IndoorOutdoor));" in src
                 and "centerDepth < EFX_AO_SkyDepthThreshold()" in src
                 and "if (receiverDepth >= EFX_AO_SkyDepthThreshold())" in src
-                and src.count("(bentNormalPublished && all(abs(bentOut) > 1.5))") == 2
+                and src.count("(bentNormalPublished && all(abs(bentOut) > 1.5))") == 1
                 and "if (depth > 0.0 && depth < EFX_AO_SkyDepthThreshold())" in src
                 and "&& useNormalValidation && depth > 0.0 && depth < EFX_AO_SkyDepthThreshold()" in src
                 and all(f"{side}Sample = 0.0.xxxx" in src
@@ -6679,7 +6702,7 @@ def validate(root: Path) -> dict[str, Any]:
             )
             check("EFX_SSGI_ResolvedResolution()" in src
                   and "EFX_Kernel_Resolution(EFX_SSGI_Resolution, frameworkActive, (int)fw8.y)" in src
-                  and "const float4 reconstructed = EFX_BilateralUpsampleRGBA(" in src
+                  and "reconstructed = EFX_BilateralUpsampleRGBA(" in src
                   and "reconstructed.a < 0.0" in src
                   and "EFX_SSGI_EstimateCore(pos, uv)" in src
                   and "EFX_SSGI_TemporalHalfPoint" in src
@@ -6887,7 +6910,9 @@ def validate(root: Path) -> dict[str, Any]:
                   and "float3 EFX_SSGI_SmoothGatherRadiance(" in src
                   and "const float filterWeight = strength * skyConfidence * depthConfidence;" in src
                   and "const float mipLevel = 2.0 * strength;" in src
-                  and "return lerp(fullResolutionColor, mipRadiance, filterWeight);" in src
+                  and "[branch] if (strength > 0.0)" in src
+                  and "float3 result = fullResolutionColor;" in src
+                  and "result = lerp(fullResolutionColor, mipRadiance, filterWeight);" in src
                   and "float giLightingAdaptation = 1.0;" in src
                   and "if (EFX_SSGI_GatherLightingAdaptation > 0.0)" in src,
                   f"{eid}: Gather modifiers must remain optional and Gather Smoothness must blur accepted radiance monotonically")

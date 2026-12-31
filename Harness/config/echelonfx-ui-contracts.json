@@ -2080,10 +2080,6 @@
         ],
         [
           "Dust Haze",
-          "Dust Haze : Noise Field"
-        ],
-        [
-          "Dust Haze",
           "Dust Haze : Lighting"
         ],
         [
@@ -2144,7 +2140,8 @@
                 "Positioning Space",
                 "Camera Field of View Source",
                 "Camera Field of View",
-                "Field of View Axis"
+                "Field of View Axis",
+                "Camera Movement Response"
               ]
             }
           ]
@@ -2162,16 +2159,9 @@
                 "Humidity",
                 "Plume Strength",
                 "Smoke Billows",
-                "Camera Movement Response"
-              ]
-            },
-            {
-              "title": "Dust Haze : Noise Field",
-              "controls": [
                 "Noise Scale",
                 "Noise Strength",
-                "Cluster Strength",
-                "Dark Floor"
+                "Cluster Strength"
               ]
             },
             {
@@ -2184,6 +2174,9 @@
                 "Lighting Contrast",
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
+                "Dark Floor",
+                "Shadow Toe",
+                "Highlight Shoulder",
                 "Anisotropy",
                 "Visibility"
               ]
@@ -2222,7 +2215,6 @@
                 "Strength",
                 "Density",
                 "Max Distance",
-                "Camera Movement Response",
                 "Size",
                 "Near Depth Size",
                 "Far Depth Size",
@@ -2243,7 +2235,8 @@
                 "Lifetime",
                 "Spawn Rate",
                 "Fade Duration",
-                "Size Over Life"
+                "Size Over Life",
+                "Movement Fade"
               ]
             },
             {

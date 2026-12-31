@@ -717,6 +717,7 @@
     "EFX_Dust_AtmosphericPerspective",
     "EFX_Dust_Blend",
     "EFX_Dust_CameraProjectionHeader",
+    "EFX_Dust_CameraResponse",
     "EFX_Dust_DebandMode",
     "EFX_Dust_DebandSampling",
     "EFX_Dust_DebandStrength",
@@ -747,7 +748,6 @@
     "EFX_Dust_Haze_Anisotropy",
     "EFX_Dust_Haze_AtmosphericTint",
     "EFX_Dust_Haze_BrightnessThreshold",
-    "EFX_Dust_Haze_CameraResponse",
     "EFX_Dust_Haze_ClusterStrength",
     "EFX_Dust_Haze_ColorAdaptation",
     "EFX_Dust_Haze_ColorHeader",
@@ -758,18 +758,19 @@
     "EFX_Dust_Haze_DarkFloor",
     "EFX_Dust_Haze_Density",
     "EFX_Dust_Haze_Extinction",
+    "EFX_Dust_Haze_HighlightShoulder",
     "EFX_Dust_Haze_Humidity",
     "EFX_Dust_Haze_LightResponse",
     "EFX_Dust_Haze_LightingContrast",
     "EFX_Dust_Haze_LightingCurve",
     "EFX_Dust_Haze_LightingHeader",
     "EFX_Dust_Haze_MaxDistance",
-    "EFX_Dust_Haze_NoiseHeader",
     "EFX_Dust_Haze_NoiseScale",
     "EFX_Dust_Haze_NoiseStrength",
     "EFX_Dust_Haze_PlumeStrength",
     "EFX_Dust_Haze_Saturation",
     "EFX_Dust_Haze_Scattering",
+    "EFX_Dust_Haze_ShadowToe",
     "EFX_Dust_Haze_SmokeBillows",
     "EFX_Dust_Haze_Strength",
     "EFX_Dust_Haze_StructureHeader",
@@ -787,7 +788,6 @@
     "EFX_Dust_Mote_Anisotropy",
     "EFX_Dust_Mote_AtmosphericTint",
     "EFX_Dust_Mote_BrightnessThreshold",
-    "EFX_Dust_Mote_CameraResponse",
     "EFX_Dust_Mote_ColorAdaptation",
     "EFX_Dust_Mote_ColorHeader",
     "EFX_Dust_Mote_ColorPreset",
@@ -811,6 +811,7 @@
     "EFX_Dust_Mote_LightingCurve",
     "EFX_Dust_Mote_LightingHeader",
     "EFX_Dust_Mote_MaxDistance",
+    "EFX_Dust_Mote_MotionFade",
     "EFX_Dust_Mote_NearSize",
     "EFX_Dust_Mote_OrganicClumping",
     "EFX_Dust_Mote_ParticleSoftness",
@@ -5527,6 +5528,10 @@
       "d": "0"
     },
     {
+      "n": "EFX_Dust_CameraResponse",
+      "d": "1.0"
+    },
+    {
       "n": "EFX_Dust_DebandMode",
       "d": "0",
       "i": [
@@ -5709,10 +5714,6 @@
       "d": "0.35"
     },
     {
-      "n": "EFX_Dust_Haze_CameraResponse",
-      "d": "1.0"
-    },
-    {
       "n": "EFX_Dust_Haze_ClusterStrength",
       "d": "0.28"
     },
@@ -5761,6 +5762,10 @@
       "d": "0.28"
     },
     {
+      "n": "EFX_Dust_Haze_HighlightShoulder",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_Dust_Haze_Humidity",
       "d": "0.0"
     },
@@ -5790,10 +5795,6 @@
       "d": "65.0"
     },
     {
-      "n": "EFX_Dust_Haze_NoiseHeader",
-      "d": "0"
-    },
-    {
       "n": "EFX_Dust_Haze_NoiseScale",
       "d": "0.12"
     },
@@ -5811,6 +5812,10 @@
     },
     {
       "n": "EFX_Dust_Haze_Scattering",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Dust_Haze_ShadowToe",
       "d": "0.0"
     },
     {
@@ -5893,10 +5898,6 @@
       "d": "0.35"
     },
     {
-      "n": "EFX_Dust_Mote_CameraResponse",
-      "d": "1.0"
-    },
-    {
       "n": "EFX_Dust_Mote_ColorAdaptation",
       "d": "0.0"
     },
@@ -5974,7 +5975,7 @@
     },
     {
       "n": "EFX_Dust_Mote_LightEmission",
-      "d": "0.15"
+      "d": "0.0"
     },
     {
       "n": "EFX_Dust_Mote_LightResponse",
@@ -6000,6 +6001,10 @@
     {
       "n": "EFX_Dust_Mote_MaxDistance",
       "d": "65.0"
+    },
+    {
+      "n": "EFX_Dust_Mote_MotionFade",
+      "d": "0.0"
     },
     {
       "n": "EFX_Dust_Mote_NearSize",
@@ -11183,7 +11188,7 @@
   "metrics": {
     "totalPasses": 155,
     "totalSamplesPerPixel": 1283,
-    "estimatedAluWeight": 21752,
+    "estimatedAluWeight": 21776,
     "maxTechniqueSamplesPerPixel": 344
   }
 }

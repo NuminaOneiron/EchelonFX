@@ -948,30 +948,33 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 code.count("EFX_VCore_LightResponseAdvanced(") == 2
                 and "EFX_Dust_Haze_LightingCurve" in code
                 and "EFX_Dust_Mote_LightingCurve" in code
-                and "EFX_Dust_Haze_ShadowToe" not in code
-                and "EFX_Dust_Haze_HighlightShoulder" not in code
+                and "EFX_Dust_Haze_ShadowToe, EFX_Dust_Haze_HighlightShoulder)" in code
                 and "EFX_Dust_Mote_ShadowToe" not in code
                 and "EFX_Dust_Mote_HighlightShoulder" not in code
+                and uniforms.get("EFX_Dust_Haze_ShadowToe", ("", "1"))[1] == "0.0"
+                and uniforms.get("EFX_Dust_Haze_HighlightShoulder", ("", "1"))[1] == "0.0"
                 and "hazeBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate" in code
                 and "legacy" in metadata_string(uniforms["EFX_Dust_Haze_LightingContrast"][0], "ui_tooltip").lower(),
-                "Volumetric Dust must use advanced contrast for Haze/Mote radiance while retaining and documenting the legacy Haze density modulation",
+                "Volumetric Dust must use advanced contrast for Haze/Mote radiance - the Haze chain wiring the shared-core shadow toe and highlight shoulder (neutral at 0) - while retaining and documenting the legacy Haze density modulation",
             )
 
             mote_structure = code.find("uniform int EFX_Dust_Mote_StructureHeader")
             mote_strength = code.find("uniform float EFX_Dust_Mote_Strength <")
             mote_max_distance = code.find("uniform float EFX_Dust_Mote_MaxDistance")
-            mote_camera = code.find("uniform float EFX_Dust_Mote_CameraResponse")
             mote_animation = code.find("uniform int EFX_Dust_Mote_AnimationHeader")
             mote_float = code.find("uniform float EFX_Dust_Mote_FloatStrength <")
             mote_wander = code.find("uniform float EFX_Dust_Mote_Wander <")
             mote_wander_speed = code.find("uniform float EFX_Dust_Mote_WanderSpeed")
             check(
                 "EFX_Dust_Mote_SpatialHeader" not in code
-                and min(mote_structure, mote_strength, mote_max_distance, mote_camera,
+                and "EFX_Dust_Mote_CameraResponse" not in code
+                and "EFX_Dust_Haze_CameraResponse" not in code
+                and min(mote_structure, mote_strength, mote_max_distance,
                         mote_animation, mote_float, mote_wander, mote_wander_speed) >= 0
-                and mote_structure < mote_strength < mote_max_distance < mote_camera
-                and mote_animation < mote_float < mote_wander < mote_wander_speed,
-                "Dust Mote Structure must lead with Strength, Density and Max Distance before Camera Movement Response, and 3D Wander and Wander Speed must follow Float Strength in Atmospheric Motion, with no empty Spatial Response subgroup"),
+                and mote_structure < mote_strength < mote_max_distance
+                and mote_animation < mote_float < mote_wander < mote_wander_speed
+                and 0 <= code.find("uniform float EFX_Dust_CameraResponse") < mote_structure,
+                "Dust Mote Structure must lead with Strength, Density and Max Distance (the per-element Camera Movement Response controls are consolidated into the shared Volumetric Dust : Camera Projection control that precedes the element groups), and 3D Wander and Wander Speed must follow Float Strength in Atmospheric Motion, with no empty Spatial Response subgroup"),
 
         implementation_tooltips = {
             "DepthOfField": "EFX_DOF_Implementation",
@@ -1308,7 +1311,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             check(
                 bool(dust_motion_body)
-                and "const bool motionConsumerActive = maxCameraResponse > 0.0" in code
+                and "const bool motionConsumerActive = (maxCameraResponse > 0.0" in code
+                and "const bool motionFadeActive = moteEvalEnabled && EFX_Dust_Mote_MotionFade > 0.0;" in code
                 and renderer_specialized_branch(
                     code,
                     "motionConsumerActive && EFX_Motion_Published(EFX_Dust_FrameCount)",
@@ -1322,7 +1326,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and dust_usrr_body.find("motionPublished = EFX_Motion_Published")
                     < dust_usrr_body.find("[branch] if (motionPublished)")
                     < dust_usrr_body.find("EFX_Motion_Sample(uv)"),
-                "Volumetric Dust must bypass temporal reservoir motion reads when both active element responses are zero",
+                "Volumetric Dust must bypass temporal reservoir motion reads when both active element responses are zero (the consolidated response and the mote Movement Fade gate the shared flow fetch)",
             )
             sprite_mask_pos = code.find("moteD *= spriteCoverage;")
             sprite_coverage_start = code.find("float spriteCoverage = saturate(moteSpriteSample.a);")
@@ -1350,10 +1354,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             check(
                 "moteCoverageSteps" in code
-                and "int(ceil(marchDistance / targetMoteStep)), 48" in code
+                and "int(ceil(marchDistance / max(targetMoteStep, 1.0e-4))), 48" in code
                 and "stepCount = max(requestedSteps, moteCoverageSteps)" in code
-                and "at most 48 steps" in source,
-                "Volumetric Dust must adapt shared march coverage to particle size with a documented bounded 48-step cap",
+                and "at most 48 steps" in source
+                and "const float moteCellScale = marchDistance / max(maxDistance, EFX_EPSILON);" in code
+                and "moteBaseSize * smallestDepthScale * moteCellScale" in code
+                and "* moteCellScale;\n            moteD = EFX_Dust_MoteDensity" in code
+                and "moteAdvect = moteWindOffset * EFX_DUST_MOTE_FIELD_ADVECTION_SCALE" in code
+                and "const float moteRadianceStepWeight = (stepLen / max(marchDistance, EFX_EPSILON)) * 12.0;" in code,
+                "Volumetric Dust must adapt shared march coverage to the scaled mote lattice (the near-camera cell scale keeps foreground marches populated; the mote radiance weight is march-normalized so each particle scatters a fixed amount) with a documented bounded 48-step cap",
             )
             check(selector_items(uniforms["EFX_Dust_Resolution"][0]) == ["Full", "Half", "Quarter", "Global"]
                   and "EFX_Dust_EstimateHalfPS" in code
@@ -1450,8 +1459,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 uniforms.get("EFX_Dust_Mote_UseSpriteTexture", ("", "true"))[1].lower() == "false"
                 and uniforms.get("EFX_Dust_Mote_Scattering", ("", "0"))[1] == "0.75"
                 and uniforms.get("EFX_Dust_Mote_Visibility", ("", "0"))[1] == "1.0"
-                and uniforms.get("EFX_Dust_Mote_LightEmission", ("", "0"))[1] == "0.15",
-                "Volumetric Dust defaults must render solid lit 3D particles; sprite-atlas masking stays optional and off by default",
+                and uniforms.get("EFX_Dust_Mote_LightEmission", ("", "0"))[1] == "0.0"
+                and uniforms.get("EFX_Dust_Mote_MotionFade", ("", "1"))[1] == "0.0"
+                and "const float moteLumaAdapt = lerp(1.0, sceneLumaAdapt * sceneLumaAdapt," in code
+                and "moteD *= moteMotionFade;" in code
+                and "length(EFX_CameraProjection_MouseDelta)" in code,
+                "Volumetric Dust defaults must render solid lit 3D particles that react to scene light (no default self-emission; the squared luminance adaptation and the Movement Fade stay opt-in); sprite-atlas masking stays optional and off by default",
             )
             check(
                 "EFX_Dust_MotePhaseResponse" in code
@@ -1598,7 +1611,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Volumetric Dust must skip inactive-element ray-position reconstruction and hoist mote size controls outside the march",
             )
             check(
-                "const float maxCameraResponse = max(hazeCameraResponse, moteCameraResponse);" in code
+                "const float sharedCameraResponse = saturate(EFX_Dust_CameraResponse);" in code
+                and "const float maxCameraResponse = max(hazeCameraResponse, moteCameraResponse);" in code
                 and "if (maxCameraResponse > 0.0 && (positionSpace == 0 || positionSpace == 3))" in code
                 and "EFX_Dust_DepthAwareRefinement" not in code
                 and "EFX_Spatial_HybridMouseOffsetPerDepthRefined(" in code
@@ -1607,8 +1621,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and code.count("EFX_Spatial_ViewMouseOffset(") == 2
                 and code.count("EFX_Spatial_MotionAnchorOffsetWeighted(") == 2
                 and code.count("EFX_Spatial_ScreenCameraOffset(") == 2
-                and "const bool motionConsumerActive = maxCameraResponse > 0.0" in code,
-                "Volumetric Dust must share one cursor/depth-normal fit and flow sample while Haze and Motes apply independent response in all four spaces",
+                and "const bool motionConsumerActive = (maxCameraResponse > 0.0" in code,
+                "Volumetric Dust must share one cursor/depth-normal fit and flow sample while both elements apply the consolidated Camera Movement Response in all four spaces",
             )
 
         if name == "VolumetricDust":

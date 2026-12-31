@@ -127,8 +127,10 @@ uniform int EFX_Dust_Resolution <
 
 uniform float EFX_Dust_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Per-step depth fade: near dust is denser, far dust is\n"
-        "sparser (normalized against each element's march distance;\n"
-        "motes also shrink with depth). 0 keeps the volume uniform\n"
+        "sparser, for both the haze density and the mote swarm\n"
+        "(normalized against each element's march distance). Mote\n"
+        "SIZE with depth is governed by the Near/Far Depth Size\n"
+        "pair, which is always active. 0 keeps the density uniform\n"
         "with depth.\n"
         ""; > = 0.0;
 
@@ -138,7 +140,10 @@ uniform float EFX_Dust_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "scenes more (the dust quiets in the dark instead of\n"
         "glowing artificially). The haze scales its density; the\n"
         "motes keep their geometric occupancy and scale their\n"
-        "scattered light instead. 0 disables the adaptation.\n"
+        "entire visibility - scattered light, glints and any\n"
+        "emission - through a squared response that fades point\n"
+        "particles deeper into the dark than the extended haze.\n"
+        "0 disables the adaptation.\n"
         ""; > = 0.0;
 
 // Shared camera projection for the haze and mote elements.
@@ -155,9 +160,10 @@ uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label =
         "display-fixed base with optional 2D camera movement.\n"
         "Receiver-Tangent combines flow with cursor-ray parallax from\n"
         "a local surface normal reconstructed from ReShade depth;\n"
-        "the view-space projection remains dominant. Each element\n"
-        "uses its own Camera Movement Response. 0 bypasses movement.\n"
-        "Normals are depth-derived, not game-authored normal maps.\n"
+        "the view-space projection remains dominant. Both elements\n"
+        "share the Camera Movement Response control. 0 bypasses\n"
+        "movement. Normals are depth-derived, not game-authored\n"
+        "normal maps.\n"
         ""; > = 0;
 uniform int EFX_Dust_FOVSource < ui_category = "Volumetric Dust"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
@@ -182,17 +188,32 @@ uniform int EFX_Dust_FieldOfViewAxis < ui_category = "Volumetric Dust"; ui_label
         "always vertical.\n"
         ""; > = 0;
 
+uniform float EFX_Dust_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The shared movement response of BOTH dust elements (the\n"
+        "haze and the motes move as one camera): cursor/flow\n"
+        "movement and depth-aware multi-baseline normal refinement\n"
+        "resolve through this single control. View Space uses\n"
+        "cursor-plane parallax; Motion-Weighted uses confidence/\n"
+        "speed-weighted flow; Screen Space uses a 2D display\n"
+        "shift; Receiver-Tangent combines flow with a local\n"
+        "depth-derived normal. 0 bypasses movement, refinement and\n"
+        "mouse/motion sampling for both elements and suspends\n"
+        "radiance-reservoir temporal reuse (the history is still\n"
+        "stored).\n"
+        ""; > = 1.0;
+
 // ===========================================================================
 
 // 2. Dust Haze (the haze element's own group: every section a radio header
-//    subgroup inside the "Dust Haze" group - Camera Projection, Structure,
-//    Noise Field, Lighting, Color, Atmospheric Motion, in that order)
+//    subgroup inside the "Dust Haze" group - Structure, Lighting, Color,
+//    Atmospheric Motion, in that order)
 // ===========================================================================
 
 uniform int EFX_Dust_Haze_StructureHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Structure"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
-        "below define base density, reach, organic plume/billow\n"
-        "shaping, humidity floor and medium extinction.\n"
+        "below define base density, reach, the noise field's scale,\n"
+        "amplitude and clustering, organic plume/billow shaping,\n"
+        "humidity floor and medium extinction.\n"
         ""; ui_category_closed = 1; > = 0;
 uniform float EFX_Dust_Haze_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The haze element's master contribution gate. 0 bypasses\n"
@@ -238,24 +259,6 @@ uniform float EFX_Dust_Haze_SmokeBillows < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "Higher values deepen the light and shadow variation between\n"
         "billows. 0 disables the additional field completely.\n"
         ""; > = 0.0;
-
-uniform float EFX_Dust_Haze_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls cursor/flow movement and depth-aware multi-baseline\n"
-        "normal refinement for this element as one response. View uses\n"
-        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
-        "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
-        "Tangent combines flow with a local depth-derived normal. 0\n"
-        "bypasses movement, refinement and mouse/motion sampling.\n"
-        "Setting both elements' Camera Movement Response to 0\n"
-        "suspends radiance-reservoir temporal reuse (the history\n"
-        "is still stored).\n"
-        ""; > = 1.0;
-
-uniform int EFX_Dust_Haze_NoiseHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Noise Field"; ui_tooltip =
-        "Section label, not a functional control. The settings\n"
-        "below shape the haze's noise field: its scale, its\n"
-        "contrast shaping and its dark-scene floor.\n"
-        ""; > = 0;
 uniform float EFX_Dust_Haze_NoiseScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Noise Scale"; ui_min = 0.01; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Spatial frequency of the haze's 3D noise field: lower\n"
         "values produce broader, smoother haze banks; higher values\n"
@@ -270,11 +273,6 @@ uniform float EFX_Dust_Haze_ClusterStrength < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "clusters into denser patches - the dusty clumps inside the\n"
         "general haze.\n"
         ""; > = 0.28;
-uniform float EFX_Dust_Haze_DarkFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Dark Floor"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
-        "Minimum haze density so the haze never fully disappears in\n"
-        "dark scenes (the floor the noise-modulated density is\n"
-        "clamped to from below).\n"
-        ""; > = 0.05;
 
 // ===========================================================================
 // 2a. Dust Haze: Lighting (the haze element's own response chain, a radio
@@ -282,8 +280,10 @@ uniform float EFX_Dust_Haze_DarkFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
 // ===========================================================================
 uniform int EFX_Dust_Haze_LightingHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
-        "below control in-scattered radiance, scene-light response,\n"
-        "phase asymmetry and visibility gain.\n"
+        "below control in-scattered radiance, the scene-light\n"
+        "response chain (threshold, response, contrast, curve,\n"
+        "pivot, shadow toe and highlight shoulder), the dark-scene\n"
+        "density floor, phase asymmetry and visibility gain.\n"
         ""; > = 0;
 uniform float EFX_Dust_Haze_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "The haze's in-scattered radiance intensity: how brightly\n"
@@ -338,6 +338,25 @@ uniform float EFX_Dust_Haze_ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "Moves the existing 0.5 contrast pivot within a bounded range.\n"
         "Negative values move it toward shadows; positive values move\n"
         "it toward highlights. 0 preserves the original pivot.\n"
+        ""; > = 0.0;
+uniform float EFX_Dust_Haze_DarkFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Dark Floor"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
+        "Minimum haze density so the haze never fully disappears in\n"
+        "dark scenes (the floor the noise-modulated, light-gated\n"
+        "density is clamped to from below).\n"
+        ""; > = 0.05;
+
+uniform float EFX_Dust_Haze_ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Lifts the lower half of the haze's scene-light response\n"
+        "curve (the shared core's shadow toe) so dim regions keep a\n"
+        "gentle haze read, while black and the response midpoint\n"
+        "stay anchored. 0 preserves the original response exactly.\n"
+        ""; > = 0.0;
+uniform float EFX_Dust_Haze_HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Compresses the upper half of the haze's scene-light\n"
+        "response curve (the shared core's highlight shoulder) so\n"
+        "bright regions roll off smoothly instead of clamping,\n"
+        "while the midpoint and white stay anchored. 0 preserves\n"
+        "the original response exactly.\n"
         ""; > = 0.0;
 
 
@@ -452,14 +471,13 @@ uniform float EFX_Dust_Haze_WindGusts < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
 // ===========================================================================
 // 3. Dust Mote (the mote element's own group: every section a radio header
 //    subgroup inside the "Dust Mote" group - Structure, Sprite & Lifecycle,
-//    Lighting, Color, Animation, in that order)
+//    Lighting, Color, Atmospheric Motion, in that order)
 // ===========================================================================
 
 uniform int EFX_Dust_Mote_StructureHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_category_closed = 1; ui_label = " "; ui_text = "\nDust Mote : Structure"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
-        "below define particle distribution, free-space wander and\n"
-        "camera response, scale, depth response, clumping, softness\n"
-        "and medium extinction.\n"
+        "below define particle distribution, scale, depth response,\n"
+        "clumping, softness and medium extinction.\n"
         ""; > = 0;
 
 uniform float EFX_Dust_Mote_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
@@ -478,40 +496,30 @@ uniform float EFX_Dust_Mote_MaxDistance < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "The mote march's maximum reach in view-space units: the\n"
         "march length is the scene depth x Max Distance, clamped to\n"
         "Max Distance. In the composite the larger of the two\n"
-        "elements' distances sets the shared march length. Longer\n"
-        "marches spread the same step count over more distance\n"
-        "(coarser sampling per unit).\n"
+        "elements' distances sets the shared march length. The mote\n"
+        "cell field rescales with the march, so near-camera space\n"
+        "stays populated with foreground motes at every scene\n"
+        "depth.\n"
         ""; > = 65.0;
-uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls cursor/flow movement and depth-aware multi-baseline\n"
-        "normal refinement for this element as one response. View uses\n"
-        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
-        "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
-        "Tangent combines flow with a local depth-derived normal. 0\n"
-        "bypasses movement, refinement and mouse/motion sampling.\n"
-        "Setting both elements' Camera Movement Response to 0\n"
-        "suspends radiance-reservoir temporal reuse (the history\n"
-        "is still stored).\n"
-        ""; > = 1.0;
 
 uniform float EFX_Dust_Mote_Size < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Size"; ui_min = 0.1; ui_max = 8.0; ui_step = 0.1; ui_tooltip =
-        "The mote hash-cell size in view-space units: smaller cells\n"
-        "pack more, smaller motes; larger cells produce fewer,\n"
-        "larger particles. The per-step depth fade (atmospheric\n"
-        "perspective) shrinks far motes on top of this.\n"
+        "The mote hash-cell base scale, normalized to the march\n"
+        "reach at full depth: smaller cells pack more, smaller\n"
+        "motes; larger cells produce fewer, larger particles. The\n"
+        "cell scale follows the march, so the same setting reads\n"
+        "consistently from the foreground to the far field.\n"
         ""; > = 2.0;
 uniform float EFX_Dust_Mote_NearSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Near Depth Size"; ui_min = 0.25; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
-        "The mote size multiplier at the march's near end (the\n"
-        "closest sampled depth): the near/far pair fixes how\n"
-        "strongly motes shrink with depth - the per-step depth fade\n"
-        "interpolates from this value down to the Far Depth Size by\n"
-        "the atmospheric perspective.\n"
+        "The mote size multiplier in near-camera space (the camera\n"
+        "end of the march). The near/far pair is always active and\n"
+        "interpolates from this value toward the Far Depth Size\n"
+        "across the march, so close motes read larger and farther\n"
+        "motes smaller.\n"
         ""; > = 0.85;
 uniform float EFX_Dust_Mote_FarSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Far Depth Size"; ui_min = 0.25; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
-        "The mote size multiplier at the march's far end (the\n"
-        "deepest sampled depth): the per-step depth fade\n"
-        "interpolates from the Near Depth Size down to this value\n"
-        "by the atmospheric perspective.\n"
+        "The mote size multiplier at the far end of the march. The\n"
+        "near/far pair is always active and interpolates from the\n"
+        "Near Depth Size toward this value across the march.\n"
         ""; > = 0.5;
 uniform float EFX_Dust_Mote_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The stable per-cell mote acceptance threshold: cells whose\n"
@@ -565,8 +573,8 @@ uniform float EFX_Dust_Mote_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Du
 
 uniform int EFX_Dust_Mote_SpriteLifecycleHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Sprite & Lifecycle"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
-        "below cover the mote sprite rendering and the production\n"
-        "lifecycle envelope.\n"
+        "below cover the mote sprite rendering, the production\n"
+        "lifecycle envelope and the camera-movement fade.\n"
         ""; > = 0;
 uniform bool EFX_Dust_Mote_UseSpriteTexture < ui_category = "Dust Mote"; ui_label = "Use Sprite Texture"; ui_tooltip =
         "Optional stylized 4x4 sprite-atlas modulation. When enabled,\n"
@@ -605,6 +613,17 @@ uniform float EFX_Dust_Mote_SizeOverLife < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "spawn size at fade-in, the final size at fade-out. Needs\n"
         "Enable Lifecycle; without it motes keep a constant size.\n"
         "0 (the default) = constant size.\n"
+        ""; > = 0.0;
+
+uniform float EFX_Dust_Mote_MotionFade < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Movement Fade"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Fades the mote swarm smoothly while the camera moves\n"
+        "(cursor movement and, when the Framework publishes it,\n"
+        "per-pixel camera flow), so the particles do not read as a\n"
+        "static pattern attached to the view. The fade follows the\n"
+        "movement speed and the swarm returns at full strength as\n"
+        "the camera settles. 0 bypasses the movement sampling and\n"
+        "keeps the motes at full strength; higher values fade the\n"
+        "swarm at progressively gentler movement.\n"
         ""; > = 0.0;
 
 // ===========================================================================
@@ -679,10 +698,13 @@ uniform float EFX_Dust_Mote_GlintStrength < __UNIFORM_SLIDER_FLOAT1 ui_category 
         ""; > = 0.0;
 
 uniform float EFX_Dust_Mote_LightEmission < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Light Emission"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Adds a restrained particle self-emission term independently\n"
-        "of scene-light scattering. Keep this low for natural dust;\n"
-        "higher values make particles visibly emissive.\n"
-        ""; > = 0.15;
+        "Opt-in particle self-emission, independent of scene-light\n"
+        "scattering: motes glow from their own light rather than\n"
+        "the scene's. Realistic dust reacts to scene light only, so\n"
+        "the default is 0; raise it for a deliberate magical or\n"
+        "ember-like read. The emission joins the scattered light in\n"
+        "the scene-luminance visibility scaling.\n"
+        ""; > = 0.0;
 
 uniform float EFX_Dust_Mote_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Visibility"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Gain on the motes' in-scattered radiance after extinction.\n"
@@ -1323,6 +1345,11 @@ float EFX_Dust_MotePhaseResponse(float luminance, float response, float asymmetr
 // high-frequency grain. Scene luminance affects lighting, never occupancy,
 // particle size, or the particle's volume-space silhouette.
 //
+// The caller passes the cell size; it rescales the lattice with the march
+// reach (the near-camera cell scale) so foreground receivers march a fully
+// populated field, and interpolates the Near/Far Depth Size pair across the
+// march so close motes read larger than distant ones.
+//
 // The sprite atlas UV is generated from the particle's local XY footprint.
 // Its alpha is sampled by the caller and multiplies density before both
 // Beer-Lambert extinction and in-scattering; RGB is used as a subtle albedo.
@@ -1767,6 +1794,17 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const float maxDistance = max(hazeMaxDistance, moteMaxDistance);
     const float marchDistance = min(saturate(dustDepth) * maxDistance, maxDistance);
 
+    // Near-camera mote field scaling (the foreground fix): the mote cell
+    // lattice rescales with the march reach, so every march - however short
+    // its receiver - crosses a similarly populated field. Without this, near
+    // receivers march a volume thinner than one hash cell (the frustum spans
+    // only a few absolute units near the camera), and every sample lands in
+    // the corner of the origin cell while the mote centers sit at random
+    // interior points: no foreground motes at all. At full depth the scale is
+    // exactly 1 (the legacy lattice, bit-identical); shorter marches compress
+    // the lattice into near-camera space where foreground motes then exist.
+    const float moteCellScale = marchDistance / max(maxDistance, EFX_EPSILON);
+
     // Positioning Mode resolution (the centralized EFX_Spatial_ contract,
     // Core/EchelonFX_RayTracingSpatial.fxh): one tangent pair for every consumer
     // (the element march's haze and mote sample positions AND the path-
@@ -1777,10 +1815,17 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     float tanV, tanH;
     EFX_Dust_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
     const int positionSpace = (EFX_Dust_PositionSpace >= 0 && EFX_Dust_PositionSpace <= 3) ? EFX_Dust_PositionSpace : 0;
+    // Consolidated Camera Movement Response (the Volumetric Dust : Camera
+    // Projection subgroup): one shared control drives both elements'
+    // positioning-space movement. Each element still gates the response by
+    // its own activity so an inactive element performs no per-step
+    // positioning math; at response 0 the shared helpers return exact
+    // neutral offsets.
+    const float sharedCameraResponse = saturate(EFX_Dust_CameraResponse);
     const float hazeCameraResponse = hazeEvalEnabled
-        ? saturate(EFX_Dust_Haze_CameraResponse) : 0.0;
+        ? sharedCameraResponse : 0.0;
     const float moteCameraResponse = moteEvalEnabled
-        ? saturate(EFX_Dust_Mote_CameraResponse) : 0.0;
+        ? sharedCameraResponse : 0.0;
     const float maxCameraResponse = max(hazeCameraResponse, moteCameraResponse);
 
     // Share one depth-derived cursor surface fit across the two elements.
@@ -1791,13 +1836,18 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
             tanV, tanH, maxCameraResponse);
 
     // Share one trusted Framework flow sample. A zero response bypasses both
-    // publication checks and the per-pixel motion texture fetch.
+    // publication checks and the per-pixel motion texture fetch. The mote
+    // Movement Fade control also reads the flow (the camera-motion signal
+    // behind the lifecycle fade), so it keeps the fetch alive independently
+    // of the positioning-space selection.
+    const bool motionFadeActive = moteEvalEnabled && EFX_Dust_Mote_MotionFade > 0.0;
     bool motionValid = false;
     float2 motionUV = 0.0.xx;
     float motionConfidence = 0.0;
-    const bool motionConsumerActive = maxCameraResponse > 0.0
+    const bool motionConsumerActive = (maxCameraResponse > 0.0
         && (positionSpace == 1 || positionSpace == 2 || positionSpace == 3)
-        && (hazeEvalEnabled || moteEvalEnabled);
+        && (hazeEvalEnabled || moteEvalEnabled))
+        || motionFadeActive;
 #if EFX_API_D3D9
     [flatten]
 #else
@@ -1953,23 +2003,26 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     int stepCount = requestedSteps;
     if (moteEvalEnabled)
     {
-        const float smallestDepthScale = lerp(
-            moteNearSizeForBudget,
-            min(moteNearSizeForBudget, moteFarSizeForBudget),
-            saturate(atmosphericPerspective));
+        // The Near/Far Depth Size pair is always active, so the smallest
+        // cell any march must resolve is the far-end size on the scaled
+        // lattice (the near-camera compression included).
+        const float smallestDepthScale = min(moteNearSizeForBudget, moteFarSizeForBudget);
         const float smallestMoteCell = max(
-            moteBaseSize * smallestDepthScale, 0.1);
+            moteBaseSize * smallestDepthScale * moteCellScale, 1.0e-4);
         const float tierStepScale = lerp(0.38, 0.28,
                                          saturate((float)quality / 3.0));
         // The floor bounds the coverage step per tier: Performance marches
         // coarser than a mote cell (cheaper), Quality and Ultra finer than the
         // default's 0.75, so the tiers stay monotonic at every depth (the
-        // 48-step cap bounds the far field). At the default mote size the cell
-        // term sits under every floor, so the floor is the tier's coverage step.
-        const float tierStepFloor = (quality == 0) ? 1.5 : ((quality == 2) ? 0.6 : ((quality == 3) ? 0.5 : 0.75));
+        // 48-step cap bounds the far field). The floor scales with the
+        // lattice so every depth keeps the same coverage-steps-per-cell
+        // ratio: a foreground march resolves its compressed cells exactly
+        // like the full-depth march resolves the legacy lattice.
+        const float tierStepFloor = ((quality == 0) ? 1.5 : ((quality == 2) ? 0.6 : ((quality == 3) ? 0.5 : 0.75)))
+                                    * moteCellScale;
         const float targetMoteStep = max(smallestMoteCell * tierStepScale, tierStepFloor);
         const int moteCoverageSteps = min(
-            int(ceil(marchDistance / targetMoteStep)), 48);
+            int(ceil(marchDistance / max(targetMoteStep, 1.0e-4))), 48);
         stepCount = max(requestedSteps, moteCoverageSteps);
     }
 
@@ -2005,7 +2058,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                 toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold,
                 EFX_Dust_Haze_LightResponse, EFX_Dust_Haze_LightingContrast,
                 EFX_Dust_Haze_LightingCurve, EFX_Dust_Haze_ContrastPivotOffset,
-                0.0, 0.0),
+                EFX_Dust_Haze_ShadowToe, EFX_Dust_Haze_HighlightShoulder),
             EFX_Dust_Haze_Anisotropy);
     }
 #if EFX_API_D3D9
@@ -2016,10 +2069,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
 #endif
     if (moteStrength > 0.0)
     {
-        // Scene luminance adaptation scales the motes' scattered light (their
-        // geometric occupancy is untouched) so they quiet in the dark like
-        // the haze instead of glowing artificially.
-        moteLightResponseVal = sceneLumaAdapt * EFX_Dust_MotePhaseResponse(lumaC,
+        // The mote light response stays pure scene-light scattering: the
+        // scene-luminance VISIBILITY scaling (including this term, the glints
+        // and any opt-in emission) is applied once, after the march, so the
+        // whole element dims coherently in dark scenes.
+        moteLightResponseVal = EFX_Dust_MotePhaseResponse(lumaC,
             EFX_VCore_LightResponseAdvanced(
                 toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold,
                 EFX_Dust_Mote_LightResponse, EFX_Dust_Mote_LightingContrast,
@@ -2031,9 +2085,12 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // The mote wind's cell-field advection (the wind offset + the floating
     // drift advect the mote hash lattice through the heritage scale, so the
     // wind and float controls genuinely move the particles through space).
+    // The advection scales with the lattice: a compressed near-camera field
+    // advects by the same fraction of its cells as the full-depth field.
     float3 moteAdvect = 0.0.xxx;
     [branch] if (moteEvalEnabled)
-        moteAdvect = moteWindOffset * EFX_DUST_MOTE_FIELD_ADVECTION_SCALE;
+        moteAdvect = moteWindOffset * EFX_DUST_MOTE_FIELD_ADVECTION_SCALE
+                   * moteCellScale;
 
     // Loop-invariant hoists (the Fog march's documented hoisting discipline):
     // the per-step length, the glint chain (a function of the pixel's own
@@ -2048,12 +2105,42 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // radiance with the march distance exactly like the extinction term, so
     // the volume stays uniform with depth.
     const float radianceStepWeight = (stepLen / max(maxDistance, EFX_EPSILON)) * 12.0;
+    // The mote element normalizes its own step weight to its OWN march:
+    // discrete particles each scatter a fixed amount, so a mote's brightness
+    // must not depend on how deep the receiver behind it is. At full depth
+    // this equals the haze weight exactly (bit-identical legacy energy);
+    // shorter marches keep their foreground motes at full per-particle
+    // energy while their total column still dims through the extinction.
+    const float moteRadianceStepWeight = (stepLen / max(marchDistance, EFX_EPSILON)) * 12.0;
     const float moteGlint = smoothstep(EFX_Dust_Mote_GlintThreshold, EFX_Dust_Mote_GlintThreshold + 0.25, lumaC);
     const float glintBoost = 1.0 + moteGlint * EFX_Dust_Mote_GlintStrength;
     // Glints shift the neutral mote emission toward the warm-white tint as
     // the glint response increases.
     const float3 moteGlintColor = lerp(1.0.xxx, EFX_DUST_GLINT_TINT, moteGlint * EFX_DUST_GLINT_TINT_AMOUNT * saturate(EFX_Dust_Mote_GlintStrength));
     const float moteLightEmission = max(EFX_Dust_Mote_LightEmission, 0.0);
+
+    // Camera-movement fade (the mote lifecycle's movement response, the
+    // Sprite & Lifecycle group's Movement Fade control): the swarm smoothly
+    // dims while the camera moves so the particles do not read as a static
+    // pattern attached to the view, and returns at full strength as the
+    // camera settles. Cursor movement (the shared mouse delta) and, when the
+    // Framework publishes it, the per-pixel camera flow drive one motion
+    // magnitude; 0 bypasses the samplings and keeps full strength exactly.
+    float moteMotionFade = 1.0;
+#if EFX_API_D3D9
+    [flatten]
+#else
+    // The control is uniform; skip the movement samplings when disabled.
+    [branch]
+#endif
+    if (motionFadeActive)
+    {
+        float cameraMotionPixels = length(EFX_CameraProjection_MouseDelta);
+        if (motionValid)
+            cameraMotionPixels = max(cameraMotionPixels, motionPixels);
+        moteMotionFade = 1.0 - saturate(EFX_Dust_Mote_MotionFade)
+            * smoothstep(0.0, 32.0, cameraMotionPixels);
+    }
 
     // A static blue-noise phase distributes residual depth-integration error
     // across pixels without introducing frame-random temporal shimmer.
@@ -2069,9 +2156,10 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         // stepDepth for the depth-based fade in every space (the
         // positioning affects WHERE the noise field is sampled, not how
         // the depth-based responses read the ray).
-        // Each element resolves its own Camera Movement Response. Inactive
-        // elements avoid all per-step positioning math; at response 0 the
-        // shared helpers return exact neutral offsets.
+        // Both elements read the shared Camera Movement Response (gated by
+        // each element's activity). Inactive elements avoid all per-step
+        // positioning math; at response 0 the shared helpers return exact
+        // neutral offsets.
         float3 hazePos = 0.0.xxx;
         if (hazeEvalEnabled)
         {
@@ -2147,15 +2235,22 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         [branch]
         if (moteEvalEnabled)
         {
-            // Mote size scales with depth — larger near, smaller far
-            // (the Near/Far Depth Size pair above).
+            // Mote size scales across the march — larger at the camera end,
+            // smaller at the far end (the always-active Near/Far Depth Size
+            // pair) — and the lattice itself compresses with the march (the
+            // near-camera cell scale above), so foreground receivers sample a
+            // fully populated field.
             const float depthRatio = EFX_VCore_DepthRatio(stepDepth, marchDistance);
-            const float moteSizeFade = lerp(
-                moteNearSize, moteFarSize,
-                saturate(depthRatio * atmosphericPerspective));
-            const float effectiveMoteSize = moteBaseSize * moteSizeFade;
+            const float moteSizeFade = lerp(moteNearSize, moteFarSize, depthRatio);
+            const float effectiveMoteSize = moteBaseSize * moteSizeFade * moteCellScale;
             moteD = EFX_Dust_MoteDensity(motePos, effectiveMoteSize,
                 timeSeconds, moteTexUV);
+            // Atmospheric perspective thins far motes (the same density fade
+            // the haze applies; 0 keeps the swarm uniform with depth).
+            moteD *= EFX_VCore_AtmosphericFade(stepDepth, marchDistance, atmosphericPerspective);
+            // Camera-movement fade (hoisted above): the swarm smoothly dims
+            // while the camera moves; 1.0 when the control is bypassed.
+            moteD *= moteMotionFade;
             // Atlas alpha is actual particle coverage, so it masks the
             // density before Beer-Lambert extinction and radiance integrate it.
             [branch] if (EFX_Dust_Mote_UseSpriteTexture && moteD > 0.0)
@@ -2219,9 +2314,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
             // Accumulate sprite-tinted scattering plus independent particle
             // self-emission. The composite applies moteColor once, while
             // moteGlintColor gives the particle light a restrained warm shift.
+            // The mote weight is march-normalized (see the hoist above): each
+            // particle scatters a fixed amount regardless of receiver depth.
             moteRadiance += moteMidT * moteLightColor
                 * (moteLightResponseVal * moteScatteringCoef + moteLightEmission)
-                * glintBoost * moteContribution * radianceStepWeight;
+                * glintBoost * moteContribution * moteRadianceStepWeight;
             moteTransmittance *= moteStepT;
         }
     }
@@ -2443,7 +2540,18 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         multiScatterGainMote = 1.0 + amount * (0.30 * octaveM1 + 0.12 * octaveM2 + 0.05 * octaveM3);
     }
     const float3 hazeScatter = max(hazeRadiance * hazeVisibility * multiScatterGainHaze, 0.0.xxx);
-    const float3 moteScatter = max(moteRadiance * moteVisibility * multiScatterGainMote, 0.0.xxx);
+    // Scene-luminance visibility scaling (the mote redesign's adaptation):
+    // the motes' ENTIRE additive element - scattered light, glints and any
+    // opt-in emission - scales with the scene's tone-mapped brightness
+    // through a squared response. Point-like particles carry no
+    // self-shadowing surface, so they fade deeper into the dark than the
+    // extended haze medium (whose gentler linear adaptation drives its
+    // density). Geometric occupancy is untouched; 0 keeps the unadapted
+    // result exactly.
+    const float moteLumaAdapt = lerp(1.0, sceneLumaAdapt * sceneLumaAdapt,
+                                     saturate(EFX_Dust_SceneLuminanceAdaptation));
+    const float3 moteScatter = max(
+        moteRadiance * moteVisibility * multiScatterGainMote * moteLumaAdapt, 0.0.xxx);
     // Combined dust result: the haze and mote radiances are added
     // additively to the scene (each element's own palette tints its own
     // radiance; the elements stay distinct through their structure). The
@@ -2796,9 +2904,8 @@ void EFX_Dust_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // samples the Framework motion field or its publication metadata.
     float4 motion = 0.0.xxxx;
     bool motionPublished = false;
-    const float maxCameraResponse = max(
-        saturate(EFX_Dust_Haze_CameraResponse),
-        saturate(EFX_Dust_Mote_CameraResponse));
+    // Consolidated Camera Movement Response (shared by both elements).
+    const float maxCameraResponse = saturate(EFX_Dust_CameraResponse);
     if (settings0.y > 0.0 && maxCameraResponse > 0.0)
     {
         motionPublished = EFX_Motion_Published(EFX_Dust_FrameCount);
