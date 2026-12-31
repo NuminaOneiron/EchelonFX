@@ -570,7 +570,10 @@ float EFX_HDR_AdaptationBlend(float rate)
 // ---------------------------------------------------------------------------
 float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    if (EFX_HDR_Implementation != 0) return float4(0.0, 0.0, 0.0, 0.0);
+    // [branch]: uniform implementation gate; the ring-analysis ladder below
+    // stays skipped for the three implementations that never consume it
+    // instead of being speculatively evaluated and discarded.
+    [branch] if (EFX_HDR_Implementation != 0) return float4(0.0, 0.0, 0.0, 0.0);
     // This pass reads the framework activity (texel 0) and the quality /
     // debug slot (texel 2); the depth texel 1 has no consumer here.
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
@@ -1411,7 +1414,11 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float3 postImpl = preExposure;
     if (saturate(EFX_HDR_Strength) > 0.0 || debugMode == 8 || debugMode == 9)
     {
-        if (EFX_HDR_Implementation == 0)
+        // [branch]: uniform implementation selector - exactly one arm's
+        // gathers and response run (a flatten would evaluate every arm's
+        // work and keep one result). The selector is draw-uniform, so the
+        // branch never diverges.
+        [branch] if (EFX_HDR_Implementation == 0)
             implOutput = EFX_HDR_GuidedRecovery(preExposure, uv, quality, meanL, exposure);
         else if (EFX_HDR_Implementation == 1)
             implOutput = EFX_HDR_ExpandHighlights(preExposure, uv, quality, exposure);

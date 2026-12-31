@@ -632,7 +632,11 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             }
         }
 
-        if (lcResponse && EFX_LC_Implementation == 0)
+        // [branch]: uniform implementation selector - exactly one arm's
+        // gathers and response run (a flatten would evaluate every arm's
+        // work and keep one result). The selector is draw-uniform, so the
+        // branch never diverges.
+        [branch] if (lcResponse && EFX_LC_Implementation == 0)
         {
             // Guided-detail residual. The local variance controls
             // a = variance / (variance + epsilon): near strong structure a

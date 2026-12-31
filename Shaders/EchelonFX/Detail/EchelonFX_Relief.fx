@@ -598,7 +598,11 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         float gateDepth = gateFetched ? EFX_SampleDepth(uv) : 0.0;
         float3 nLit = float3(0.0, 0.0, 1.0); // pseudo-normal in the file's screen convention, for debug view 6
         float3 rawRGB = src.rgb;
-        if (reliefResponse && (EFX_Relief_Implementation == 0 || EFX_Relief_Implementation == 1))
+        // [branch]: uniform implementation selector - exactly one arm's
+        // gathers and response run (a flatten would evaluate every arm's
+        // work and keep one result). The selector is draw-uniform, so the
+        // branch never diverges.
+        [branch] if (reliefResponse && (EFX_Relief_Implementation == 0 || EFX_Relief_Implementation == 1))
         {
             // Selectors 0 (color) and 1 (depth): gradient pseudo-normal + Lambert
             // shading. Selector 1 falls back to the color field when no valid

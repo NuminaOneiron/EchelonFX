@@ -321,7 +321,11 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         }
     }
 
-    if (EFX_DN_Implementation == 3)
+    // [branch]: uniform implementation selector - exactly one arm's
+    // gathers and response run (a flatten would evaluate every arm's
+    // work and keep one result). The selector is draw-uniform, so the
+    // branch never diverges.
+    [branch] if (EFX_DN_Implementation == 3)
     {
         // Local first/second moments provide a variance proxy for post-process
         // noise (not path-sample variance). Flat regions receive stronger

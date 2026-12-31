@@ -947,7 +947,11 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
             bloomA = tex2Dlod(EFX_Bloom_BlurSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
         bloomB = tex2Dlod(EFX_Bloom_ExtractSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
 
-        if (EFX_Bloom_Implementation == 1)
+        // [branch]: uniform implementation selector - exactly one arm's
+        // gathers and response run (a flatten would evaluate every arm's
+        // work and keep one result). The selector is draw-uniform, so the
+        // branch never diverges.
+        [branch] if (EFX_Bloom_Implementation == 1)
         {
             // Dual-Filter Bloom: the up-chain finished in ExtractTex (bloomB).
             // The coarse level in BlurTex is not consumed by this recombination

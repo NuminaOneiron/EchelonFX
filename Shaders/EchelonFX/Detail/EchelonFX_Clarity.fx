@@ -541,7 +541,11 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         float midKey;
         float outLuma;
 
-        if (EFX_Clarity_Implementation == 1)
+        // [branch]: uniform implementation selector - exactly one arm's
+        // gathers and response run (a flatten would evaluate every arm's
+        // work and keep one result). The selector is draw-uniform, so the
+        // branch never diverges.
+        [branch] if (EFX_Clarity_Implementation == 1)
         {
             // Octave Punch combines local gathers at the base spacing and
             // four times that spacing. Radius weights the coarse band; the

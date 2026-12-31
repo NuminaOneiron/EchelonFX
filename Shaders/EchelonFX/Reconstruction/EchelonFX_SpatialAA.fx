@@ -350,7 +350,11 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // mean is only computed on the paths that consume it (a uniform-coherent
     // selector: exactly one arm runs).
     float3 average;
-    if (EFX_AA_Implementation == 2)
+    // [branch]: uniform implementation selector - exactly one arm's
+    // gathers and response run (a flatten would evaluate every arm's
+    // work and keep one result). The selector is draw-uniform, so the
+    // branch never diverges.
+    [branch] if (EFX_AA_Implementation == 2)
     {
         // Soft Spatial AA: the center-weighted 6-term mean. The Quality
         // ladder mirrors the Luma/Color resolve below (Quality adds the four

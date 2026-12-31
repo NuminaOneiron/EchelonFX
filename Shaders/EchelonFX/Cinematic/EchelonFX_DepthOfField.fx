@@ -1322,7 +1322,11 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // Center tap from the pre-fetched texels (see EFX_DOF_AccumulateCenter);
     // the implementation ladders below contribute the ring taps only.
     EFX_DOF_AccumulateCenter(src.rgb, centerDepth, ctx, accum, weightSum);
-    if (EFX_DOF_Implementation == 3)
+    // [branch]: uniform implementation selector - exactly one arm's
+    // gathers and response run (a flatten would evaluate every arm's
+    // work and keep one result). The selector is draw-uniform, so the
+    // branch never diverges.
+    [branch] if (EFX_DOF_Implementation == 3)
     {
         EFX_DOF_PolygonLadder(uv, px, quality, ctx, accum, weightSum);
         coverage = saturate(weightSum / EFX_DOF_PolygonExpected(quality));

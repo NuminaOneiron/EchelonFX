@@ -660,7 +660,11 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
                                        || EFX_Sharp_Implementation == 8))
             averageLuma = EFX_Luma(average);
 
-        if (EFX_Sharp_Implementation == 0 && amountEval > 0.0)
+        // [branch]: uniform implementation selector - exactly one arm's
+        // gathers and response run (a flatten would evaluate every arm's
+        // work and keep one result). The selector is draw-uniform, so the
+        // branch never diverges.
+        [branch] if (EFX_Sharp_Implementation == 0 && amountEval > 0.0)
         {
             // Adaptive Contrast: unsharp residual attenuated where the axial luma
             // contrast is already strong; Edge Protection scales the gate and

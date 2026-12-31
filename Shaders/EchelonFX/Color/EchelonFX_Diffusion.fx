@@ -638,7 +638,11 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
                 else
                     tightWash = gatherSample;
             }
-            if (EFX_Diffusion_Implementation == 0)
+            // [branch]: uniform implementation selector - exactly one arm's
+            // gathers and response run (a flatten would evaluate every arm's
+            // work and keep one result). The selector is draw-uniform, so the
+            // branch never diverges.
+            [branch] if (EFX_Diffusion_Implementation == 0)
             {
                 // Pro-Mist / Soft FX (0): a bidirectional gather with a highlight-
                 // keyed soft bloom. The wide gather is the bidirectional pass
