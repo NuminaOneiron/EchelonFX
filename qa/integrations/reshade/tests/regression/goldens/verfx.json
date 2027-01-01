@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "effects": [
+    "_harness/verfx_Harness.fx"
+  ],
+  "techniques": [
+    "__harness_verfx_verfx"
+  ],
+  "uniforms": [
+    "__harness_Timer"
+  ],
+  "textures": [
+    "BackBufferTex",
+    "DepthBufferTex"
+  ],
+  "metrics": {
+    "totalPasses": 1,
+    "totalSamplesPerPixel": 0,
+    "estimatedAluWeight": 17,
+    "maxTechniqueSamplesPerPixel": 0
+  }
+}

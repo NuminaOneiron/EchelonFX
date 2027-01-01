@@ -1,0 +1,7 @@
+﻿{
+    "self_check":  "{\n  \"available\": true,\n  \"devices\": [\n    { \"name\": \"AMD Radeon RX 6950 XT\", \"api\": \"1.4.315\", \"type\": \"discrete\" },\n    { \"name\": \"AMD Radeon(TM) Graphics\", \"api\": \"1.3.260\", \"type\": \"integrated\" }\n  ]\n}",
+    "loader":  "C:\\Windows\\System32\\vulkan-1.dll",
+    "import_library":  "R:\\EchelonFX\\Harness\\tools\\native\\vkexec\\obj\\vulkan-1.lib",
+    "source":  "vkexec.c",
+    "built_at":  "2026-12-08T06:22:35.9808369Z"
+}

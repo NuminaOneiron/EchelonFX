@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Cross-platform launcher (Linux/macOS). Prefer Bun; otherwise select Node's TS-strip mode.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if command -v bun >/dev/null 2>&1; then
+  exec bun "$HERE/harness.ts" "$@"
+fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "error: Bun or Node.js >= 22.6 is required" >&2
+  exit 3
+fi
+
+IFS=. read -r NODE_MAJOR NODE_MINOR _ < <(node -p 'process.versions.node')
+NODE_MAJOR=${NODE_MAJOR:-0}
+NODE_MINOR=${NODE_MINOR:-0}
+if (( NODE_MAJOR > 23 || (NODE_MAJOR == 23 && NODE_MINOR >= 6) || (NODE_MAJOR == 22 && NODE_MINOR >= 18) )); then
+  exec node "$HERE/harness.ts" "$@"
+elif (( (NODE_MAJOR == 23) || (NODE_MAJOR == 22 && NODE_MINOR >= 6) )); then
+  exec node --experimental-strip-types "$HERE/harness.ts" "$@"
+else
+  echo "error: Node.js >= 22.6 or Bun is required (found $(node --version))" >&2
+  exit 3
+fi

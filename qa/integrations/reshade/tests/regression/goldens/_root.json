@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "effects": [
+    "Daltonize.fx",
+    "Deband.fx",
+    "DisplayDepth.fx",
+    "LUT.fx",
+    "UIMask.fx",
+    "_harness/Blending_Harness.fx",
+    "_harness/DrawText_Harness.fx",
+    "_harness/Macros_Harness.fx",
+    "_harness/TriDither_Harness.fx"
+  ],
+  "techniques": [
+    "Daltonize",
+    "Deband",
+    "DisplayDepth",
+    "LUT",
+    "UIMask_Bottom",
+    "UIMask_Top",
+    "__harness_root_Blending",
+    "__harness_root_DrawText",
+    "__harness_root_TriDither"
+  ],
+  "uniforms": [
+    "DitherTimer",
+    "Type",
+    "_Help",
+    "bDisplayMask",
+    "bToggleBlue",
+    "bToggleGreen",
+    "bToggleRed",
+    "bUIShowOffset",
+    "bUIUseLivePreview",
+    "banding_depth",
+    "debug_output",
+    "drandom",
+    "enable_depthbuffer",
+    "enable_sdeviation",
+    "enable_weber",
+    "fLUT_AmountChroma",
+    "fLUT_AmountLuma",
+    "fMask_Intensity",
+    "fUIDepthMultiplier",
+    "fUIFarPlane",
+    "fUIScale",
+    "iUILogarithmic",
+    "iUIOffset",
+    "iUIPresentType",
+    "iUIReversed",
+    "iUIUpsideDown",
+    "iterations",
+    "range",
+    "t1",
+    "t2"
+  ],
+  "textures": [
+    "BackBufferTex",
+    "BackupTex",
+    "DepthBufferTex",
+    "MaskTex",
+    "Texttex",
+    "texLUT"
+  ],
+  "metrics": {
+    "totalPasses": 10,
+    "totalSamplesPerPixel": 18,
+    "estimatedAluWeight": 158,
+    "maxTechniqueSamplesPerPixel": 6
+  }
+}

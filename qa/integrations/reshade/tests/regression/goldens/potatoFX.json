@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "effects": [
+    "_harness/Oklab_Harness.fx",
+    "_harness/pUtils_Harness.fx"
+  ],
+  "techniques": [
+    "__harness_potatoFX_Oklab",
+    "__harness_potatoFX_pUtils"
+  ],
+  "uniforms": [
+    "FrameCount",
+    "FrameTime"
+  ],
+  "textures": [
+    "BackBufferTex",
+    "DepthBufferTex"
+  ],
+  "metrics": {
+    "totalPasses": 2,
+    "totalSamplesPerPixel": 0,
+    "estimatedAluWeight": 83,
+    "maxTechniqueSamplesPerPixel": 0
+  }
+}

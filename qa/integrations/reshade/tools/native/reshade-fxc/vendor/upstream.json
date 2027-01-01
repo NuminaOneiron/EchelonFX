@@ -1,0 +1,8 @@
+{
+  "repo": "crosire/reshade",
+  "tag": "v6.8.0",
+  "commit": "18deaa52de0c425a78b329e9cb3c497281cd00ec",
+  "spirvHeadersRepo": "KhronosGroup/SPIRV-Headers",
+  "spirvHeadersRef": "main",
+  "updatedUtc": "2026-10-02T13:32:19.298Z"
+}

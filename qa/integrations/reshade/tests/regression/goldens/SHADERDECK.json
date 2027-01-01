@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "effects": [
+    "SHADERDECK/SHADERDECK/ATMOSPHERE.fx",
+    "SHADERDECK/SHADERDECK/FILMDECK.fx",
+    "SHADERDECK/SHADERDECK/FSR1_2X.fx"
+  ],
+  "techniques": [
+    "FSR1_2X"
+  ],
+  "uniforms": [
+    "DitherTimer",
+    "Timer",
+    "blue_x",
+    "blue_y",
+    "green_x",
+    "green_y",
+    "red_x",
+    "red_y",
+    "sharpness"
+  ],
+  "textures": [
+    "BACKBUFFER",
+    "BackBufferTex",
+    "CustomNegativeStocks",
+    "CustomPrintStocks",
+    "DEPTHBUFFER",
+    "DepthBufferTex",
+    "NegativeStocks",
+    "PrintStocks",
+    "texColorBuffer",
+    "texDepthLod",
+    "texFSR1L",
+    "texFSR2x",
+    "texFSRC",
+    "texLod",
+    "texOrig"
+  ],
+  "metrics": {
+    "totalPasses": 24,
+    "totalSamplesPerPixel": 70,
+    "estimatedAluWeight": 1037,
+    "maxTechniqueSamplesPerPixel": 38
+  }
+}

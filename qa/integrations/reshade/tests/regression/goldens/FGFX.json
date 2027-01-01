@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "effects": [
+    "FGFX/FGFXEnergyConservativeFilmGrain.fx"
+  ],
+  "techniques": [
+    "FilmGrain"
+  ],
+  "uniforms": [
+    "FrameTime",
+    "HighlightIntensity",
+    "Intensity",
+    "LuminanceExponent",
+    "___ABOUT"
+  ],
+  "textures": [
+    "BackBufferTex",
+    "DepthBufferTex"
+  ],
+  "metrics": {
+    "totalPasses": 1,
+    "totalSamplesPerPixel": 1,
+    "estimatedAluWeight": 10,
+    "maxTechniqueSamplesPerPixel": 1
+  }
+}

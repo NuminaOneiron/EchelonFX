@@ -1,0 +1,18 @@
+{
+  "createdAt": "2027-01-01T08:14:27.657Z",
+  "environment": {
+    "cpu": "Intel(R) Xeon(R) Processor"
+  },
+  "metrics": {
+    "totalSamplesPerPixel": 1304,
+    "totalPasses": 157,
+    "totalTechniques": 21,
+    "totalTextureFootprintBytes": 841719436,
+    "estimatedAluWeight": 22015,
+    "redundantSampleExpressions": 1,
+    "maxTechniqueSamplesPerPixel": 344,
+    "compileTimeMsTotal": 5563,
+    "compileTimeMsMedian": 18,
+    "compileTimeMsMad": 6
+  }
+}

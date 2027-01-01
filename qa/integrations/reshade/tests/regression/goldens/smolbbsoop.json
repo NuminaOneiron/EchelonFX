@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "effects": [
+    "_harness/smolbbsoop_Global_Harness.fx",
+    "_harness/smolbbsoop_Global_hdr10_Harness.fx",
+    "_harness/smolbbsoop_Global_scrgb_Harness.fx"
+  ],
+  "techniques": [
+    "__harness_smolbbsoop_Global_hdr10",
+    "__harness_smolbbsoop_Global_scrgb",
+    "__harness_smolbbsoop_Global_srgb"
+  ],
+  "uniforms": [
+    "PeakBrightness"
+  ],
+  "textures": [
+    "BackBufferTex",
+    "DepthBufferTex"
+  ],
+  "metrics": {
+    "totalPasses": 3,
+    "totalSamplesPerPixel": 0,
+    "estimatedAluWeight": 34,
+    "maxTechniqueSamplesPerPixel": 0
+  }
+}

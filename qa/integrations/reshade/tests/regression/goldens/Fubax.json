@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "effects": [
+    "Fubax/ContrastSharpening.fx",
+    "Fubax/FilmicAnamorphSharpen.fx",
+    "Fubax/PerfectPerspective_Cinema.fx",
+    "Fubax/PerfectPerspective_Dual.fx",
+    "Fubax/PerfectPerspective_Fisheye.fx"
+  ],
+  "techniques": [
+    "ContrastSharpen",
+    "FilmicAnamorphSharpen",
+    "PerfectPerspectiveCinema",
+    "PerfectPerspectiveDual",
+    "PerfectPerspectiveFisheye"
+  ],
+  "uniforms": [
+    "BlendingMode",
+    "Clamp",
+    "ContrastAmount",
+    "DepthMask",
+    "DepthMaskContrast",
+    "DitheringEnabled",
+    "Offset",
+    "Preview",
+    "SharpenAmount",
+    "SharpenRadius",
+    "Strength",
+    "UseMask",
+    "u_backgroundDim",
+    "u_borderColor",
+    "u_borderContinuity",
+    "u_borderCorner",
+    "u_borderMirror",
+    "u_calibrationModeView",
+    "u_croppingFactor",
+    "u_fovAngle",
+    "u_fovType",
+    "u_gridSize",
+    "u_gridTilt",
+    "u_gridWidth",
+    "u_kFactor",
+    "u_squeezeFactor",
+    "u_vignetteIntensity",
+    "u_vignetteOffset"
+  ],
+  "textures": [
+    "BackBufferTex",
+    "ContrastSharpenTarget",
+    "DepthBufferTex",
+    "t_backBufferMipTarget",
+    "t_blueNoise"
+  ],
+  "metrics": {
+    "totalPasses": 6,
+    "totalSamplesPerPixel": 22,
+    "estimatedAluWeight": 383,
+    "maxTechniqueSamplesPerPixel": 6
+  }
+}
