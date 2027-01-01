@@ -14,7 +14,9 @@
       "qa/spec/parity-corpus/**",
       "Harness/**",
       "Shaders/**",
-      "Textures/**"
+      "Textures/**",
+      "README.md",
+      ".github/workflows/echelonfx-deep-validation.yml"
     ]
   },
   "locations": {
