@@ -4,8 +4,8 @@
 # No network access and no system-wide installs are performed.
 #
 # Usage (from anywhere):
-#   powershell -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1
-#   powershell -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only vkexec
+#   powershell -ExecutionPolicy Bypass -File qa/integrations/reshade/tools/native/build.ps1
+#   powershell -ExecutionPolicy Bypass -File qa/integrations/reshade/tools/native/build.ps1 -Only vkexec
 
 param(
     [ValidateSet("all", "reshade-fxc", "vkexec", "efx_catalog", "efx_texresize", "process-profiler")]
@@ -81,7 +81,7 @@ if ($buildCatalog) {
         } else {
             Copy-Item $exe (Join-Path $outDir "efx_catalog.exe") -Force
             foreach ($companion in @("efx_texresize.exe")) {
-                $companionPath = Join-Path $PSScriptRoot ("..\..\..\Shaders\EchelonFX\Tools\" + $companion)
+                $companionPath = Join-Path $root ("..\..\..\Shaders\EchelonFX\Tools\" + $companion)
                 if (-not (Test-Path $companionPath)) { $failures.Add("efx_catalog companion missing: $companionPath") }
                 else { Copy-Item $companionPath (Join-Path $outDir $companion) -Force }
             }
