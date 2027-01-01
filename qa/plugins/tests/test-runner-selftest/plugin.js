@@ -76,11 +76,9 @@ module.exports = {
     t.eq(lib.buildCommandArgs({}, absoluteSuite, nodeEngine),
       [absoluteSuite], "Node.js test files launch directly");
 
-    /* Windows engine resolution. On POSIX the engine is returned untouched
-       (execvp already searches PATH; shims are shebang scripts) and the
-       comspec branch can never engage — cmdMode false is the invariant the
-       shim path's correctness hangs on. cmdQuoteArg wraps exactly the args
-       cmd.exe would word-split. */
+    /* Engine resolution is intentionally platform-specific: POSIX leaves
+       PATH lookup to execvp; Windows resolves bare names and routes .cmd/.bat
+       shims through comspec. cmdQuoteArg pins the command-line quoting rules. */
     var npmRes = lib.resolveEngineSpawn("npm");
     if (process.platform === "win32") {
       t.ok(npmRes.file !== "npm" && path.isAbsolute(npmRes.file),
