@@ -1324,7 +1324,7 @@ technique T { pass { PixelShader = PS; } }
 
       // A minimal source tree: production content, selected repository
       // metadata and Harness source are archived; generated run outputs are not.
-      const H = (...segs: string[]) => path.join(root, 'Harness', ...segs);
+      const H = (...segs: string[]) => path.join(root, 'qa', 'integrations', 'reshade', ...segs);
       const rootFiles = new Map([
         ['.gitattributes', 'text=auto\\n'],
         ['.gitignore', 'Backups/\\n'],
@@ -1337,6 +1337,14 @@ technique T { pass { PixelShader = PS; } }
         fs.mkdirSync(path.dirname(absolute), { recursive: true });
         fs.writeFileSync(absolute, content);
       }
+      // The QA framework itself is part of the recovery set; generated
+      // runtime location contents are not.
+      fs.mkdirSync(path.join(root, 'qa', 'core'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'qa', 'locations', 'backups'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'qa', 'qa.json'), '{"harness":"fixture"}');
+      fs.writeFileSync(path.join(root, 'qa', 'core', 'harness.js'), 'qa runtime source');
+      fs.writeFileSync(path.join(root, 'qa', 'locations', 'backups', '.gitignore'), 'runtime state ignored\\n');
+      fs.writeFileSync(path.join(root, 'qa', 'locations', 'backups', 'generated.json'), 'runtime state');
       const harnessBytes = Buffer.from('export {}; // harness source', 'utf8');
       fs.mkdirSync(H('tools', 'harness', 'src'), { recursive: true });
       fs.writeFileSync(H('tools', 'harness', 'src', 'backup.ts'), harnessBytes);
@@ -1357,10 +1365,10 @@ technique T { pass { PixelShader = PS; } }
       cfg2.codebaseRoot = root;
       cfg2.shadersRoot = path.join(root, 'Shaders');
       cfg2.texturesRoot = path.join(root, 'Textures');
-      cfg2.sandboxDir = path.join(root, 'Harness', 'sandbox');
-      cfg2.reportsDir = path.join(root, 'Harness', 'reports');
-      cfg2.artifactsDir = path.join(root, 'Harness', 'artifacts');
-      cfg2.fixturesDir = path.join(root, 'Harness', 'fixtures');
+      cfg2.sandboxDir = path.join(root, 'qa', 'integrations', 'reshade', 'sandbox');
+      cfg2.reportsDir = path.join(root, 'qa', 'integrations', 'reshade', 'reports');
+      cfg2.artifactsDir = path.join(root, 'qa', 'integrations', 'reshade', 'artifacts');
+      cfg2.fixturesDir = path.join(root, 'qa', 'integrations', 'reshade', 'fixtures');
       // Self-test isolation: the ambient production config may carry an
       // explicit backup.dir (or revertingSandbox override) pointing at the
       // real archive location. The synthetic tree below must exercise the
@@ -1384,10 +1392,10 @@ technique T { pass { PixelShader = PS; } }
       assert(b1.version === 1 && b1.removedOldest.length === 0, 'first backup archives the codebase');
       assert(
         b1.counts.shaders === 1 && b1.counts.textures === 1
-          && b1.counts.harness === 3 && b1.counts.repository === rootFiles.size && b1.counts.markers === 1,
+          && b1.counts.harness === 6 && b1.counts.repository === rootFiles.size && b1.counts.markers === 1,
         `archive counts breakdown (got ${JSON.stringify(b1.counts)})`,
       );
-      assert(b1.entries === 11, `first backup includes production trees, Harness, repository metadata and marker (got ${b1.entries})`);
+      assert(b1.entries === 14, `first backup includes production trees, Harness, repository metadata and marker (got ${b1.entries})`);
       const roundTrip = zipRead(fs.readFileSync(b1.zipPath));
       const byPath = new Map(roundTrip.map((e) => [e.path, e]));
       const afx = byPath.get('Shaders/Group/A.fx');
@@ -1397,6 +1405,7 @@ technique T { pass { PixelShader = PS; } }
       const hsrc = byPath.get('qa/integrations/reshade/tools/harness/src/backup.ts');
       assert(hsrc !== undefined && hsrc.data.equals(harnessBytes), 'harness source bytes preserved in archive');
       if (process.platform !== 'win32') assert(hsrc?.mode === 0o755, `executable mode preserved in backup (${hsrc?.mode?.toString(8)})`);
+      assert(byPath.has('qa/qa.json') && byPath.has('qa/core/harness.js') && byPath.has('qa/locations/backups/.gitignore') && !byPath.has('qa/locations/backups/generated.json'), 'QA framework sources and location guards are archived; generated location data is excluded');
       assert(byPath.has('qa/integrations/reshade/.gitignore') && byPath.has('qa/integrations/reshade/config/harness.config.json') && !byPath.has('qa/integrations/reshade/reports/latest/G.json'), 'harness source/config retained while regenerable latest reports are omitted');
       for (const relative of rootFiles.keys()) {
         assert(byPath.has(relative), `full backup retains repository source entry: ${relative}`);
@@ -1434,14 +1443,16 @@ technique T { pass { PixelShader = PS; } }
       fs.writeFileSync(path.join(root, 'Shaders', 'Group', 'A.fx'), 'corrupted');
       fs.rmSync(path.join(root, 'Textures', 't.png'));
       fs.writeFileSync(path.join(root, 'README.md'), 'corrupted root metadata');
+      fs.writeFileSync(path.join(root, 'qa', 'core', 'harness.js'), 'corrupted QA runtime');
       fs.rmSync(path.join(root, '.github', 'workflows', 'shader-harness.yml'));
       if (process.platform !== 'win32') fs.chmodSync(H('tools', 'harness', 'src', 'backup.ts'), 0o644);
       fs.writeFileSync(H('tools', 'harness', 'src', 'backup.ts'), 'corrupted');
       fs.rmSync(path.join(root, 'version-1'));
       const r = await restoreLatestBackup(cfg2);
-      assert(r.filesRestored === 11, `restore rewrites all production, Harness, repository and marker entries (got ${r.filesRestored})`);
+      assert(r.filesRestored === 14, `restore rewrites all production, Harness, repository and marker entries (got ${r.filesRestored})`);
       assert(fs.readFileSync(path.join(root, 'Shaders', 'Group', 'A.fx')).equals(fxBytes), 'corrupted shader restored byte-identical');
       assert(fs.readFileSync(path.join(root, 'Textures', 't.png')).equals(texBytes), 'deleted texture restored');
+      assert(fs.readFileSync(path.join(root, 'qa', 'core', 'harness.js'), 'utf8') === 'qa runtime source', 'corrupted QA runtime source restored');
       assert(fs.readFileSync(path.join(root, 'README.md'), 'utf8') === rootFiles.get('README.md'), 'corrupted root README restored');
       assert(fs.readFileSync(path.join(root, '.github', 'workflows', 'shader-harness.yml'), 'utf8') === rootFiles.get('.github/workflows/shader-harness.yml'), 'deleted GitHub Actions workflow restored');
       assert(fs.readFileSync(H('tools', 'harness', 'src', 'backup.ts')).equals(harnessBytes), 'corrupted harness source restored byte-identical');
@@ -1494,13 +1505,13 @@ technique T { pass { PixelShader = PS; } }
       const gparsed = parseGroupBackupName(gb1.fileName);
       assert(gparsed !== null && gparsed.group === 'Group' && gparsed.version === 2, `group archive name parses (got ${JSON.stringify(gparsed)})`);
       assert(parseGroupBackupName('reshade-shaders-v95-20250101-000000.zip') === null, 'full archive name is not a group-archive name');
-      assert(gb1.counts.shaders === 1 && gb1.counts.textures === 0 && gb1.counts.harness === 3 && gb1.counts.markers === 1, `group archive counts (got ${JSON.stringify(gb1.counts)})`);
+      assert(gb1.counts.shaders === 1 && gb1.counts.textures === 0 && gb1.counts.harness === 6 && gb1.counts.markers === 1, `group archive counts (got ${JSON.stringify(gb1.counts)})`);
       const gEntries = zipRead(fs.readFileSync(gb1.zipPath));
       const gPaths = new Set(gEntries.map((e) => e.path));
       assert(gPaths.has('Shaders/Group/A.fx'), 'group archive contains the group shader');
       assert(!gPaths.has('Textures/t.png'), 'group archive excludes other groups\' textures');
       assert(![...gPaths].some((p) => p.startsWith('Shaders/') && !p.startsWith('Shaders/Group/')), 'group archive excludes other groups\' shaders');
-      assert(gPaths.has('version-2') && gPaths.has('qa/integrations/reshade/tools/harness/src/backup.ts'), 'group archive carries Harness + marker');
+      assert(gPaths.has('version-2') && gPaths.has('qa/qa.json') && gPaths.has('qa/integrations/reshade/tools/harness/src/backup.ts'), 'group archive carries Harness + marker');
       assert(latestBackup(path.join(root, 'Backups'))?.version === 2, 'latestBackup ignores group archives');
       assert(assertCodebaseFresh(cfg2).latestBackup?.version === 2, 'freshness guard unaffected by group archives');
       for (let i = 0; i < 7; i++) {
@@ -1523,6 +1534,8 @@ technique T { pass { PixelShader = PS; } }
       assert(gr.filesRestored === 1, `group restore writes back only the group's files (got ${gr.filesRestored})`);
       assert(gr.harnessAndMarkerSkipped > 0, 'group restore skips qa/integrations/reshade/marker entries');
       assert(fs.readFileSync(path.join(root, 'Shaders', 'Group', 'A.fx')).equals(fxBytes), 'group restore rewrites the group shader byte-identical');
+      fs.writeFileSync(path.join(root, 'qa', 'core', 'harness.js'), 'corrupted QA runtime');
+      assert(fs.readFileSync(path.join(root, 'qa', 'core', 'harness.js'), 'utf8') === 'corrupted QA runtime', 'group restore leaves QA runtime untouched');
       assert(fs.readFileSync(H('tools', 'harness', 'src', 'backup.ts')).equals(Buffer.from('corrupted-harness', 'utf8')), 'group restore leaves Harness untouched');
       const markerAfter = getVersionMarkerState(root);
       assert(markerAfter.current === markerBefore.current && markerAfter.files.length === markerBefore.files.length, 'group restore never touches the version marker');
@@ -1566,8 +1579,8 @@ technique T { pass { PixelShader = PS; } }
       cfg3.texturesRoot = path.join(outer, 'codebase', 'Textures');
       fs.mkdirSync(cfg3.texturesRoot, { recursive: true });
       fs.writeFileSync(path.join(cfg3.texturesRoot, 't.png'), 'x');
-      fs.mkdirSync(path.join(outer, 'codebase', 'Harness', 'tools'), { recursive: true });
-      fs.writeFileSync(path.join(outer, 'codebase', 'Harness', 'tools', 'x.ts'), 'x');
+      fs.mkdirSync(path.join(outer, 'codebase', 'qa', 'integrations', 'reshade', 'tools'), { recursive: true });
+      fs.writeFileSync(path.join(outer, 'codebase', 'qa', 'integrations', 'reshade', 'tools', 'x.ts'), 'x');
       const d = resolveBackupDir(cfg3);
       assert(d.revertingSandbox, 'reverting-sandbox environment detected');
       assert(d.dir === path.join(outer, 'upload', 'Backups'), `backups stored under upload/ (got ${d.dir})`);
@@ -1642,13 +1655,13 @@ technique T { pass { PixelShader = PS; } }
       fs.writeFileSync(path.join(filterRoot, 'tests', 'regression', 'goldens', 'EchelonFX.json'), '{}');
       fs.writeFileSync(path.join(filterRoot, 'tests', 'regression', 'goldens', 'EchelonFX.json.bak'), '{}');
       const compact = harnessBackupEntries(filterRoot);
-      const compactPaths = new Set(compact.map((entry) => entry.path.replace(/^Harness\//, '')));
+      const compactPaths = new Set(compact.map((entry) => entry.path.replace(/^qa\/integrations\/reshade\//, '')));
       assert(compactPaths.has('src.ts') && compactPaths.has('tools/bin/win32-x64/reshade-fxc.exe'), 'compact backup retains harness source and platform compiler');
       assert(compactPaths.has('reports/baselines/EchelonFX.json') && compactPaths.has('tests/regression/goldens/EchelonFX.json'), 'compact backup retains active regression/performance baselines');
       assert(!compactPaths.has('reports/latest/EchelonFX.json') && !compactPaths.has('tools/bin/lavapipe/libvulkan_lvp.so') && !compactPaths.has('tools/bin/win32-x64/vkexec.exe'), 'compact backup omits generated reports and optional GPU binaries');
       assert(!compactPaths.has('scratch.tmp') && !compactPaths.has('nested/.cache/index.bin'), 'compact backup omits scratch files and nested caches');
       const gpu = harnessBackupEntries(filterRoot, { includeGpuRuntime: true });
-      const gpuPaths = new Set(gpu.map((entry) => entry.path.replace(/^Harness\//, '')));
+      const gpuPaths = new Set(gpu.map((entry) => entry.path.replace(/^qa\/integrations\/reshade\//, '')));
       assert(gpuPaths.has('tools/bin/lavapipe/libvulkan_lvp.so') && gpuPaths.has('tools/bin/win32-x64/vkexec.exe'), '--with-gpu archive profile restores optional GPU binaries');
       assert(!gpuPaths.has('reports/latest/EchelonFX.json'), '--with-gpu never reintroduces temporary reports');
       const entries = harnessBackupEntries(filterRoot);
@@ -1689,7 +1702,7 @@ technique T { pass { PixelShader = PS; } }
       fs.mkdirSync(tools, { recursive: true });
       fs.mkdirSync(dirt, { recursive: true });
       fs.mkdirSync(luts, { recursive: true });
-      fs.mkdirSync(path.join(root, 'Harness'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'qa', 'integrations', 'reshade'), { recursive: true });
       fs.writeFileSync(path.join(groupShaderRoot, 'Group.fx'), 'technique EchelonFX {}');
       fs.writeFileSync(path.join(tools, 'efx_catalog.exe'), Buffer.from('catalog tool fixture'));
       fs.writeFileSync(path.join(tools, 'efx_texresize.exe'), Buffer.from('resizer tool fixture'));

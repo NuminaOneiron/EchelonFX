@@ -500,6 +500,33 @@ export function harnessBackupEntries(
     });
 }
 
+/**
+ * Project-neutral QA runtime files outside the ReShade integration. Runtime
+ * locations are deliberately excluded except for their tracked .gitignore
+ * guards; the ReShade integration itself is archived by harnessBackupEntries
+ * so its own exclusion rules and optional GPU-runtime policy remain intact.
+ */
+export function qaCoreBackupEntries(qaRoot: string): ZipEntryInput[] {
+  return walkFiles(qaRoot, { relative: true })
+    .filter((rel) => {
+      const normalized = normalizeSlashes(rel);
+      if (normalized.startsWith('integrations/reshade/')) return false;
+      if (normalized.startsWith('locations/')) return path.posix.basename(normalized) === '.gitignore';
+      const segments = normalized.split('/');
+      if (segments.some((s) => ['node_modules', '.git', '.cache', 'tmp', 'temp'].includes(s))) return false;
+      if (/(?:\\.log|\\.tmp|\\.temp|\\.bak|\\.last-run\\.json)$/i.test(normalized)) return false;
+      return true;
+    })
+    .map((rel) => {
+      const abs = path.join(qaRoot, rel);
+      return {
+        path: 'qa/' + normalizeSlashes(rel),
+        sourcePath: abs,
+        mode: fs.statSync(abs).mode & 0o777,
+      };
+    });
+}
+
 /** Root repository source entries retained by a full backup. This
  *  deliberately includes the tracked GitHub workflow tree and a small
  *  allowlist of user-facing root metadata, never the .git object database or
@@ -602,10 +629,10 @@ export async function createBackup(
   if (!isDir(cfg.shadersRoot) || !isDir(cfg.texturesRoot)) {
     throw new Error(`nothing to back up: ${cfg.shadersRoot} or ${cfg.texturesRoot} does not exist`);
   }
-  const harnessRoot = path.join(cfg.codebaseRoot, 'Harness');
+  const harnessRoot = path.join(cfg.codebaseRoot, 'qa', 'integrations', 'reshade');
   if (!isDir(harnessRoot)) {
     throw new Error(
-      `nothing to back up: ${harnessRoot} does not exist — the harness itself lives at <codebase root>/Harness and every backup archives it (transient run outputs excluded)`,
+      `nothing to back up: ${harnessRoot} does not exist — the harness itself lives at <codebase root>/qa/integrations/reshade and every backup archives it (transient run outputs excluded)`,
     );
   }
   const shaderEntries = filterEchelonFxFiles(walkFiles(cfg.shadersRoot), cfg.shadersRoot)
@@ -615,7 +642,10 @@ export async function createBackup(
   // the exact Textures/ tree without an external asset package or helper tool.
   const allTextureFiles = filterEchelonFxFiles(walkFiles(cfg.texturesRoot), cfg.texturesRoot);
   const textureEntries = allTextureFiles.map((f) => zipEntryOf(f, cfg.texturesRoot, 'Textures/'));
-  const harnessEntries = harnessBackupEntries(harnessRoot, { includeGpuRuntime: opts.includeGpuRuntime });
+  const harnessEntries = [
+    ...harnessBackupEntries(harnessRoot, { includeGpuRuntime: opts.includeGpuRuntime }),
+    ...qaCoreBackupEntries(path.join(cfg.codebaseRoot, 'qa')),
+  ];
   const repositoryEntries = repositoryBackupEntries(cfg.codebaseRoot);
   const markerEntries = getVersionMarkerState(cfg.codebaseRoot).files.map((f) => ({
     path: path.basename(f),
@@ -732,9 +762,9 @@ export async function createGroupBackup(
   if (!isDir(cfg.shadersRoot) || !isDir(cfg.texturesRoot)) {
     throw new Error(`nothing to back up: ${cfg.shadersRoot} or ${cfg.texturesRoot} does not exist`);
   }
-  const harnessRoot = path.join(cfg.codebaseRoot, 'Harness');
+  const harnessRoot = path.join(cfg.codebaseRoot, 'qa', 'integrations', 'reshade');
   if (!isDir(harnessRoot)) {
-    throw new Error(`nothing to back up: ${harnessRoot} does not exist — the harness itself lives at <codebase root>/Harness`);
+    throw new Error(`nothing to back up: ${harnessRoot} does not exist — the harness itself lives at <codebase root>/qa/integrations/reshade`);
   }
 
   const isRootGroup = path.resolve(group.dir) === path.resolve(cfg.shadersRoot);
@@ -747,7 +777,10 @@ export async function createGroupBackup(
   // Group archives include the group's complete loose texture directory.
   const textureFiles = isDir(texDir) ? filterEchelonFxFiles(walkFiles(texDir), cfg.texturesRoot) : [];
   const textureEntries = textureFiles.map((f) => zipEntryOf(f, cfg.texturesRoot, 'Textures/'));
-  const harnessEntries = harnessBackupEntries(harnessRoot, { includeGpuRuntime: opts.includeGpuRuntime });
+  const harnessEntries = [
+    ...harnessBackupEntries(harnessRoot, { includeGpuRuntime: opts.includeGpuRuntime }),
+    ...qaCoreBackupEntries(path.join(cfg.codebaseRoot, 'qa')),
+  ];
   const markerEntries = getVersionMarkerState(cfg.codebaseRoot).files.map((f) => ({
     path: path.basename(f),
     sourcePath: f,
@@ -859,7 +892,7 @@ export interface RestoreResult {
 export function isAllowedBackupEntry(p: string): boolean {
   return p.startsWith('Shaders/')
     || p.startsWith('Textures/')
-    || p.startsWith('qa/integrations/reshade/')
+    || p.startsWith('qa/')
     || p.startsWith('.github/')
     || REPOSITORY_ROOT_BACKUP_FILES.has(p)
     || VERSION_MARKER_RE.test(p);
