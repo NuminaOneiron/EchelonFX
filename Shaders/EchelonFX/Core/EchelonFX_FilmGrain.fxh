@@ -330,7 +330,10 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
 {
     implementation = EFX_Grain_ResolveImplementation(implementation);
     float3 result = 0.0.xxx;
-    if (!(implementation <= 0 || amount <= 0.0))
+    // [branch]: the resolved implementation and amount are draw-uniform, so
+    // the None implementation or a zero amount skips the whole synthesis
+    // instead of being speculatively evaluated and discarded.
+    [branch] if (!(implementation <= 0 || amount <= 0.0))
     {
         const float a = saturate(amount);
         const float size = max(grainSize, 0.25);
@@ -347,7 +350,9 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
     const float exposurePhase = animationPhase * 24.0;
 
     // 1. Emulsion: continuously gliding sub-cell silver-halide structure.
-    if (implementation == 1)
+    // [branch]: uniform implementation selector - exactly one of the ten
+    // models runs (a flatten would synthesize every model and keep one).
+    [branch] if (implementation == 1)
     {
         result = EFX_Grain_Synthesize(pixelPos, color, a, size, anchor,
             shadowReach, highlightReach, decorr, animationPhase);
@@ -566,14 +571,23 @@ float3 EFX_Kernel_FilmGrainDelta(bool overrideGrain, EFX_GrainState state, float
                                  float3 grainColor, float presence, float timerSeconds, int debugMode)
 {
     float3 delta = 0.0.xxx;
-    // The presence guard keeps inactive local overrides from evaluating any
-    // grain synthesis or hash/noise work.
-    if (overrideGrain && debugMode < 6 && !(presence <= 0.0))
+    // The uniform gate ([branch]): Override Film Grain off - the default on
+    // every effect - and the shared diagnostic views skip the entire grain
+    // synthesis dispatch (all ten models inline at this call site; a flatten
+    // would evaluate them and keep the zero). The per-pixel presence check
+    // stays inside as the contribution-region gate - it is divergent, so it
+    // keeps the predicated form (and the complement form preserves the
+    // original rejection predicate: NaN <= 0 is false, so a NaN presence
+    // remains active exactly as before).
+    [branch] if (overrideGrain && debugMode < 6)
     {
-        delta = EFX_Grain_Apply(pixelPos, grainColor, state.implementation, state.amount, state.size,
-                                state.anchor, state.shadowReach, state.highlightReach,
-                                state.decorrelation, timerSeconds, state.animationSpeed);
-        delta *= saturate(presence);
+        if (!(presence <= 0.0))
+        {
+            delta = EFX_Grain_Apply(pixelPos, grainColor, state.implementation, state.amount, state.size,
+                                    state.anchor, state.shadowReach, state.highlightReach,
+                                    state.decorrelation, timerSeconds, state.animationSpeed);
+            delta *= saturate(presence);
+        }
     }
     return delta;
 }

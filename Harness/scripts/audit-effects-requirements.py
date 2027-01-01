@@ -685,10 +685,17 @@ def audit_kernel_contract(root: Path, errors: list[str]) -> None:
     grain_early_out = re.search(r"if\s*\(\s*!overrideGrain[^)]*presence\s*<=\s*0\.0", filmgrain)
     grain_guarded_output = (
         "float3 delta = 0.0.xxx;" in filmgrain
-        and re.search(
-            r"if\s*\(\s*overrideGrain\s*&&\s*debugMode\s*<\s*6\s*&&\s*(?:presence\s*>\s*0\.0|!\s*\(\s*presence\s*<=\s*0\.0\s*\))\s*\)",
-            filmgrain,
-        ) is not None
+        and (
+            re.search(
+                r"if\s*\(\s*overrideGrain\s*&&\s*debugMode\s*<\s*6\s*&&\s*(?:presence\s*>\s*0\.0|!\s*\(\s*presence\s*<=\s*0\.0\s*\))\s*\)",
+                filmgrain,
+            ) is not None
+            # Split form: the uniform gate ([branch]-guarded override/
+            # diagnostic terms) carries the dispatch skip and the per-pixel
+            # presence check stays predicated inside.
+            or ("[branch] if (overrideGrain && debugMode < 6)" in filmgrain
+                and "if (!(presence <= 0.0))" in filmgrain)
+        )
         and "delta *= saturate(presence);" in filmgrain
         and "return delta;" in filmgrain
     )

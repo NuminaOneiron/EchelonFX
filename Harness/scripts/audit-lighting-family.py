@@ -2178,8 +2178,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     grain_bypass_single_exit = (
         "float3 delta = 0.0.xxx;" in grain_source
         and (
+            # Combined form, or the split form where the uniform gate
+            # ([branch]-guarded) carries the override/diagnostic terms and
+            # the per-pixel presence check stays predicated inside.
             "if (overrideGrain && debugMode < 6 && presence > 0.0)" in grain_source
             or "if (overrideGrain && debugMode < 6 && !(presence <= 0.0))" in grain_source
+            or ("[branch] if (overrideGrain && debugMode < 6)" in grain_source
+                and "if (!(presence <= 0.0))" in grain_source)
         )
         and "delta *= saturate(presence);" in grain_source
         and "return delta;" in grain_source

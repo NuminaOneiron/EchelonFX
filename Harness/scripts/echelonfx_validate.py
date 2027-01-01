@@ -6106,6 +6106,11 @@ def validate(root: Path) -> dict[str, Any]:
                          and (
                               "if (overrideGrain && debugMode < 6 && presence > 0.0)" in film_grain_source
                               or "if (overrideGrain && debugMode < 6 && !(presence <= 0.0))" in film_grain_source
+                              # Split form: the [branch]-guarded uniform gate
+                              # carries the dispatch skip; the per-pixel
+                              # presence check stays predicated inside.
+                              or ("[branch] if (overrideGrain && debugMode < 6)" in film_grain_source
+                                  and "if (!(presence <= 0.0))" in film_grain_source)
                           )
                          and "delta *= saturate(presence);" in film_grain_source
                          and "return delta;" in film_grain_source))
