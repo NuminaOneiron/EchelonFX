@@ -1971,7 +1971,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 (root / "Textures" / "EchelonFX" / "EFX_DustMoteNormalSet.png").is_file()
                 and (root / "Textures" / "EchelonFX" / "EFX_DustMoteSet.provenance.json").is_file()
                 and (root / "Textures" / "EchelonFX" / "EFX_DustMoteNormalSet.provenance.json").is_file()
-                and (root / "Harness" / "scripts" / "generate-echelonfx-dust-mote-atlas.py").is_file(),
+                and (root / "qa" / "integrations" / "reshade" / "scripts" / "generate-echelonfx-dust-mote-atlas.py").is_file(),
                 "Volumetric Dust source-backed mote normal atlas, provenance files and generator must exist",
             )
             dust_layer_history = braced_body(code, code.find("float4 EFX_Dust_USRRLayerPS(")) if "float4 EFX_Dust_USRRLayerPS(" in code else ""
