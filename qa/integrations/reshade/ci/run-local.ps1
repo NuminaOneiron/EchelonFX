@@ -459,13 +459,39 @@ foreach ($Audit in @("audit-include-hygiene.ts", "audit-shader-dead-functions.ts
 Write-Host "== round-8 annotation widget audit (informational - the tool documents its declines and always exits 0; not a gate)"
 & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\audit-ui-annotations.ts")
 Write-Host "== round-9 GPU smoke gate (real lavapipe execution; capability-gated) =="
+# The pure GPU-runtime self-tests always run on every platform. Live smoke and
+# fuzz are required only when gpu-doctor reports an executable software Vulkan
+# backend (lavapipe/SwiftShader). A missing device is an explicit capability
+# skip; when a backend is available, any smoke/fuzz failure remains gating.
 & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --self-test
 if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
-& $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --smoke --ci
-if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
-Write-Host "== round-10 GPU uniform-fuzz gate (deterministic min/max/crossed/random vectors + quantized goldens; capability-gated) =="
-& $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --fuzz --ci
-if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+
+$GpuDoctorOutput = (& $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\gpu-doctor.ts") --json | Out-String)
+$GpuDoctorExit = $LASTEXITCODE
+$GpuExecutionAvailable = $false
+if ($GpuDoctorExit -ne 0) {
+    Write-Host "error: GPU capability doctor failed (exit $GpuDoctorExit)."
+    $GateRc = 1
+} else {
+    try {
+        $GpuDoctor = $GpuDoctorOutput | ConvertFrom-Json -ErrorAction Stop
+        $GpuExecutionAvailable = ($GpuDoctor.executable -eq $true)
+    } catch {
+        Write-Host "error: GPU capability doctor returned invalid JSON: $($_.Exception.Message)"
+        $GateRc = 1
+    }
+}
+
+if ($GpuExecutionAvailable) {
+    Write-Host "GPU capability: software Vulkan execution is available; live smoke/fuzz are required."
+    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --smoke --ci
+    if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+    Write-Host "== round-10 GPU uniform-fuzz gate (deterministic min/max/crossed/random vectors + quantized goldens) =="
+    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --fuzz --ci
+    if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+} else {
+    Write-Host "SKIP: no executable software Vulkan backend is available on this Windows runner; Linux CI performs live lavapipe smoke/fuzz and chained GPU execution."
+}
 if ($GateRc -ne 0) {
     Write-Host "error: round-8/9/10 tree gate(s) failed."
     $ErrorCount++
