@@ -288,7 +288,7 @@ interface EchelonfxCatalogGateOptions {
 }
 
 function expectedEfxToolVersions(cfg: ResolvedConfig): { catalog: number; resizer: number } {
-  const metadataPath = path.join(cfg.root, '..', 'Shaders', 'EchelonFX', 'effect-catalog.json');
+  const metadataPath = path.join(cfg.codebaseRoot, 'Shaders', 'EchelonFX', 'effect-catalog.json');
   try {
     const metadata = readJson<{
       catalogTool?: {
@@ -339,7 +339,7 @@ function resolveCatalogTool(cfg: ResolvedConfig, logger: Logger): string {
     return resolvedOverride;
   }
 
-  // Always execute the Harness platform build, not an older portable PE that
+  // Always execute the QA integration platform build, not an older portable PE that
   // happens to exist in Shaders/EchelonFX/Tools. The source version is the
   // contract; stale binaries are rebuilt before use.
   const outDir = path.join(cfg.root, 'tools', 'bin', `${process.platform}-${process.arch}`);

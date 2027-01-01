@@ -49,19 +49,27 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Build native compiler and EchelonFX catalog tools
+      - name: Install software Vulkan runtime and build all native QA tools
         env:
           EFX_SKIP_PORTABLE_PACKAGE: "1"
         shell: bash
         run: |
-          bash qa/integrations/reshade/tools/native/reshade-fxc/build.sh
-          bash qa/integrations/reshade/tools/native/efx_catalog/build.sh
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools spirv-tools mesa-vulkan-drivers
+          LVP_ICD="$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' -print -quit)"
+          if [[ -z "$LVP_ICD" ]]; then
+            echo "error: Mesa lavapipe ICD JSON was not installed." >&2
+            exit 1
+          fi
+          echo "HARNESS_VULKAN_ICD=$LVP_ICD" >> "$GITHUB_ENV"
+          bash qa/integrations/reshade/tools/native/build.sh
 
       - name: EchelonFX native PNG texture-tool regression tests
         shell: bash
         run: qa/integrations/reshade/tools/native/efx_catalog/../efx_texresize/efx_texresize --self-test
 
-      # The generated-catalog contract is tested by Harness self-test. Refresh
+      # The generated-catalog contract is tested by the ReShade integration self-test. Refresh
       # both live headers first so the test validates the current generator,
       # not stale checked-in output from the previous tool version.
       - name: Regenerate and verify EchelonFX catalogs
@@ -72,7 +80,7 @@ jobs:
           qa/integrations/reshade/tools/bin/efx_catalog --root "$GITHUB_WORKSPACE" --check
           qa/integrations/reshade/tools/bin/efx_texresize --root "$GITHUB_WORKSPACE" --verify
 
-      # The Harness baseline is stored as a cache entry per branch and pinned
+      # The ReShade integration baseline is stored as a cache entry per branch and pinned
       # runner family. Cache keys are unique per run because GitHub cache
       # entries are immutable; restore-keys retrieves the latest matching
       # baseline produced by an earlier run on this branch.
@@ -84,12 +92,12 @@ jobs:
           restore-keys: |
             echelonfx-perf-baseline-v4-ubuntu-24.04-${{ github.ref_name }}-
 
-      - name: Harness self-test
+      - name: ReShade integration self-test
         working-directory: qa/integrations/reshade
         shell: bash
         run: bun tools/harness/bin/harness.ts selftest --no-color
 
-      - name: Harness environment and compiler diagnostics
+      - name: ReShade integration environment and compiler diagnostics
         working-directory: qa/integrations/reshade
         shell: bash
         run: bun tools/harness/bin/harness.ts doctor --no-color
@@ -117,7 +125,7 @@ jobs:
           if [[ -f qa/integrations/reshade/reports/latest/EchelonFX.json ]]; then
             cp qa/integrations/reshade/reports/latest/EchelonFX.json qa/integrations/reshade/reports/latest/EchelonFX-regression.json
           else
-            echo "::warning::Harness regression report was not produced"
+            echo "::warning::ReShade regression report was not produced"
           fi
 
       - name: EchelonFX resource budget audit
@@ -206,7 +214,7 @@ jobs:
           run_audit bun qa/integrations/reshade/scripts/register-pressure.ts --self-test
 
           if ! mkdir -p qa/integrations/reshade/reports/latest; then
-            echo "::error::Could not create the Harness report directory"
+            echo "::error::Could not create the ReShade integration report directory"
             failures=$((failures + 1))
           else
             if bun qa/integrations/reshade/scripts/register-pressure.ts --group EchelonFX --json > qa/integrations/reshade/reports/latest/EchelonFX-register-pressure.json; then
