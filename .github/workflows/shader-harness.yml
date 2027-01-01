@@ -150,7 +150,8 @@ jobs:
         if: matrix.os == 'windows-2025'
         shell: pwsh
         run: |
-          pwsh -NoProfile -ExecutionPolicy Bypass -File qa/integrations/reshade/tools/native/build.ps1 -Only process-profiler
+          $nativeBuild = "qa/integrations/reshade/tools/native/build.ps1"
+          pwsh -NoProfile -ExecutionPolicy Bypass -File $nativeBuild -Only process-profiler
           if ($LASTEXITCODE -ne 0) {
             throw "Native process profiler build/self-test failed: $LASTEXITCODE"
           }
