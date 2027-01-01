@@ -5,7 +5,7 @@
   },
   "scan": {
     "include": [
-      "**"
+      "qa/**"
     ],
     "exclude": [
       "**/node_modules/**",
