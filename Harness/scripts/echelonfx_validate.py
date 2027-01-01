@@ -893,6 +893,84 @@ def shared_control_findings(group_root: Path) -> list[str]:
     return findings
 
 
+
+# UI-consistency contract across effects. An override toggle defaults to
+# off, so the Framework setting governs until the user opts in; the override
+# categories keep one relative order in every effect; and a tooltip that
+# states a default value agrees with the uniform's actual default.
+_UI_OVERRIDE_CATEGORY_ORDER = (
+    "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling",
+    "Motion Vectors", "Chromatic Aberration", "Debanding & Dithering",
+)
+_TOOLTIP_DEFAULT_CLAIMS = (
+    # "0.5 (the default)", "0.5 is the default", "0.5, the balanced default"
+    re.compile(r"(\d+(?:\.\d+)?)\s*(?:\([^)]{0,12})?\b(?:is\s+)?(?:the\s+|a\s+)?(?:balanced\s+|reference\s+)?default\b", re.I),
+    # "default 2.0", "default is 0.3", "default value 1"
+    re.compile(r"\bdefault\s*(?:of\s+|is\s+|value\s+)?\*{0,2}(\d+(?:\.\d+)?)", re.I),
+    # "at the default 1.8"
+    re.compile(r"\b(?:at|with)\s+the\s+default\s+(\d+(?:\.\d+)?)", re.I),
+)
+
+
+def _tooltip_text(attr_block: str) -> str:
+    """The concatenated string literals of the ui_tooltip annotation ('' when absent)."""
+    key = re.search(r"\bui_tooltip\b\s*=", attr_block)
+    if key is None:
+        return ""
+    body = attr_block[key.end():]
+    parts: list[str] = []
+    i = 0
+    while i < len(body):
+        c = body[i]
+        if c == '"':
+            j = i + 1
+            while j < len(body) and body[j] != '"':
+                j += 2 if body[j] == "\\" else 1
+            parts.append(body[i + 1:j])
+            i = j + 1
+        elif c == ";":
+            break
+        else:
+            i += 1
+    return "".join(parts).replace("\\n", " ")
+
+
+def ui_consistency_findings(group_root: Path) -> list[str]:
+    findings: list[str] = []
+    for path in sorted(group_root.rglob("*.fx")):
+        where_file = path.relative_to(group_root).as_posix()
+        order_seen: list[str] = []
+        for _utype, _uname, attr_block, default in _scan_uniforms(strip_source_comments(path.read_text(encoding="utf-8"))):
+            attrs = _annotation_attrs(attr_block)
+            if "ui_label" not in attrs or "ui_text" in attrs:
+                continue
+            category, label = attrs.get("ui_category", ""), attrs["ui_label"]
+            where = f"{where_file} [{category}] {label}"
+            if category in _UI_OVERRIDE_CATEGORY_ORDER:
+                if category not in order_seen:
+                    order_seen.append(category)
+                if label.startswith("Override ") and default.strip() != "false":
+                    findings.append(f"{where}: an override toggle must default to false so the Framework setting governs "
+                                    f"until the user opts in, found {default.strip()}")
+            tooltip = _tooltip_text(attr_block)
+            if not tooltip:
+                continue
+            try:
+                actual = float(default.strip().rstrip("fF"))
+            except ValueError:
+                continue
+            for pattern in _TOOLTIP_DEFAULT_CLAIMS:
+                for claim in pattern.finditer(tooltip):
+                    if abs(float(claim.group(1)) - actual) > 1e-9:
+                        findings.append(f"{where}: the tooltip states the default is {claim.group(1)} but the uniform "
+                                        f"defaults to {default.strip()}")
+        ranks = [_UI_OVERRIDE_CATEGORY_ORDER.index(c) for c in order_seen]
+        if ranks != sorted(ranks):
+            findings.append(f"{where_file}: override categories must keep the suite order "
+                            f"{' > '.join(_UI_OVERRIDE_CATEGORY_ORDER)}; found {' > '.join(order_seen)}")
+    return findings
+
+
 def _function_loop_annotation_count(
     source: str, function_name: str, annotation: str, loop_header_pattern: str
 ) -> int:
@@ -2384,6 +2462,10 @@ def validate(root: Path) -> dict[str, Any]:
     # every trace-resolution selector defaults to Framework Global.
     for shared_finding in shared_control_findings(group):
         check(False, f"Shared control contract: {shared_finding}")
+    # Override toggles default off, override categories keep one order, and
+    # tooltip default claims match the uniforms they describe.
+    for ui_finding in ui_consistency_findings(group):
+        check(False, f"UI consistency contract: {ui_finding}")
     # Unreachable code: a function no effect, header or validator references.
     for dead_function_finding in dead_function_findings(group):
         check(False, f"dead code: {dead_function_finding}")

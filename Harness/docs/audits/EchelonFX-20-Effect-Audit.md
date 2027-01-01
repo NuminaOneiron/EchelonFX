@@ -458,3 +458,19 @@ Seventh pass over the full twenty-effect directive. Repository state: `origin/wo
 **A standing check.** `echelonfx_validate` gains `shared_control_findings`: every local override in the seven categories must mirror its Framework control's range, and every Full/Half/Quarter/Global selector must default to Global. Verified on a mutated copy that it catches both classes (a Full-default selector; a Film Grain Amount range drifting from the Framework's), and that it reports nothing on the real tree.
 
 **Verification.** All twelve validators and every self-test pass (6,463 checks in the main validator); Reflections and Volumetric Fog compile with zero warnings; `efx_catalog --check` in sync. The structural golden differs only in `uniformDetails[EFX_SSR_Resolution].d` (`0 → 3`) and was refreshed through the documented sequence. No in-game capture was available; the out-of-the-box equivalence rests on the Framework's own default (Full) and the Global fallback documented in every Resolution tooltip.
+
+## 2027-01-01 — Twenty-effect directive pass 8: the UI-consistency contract — override toggles, category order and tooltip default claims (work/echelonfx)
+
+Eighth pass over the full twenty-effect directive. Repository state: `origin/work/echelonfx` = `5ed3a5f2`; the nine prior local commits (`e5f89f18` … `45da7814`) are this pass's parents.
+
+**The lens: the interface rules the directive states, checked mechanically across all 21 effects.**
+
+- *Override toggles default to off* in all seven override categories, so the Framework's settings govern every effect until the user opts in.
+- *The override categories keep one relative order* wherever they coexist: Blending › Film Grain › Depth Buffer › Ray Tracing › Adaptive Sampling › Motion Vectors › Chromatic Aberration › Debanding & Dithering. The eight distinct subsets present in the suite are all subsequences of that one order. Every override category is collapsed by default, and every local override slider's step matches the Framework control's.
+- *Tooltips that state a default agree with the uniform*: 97 statements of a default value (95 matched by decimal-aware patterns, two phrased forms checked by hand — the Adaptive Lens side controls and Depth of Field's focal length, both "1.0 = … the default" with a 1.0 default) all match.
+- *Quality is opt-in Global by design.* Every effect's Quality selector offers Performance / Balanced / Quality / Ultra / Global and defaults to Balanced, as does the Framework's own tier; the Framework tooltip documents the contract ("shared quality tier used by effects whose local Quality selector is set to Global"). Out of the box that resolves to the same tier the Framework defaults to. This is the one shared contract whose Framework value does not apply by default — the Resolution selectors default to Global — and it is uniform across all twenty effects, so it is a product decision rather than an inconsistency and is left unchanged.
+- The explicitly declared textures show nothing over-provisioned; the resource audit remains the authority for the macro-declared remainder.
+
+**A standing check.** `echelonfx_validate` gains `ui_consistency_findings`: an override toggle must default to false, the override categories must follow the suite order, and a tooltip's numeric default claim must equal the uniform's default (three decimal-aware claim patterns over a string-aware extraction of the tooltip literals). On a mutated copy it catches all three classes — an override defaulting to true, a relabeled category that breaks the order, a tooltip claiming 0.5 for a control that defaults to 0; on the real tree it reports nothing.
+
+**Verification.** All twelve validators and every self-test pass (6,463 checks in the main validator). No shader changed in this pass; `harness validate` and `harness test` PASS with the goldens unchanged. No in-game capture was available.
