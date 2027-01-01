@@ -4,7 +4,7 @@
  * dependency existence, and UI contract sanity.
  *
  * Grounded in the official ReShade FX reference (textures/samplers/uniforms/
- * techniques tables) -- see Harness/docs/API-COMPATIBILITY.md.
+ * techniques tables) -- see qa/integrations/reshade/docs/API-COMPATIBILITY.md.
  */
 import type { Finding, FxModule } from '../types.ts';
 import { isFile } from '../util.ts';

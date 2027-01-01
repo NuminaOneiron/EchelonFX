@@ -905,8 +905,8 @@ technique T { pass { PixelShader = PS; } }
       const harnessConfig = {
         schemaVersion: 1,
         paths: {
-          shadersRoot: '../Shaders',
-          texturesRoot: '../Textures',
+          shadersRoot: '../../../Shaders',
+          texturesRoot: '../../../Textures',
           sandbox: 'sandbox',
           reports: 'reports',
           artifacts: 'artifacts',

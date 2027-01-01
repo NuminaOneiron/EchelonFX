@@ -182,7 +182,7 @@ export function detectEnvironment(fxcPath: string, harnessRoot?: string): Enviro
     fxc.version = probeExecutable(resolvedFxc, ['--version']);
     fxc.available = fxc.version !== null;
     if (!fxc.available) {
-      notes.push(`${resolvedFxc} exists but could not execute (likely a foreign binary format for ${platformId()}). Rebuild with Harness/tools/native/build.ps1 or build.sh.`);
+      notes.push(`${resolvedFxc} exists but could not execute (likely a foreign binary format for ${platformId()}). Rebuild with qa/integrations/reshade/tools/native/reshade-fxc/build.ps1 or build.sh.`);
     }
     const buildInfoPath = resolvedFxc + '.build.json';
     if (exists(buildInfoPath)) {
@@ -194,7 +194,7 @@ export function detectEnvironment(fxcPath: string, harnessRoot?: string): Enviro
       } catch { /* ignore malformed build info */ }
     }
   } else {
-    notes.push(`reshade-fxc not found at ${resolvedFxc}. Run Harness/tools/native/build.ps1 (Windows) or build.sh (Linux) to build it. Without it, compile-dependent validation cannot run (exit code 3).`);
+    notes.push(`reshade-fxc not found at ${resolvedFxc}. Run qa/integrations/reshade/tools/native/reshade-fxc/build.ps1 (Windows) or build.sh (Linux) to build it. Without it, compile-dependent validation cannot run (exit code 3).`);
   }
 
   return {
