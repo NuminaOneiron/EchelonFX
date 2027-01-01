@@ -2437,8 +2437,10 @@ def validate(root: Path) -> dict[str, Any]:
 
     grain_path = group / "Core" / "EchelonFX_FilmGrain.fxh"
     grain_source = grain_path.read_text(encoding="utf-8") if grain_path.is_file() else ""
-    check("pow(abs(max(1.0 - a, 0.0)), 2.0)" in grain_source,
-          "Film Grain Halide quantization pow base must remain explicitly non-negative (FXC X3571 regression)")
+    check("const float levelFade = max(1.0 - a, 0.0);" in grain_source
+          and "levelFade * levelFade * 255.0" in grain_source,
+          "Film Grain Halide quantization level count must square an explicitly non-negative fade as a product "
+          "(no log-domain pow on any backend)")
 
     # These inlined helpers emitted X4000 "potentially uninitialized" return
     # temporaries in the ReShade/D3D11 log. Keep them initialized and single-return.

@@ -4034,14 +4034,22 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             highOrig = highOrig + highDirt;
             high = high + highDirt;
 
-            highLensSrc = high * 85f * pow(1.25f - (abs(uv.x - 0.5f) + abs(uv.y - 0.5f)), 2);
+            // The radial weight (a base of at least 0.25, squared) is an explicit
+            // product so no backend lowers it through log2/exp2.
+            const float lensRadial = 1.25f - (abs(uv.x - 0.5f) + abs(uv.y - 0.5f));
+            highLensSrc = high * 85f * (lensRadial * lensRadial);
         }
 
         // Source-weighted lens accumulation: the adaptation term is fixed
         // at zero in this path, so weighting depends on bright-field intensity
         // and screen position only.
         float origBright = max(highLensSrc.r, max(highLensSrc.g, highLensSrc.b));
-        float maxOrig = max((1.8f * EFX_AL_AmbientDirtLensThresh) - pow(origBright * (0.5f - abs(uv.x - 0.5f)), 4), 0.0f);
+        // origBright is the bright field's peak (non-negative: the clamped
+        // back-buffer read scaled by a square), so the fourth power is two
+        // squarings rather than a log-domain pow.
+        const float lensThreshold = origBright * (0.5f - abs(uv.x - 0.5f));
+        const float lensThreshold2 = lensThreshold * lensThreshold;
+        float maxOrig = max((1.8f * EFX_AL_AmbientDirtLensThresh) - lensThreshold2 * lensThreshold2, 0.0f);
         float smartWeight = maxOrig * max(abs(flipcoord.x - 0.5f), 0.3f * abs(flipcoord.y - 0.5f)) * (2.2 - 1.2 * (abs(flipcoord.x - 0.5f))) * EFX_AL_AmbientDirtLensInt;
         smartWeight = min(0.85f, max(0, smartWeight));
 

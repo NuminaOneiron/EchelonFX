@@ -507,7 +507,10 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
     {
         // 7. Quantized Halide: per-exposure frame seeds animate stochastic
         // quantization without changing the level count or the mean target.
-        const float levels = 1.0 + 0.5 * (1.0 + pow(abs(max(1.0 - a, 0.0)), 2.0) * 255.0);
+        // levelFade = max(1 - amount, 0) is non-negative; its square is an
+        // explicit product so no backend lowers it through log2/exp2.
+        const float levelFade = max(1.0 - a, 0.0);
+        const float levels = 1.0 + 0.5 * (1.0 + levelFade * levelFade * 255.0);
         const float2 cell = floor(pixelPos / max(size, 1.0));
         const float frameSeed = EFX_Grain_FrameSeed(exposurePhase);
         const float nMono = EFX_Grain_FrameHash(cell, frameSeed, float2(0.0, 0.0));

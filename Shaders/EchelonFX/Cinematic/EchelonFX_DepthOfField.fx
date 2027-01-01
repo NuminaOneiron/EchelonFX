@@ -828,7 +828,11 @@ void EFX_DOF_FieldVignetteBase(float2 uv, out float r2, out float cos4)
     float2 d = uv - 0.5;
     r2 = dot(d, d) * 4.0;  // 0 at center, 1 at edge midpoints, 2 at corner
     float cosTheta = rsqrt(1.0 + r2);  // cos(atan(r)) = 1/sqrt(1+r^2)
-    cos4 = pow(max(cosTheta, 0.0), 4.0);
+    // cosTheta = rsqrt(1 + r2) is non-negative; the fourth power is two
+    // squarings rather than a log-domain pow.
+    const float cosPos = max(cosTheta, 0.0);
+    cos4 = cosPos * cosPos;
+    cos4 = cos4 * cos4;
 }
 // Spherical-aberration ring shaping for the ring ladders (the Spherical
 // Aberration control, the polygon ladder's aperture-window response): an
