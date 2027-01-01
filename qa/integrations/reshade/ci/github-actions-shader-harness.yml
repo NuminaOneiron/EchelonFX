@@ -1,11 +1,11 @@
 # ============================================================================
 # shader-harness — cross-platform validation for the ReShade shader suite.
 #
-# This file is mirrored at Harness/ci/github-actions-shader-harness.yml.
+# This file is mirrored at qa/integrations/reshade/ci/github-actions-shader-harness.yml.
 # Keep both definitions byte-for-byte identical.
 #
 # The checkout includes the complete repository because the harness validates
-# Shaders/, Textures/ and Harness/ together.
+# Shaders/, Textures/ and qa/integrations/reshade/ together.
 # ============================================================================
 
 name: shader-harness
@@ -13,13 +13,13 @@ name: shader-harness
 on:
   push:
     paths:
-      - 'Harness/**'
+      - 'qa/integrations/reshade/**'
       - 'Shaders/**'
       - 'Textures/**'
       - '.github/workflows/**'
   pull_request:
     paths:
-      - 'Harness/**'
+      - 'qa/integrations/reshade/**'
       - 'Shaders/**'
       - 'Textures/**'
       - '.github/workflows/**'
@@ -78,18 +78,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bash Harness/tools/native/reshade-fxc/build.sh
-          bash Harness/tools/native/efx_catalog/build.sh
-          bash Harness/tools/native/vkexec/build.sh
+          bash qa/integrations/reshade/tools/native/reshade-fxc/build.sh
+          bash qa/integrations/reshade/tools/native/efx_catalog/build.sh
+          bash qa/integrations/reshade/tools/native/vkexec/build.sh
 
       - name: Build native compiler (Windows)
         if: matrix.os == 'windows-2025'
         shell: pwsh
         run: |
-          pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/reshade-fxc/build.ps1
+          pwsh -NoProfile -ExecutionPolicy Bypass -File qa/integrations/reshade/tools/native/reshade-fxc/build.ps1
           if ($LASTEXITCODE -ne 0) { throw "Native ReShade FX compiler build failed: $LASTEXITCODE" }
 
-      # The Windows runner invokes the legacy Harness/tools/bin paths. Stage
+      # The Windows runner invokes the legacy qa/integrations/reshade/tools/bin paths. Stage
       # the catalog tool and its texture-resizer companion at those exact paths.
       - name: Build and stage EchelonFX catalog tools (Windows)
         if: matrix.os == 'windows-2025'
@@ -97,18 +97,18 @@ jobs:
           EFX_SKIP_PORTABLE_PACKAGE: "1"
         shell: pwsh
         run: |
-          pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only efx_catalog
+          pwsh -NoProfile -ExecutionPolicy Bypass -File qa/integrations/reshade/tools/native/build.ps1 -Only efx_catalog
           if ($LASTEXITCODE -ne 0) { throw "EchelonFX catalog tool build failed: $LASTEXITCODE" }
-          $platformBin = "Harness/tools/bin/win32-x64"
-          $legacyBin = "Harness/tools/bin"
+          $platformBin = "qa/integrations/reshade/tools/bin/win32-x64"
+          $legacyBin = "qa/integrations/reshade/tools/bin"
           foreach ($tool in @("efx_catalog.exe", "efx_texresize.exe")) {
             $source = Join-Path $platformBin $tool
             if (-not (Test-Path $source)) { throw "Native tool missing after build: $source" }
             Copy-Item $source (Join-Path $legacyBin $tool) -Force
           }
-          & "Harness/tools/bin/efx_catalog.exe" --self-test
+          & "qa/integrations/reshade/tools/bin/efx_catalog.exe" --self-test
           if ($LASTEXITCODE -ne 0) { throw "Staged efx_catalog self-test failed: $LASTEXITCODE" }
-          & "Harness/tools/bin/efx_texresize.exe" --self-test
+          & "qa/integrations/reshade/tools/bin/efx_texresize.exe" --self-test
           if ($LASTEXITCODE -ne 0) { throw "Staged efx_texresize self-test failed: $LASTEXITCODE" }
 
       # Preserve the source-built x64 pair as a workflow artifact. This is
@@ -120,8 +120,8 @@ jobs:
         with:
           name: efx-portable-tools-windows-${{ github.run_id }}
           path: |
-            Harness/tools/bin/win32-x64/efx_catalog.exe
-            Harness/tools/bin/win32-x64/efx_texresize.exe
+            qa/integrations/reshade/tools/bin/win32-x64/efx_catalog.exe
+            qa/integrations/reshade/tools/bin/win32-x64/efx_texresize.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -131,17 +131,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          Harness/tools/bin/efx_catalog --root "$GITHUB_WORKSPACE" --check
-          Harness/tools/bin/efx_texresize --root "$GITHUB_WORKSPACE" --verify
+          qa/integrations/reshade/tools/bin/efx_catalog --root "$GITHUB_WORKSPACE" --check
+          qa/integrations/reshade/tools/bin/efx_texresize --root "$GITHUB_WORKSPACE" --verify
 
       - name: Verify EchelonFX catalogs and textures (Windows)
         if: matrix.os == 'windows-2025'
         shell: pwsh
         run: |
           $root = $env:GITHUB_WORKSPACE
-          & "Harness/tools/bin/efx_catalog.exe" --root $root --check
+          & "qa/integrations/reshade/tools/bin/efx_catalog.exe" --root $root --check
           if ($LASTEXITCODE -ne 0) { throw "Windows EchelonFX catalog freshness check failed: $LASTEXITCODE" }
-          & "Harness/tools/bin/efx_texresize.exe" --root $root --verify
+          & "qa/integrations/reshade/tools/bin/efx_texresize.exe" --root $root --verify
           if ($LASTEXITCODE -ne 0) { throw "Windows EchelonFX texture verification failed: $LASTEXITCODE" }
 
       # The Windows validation run profiles real compiler child processes. The
@@ -150,17 +150,17 @@ jobs:
         if: matrix.os == 'windows-2025'
         shell: pwsh
         run: |
-          pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only process-profiler
+          pwsh -NoProfile -ExecutionPolicy Bypass -File qa/integrations/reshade/tools/native/build.ps1 -Only process-profiler
           if ($LASTEXITCODE -ne 0) { throw "Native process profiler build/self-test failed: $LASTEXITCODE" }
 
       - name: Harness self-test
         shell: bash
-        working-directory: Harness
+        working-directory: qa/integrations/reshade
         run: bun tools/harness/bin/harness.ts selftest --no-color
 
       - name: Harness doctor
         shell: bash
-        working-directory: Harness
+        working-directory: qa/integrations/reshade
         run: bun tools/harness/bin/harness.ts doctor --no-color
 
       # Run the target effect chains before the broad source-family audit gate.
@@ -174,7 +174,7 @@ jobs:
           RGPU_CHAIN_REPEAT: "3"
           RGPU_CHAIN_FRAMES: "2"
         shell: bash
-        run: bash Harness/ci/run-echelonfx-gpu-chains.sh
+        run: bash qa/integrations/reshade/ci/run-echelonfx-gpu-chains.sh
 
       - name: GPU runtime and chain verifier self-tests (Windows)
         id: efx-gpu-chain-verifier
@@ -182,20 +182,20 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          bun Harness/scripts/runtime-gpu.ts --self-test
+          bun qa/integrations/reshade/scripts/runtime-gpu.ts --self-test
           if ($LASTEXITCODE -ne 0) { throw "GPU runtime self-test failed: $LASTEXITCODE" }
-          python Harness/scripts/verify-gpu-chain.py --self-test
+          python qa/integrations/reshade/scripts/verify-gpu-chain.py --self-test
           if ($LASTEXITCODE -ne 0) { throw "GPU chain report verifier self-test failed: $LASTEXITCODE" }
 
       - name: Validate all shader groups vs baseline (Linux)
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
-        run: bash Harness/ci/run-local.sh --skip-setup
+        run: bash qa/integrations/reshade/ci/run-local.sh --skip-setup
 
       - name: Validate all shader groups vs baseline (Windows)
         if: matrix.os == 'windows-2025'
         shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File qa/integrations/reshade/ci/run-local.ps1 -SkipSetup
 
       - name: Enforce EchelonFX Vulkan chain result (Linux)
         if: always() && matrix.os == 'ubuntu-24.04'
@@ -221,14 +221,14 @@ jobs:
         with:
           name: harness-${{ matrix.os }}-${{ github.run_id }}
           path: |
-            Harness/reports/latest/
-            Harness/reports/history/
-            Harness/reports/baselines/
-            Harness/reports/runtime-gpu-chain-*.json
-            Harness/reports/runtime-gpu-timestamp-smoke.json
-            Harness/artifacts/logs/
-            Harness/artifacts/ci/
-            Harness/artifacts/metrics/
-            Harness/artifacts/compiler-output/**/entry-point-profiles/*.json
+            qa/integrations/reshade/reports/latest/
+            qa/integrations/reshade/reports/history/
+            qa/integrations/reshade/reports/baselines/
+            qa/integrations/reshade/reports/runtime-gpu-chain-*.json
+            qa/integrations/reshade/reports/runtime-gpu-timestamp-smoke.json
+            qa/integrations/reshade/artifacts/logs/
+            qa/integrations/reshade/artifacts/ci/
+            qa/integrations/reshade/artifacts/metrics/
+            qa/integrations/reshade/artifacts/compiler-output/**/entry-point-profiles/*.json
           if-no-files-found: ignore
           retention-days: 14

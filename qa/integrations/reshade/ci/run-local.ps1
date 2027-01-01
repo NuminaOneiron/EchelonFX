@@ -42,7 +42,7 @@ $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root = [string](Resolve-Path (Join-Path $Here ".."))
 $HarnessCmd = Join-Path $Root "tools\harness\bin\harness.cmd"
 $FxcBin = Join-Path $Root "tools\bin\reshade-fxc.exe"
-$ShadersRoot = [string](Resolve-Path (Join-Path $Root "..\Shaders") -ErrorAction SilentlyContinue)
+$ShadersRoot = [string](Resolve-Path (Join-Path $Root "..\..\..\Shaders") -ErrorAction SilentlyContinue)
 $BaselineFile = Join-Path $Here "known-baseline.json"
 $CiLogDir = Join-Path $Root "artifacts\ci"
 
@@ -136,7 +136,7 @@ Write-Host "== EchelonFX catalog tool (standalone, no dependencies) =="
 # so local CI aborted right after the self-test (the same bug run-local.sh
 # fixed; see the comment there). The tool's own exe-derived default root
 # resolves the same codebase root and needs no explicit override at all.
-$CodebaseRoot = Split-Path -Parent $Root
+$CodebaseRoot = [string](Resolve-Path (Join-Path $Root "..\..\.."))
 & $CatalogTool --root $CodebaseRoot --self-test
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & $CatalogTool --root $CodebaseRoot --check
