@@ -85,7 +85,7 @@ EFFECTS: dict[str, dict[str, Any]] = {
         "quality": "EFX_ATR_Quality",
         "selector": "EFX_ATR_Implementation",
         "selector_label": "Implementation",
-        "selector_default": "1",
+        "selector_default": "0",
         "selector_items": [
             "Conservative 0.75/1.5/3", "Standard 1/2/4", "Wide 2/4/8",
         ],

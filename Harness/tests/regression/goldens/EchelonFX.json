@@ -3420,7 +3420,7 @@
     },
     {
       "n": "EFX_ATR_Implementation",
-      "d": "1",
+      "d": "0",
       "i": [
         "Conservative 0.75/1.5/3",
         "Standard 1/2/4",
@@ -3679,7 +3679,7 @@
     },
     {
       "n": "EFX_Bloom_Implementation",
-      "d": "1",
+      "d": "0",
       "i": [
         "Dual-Filter Bloom",
         "Multi-Scale Bloom",
@@ -3967,7 +3967,7 @@
     },
     {
       "n": "EFX_Clarity_Implementation",
-      "d": "1",
+      "d": "0",
       "i": [
         "Blend-Curve Clarity",
         "Midtone-Keyed Gather",
@@ -4400,7 +4400,7 @@
     },
     {
       "n": "EFX_ColorTone_Implementation",
-      "d": "2",
+      "d": "0",
       "i": [
         "Off",
         "LUT-Only",
@@ -5418,7 +5418,7 @@
     },
     {
       "n": "EFX_Diffusion_Implementation",
-      "d": "1",
+      "d": "0",
       "i": [
         "Black Pro-Mist",
         "Pro-Mist / Soft FX",
@@ -7469,7 +7469,7 @@
     },
     {
       "n": "EFX_HDR_Implementation",
-      "d": "2",
+      "d": "0",
       "i": [
         "Highlight Expansion",
         "Adaptive Normalization",
@@ -8088,7 +8088,7 @@
     },
     {
       "n": "EFX_Relief_Implementation",
-      "d": "2",
+      "d": "0",
       "i": [
         "Directional Emboss",
         "Smart Emboss (Contrast-Weighted)",
@@ -9506,7 +9506,7 @@
     },
     {
       "n": "EFX_Sharp_Implementation",
-      "d": "1",
+      "d": "0",
       "i": [
         "High-Pass Residual",
         "Adaptive Contrast",

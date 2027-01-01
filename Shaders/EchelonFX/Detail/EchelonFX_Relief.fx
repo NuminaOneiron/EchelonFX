@@ -37,7 +37,7 @@ depth cues.
 uniform int EFX_Relief_Implementation < ui_category = "Relief"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Directional Emboss\0Smart Emboss (Contrast-Weighted)\0Color-Derived Relief\0Depth-Gradient Relief\0Parallax Height Relief\0"; ui_tooltip =
         "Selects a screen-space relief model, from directional and\n"
         "contrast-weighted embossing through color/depth gradients\n"
-        "to parallax height-field displacement.\n";  ui_category_closed = 1;> = 2;
+        "to parallax height-field displacement.\n";  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_Relief_Implementation_Stable()

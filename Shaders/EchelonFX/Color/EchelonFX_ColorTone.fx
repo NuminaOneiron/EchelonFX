@@ -65,7 +65,7 @@ uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label 
         "Custom Pipeline runs tone mapping, optional color grading,\n"
         "Film Look, and the general LUT stage.\n"
         "LUT paths add texture fetches. Quality changes catalog\n"
-        "resolution and interpolation, not the analytic stages.";  ui_category_closed = 1;> = 2;
+        "resolution and interpolation, not the analytic stages.";  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the pre-existing shader implementation ID.
 int EFX_ColorTone_Implementation_Stable()

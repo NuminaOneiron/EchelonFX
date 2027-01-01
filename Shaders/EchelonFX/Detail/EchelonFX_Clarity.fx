@@ -48,7 +48,7 @@ uniform bool  EFX_Clarity_DepthAvailable < source = "bufready_depth"; hidden = t
 uniform int EFX_Clarity_Implementation < ui_category = "Clarity"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Blend-Curve Clarity\0Midtone-Keyed Gather\0Octave Punch\0"; ui_tooltip =
         "Selects the clarity response: blend-curve, midtone-keyed\n"
         "gather, or multi-octave enhancement. Higher quality tiers\n"
-        "increase spatial support and halo suppression.\n";  ui_category_closed = 1;> = 1;
+        "increase spatial support and halo suppression.\n";  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_Clarity_Implementation_Stable()

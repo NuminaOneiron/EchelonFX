@@ -474,3 +474,32 @@ Eighth pass over the full twenty-effect directive. Repository state: `origin/wor
 **A standing check.** `echelonfx_validate` gains `ui_consistency_findings`: an override toggle must default to false, the override categories must follow the suite order, and a tooltip's numeric default claim must equal the uniform's default (three decimal-aware claim patterns over a string-aware extraction of the tooltip literals). On a mutated copy it catches all three classes — an override defaulting to true, a relabeled category that breaks the order, a tooltip claiming 0.5 for a control that defaults to 0; on the real tree it reports nothing.
 
 **Verification.** All twelve validators and every self-test pass (6,463 checks in the main validator). No shader changed in this pass; `harness validate` and `harness test` PASS with the goldens unchanged. No in-game capture was available.
+
+## 2027-01-01 — Twenty-effect directive pass 9: Implementation controls default to their first (most basic) technique (work/echelonfx)
+
+Ninth pass over the full twenty-effect directive. Repository state: the user applied `echelonfx-work-branch-a9b7c2f0.bundle`; `origin/work/echelonfx` = `a9b7c2f0` (verified through the GitHub connector — the remote tip is SHA-identical to the bundle's recorded head, so all ten prior commits landed), and this pass's parent is that tip. `main` remains untouched at `faa63c55`.
+
+**The lens: point 7's contract, restated this pass as "defaults to the first option which is the most basic".** A survey of every Implementation-labeled selector in the twenty effects and the Framework found twelve of twenty primary selectors already conforming (Depth of Field, Adaptive Lens's sub-selectors, Volumetric Fog, Volumetric Dust, Global Illumination, Reflections, Ambient Occlusion, Virtual Lights, Local Contrast, Spatial AA, Spatial Denoiser, plus every sub-system selector — Film Grain model, Ray Tracing estimator, Chromatic Aberration, Tone Mapping operator). Eight defaulted to a more advanced technique:
+
+| Effect | Selector | Old default | New default |
+|---|---|---|---|
+| Bloom | `EFX_Bloom_Implementation` | 1 (Multi-Scale Bloom) | 0 (Dual-Filter Bloom) |
+| Diffusion | `EFX_Diffusion_Implementation` | 1 (Pro-Mist / Soft FX) | 0 (Black Pro-Mist) |
+| HDR | `EFX_HDR_Implementation` | 2 (Guided Range Recovery) | 0 (Highlight Expansion) |
+| Color Tone | `EFX_ColorTone_Implementation` | 2 (Custom Pipeline) | 0 (Off) |
+| Clarity | `EFX_Clarity_Implementation` | 1 (Midtone-Keyed Gather) | 0 (Blend-Curve Clarity) |
+| Relief | `EFX_Relief_Implementation` | 2 (Color-Derived Relief) | 0 (Directional Emboss) |
+| Sharpening | `EFX_Sharp_Implementation` | 1 (Adaptive Contrast) | 0 (High-Pass Residual) |
+| Atrous Denoiser | `EFX_ATR_Implementation` | 1 (Standard 1/2/4) | 0 (Conservative 0.75/1.5/3) |
+
+This changes which implementation runs out of the box for the eight effects — the most basic technique, per the contract — while every technique remains available and unchanged. Color Tone's first option is "Off", so that effect is now neutral out of the box, matching the opt-in philosophy of point 1 (its Implementation 0 is the documented bypass). The Framework's own motion-estimator selector (default 1, Nine-Point Local Match) is the provider engine's choice rather than one of the twenty effects' technique controls, is outside this contract's scope, and is deliberately untouched.
+
+**Investigated and left unchanged.** A naive comparison suggested the machine-readable catalog's `algorithms` lists disagree with `ui_items` order for ten effects; the validator's permutation-aware check (each effect's UI-to-stable-ID resolver) already enforces the real contract — the lists are in stable internal ID order, verified against every effect's remap — so this is a verified negative, not a defect. No tooltip or `EFFECT_CATALOG.md` prose states any of the eight defaults, so no documentation needed rewording.
+
+**A standing check.** `echelonfx_validate` gains `implementation_default_findings`: every non-radio uniform labeled "Implementation" in the twenty effects must default to 0. On a mutated copy it catches a reverted default; on the real tree it reports nothing; the Framework file is excluded by design. The lighting-family audit has enforced the same rule for its four effects since its introduction (which is why they already conformed); the reconstruction audit's Atrous Denoiser spec pin now expects 0.
+
+One authoring slip was caught immediately by the existing harness: writing the initializer as `>= 0;` (parsed as the comparison operator) failed all eight compiles and the reconstruction audit's selector pin; corrected to the annotation-closing `> = 0;` before anything was committed.
+
+**Verification.** All eight effects compile with zero warnings; the twelve validators and every self-test pass (6,463 checks in the main validator; reconstruction audit 523); the catalog check is in sync. The structural golden differs in the eight selectors' recorded defaults and was refreshed through the documented sequence. No in-game capture was available; the out-of-box behavior change is the intended contract change itself.
+
+Validation state: `harness validate` PASS; `harness test` PASS on every gate after the structural golden refresh (the refresh sequence's `--with-stress` run passed its stress scenarios with the golden diff as the only failing gate, as the refresh script requires). The golden differs from the previous revision only in the eight selectors' recorded defaults; the baseline only in its re-recorded timing thresholds.

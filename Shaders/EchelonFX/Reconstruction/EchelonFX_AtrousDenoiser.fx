@@ -39,7 +39,7 @@ sampler2D EFX_ATR_Step2Sampler { Texture = EFX_ATR_Step2Tex; AddressU = CLAMP; A
 uniform int EFX_ATR_Implementation < ui_category = "Multi-Pass Atrous"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Conservative 0.75/1.5/3\0Standard 1/2/4\0Wide 2/4/8\0"; ui_tooltip =
         "Dilation schedule: Conservative uses 0.75/1.5/3, Standard\n"
         "uses 1/2/4, and Wide uses 2/4/8. The final 4x iteration is\n"
-        "optional; enable it with Final Iteration Strength below.";  ui_category_closed = 1;> = 1;
+        "optional; enable it with Final Iteration Strength below.";  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original dilation-schedule ID.
 int EFX_ATR_ResolveImplementation()

@@ -67,7 +67,7 @@ uniform int EFX_HDR_Implementation < ui_category = "HDR"; ui_label = "Implementa
         "Exposure and reconstruction Strength are independent.\n"
         "SDR uses gamma-2.2 unless Exact sRGB Transfer is enabled.\n"
         "scRGB remains linear; PQ/HLG stay encoded and are not\n"
-        "converted to an absolute-nit working space in this path.";  ui_category_closed = 1;> = 2;
+        "converted to an absolute-nit working space in this path.";  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_HDR_Implementation_Stable()

@@ -971,6 +971,31 @@ def ui_consistency_findings(group_root: Path) -> list[str]:
     return findings
 
 
+
+# Implementation-ordering contract: the techniques inside an Implementation
+# control run from the most basic to the most advanced, and the control
+# defaults to its first option (the most basic technique). This covers every
+# Implementation-labeled selector in the twenty effects, primary and
+# sub-system alike (Film Grain model, Ray Tracing estimator, Chromatic
+# Aberration, Tone Mapping operator). The Framework's own motion-estimator
+# selector is the provider engine's choice and is outside this contract.
+def implementation_default_findings(group_root: Path) -> list[str]:
+    framework = group_root / "Core" / "EchelonFX_Framework.fx"
+    findings: list[str] = []
+    for path in sorted(group_root.rglob("*.fx")):
+        if path == framework:
+            continue
+        where_file = path.relative_to(group_root).as_posix()
+        for _utype, uname, attr_block, default in _scan_uniforms(strip_source_comments(path.read_text(encoding="utf-8"))):
+            attrs = _annotation_attrs(attr_block)
+            if attrs.get("ui_label") != "Implementation" or "ui_text" in attrs:
+                continue
+            if default.strip() != "0":
+                findings.append(f"{where_file} [{attrs.get('ui_category', '')}] {uname}: the Implementation control "
+                                f"must default to its first option (the most basic technique), found {default.strip()}")
+    return findings
+
+
 def _function_loop_annotation_count(
     source: str, function_name: str, annotation: str, loop_header_pattern: str
 ) -> int:
@@ -2466,6 +2491,9 @@ def validate(root: Path) -> dict[str, Any]:
     # tooltip default claims match the uniforms they describe.
     for ui_finding in ui_consistency_findings(group):
         check(False, f"UI consistency contract: {ui_finding}")
+    # The Implementation controls default to their first (most basic) option.
+    for impl_finding in implementation_default_findings(group):
+        check(False, f"Implementation default contract: {impl_finding}")
     # Unreachable code: a function no effect, header or validator references.
     for dead_function_finding in dead_function_findings(group):
         check(False, f"dead code: {dead_function_finding}")

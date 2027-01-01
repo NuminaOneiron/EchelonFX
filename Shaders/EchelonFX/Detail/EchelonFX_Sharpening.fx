@@ -54,7 +54,7 @@ uniform int EFX_Sharp_Implementation <
         "Selects a sharpening kernel, from high-pass residuals\n"
         "through directional and multi-scale filters to RCAS and\n"
         "a Laplacian-inspired local detail remap.\n";
- ui_category_closed = 1;> = 1;
+ ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_Sharp_Implementation_Stable()

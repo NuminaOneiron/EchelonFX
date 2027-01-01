@@ -68,7 +68,7 @@ uniform int EFX_Bloom_Implementation < ui_category = "Bloom"; ui_label = "Implem
         "Orton Glow blends a threshold-free softened scene with\n"
         "the source.\n"
         "HDR Highlight Bloom adds a highlight-focused glow with\n"
-        "controlled highlight roll-off.";  ui_category_closed = 1;> = 1;
+        "controlled highlight roll-off.";  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the pre-existing shader implementation ID.
 int EFX_Bloom_Implementation_Stable()

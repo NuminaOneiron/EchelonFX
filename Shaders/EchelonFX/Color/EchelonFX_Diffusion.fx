@@ -59,7 +59,7 @@ uniform int EFX_Diffusion_Implementation < ui_category = "Diffusion"; ui_label =
         "Black Pro-Mist adds a contrast veil that lifts the shadows.\n"
         "Pro-Mist / Soft FX creates a highlight-keyed soft veil.\n"
         "Vintage Film Halation adds warm spectral backscatter.\n"
-        "Optical Printing Glow combines broad and tight gathers.";  ui_category_closed = 1;> = 1;
+        "Optical Printing Glow combines broad and tight gathers.";  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_Diffusion_Implementation_Stable()
