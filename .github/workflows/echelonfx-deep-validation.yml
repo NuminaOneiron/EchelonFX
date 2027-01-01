@@ -52,6 +52,7 @@ jobs:
       - name: Install software Vulkan runtime and build all native QA tools
         env:
           EFX_SKIP_PORTABLE_PACKAGE: "1"
+          FORCE_NATIVE_REBUILD: "1"
         shell: bash
         run: |
           set -euo pipefail
@@ -67,7 +68,7 @@ jobs:
 
       - name: EchelonFX native PNG texture-tool regression tests
         shell: bash
-        run: qa/integrations/reshade/tools/native/efx_catalog/../efx_texresize/efx_texresize --self-test
+        run: qa/integrations/reshade/tools/bin/linux-x64/efx_texresize --self-test
 
       # The generated-catalog contract is tested by the ReShade integration self-test. Refresh
       # both live headers first so the test validates the current generator,
