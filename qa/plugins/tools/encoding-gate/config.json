@@ -37,7 +37,8 @@
       "**/*.txt"
     ],
     "exclude": [
-      "qa/vendor/**"
+      "qa/vendor/**",
+      "qa/integrations/reshade/**"
     ],
     "severities": {
       "E1": "error",

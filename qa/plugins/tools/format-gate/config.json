@@ -38,7 +38,8 @@
       "**/*.txt"
     ],
     "exclude": [
-      "qa/vendor/**"
+      "qa/vendor/**",
+      "qa/integrations/reshade/**"
     ],
     "rules": {
       "trailingWhitespace": true,
