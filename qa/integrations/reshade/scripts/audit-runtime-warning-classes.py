@@ -80,7 +80,7 @@ review but do not fail the gate; recorded in docs/LIMITATIONS.md.
 import os, platform, re, subprocess, sys
 from typing import NoReturn
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 SHADERS = os.path.join(ROOT, "Shaders")
 
 
@@ -132,7 +132,7 @@ def ensure_compiler() -> "NoReturn | None":
         return None
     if os.name == "nt":
         sys.exit(f"error: the ReShade FX compiler is missing or not runnable at {FXC}. Run qa/integrations/reshade/tools/native/reshade-fxc/build.ps1 first.")
-    build = os.path.join(ROOT, "Harness", "tools", "native", "reshade-fxc", "build.sh")
+    build = os.path.join(ROOT, "qa", "integrations", "reshade", "tools", "native", "reshade-fxc", "build.sh")
     print(f"note: {FXC} is not executable; building it with {build}")
     built = subprocess.run(["bash", build], capture_output=True, text=True)
     if built.returncode != 0 or not os.access(FXC, os.X_OK):
@@ -143,7 +143,7 @@ def _reshade_version_macro():
     """Derive the --reshade-version macro (e.g. 60800 for 6.8.0) from the
     vendored compiler's version.h, so an update-deps bump cannot silently
     leave this audit compiling against a stale reported version."""
-    header = os.path.join(ROOT, "Harness", "tools", "native", "reshade-fxc", "version.h")
+    header = os.path.join(ROOT, "qa", "integrations", "reshade", "tools", "native", "reshade-fxc", "version.h")
     try:
         text = open(header, encoding="utf-8").read()
         major = re.search(r"#define\s+VERSION_MAJOR\s+(\d+)", text)

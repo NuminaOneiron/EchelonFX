@@ -13,10 +13,10 @@ import { parseFile } from "../tools/harness/src/fxlang.ts";
 import type { FxModule } from "../tools/harness/src/types.ts";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const CODEBASE_ROOT = path.resolve(SCRIPT_DIR, "../..");
+const CODEBASE_ROOT = path.resolve(SCRIPT_DIR, "../../../../");
 const SHADERS_ROOT = path.join(CODEBASE_ROOT, "Shaders");
 const EFFECT_ROOT = path.join(SHADERS_ROOT, "EchelonFX");
-const HARNESS_ROOT = path.join(CODEBASE_ROOT, "Harness");
+const HARNESS_ROOT = path.join(CODEBASE_ROOT, "qa", "integrations", "reshade");
 const REPORT_ROOT = path.join(HARNESS_ROOT, "reports", "latest");
 const COMPILER_REPORT = path.join(REPORT_ROOT, "EchelonFX.json");
 
