@@ -33,6 +33,21 @@ Linux and Windows and avoids shell-dependent path handling. Run verification
 on each operating system you intend to support; the portability checker
 enforces the project's configured cross-platform rules.
 
+## ReShade validation integration
+
+The ReShade compiler and shader-specific validation system is integrated at
+`qa/integrations/reshade/`. It contains the migrated compiler, native tools,
+fixtures, configuration, quality gates, regression goldens, resource and
+performance baselines, and GPU-validation runtime. The integration is invoked
+by the repository workflows and retains its established internal CLI and
+build contracts; its codebase root is the repository root containing
+`Shaders/` and `Textures/`.
+
+The universal QA runtime remains project-neutral. Its test-runner configuration
+launches the migrated integration's self-tests, while the ReShade CI workflows
+run the native compiler matrix, shader validation, resource checks and
+capability-gated GPU validation from the new location.
+
 ## Cross-platform support (Linux and Windows)
 
 The harness runs unmodified on both Linux and Windows, and the doctrine is

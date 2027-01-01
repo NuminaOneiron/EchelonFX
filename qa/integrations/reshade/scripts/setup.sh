@@ -123,10 +123,10 @@ echo "=============================================="
 echo " harness root:  $ROOT"
 echo " runtime:       $RUNTIME_DESC"
 echo " native fxc:    $FXC_BIN"
-if [ -f "$ROOT/../Shaders" ] || [ -d "$ROOT/../Shaders" ]; then
-  echo " shader tree:   $ROOT/../Shaders (real groups discoverable)"
+if [ -f "$ROOT/../../../Shaders" ] || [ -d "$ROOT/../../../Shaders" ]; then
+  echo " shader tree:   $ROOT/../../../Shaders (real groups discoverable)"
 else
-  echo " shader tree:   $ROOT/../Shaders (not found — only fixture selftests will run)"
+  echo " shader tree:   $ROOT/../../../Shaders (not found — only fixture selftests will run)"
 fi
 echo " next steps:"
 echo "   ci/run-local.sh            full validation sweep (all groups)"

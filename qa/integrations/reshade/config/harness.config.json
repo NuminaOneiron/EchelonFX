@@ -1,16 +1,21 @@
 {
   "schemaVersion": 1,
   "paths": {
-    "shadersRoot": "../Shaders",
-    "texturesRoot": "../Textures",
+    "shadersRoot": "../../../Shaders",
+    "texturesRoot": "../../../Textures",
     "sandbox": "sandbox",
     "reports": "reports",
     "artifacts": "artifacts",
     "fixtures": "fixtures"
   },
   "discovery": {
-    "shaderExtensions": [".fx"],
-    "includeExtensions": [".fxh", ".h"],
+    "shaderExtensions": [
+      ".fx"
+    ],
+    "includeExtensions": [
+      ".fxh",
+      ".h"
+    ],
     "includeRootFilesAsGroup": true
   },
   "runtimeDefaults": {
@@ -31,7 +36,7 @@
     "defaultColorSpace": "srgb",
     "pixelTolerance": 0.004,
     "maxDeltaTolerance": 0.02,
-    "psnrFloor": 42.0,
+    "psnrFloor": 42,
     "percentOverToleranceLimit": 0.001,
     "perceptualDerivativeMeanLimit": 0.02,
     "perceptualDerivativeP99Limit": 0.06

@@ -140,10 +140,10 @@ Write-Host "=============================================="
 Write-Host " harness root:  $Root"
 Write-Host " runtime:       $RuntimeDesc"
 Write-Host " native fxc:    $FxcBin"
-if (Test-Path (Join-Path $Root "..\Shaders")) {
-    Write-Host " shader tree:   $(Join-Path $Root '..\Shaders') (real groups discoverable)"
+if (Test-Path (Join-Path $Root "..\..\..\Shaders")) {
+    Write-Host " shader tree:   $(Join-Path $Root '..\..\..\Shaders') (real groups discoverable)"
 } else {
-    Write-Host " shader tree:   $(Join-Path $Root '..\Shaders') (not found - only fixture selftests will run)"
+    Write-Host " shader tree:   $(Join-Path $Root '..\..\..\Shaders') (not found - only fixture selftests will run)"
 }
 Write-Host " next steps:"
 Write-Host "   ci\run-local.ps1            full validation sweep (all groups)"

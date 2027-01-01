@@ -12,7 +12,7 @@
       "**/.git/**",
       "**/fixtures/negative/**",
       "qa/spec/parity-corpus/**",
-      "Harness/**",
+      "qa/integrations/reshade/**",
       "Shaders/**",
       "Textures/**",
       "README.md",
@@ -114,7 +114,7 @@
           },
           {
             "name": "legacy-shader-harness-selftest",
-            "entry": "Harness/tools/harness/bin/harness.ts",
+            "entry": "qa/integrations/reshade/tools/harness/bin/harness.ts",
             "engine": "node",
             "prefixArgs": [
               "--experimental-strip-types"
@@ -128,7 +128,7 @@
           },
           {
             "name": "echelonfx-ui-contract-selftest",
-            "entry": "Harness/scripts/audit-echelonfx-ui.py",
+            "entry": "qa/integrations/reshade/scripts/audit-echelonfx-ui.py",
             "engine": "python",
             "args": [
               "--self-test"
@@ -137,7 +137,7 @@
           },
           {
             "name": "echelonfx-source-validator-selftest",
-            "entry": "Harness/scripts/echelonfx_validate.py",
+            "entry": "qa/integrations/reshade/scripts/echelonfx_validate.py",
             "engine": "python",
             "args": [
               "--self-test"
@@ -146,7 +146,7 @@
           },
           {
             "name": "echelonfx-lighting-family-selftest",
-            "entry": "Harness/scripts/audit-lighting-family.py",
+            "entry": "qa/integrations/reshade/scripts/audit-lighting-family.py",
             "engine": "python",
             "args": [
               "--self-test"
@@ -155,7 +155,7 @@
           },
           {
             "name": "echelonfx-cinematic-family-selftest",
-            "entry": "Harness/scripts/audit-cinematic-family.py",
+            "entry": "qa/integrations/reshade/scripts/audit-cinematic-family.py",
             "engine": "python",
             "args": [
               "--self-test"
@@ -164,7 +164,7 @@
           },
           {
             "name": "echelonfx-color-family-selftest",
-            "entry": "Harness/scripts/audit-color-family.py",
+            "entry": "qa/integrations/reshade/scripts/audit-color-family.py",
             "engine": "python",
             "args": [
               "--self-test"
@@ -173,7 +173,7 @@
           },
           {
             "name": "echelonfx-detail-family-selftest",
-            "entry": "Harness/scripts/audit-detail-family.py",
+            "entry": "qa/integrations/reshade/scripts/audit-detail-family.py",
             "engine": "python",
             "args": [
               "--self-test"
@@ -182,7 +182,7 @@
           },
           {
             "name": "echelonfx-reconstruction-family-selftest",
-            "entry": "Harness/scripts/audit-reconstruction-family.py",
+            "entry": "qa/integrations/reshade/scripts/audit-reconstruction-family.py",
             "engine": "python",
             "args": [
               "--self-test"
@@ -191,7 +191,7 @@
           },
           {
             "name": "echelonfx-effects-requirements-selftest",
-            "entry": "Harness/scripts/audit-effects-requirements.py",
+            "entry": "qa/integrations/reshade/scripts/audit-effects-requirements.py",
             "engine": "python",
             "args": [
               "--self-test"
@@ -200,7 +200,7 @@
           },
           {
             "name": "echelonfx-adaptive-sampling-selftest",
-            "entry": "Harness/scripts/audit-adaptive-sampling-contract.py",
+            "entry": "qa/integrations/reshade/scripts/audit-adaptive-sampling-contract.py",
             "engine": "python",
             "args": [
               "--self-test"
@@ -209,7 +209,7 @@
           },
           {
             "name": "echelonfx-resource-audit-selftest",
-            "entry": "Harness/scripts/echelonfx_resource_audit.py",
+            "entry": "qa/integrations/reshade/scripts/echelonfx_resource_audit.py",
             "engine": "python",
             "args": [
               "--self-test"
@@ -218,7 +218,7 @@
           },
           {
             "name": "echelonfx-presentation-validator-selftest",
-            "entry": "Harness/scripts/validate_echelonfx_presentation.py",
+            "entry": "qa/integrations/reshade/scripts/validate_echelonfx_presentation.py",
             "engine": "python",
             "args": [
               "--self-test"
@@ -227,7 +227,7 @@
           },
           {
             "name": "echelonfx-golden-refresh-selftest",
-            "entry": "Harness/scripts/refresh-echelonfx-golden.py",
+            "entry": "qa/integrations/reshade/scripts/refresh-echelonfx-golden.py",
             "engine": "python",
             "args": [
               "--self-test"
