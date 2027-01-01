@@ -1,10 +1,10 @@
 # Tooling conventions
 
 This document codifies the command-line contract every standalone tool in
-`Harness/scripts/` follows. The `harness` CLI itself keeps its own, richer
+`qa/integrations/reshade/scripts/` follows. The `harness` CLI itself keeps its own, richer
 contract (see `docs/USAGE.md`); everything here applies on top of it to the
 standalone TypeScript (`bun scripts/<name>.ts`) and Python
-(`python3 Harness/scripts/<name>.py`) tools.
+(`python3 qa/integrations/reshade/scripts/<name>.py`) tools.
 
 ## Invocation
 
@@ -14,10 +14,10 @@ standalone TypeScript (`bun scripts/<name>.ts`) and Python
 - **C tools** (`tools/native/*/*.c` — reshade-fxc, vkexec, efx_catalog,
   efx_texresize) are compiled binaries: build with the bundled `build.sh` /
   `build.cmd` (gcc / clang / cc / tcc / MSVC, C99) or let
-  the harness build them on demand into `Harness/tools/bin/`. The
+  the harness build them on demand into `qa/integrations/reshade/tools/bin/`. The
   Both EchelonFX tools also ship as Windows PE executables under
   `Shaders/EchelonFX/Tools/`; their source remains under
-  `Harness/tools/native/`. Build the pair with `efx_catalog/build.sh` or
+  `qa/integrations/reshade/tools/native/`. Build the pair with `efx_catalog/build.sh` or
   `build.cmd`. The scripts stage matching binaries together under the
   platform-specific Harness bin directory and run each native self-test.
   Harness checks the reported `--version` values before using a prebuilt pair;
@@ -50,7 +50,7 @@ standalone TypeScript (`bun scripts/<name>.ts`) and Python
   `--version`; both support `--self-test`, and the catalog tool also
   supports `--check` and `--watch`.
 - Every tool resolves its roots from the harness configuration
-  (`loadConfigs()` for TS, the `ROOT = <repo>/Harness/..` derivation or the
+  (`loadConfigs()` for TS, the `ROOT = <repo>/qa/integrations/reshade/..` derivation or the
   `--root` override for Python). No tool depends on the caller's working
   directory.
 
