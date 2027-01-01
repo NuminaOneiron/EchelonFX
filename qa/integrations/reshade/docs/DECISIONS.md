@@ -54,7 +54,7 @@ remains deferred until representative captures, an edge-aware upsample review
 and measured device timings are available. No half-resolution AO conversion is
 approved by this record.
 
-See the [AO architecture review](history/LIMITATIONS-CHRONOLOGY.md#twenty-first-hardening-pass--2026-10-22-echelonfx-ambientocclusion-architecture-review-round) and the in-source [GTAO opportunity](../../Shaders/EchelonFX/Lighting/EchelonFX_AmbientOcclusion.fx).
+See the [AO architecture review](history/LIMITATIONS-CHRONOLOGY.md#twenty-first-hardening-pass--2026-10-22-echelonfx-ambientocclusion-architecture-review-round) and the in-source [GTAO opportunity](../../../../Shaders/EchelonFX/Lighting/EchelonFX_AmbientOcclusion.fx).
 
 ## ADR-005 — Global Illumination remains full-resolution
 
@@ -71,7 +71,7 @@ downsample passes. Any future half-resolution GI design must account for both
 reconstruction quality and its texture/pass footprint, and must be evaluated
 with captures and real GPU timings before adoption.
 
-See the [SSGI architecture review](history/LIMITATIONS-CHRONOLOGY.md#twenty-second-hardening-pass--2026-10-22-echelonfx-ssgi-architecture-review-round) and the in-source [RTGI opportunity](../../Shaders/EchelonFX/Lighting/EchelonFX_GlobalIllumination.fx).
+See the [SSGI architecture review](history/LIMITATIONS-CHRONOLOGY.md#twenty-second-hardening-pass--2026-10-22-echelonfx-ssgi-architecture-review-round) and the in-source [RTGI opportunity](../../../../Shaders/EchelonFX/Lighting/EchelonFX_GlobalIllumination.fx).
 
 ## ADR-006 — Screen-Space Reflections remain full-resolution
 
@@ -87,4 +87,4 @@ half-resolution temporal target was removed in favor of full-resolution
 the later performance note. Any new half-resolution variant requires explicit
 capture review, edge/reprojection analysis and measured GPU timing.
 
-See the [full-resolution SSR correction](history/LIMITATIONS-CHRONOLOGY.md#lighting-overhaul-round-ssgi--ssr--ao--raytracingfhx--temporal-contract-correction-three-ports-removal-completion) and the in-source [SSR opportunity](../../Shaders/EchelonFX/Lighting/EchelonFX_Reflections.fx).
+See the [full-resolution SSR correction](history/LIMITATIONS-CHRONOLOGY.md#lighting-overhaul-round-ssgi--ssr--ao--raytracingfhx--temporal-contract-correction-three-ports-removal-completion) and the in-source [SSR opportunity](../../../../Shaders/EchelonFX/Lighting/EchelonFX_Reflections.fx).

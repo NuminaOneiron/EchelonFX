@@ -1,6 +1,6 @@
 # Promotion Workflow
 
-How validated sandbox changes travel back into the production shader tree (`../Shaders`, `../Textures`) — with a human review step by design.
+How validated sandbox changes travel back into the production shader tree (`../../../Shaders`, `../../../Textures`) — with a human review step by design.
 
 ## Review-first philosophy
 
