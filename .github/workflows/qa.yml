@@ -67,4 +67,4 @@ jobs:
           name: qa-report-${{ matrix.os }}-${{ github.run_id }}
           path: qa/locations/state/reports/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 7
