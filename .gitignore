@@ -62,3 +62,20 @@ desktop.ini
 !/qa/locations/*/
 /qa/locations/*/**
 !/qa/locations/*/.gitignore
+
+# Migrated ReShade integration runtime state (kept under qa/).
+/qa/integrations/reshade/sandbox/
+/qa/integrations/reshade/artifacts/
+/qa/integrations/reshade/reports/history/
+/qa/integrations/reshade/reports/latest/
+/qa/integrations/reshade/reports/runtime-gpu-*.json
+/qa/integrations/reshade/reports/metrics/compiler-memory.json
+/qa/integrations/reshade/tools/bin/**/*.a
+/qa/integrations/reshade/tools/bin/reshade-fxc.exe
+/qa/integrations/reshade/tools/bin/reshade-fxc.exe.build.json
+/qa/integrations/reshade/tools/bin/linux-*/**
+/qa/integrations/reshade/tools/native/efx_catalog/efx_catalog
+/qa/integrations/reshade/tools/native/efx_catalog/efx_catalog.exe
+/qa/integrations/reshade/tools/native/efx_texresize/efx_texresize
+/qa/integrations/reshade/tools/native/efx_texresize/efx_texresize.exe
+/qa/integrations/reshade/tools/native/vkexec/obj/

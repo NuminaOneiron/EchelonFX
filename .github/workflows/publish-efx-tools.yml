@@ -8,7 +8,7 @@ on:
     branches:
       - work/echelonfx
     paths:
-      - "Harness/tools/native/efx_catalog/PUBLISH-PORTABLE-TOOLS"
+      - "qa/integrations/reshade/tools/native/efx_catalog/PUBLISH-PORTABLE-TOOLS"
 
 permissions:
   contents: write
@@ -36,7 +36,7 @@ jobs:
           if ($env:GITHUB_REF -ne "refs/heads/work/echelonfx") {
             throw "Refusing to publish EchelonFX tools outside work/echelonfx."
           }
-          pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only efx_catalog
+          pwsh -NoProfile -ExecutionPolicy Bypass -File qa/integrations/reshade/tools/native/build.ps1 -Only efx_catalog
           if ($LASTEXITCODE -ne 0) { throw "Native EchelonFX tool build failed: $LASTEXITCODE" }
 
       - name: Regenerate catalogs and verify source assets
@@ -103,10 +103,10 @@ jobs:
           @'
           from pathlib import Path
 
-          inventory = Path("Harness/docs/ASSET-INVENTORY.md")
+          inventory = Path("qa/integrations/reshade/docs/ASSET-INVENTORY.md")
           text = inventory.read_text(encoding="utf-8")
           old = """`EFX_SKIP_PORTABLE_PACKAGE=1`, preserving the checked-in portable binaries
-          and uploading the fresh pair from `Harness/tools/bin/win32-x64/` as
+          and uploading the fresh pair from `qa/integrations/reshade/tools/bin/win32-x64/` as
           `efx-portable-tools-windows-<run-id>`. The checked-in catalog executable
           remains binary v18 while its source is v20; `effect-catalog.json` keeps
           `rebuildRequired: true` until the artifact's v20 catalog PE is copied into
@@ -124,7 +124,7 @@ jobs:
               raise SystemExit("Could not find the stale portable-tool inventory paragraph.")
           inventory.write_text(text.replace(old, new, 1), encoding="utf-8")
 
-          conventions = Path("Harness/docs/TOOLING-CONVENTIONS.md")
+          conventions = Path("qa/integrations/reshade/docs/TOOLING-CONVENTIONS.md")
           text = conventions.read_text(encoding="utf-8")
           start_marker = "  same-size edits are detected. The current sources are catalog v20 and"
           end_marker = "catalog/resizer source-version mismatch."
@@ -153,8 +153,8 @@ jobs:
             "Shaders/EchelonFX/Catalogs/EchelonFX_DirtCatalog.fxh",
             "Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh",
             "Shaders/EchelonFX/effect-catalog.json",
-            "Harness/docs/ASSET-INVENTORY.md",
-            "Harness/docs/TOOLING-CONVENTIONS.md"
+            "qa/integrations/reshade/docs/ASSET-INVENTORY.md",
+            "qa/integrations/reshade/docs/TOOLING-CONVENTIONS.md"
           )
           $changed = @(git status --short | ForEach-Object { $_.Substring(3) })
           $unexpected = @($changed | Where-Object { $allowed -notcontains $_ })

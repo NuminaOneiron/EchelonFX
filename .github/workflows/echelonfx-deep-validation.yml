@@ -13,7 +13,7 @@ name: echelonfx-deep-validation
 on:
   push:
     paths:
-      - 'Harness/**'
+      - 'qa/integrations/reshade/**'
       - 'Shaders/EchelonFX/**'
       - 'Textures/EchelonFX/**'
       - '.github/workflows/**'
@@ -54,12 +54,12 @@ jobs:
           EFX_SKIP_PORTABLE_PACKAGE: "1"
         shell: bash
         run: |
-          bash Harness/tools/native/reshade-fxc/build.sh
-          bash Harness/tools/native/efx_catalog/build.sh
+          bash qa/integrations/reshade/tools/native/reshade-fxc/build.sh
+          bash qa/integrations/reshade/tools/native/efx_catalog/build.sh
 
       - name: EchelonFX native PNG texture-tool regression tests
         shell: bash
-        run: Harness/tools/native/efx_catalog/../efx_texresize/efx_texresize --self-test
+        run: qa/integrations/reshade/tools/native/efx_catalog/../efx_texresize/efx_texresize --self-test
 
       # The generated-catalog contract is tested by Harness self-test. Refresh
       # both live headers first so the test validates the current generator,
@@ -68,9 +68,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          Harness/tools/bin/efx_catalog --root "$GITHUB_WORKSPACE"
-          Harness/tools/bin/efx_catalog --root "$GITHUB_WORKSPACE" --check
-          Harness/tools/bin/efx_texresize --root "$GITHUB_WORKSPACE" --verify
+          qa/integrations/reshade/tools/bin/efx_catalog --root "$GITHUB_WORKSPACE"
+          qa/integrations/reshade/tools/bin/efx_catalog --root "$GITHUB_WORKSPACE" --check
+          qa/integrations/reshade/tools/bin/efx_texresize --root "$GITHUB_WORKSPACE" --verify
 
       # The Harness baseline is stored as a cache entry per branch and pinned
       # runner family. Cache keys are unique per run because GitHub cache
@@ -79,18 +79,18 @@ jobs:
       - name: Restore EchelonFX performance baseline
         uses: actions/cache/restore@v6
         with:
-          path: Harness/reports/baselines/EchelonFX.json
+          path: qa/integrations/reshade/reports/baselines/EchelonFX.json
           key: echelonfx-perf-baseline-v4-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             echelonfx-perf-baseline-v4-ubuntu-24.04-${{ github.ref_name }}-
 
       - name: Harness self-test
-        working-directory: Harness
+        working-directory: qa/integrations/reshade
         shell: bash
         run: bun tools/harness/bin/harness.ts selftest --no-color
 
       - name: Harness environment and compiler diagnostics
-        working-directory: Harness
+        working-directory: qa/integrations/reshade
         shell: bash
         run: bun tools/harness/bin/harness.ts doctor --no-color
 
@@ -105,7 +105,7 @@ jobs:
       # the aggregate gate below remains authoritative.
       - name: EchelonFX integrated compile, regression and stress suite
         id: regression
-        working-directory: Harness
+        working-directory: qa/integrations/reshade
         shell: bash
         continue-on-error: true
         run: bun tools/harness/bin/harness.ts test EchelonFX --with-stress --concurrency 2 --json --no-color
@@ -114,8 +114,8 @@ jobs:
         if: always() && steps.regression.outcome == 'success'
         shell: bash
         run: |
-          if [[ -f Harness/reports/latest/EchelonFX.json ]]; then
-            cp Harness/reports/latest/EchelonFX.json Harness/reports/latest/EchelonFX-regression.json
+          if [[ -f qa/integrations/reshade/reports/latest/EchelonFX.json ]]; then
+            cp qa/integrations/reshade/reports/latest/EchelonFX.json qa/integrations/reshade/reports/latest/EchelonFX-regression.json
           else
             echo "::warning::Harness regression report was not produced"
           fi
@@ -125,18 +125,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p Harness/reports/latest/resource-audit
-          python Harness/scripts/echelonfx_resource_audit.py --self-test
+          mkdir -p qa/integrations/reshade/reports/latest/resource-audit
+          python qa/integrations/reshade/scripts/echelonfx_resource_audit.py --self-test
           for resolution in 640x480 1280x720 1920x1080 2560x1440 3840x2160 7681x4321; do
             width="${resolution%x*}"
             height="${resolution#*x}"
             echo "== resource audit ${resolution} =="
-            python Harness/scripts/echelonfx_resource_audit.py --root . --width "$width" --height "$height" --check --json > "Harness/reports/latest/resource-audit/${resolution}.json"
+            python qa/integrations/reshade/scripts/echelonfx_resource_audit.py --root . --width "$width" --height "$height" --check --json > "qa/integrations/reshade/reports/latest/resource-audit/${resolution}.json"
           done
           python - <<'PY'
           import json
           from pathlib import Path
-          for report in sorted(Path("Harness/reports/latest/resource-audit").glob("*.json")):
+          for report in sorted(Path("qa/integrations/reshade/reports/latest/resource-audit").glob("*.json")):
               totals = json.loads(report.read_text(encoding="utf-8"))["totals"]
               print(
                   f"{report.stem}: {totals['declaredMiB']:.4f} MiB declared; "
@@ -147,7 +147,7 @@ jobs:
       - name: EchelonFX cross-effect texture collision audit
         id: collision_audit
         shell: bash
-        run: bun Harness/tools/harness/bin/harness.ts check-collisions --no-color
+        run: bun qa/integrations/reshade/tools/harness/bin/harness.ts check-collisions --no-color
 
       - name: EchelonFX source-contract and architecture inventory
         id: source_audit
@@ -172,44 +172,44 @@ jobs:
             fi
           }
 
-          run_audit python Harness/scripts/audit-echelonfx-ui.py --self-test
-          run_audit python Harness/scripts/audit-echelonfx-ui.py --root .
-          run_audit python Harness/scripts/validate_echelonfx_presentation.py --self-test
-          run_audit python Harness/scripts/validate_echelonfx_presentation.py --root .
-          run_audit python Harness/scripts/echelonfx_validate.py .
-          run_audit python Harness/scripts/echelonfx_validate.py --self-test
-          run_audit python Harness/scripts/refresh-echelonfx-golden.py --self-test
-          run_audit python Harness/scripts/audit-lighting-family.py --self-test
-          run_audit python Harness/scripts/audit-lighting-family.py --root .
-          run_audit python Harness/scripts/audit-cinematic-family.py --self-test
-          run_audit python Harness/scripts/audit-cinematic-family.py --root .
-          run_audit python Harness/scripts/generate-echelonfx-dust-mote-atlas.py --check --root .
-          run_audit python Harness/scripts/audit-color-family.py --self-test
-          run_audit python Harness/scripts/audit-color-family.py --root .
-          run_audit python Harness/scripts/audit-detail-family.py --self-test
-          run_audit python Harness/scripts/audit-detail-family.py --root .
-          run_audit python Harness/scripts/audit-reconstruction-family.py --self-test
-          run_audit python Harness/scripts/audit-reconstruction-family.py --root .
-          run_audit python Harness/scripts/audit-effects-requirements.py --self-test
-          run_audit python Harness/scripts/audit-effects-requirements.py --root .
-          run_audit python Harness/scripts/audit-adaptive-sampling-contract.py --self-test
-          run_audit python Harness/scripts/audit-adaptive-sampling-contract.py
-          run_audit bun Harness/scripts/audit-include-hygiene.ts --self-test
-          run_audit bun Harness/scripts/audit-include-hygiene.ts --group EchelonFX
-          run_audit bun Harness/scripts/audit-shader-dead-functions.ts --self-test
-          run_audit bun Harness/scripts/audit-shader-dead-functions.ts --group EchelonFX
-          run_audit bun Harness/scripts/audit-ui-annotations.ts --self-test
-          run_audit bun Harness/scripts/audit-ui-annotations.ts --group EchelonFX
-          run_audit bun Harness/scripts/audit-duplicate-code.ts --self-test
-          run_audit bun Harness/scripts/audit-duplicate-code.ts --group EchelonFX
-          run_audit bun Harness/scripts/audit-unused-assets.ts --group EchelonFX
-          run_audit bun Harness/scripts/register-pressure.ts --self-test
+          run_audit python qa/integrations/reshade/scripts/audit-echelonfx-ui.py --self-test
+          run_audit python qa/integrations/reshade/scripts/audit-echelonfx-ui.py --root .
+          run_audit python qa/integrations/reshade/scripts/validate_echelonfx_presentation.py --self-test
+          run_audit python qa/integrations/reshade/scripts/validate_echelonfx_presentation.py --root .
+          run_audit python qa/integrations/reshade/scripts/echelonfx_validate.py .
+          run_audit python qa/integrations/reshade/scripts/echelonfx_validate.py --self-test
+          run_audit python qa/integrations/reshade/scripts/refresh-echelonfx-golden.py --self-test
+          run_audit python qa/integrations/reshade/scripts/audit-lighting-family.py --self-test
+          run_audit python qa/integrations/reshade/scripts/audit-lighting-family.py --root .
+          run_audit python qa/integrations/reshade/scripts/audit-cinematic-family.py --self-test
+          run_audit python qa/integrations/reshade/scripts/audit-cinematic-family.py --root .
+          run_audit python qa/integrations/reshade/scripts/generate-echelonfx-dust-mote-atlas.py --check --root .
+          run_audit python qa/integrations/reshade/scripts/audit-color-family.py --self-test
+          run_audit python qa/integrations/reshade/scripts/audit-color-family.py --root .
+          run_audit python qa/integrations/reshade/scripts/audit-detail-family.py --self-test
+          run_audit python qa/integrations/reshade/scripts/audit-detail-family.py --root .
+          run_audit python qa/integrations/reshade/scripts/audit-reconstruction-family.py --self-test
+          run_audit python qa/integrations/reshade/scripts/audit-reconstruction-family.py --root .
+          run_audit python qa/integrations/reshade/scripts/audit-effects-requirements.py --self-test
+          run_audit python qa/integrations/reshade/scripts/audit-effects-requirements.py --root .
+          run_audit python qa/integrations/reshade/scripts/audit-adaptive-sampling-contract.py --self-test
+          run_audit python qa/integrations/reshade/scripts/audit-adaptive-sampling-contract.py
+          run_audit bun qa/integrations/reshade/scripts/audit-include-hygiene.ts --self-test
+          run_audit bun qa/integrations/reshade/scripts/audit-include-hygiene.ts --group EchelonFX
+          run_audit bun qa/integrations/reshade/scripts/audit-shader-dead-functions.ts --self-test
+          run_audit bun qa/integrations/reshade/scripts/audit-shader-dead-functions.ts --group EchelonFX
+          run_audit bun qa/integrations/reshade/scripts/audit-ui-annotations.ts --self-test
+          run_audit bun qa/integrations/reshade/scripts/audit-ui-annotations.ts --group EchelonFX
+          run_audit bun qa/integrations/reshade/scripts/audit-duplicate-code.ts --self-test
+          run_audit bun qa/integrations/reshade/scripts/audit-duplicate-code.ts --group EchelonFX
+          run_audit bun qa/integrations/reshade/scripts/audit-unused-assets.ts --group EchelonFX
+          run_audit bun qa/integrations/reshade/scripts/register-pressure.ts --self-test
 
-          if ! mkdir -p Harness/reports/latest; then
+          if ! mkdir -p qa/integrations/reshade/reports/latest; then
             echo "::error::Could not create the Harness report directory"
             failures=$((failures + 1))
           else
-            if bun Harness/scripts/register-pressure.ts --group EchelonFX --json > Harness/reports/latest/EchelonFX-register-pressure.json; then
+            if bun qa/integrations/reshade/scripts/register-pressure.ts --group EchelonFX --json > qa/integrations/reshade/reports/latest/EchelonFX-register-pressure.json; then
               status=0
             else
               status=$?
@@ -220,7 +220,7 @@ jobs:
             fi
           fi
 
-          run_audit bun Harness/scripts/echelonfx-architecture-report.ts
+          run_audit bun qa/integrations/reshade/scripts/echelonfx-architecture-report.ts
 
           if [[ "$failures" -ne 0 ]]; then
             echo "::error::Source audit inventory completed with $failures failing command(s)"
@@ -237,8 +237,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          metadata_marker="Harness/tests/regression/goldens/EchelonFX.accept-refresh"
-          structural_marker="Harness/tests/regression/goldens/EchelonFX.accept-structural-refresh"
+          metadata_marker="qa/integrations/reshade/tests/regression/goldens/EchelonFX.accept-refresh"
+          structural_marker="qa/integrations/reshade/tests/regression/goldens/EchelonFX.accept-structural-refresh"
           echo "requested=false" >> "$GITHUB_OUTPUT"
           echo "updated=false" >> "$GITHUB_OUTPUT"
           if [[ -f "$metadata_marker" && -f "$structural_marker" ]]; then
@@ -270,14 +270,14 @@ jobs:
             fi
           done
 
-          python Harness/scripts/refresh-echelonfx-golden.py --mode "$mode"
+          python qa/integrations/reshade/scripts/refresh-echelonfx-golden.py --mode "$mode"
           rm "$marker"
           echo "updated=true" >> "$GITHUB_OUTPUT"
 
       - name: Recheck EchelonFX suite against refreshed golden
         id: regression_recheck
         if: always() && steps.golden_refresh.outputs.updated == 'true'
-        working-directory: Harness
+        working-directory: qa/integrations/reshade
         shell: bash
         continue-on-error: true
         run: bun tools/harness/bin/harness.ts test EchelonFX --with-stress --concurrency 2 --json --no-color
@@ -292,7 +292,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           marker="${{ steps.golden_refresh.outputs.marker }}"
           mode="${{ steps.golden_refresh.outputs.mode }}"
-          git add -- Harness/tests/regression/goldens/EchelonFX.json
+          git add -- qa/integrations/reshade/tests/regression/goldens/EchelonFX.json
           git add -u -- "$marker"
           if git diff --cached --quiet; then
             echo "error: approved golden refresh produced no staged changes." >&2
@@ -338,10 +338,10 @@ jobs:
       # baseline as an artifact too, so there is an auditable copy per run.
       - name: Save EchelonFX performance baseline
         # Do not cache partial compiler profiles after a failed aggregate gate.
-        if: success() && hashFiles('Harness/reports/baselines/EchelonFX.json') != ''
+        if: success() && hashFiles('qa/integrations/reshade/reports/baselines/EchelonFX.json') != ''
         uses: actions/cache/save@v6
         with:
-          path: Harness/reports/baselines/EchelonFX.json
+          path: qa/integrations/reshade/reports/baselines/EchelonFX.json
           key: echelonfx-perf-baseline-v4-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # Use the Harness backup implementation for the distributable source
@@ -352,7 +352,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bun Harness/tools/harness/bin/harness.ts backup
+          bun qa/integrations/reshade/tools/harness/bin/harness.ts backup
           python - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
@@ -365,7 +365,7 @@ jobs:
               names = set(package.namelist())
               required = {
                   "Shaders/EchelonFX/Core/EchelonFX_Framework.fx",
-                  "Harness/tools/harness/src/backup.ts",
+                  "qa/integrations/reshade/tools/harness/src/backup.ts",
                   ".github/workflows/echelonfx-deep-validation.yml",
                   ".github/workflows/shader-harness.yml",
                   ".gitignore",
@@ -400,13 +400,13 @@ jobs:
         with:
           name: echelonfx-deep-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            Harness/reports/latest/
-            Harness/tests/regression/goldens/EchelonFX.last-run.json
-            Harness/sandbox/output/EchelonFX_*/preprocessed/**
-            Harness/reports/history/
-            Harness/reports/baselines/EchelonFX.json
-            Harness/artifacts/logs/
-            Harness/artifacts/metrics/
+            qa/integrations/reshade/reports/latest/
+            qa/integrations/reshade/tests/regression/goldens/EchelonFX.last-run.json
+            qa/integrations/reshade/sandbox/output/EchelonFX_*/preprocessed/**
+            qa/integrations/reshade/reports/history/
+            qa/integrations/reshade/reports/baselines/EchelonFX.json
+            qa/integrations/reshade/artifacts/logs/
+            qa/integrations/reshade/artifacts/metrics/
           if-no-files-found: ignore
           retention-days: 30
 
@@ -415,6 +415,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: echelonfx-compiler-output-${{ github.run_id }}-${{ github.run_attempt }}
-          path: Harness/artifacts/compiler-output/
+          path: qa/integrations/reshade/artifacts/compiler-output/
           if-no-files-found: ignore
           retention-days: 14

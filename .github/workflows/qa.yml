@@ -5,7 +5,7 @@ on:
   push:
     paths:
       - 'qa/**'
-      - 'Harness/**'
+      - 'qa/integrations/reshade/**'
       - 'Shaders/**'
       - 'Textures/**'
       - '.github/workflows/qa.yml'
@@ -15,7 +15,7 @@ on:
   pull_request:
     paths:
       - 'qa/**'
-      - 'Harness/**'
+      - 'qa/integrations/reshade/**'
       - 'Shaders/**'
       - 'Textures/**'
       - '.github/workflows/qa.yml'
