@@ -105,7 +105,7 @@ def compiler_path(root: str, platform_name: str | None = None) -> str:
     """
     current_platform = platform_name or os.name
     executable = "reshade-fxc.exe" if current_platform == "nt" else "reshade-fxc"
-    bin_dir = os.path.join(root, "Harness", "tools", "bin")
+    bin_dir = os.path.join(root, "qa", "integrations", "reshade", "tools", "bin")
     override = os.environ.get("HARNESS_FXC")
     if override and os.path.isfile(override):
         return override
@@ -555,7 +555,7 @@ def main():
         for dp, _, fs in os.walk(SHADERS):
             targets.extend(os.path.join(dp, f) for f in fs if f.lower().endswith(".fx"))
         targets.sort()
-    outdir = os.path.join(ROOT, "Harness", "artifacts", "runtime-warning-audit")
+    outdir = os.path.join(ROOT, "qa", "integrations", "reshade", "artifacts", "runtime-warning-audit")
     os.makedirs(outdir, exist_ok=True)
     bad = 0
     for fx in targets:
