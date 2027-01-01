@@ -3,7 +3,7 @@
   "group": "EchelonFX",
   "catalogPurpose": "Stable machine-readable effect and algorithm selector contract. Selector labels follow FX ui_items order; additions must update source, catalog, tests, and documentation together.",
   "catalogTool": {
-    "source": "Harness/tools/native/efx_catalog/efx_catalog.c",
+    "source": "qa/integrations/reshade/tools/native/efx_catalog/efx_catalog.c",
     "toolVersion": 20,
     "portableExecutable": {
       "path": "Shaders/EchelonFX/Tools/efx_catalog.exe",
@@ -32,7 +32,7 @@
         "sha256": "5065dfff19a27cb659715229e27a06df350fc3e03e829dfee80fa77811ccbe9f"
       }
     },
-    "textureResizerSource": "Harness/tools/native/efx_texresize/efx_texresize.c",
+    "textureResizerSource": "qa/integrations/reshade/tools/native/efx_texresize/efx_texresize.c",
     "textureResizerToolVersion": 3
   },
   "sharedContracts": {
