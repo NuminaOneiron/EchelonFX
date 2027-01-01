@@ -179,10 +179,10 @@ run_chain \
   "EchelonFX_Reflections.fx" "EchelonFX_Reflections" 16 \
   "$REPORT_DIR/runtime-gpu-chain-reflections.json" || failures=$((failures + 1))
 run_chain \
-  "EchelonFX_VolumetricFog.fx" "EchelonFX_VolumetricFog" 6 \
+  "EchelonFX_VolumetricFog.fx" "EchelonFX_VolumetricFog" 7 \
   "$REPORT_DIR/runtime-gpu-chain-fog.json" || failures=$((failures + 1))
 run_chain \
-  "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
+  "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 7 \
   "$REPORT_DIR/runtime-gpu-chain-dust.json" || failures=$((failures + 1))
 run_chain \
   "EchelonFX_VirtualLights.fx" "EchelonFX_VirtualLights" 8 \
@@ -211,7 +211,7 @@ if [[ "$IMPLEMENTATION_SWEEP" == "1" ]]; then
       --uniform "EFX_SSR_Quality=3" || failures=$((failures + 1))
   done
   for selector in 0 1 2; do
-    run_chain "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
+    run_chain "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 7 \
       "$REPORT_DIR/runtime-gpu-chain-dust-impl-$selector.json" \
       --uniform "EFX_Dust_Implementation=$selector" \
       --uniform "EFX_Dust_Quality=3" || failures=$((failures + 1))
@@ -237,7 +237,7 @@ if [[ "$RAY_TRACING_SWEEP" == "1" ]]; then
       --uniform "EFX_SSGI_Quality=3" || failures=$((failures + 1))
   done
   for selector in $(seq 0 4); do
-    run_chain "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 6 \
+    run_chain "EchelonFX_VolumetricDust.fx" "EchelonFX_VolumetricDust" 7 \
       "$REPORT_DIR/runtime-gpu-chain-dust-rt-$selector.json" \
       --uniform "EFX_Dust_Implementation=2" \
       --uniform "EFX_Dust_OverrideRT=true" \
