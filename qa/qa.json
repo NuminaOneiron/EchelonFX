@@ -5,13 +5,16 @@
   },
   "scan": {
     "include": [
-      "qa/**"
+      "**"
     ],
     "exclude": [
       "**/node_modules/**",
       "**/.git/**",
       "**/fixtures/negative/**",
-      "qa/spec/parity-corpus/**"
+      "qa/spec/parity-corpus/**",
+      "Harness/**",
+      "Shaders/**",
+      "Textures/**"
     ]
   },
   "locations": {
