@@ -105,6 +105,24 @@
       "config": {
         "suites": [
           {
+            "name": "migration-manifest-selftest",
+            "entry": "qa/integrations/reshade/scripts/verify-migration-manifest.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 60000
+          },
+          {
+            "name": "migration-manifest-integrity",
+            "entry": "qa/integrations/reshade/scripts/verify-migration-manifest.py",
+            "engine": "python",
+            "args": [
+              "--require-legacy-absent"
+            ],
+            "timeoutMs": 180000
+          },
+          {
             "name": "harness-init-check",
             "entry": "qa/bin/init.js",
             "args": [
@@ -231,24 +249,6 @@
             "engine": "python",
             "args": [
               "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "migration-manifest-selftest",
-            "entry": "qa/integrations/reshade/scripts/verify-migration-manifest.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 60000
-          },
-          {
-            "name": "migration-manifest-integrity",
-            "entry": "qa/integrations/reshade/scripts/verify-migration-manifest.py",
-            "engine": "python",
-            "args": [
-              "--require-legacy-absent"
             ],
             "timeoutMs": 180000
           }
