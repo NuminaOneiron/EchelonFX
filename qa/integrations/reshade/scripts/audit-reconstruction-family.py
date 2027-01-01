@@ -456,11 +456,11 @@ def _expect(condition: bool, message: str, errors: list[str]) -> None:
 def audit(root: Path) -> tuple[int, list[str]]:
     errors: list[str] = []
     checks = 0
-    contract_path = root / "Harness/config/echelonfx-ui-contracts.json"
+    contract_path = root / "qa/integrations/reshade/config/echelonfx-ui-contracts.json"
     try:
         contracts = json.loads(contract_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        return 0, [f"Harness/config/echelonfx-ui-contracts.json: {exc}"]
+        return 0, [f"qa/integrations/reshade/config/echelonfx-ui-contracts.json: {exc}"]
 
     resource_path = root / "Shaders/EchelonFX/resource-policy.json"
     try:

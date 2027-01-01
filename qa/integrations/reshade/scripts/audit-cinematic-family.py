@@ -2,8 +2,8 @@
 """Deterministic source-contract audit for the EchelonFX Cinematic family.
 
 Run from the repository root or any working directory:
-    python Harness/scripts/audit-cinematic-family.py [--root CODEBASE_ROOT]
-    python Harness/scripts/audit-cinematic-family.py --self-test
+    python qa/integrations/reshade/scripts/audit-cinematic-family.py [--root CODEBASE_ROOT]
+    python qa/integrations/reshade/scripts/audit-cinematic-family.py --self-test
 
 This source audit complements the existing compiler, permutation, resource and
 rendered-image harness. It does not claim shader compilation or visual parity.
@@ -3534,7 +3534,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("legacy_root", nargs="?", type=Path, default=None,
                         help=argparse.SUPPRESS)
     parser.add_argument("--root", type=Path, default=None,
-                        help="codebase root containing Shaders/ and Harness/")
+                        help="codebase root containing Shaders/ and qa/integrations/reshade/")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.root is not None and args.legacy_root is not None:

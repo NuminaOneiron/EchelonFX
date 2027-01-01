@@ -309,7 +309,7 @@ def audit(root):
      and "EFX_Catalog_LUTSample(color, profile, quality, nearestSample)" in fetch,
      "ColorTone: nearest sampling must reach both catalog storage backends")
   catalog_path=root/"Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh"
-  generator_path=root/"Harness/tools/native/efx_catalog/efx_catalog.c"
+  generator_path=root/"qa/integrations/reshade/tools/native/efx_catalog/efx_catalog.c"
   if catalog_path.is_file() and generator_path.is_file():
    catalog=catalog_path.read_text(encoding="utf-8")
    generator=generator_path.read_text(encoding="utf-8")

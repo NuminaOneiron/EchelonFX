@@ -1184,7 +1184,7 @@ int FX_Implementation_Stable()
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, help="repository root (directory containing Shaders/ and Harness/)")
+    parser.add_argument("--root", type=Path, help="repository root (directory containing Shaders/ and qa/integrations/reshade/)")
     parser.add_argument("--self-test", action="store_true", help="run parser/helper self-tests")
     args = parser.parse_args()
     if args.self_test:
