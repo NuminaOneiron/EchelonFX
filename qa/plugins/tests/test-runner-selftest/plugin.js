@@ -83,7 +83,7 @@ module.exports = {
     if (process.platform === "win32") {
       t.ok(npmRes.file !== "npm" && path.isAbsolute(npmRes.file),
         "on Windows a bare engine resolves to a cwd/PATH candidate");
-      t.eq(npmRes.cmdMode, /\\.(?:cmd|bat)$/i.test(npmRes.file),
+      t.eq(npmRes.cmdMode, /\.(?:cmd|bat)$/i.test(npmRes.file),
         "only Windows command shims use the comspec route");
     } else {
       t.eq(npmRes.file, "npm", "on POSIX the engine resolves to itself (PATH stays execvp's job)");
