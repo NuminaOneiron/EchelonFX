@@ -161,17 +161,24 @@ module.exports = {
     /* ── Locations ── */
     t.ok(!configLib.validateMaster({ locations: { sandboxx: { path: "$QA/x" } } }).ok,
       "unknown location key rejected (a typo can never silently disable a store)");
+    var qaDefaultRoot = path.resolve("/q");
+    var projectRoot = path.resolve("/p");
     var defLocs = configLib.resolveLocationsMap({}, { $QA: "/q" }, "/q");
     t.eq(defLocs, {
-      backups: "/q/locations/backups", sandbox: "/q/locations/sandbox",
-      snapshots: "/q/locations/snapshots", vc: "/q/locations/vc",
-      state: "/q/locations/state", logs: "/q/locations/logs"
-    }, "missing locations fall back to the $QA/locations defaults");
+      backups: path.resolve(qaDefaultRoot, "locations", "backups"),
+      sandbox: path.resolve(qaDefaultRoot, "locations", "sandbox"),
+      snapshots: path.resolve(qaDefaultRoot, "locations", "snapshots"),
+      vc: path.resolve(qaDefaultRoot, "locations", "vc"),
+      state: path.resolve(qaDefaultRoot, "locations", "state"),
+      logs: path.resolve(qaDefaultRoot, "locations", "logs")
+    }, "missing locations fall back to platform-resolved $QA/locations defaults");
     var locs = configLib.resolveLocationsMap(
       { sandbox: { path: "$PROJECT/.qa-sandbox", create: true } }, { $QA: "/q", $PROJECT: "/p" }, "/q"
     );
-    t.eq(locs.sandbox, "/p/.qa-sandbox", "a custom location path overrides the default");
-    t.eq(locs.backups, "/q/locations/backups", "unspecified locations keep their defaults");
+    t.eq(locs.sandbox, path.resolve(projectRoot, ".qa-sandbox"),
+      "a custom location path overrides the default on every platform");
+    t.eq(locs.backups, path.resolve(qaDefaultRoot, "locations", "backups"),
+      "unspecified locations keep their platform-resolved defaults");
 
     /* ── Retention values are validated in the master config ── */
     t.ok(!configLib.validateMaster({ report: { retention: "garbage" } }).ok,
