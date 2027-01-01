@@ -11,7 +11,7 @@ procedural falloff zone (normalized distance 0.58..1) overlaps the sprite's
 soft rim; particles whose lattice cell spans only a few pixels blend toward
 the mean coverage reported here (EFX_DUST_SPRITE_MEAN_COVERAGE).
 
-Usage: python3 Harness/scripts/generate-echelonfx-dust-mote-atlas.py \
+Usage: python3 qa/integrations/reshade/scripts/generate-echelonfx-dust-mote-atlas.py \
            [--root REPO_ROOT] [--check]
 """
 from __future__ import annotations
@@ -31,7 +31,7 @@ ATLAS = TILE * TILES
 RADIUS_PX = 31.0          # sprite rim radius in tile pixels (1 px margin)
 CORE_RADIUS = 0.45        # fully covered inner fraction of the rim radius
 ALBEDO = (0.82, 0.80, 0.76)
-GENERATOR = "Harness/scripts/generate-echelonfx-dust-mote-atlas.py"
+GENERATOR = "qa/integrations/reshade/scripts/generate-echelonfx-dust-mote-atlas.py"
 
 
 def tile_seed(index: int) -> int:

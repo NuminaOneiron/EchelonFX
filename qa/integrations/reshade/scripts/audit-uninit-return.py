@@ -45,7 +45,7 @@ Limitations (documented):
     input files, findings still evaluated over the readable set).
 
 Usage:
-  python3 Harness/scripts/audit-uninit-return.py [--root PATH] [--group NAME]
+  python3 qa/integrations/reshade/scripts/audit-uninit-return.py [--root PATH] [--group NAME]
           [--except NAME] [--json] [--self-test]
 Exit codes: 0 clean | 1 findings | 2 usage error | 3 unreadable input.
 """
@@ -59,7 +59,7 @@ except (AttributeError, ValueError):
     pass
 
 def default_root():
-    # <repo>/Harness/scripts/<this file> -> <repo>
+    # <repo>/qa/integrations/reshade/scripts/<this file> -> <repo>
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 VOID_RETURNS = ("void",)
