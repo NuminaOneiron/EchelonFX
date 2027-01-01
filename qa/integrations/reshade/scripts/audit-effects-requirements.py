@@ -1196,7 +1196,7 @@ def main() -> int:
         print("Self-test passed (13 assertions).")
         return 0
 
-    root = (args.root or Path(__file__).resolve().parents[2]).resolve()
+    root = (args.root or Path(__file__).resolve().parents[4]).resolve()
     errors: list[str] = []
     tooltip_count = 0
     closure_paths: set[Path] = set()

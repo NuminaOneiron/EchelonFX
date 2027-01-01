@@ -160,7 +160,7 @@ def audit(root: Path) -> int:
 
 def main() -> int:
     args = sys.argv[1:]
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[4]
     if args == ["--self-test"]:
         return self_test()
     if args:

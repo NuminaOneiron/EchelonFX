@@ -3,7 +3,7 @@
 from __future__ import annotations
 import argparse, json, re, sys
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[4]
 QUALITY=["Performance","Balanced","Quality","Ultra","Global"]
 S={
 "Bloom":("Bloom","EFX_Bloom_CompositePS","EFX_Bloom_Quality","EFX_Bloom_Implementation","EFX_Bloom_Implementation_Stable",["Dual-Filter Bloom","Multi-Scale Bloom","Orton Glow","HDR Highlight Bloom"],{0:1,1:0,2:2,3:3},["Extract","BloomA1","BloomA2","BloomB1","BloomB2","BloomScale3","Composite"],"EFX_Bloom_MasterActive","bloomPresence","EFX_Kernel_DepthState"),

@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 MANIFEST_REL = Path("qa/integrations/reshade/config/echelonfx-ui-contracts.json")
 SHADER_ROOT_REL = Path("Shaders/EchelonFX")
 
