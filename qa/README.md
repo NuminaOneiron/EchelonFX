@@ -1092,7 +1092,6 @@ inside a work wall — never crash).
   style-consistency-checker; each deviation is documented in its own
   tool section above.
 
-
 ## EchelonFX integration
 
 This repository uses the universal QA harness as its top-level managed QA
