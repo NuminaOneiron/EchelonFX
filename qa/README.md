@@ -1109,26 +1109,25 @@ inside a work wall — never crash).
 
 ## EchelonFX integration
 
-This repository uses the universal QA harness as its top-level managed QA
-orchestrator. `qa/qa.json` configures the built-in `test-runner` to execute
-the legacy ReShade shader harness self-test and the EchelonFX Python
-contract/audit self-tests. These suites are run as bounded subprocesses
-and their outcomes are included in the managed QA report.
+The universal QA harness is the repository-level QA orchestrator. Its
+`qa/qa.json` test runner invokes the ReShade integration self-test and the
+EchelonFX contract, compiler-source, resource, family and presentation audit
+self-tests as bounded subprocesses. Their outcomes are included in the
+managed QA report.
 
-The generic QA file-policy tools scan the repository while explicitly
-excluding `Harness/`, `Shaders/` and `Textures/`. Those trees have their
-own format, encoding, compiler and asset contracts; applying generic text
-formatting rules to ReShade effects, binary assets or path-coupled tooling is
-not a valid substitute for those checks. The configured `test-runner`
-still invokes the legacy Harness self-test and the EchelonFX contract/audit
-self-tests from their canonical paths, so they remain part of every managed
-QA run.
+The generic QA file-policy tools deliberately exclude
+`qa/integrations/reshade/**`, `Shaders/**` and `Textures/**`. These trees
+have their own format, encoding, compiler, asset and resource contracts;
+generic text formatting is not a substitute for those checks. The dedicated
+ReShade integration retains its native compiler, compile matrix, native
+catalog/resizer/Vulkan tools, shader-group fixtures, configurations, regression
+goldens, resource/performance baselines and GPU-validation executor.
 
-The ReShade-specific compiler, compile matrix, shader-group fixtures,
-resource baselines and GPU validation remain canonical under `Harness/`.
-Those tools resolve paths relative to that directory and are exercised by
-the existing `shader-harness` and `echelonfx-deep-validation` workflows.
-Keeping that specialized backend in place avoids a second copy of the
-vendored compiler and preserves the existing local CI entry points while
-the QA orchestration is migrated. Do not relocate `Harness/` internals
-without updating and parity-testing both platform runners and workflows.
+The canonical implementation now lives in `qa/integrations/reshade/`.
+Repository workflows invoke it directly from that location: the
+`shader-harness` workflow builds and exercises the native tools on Linux and
+Windows, and `echelonfx-deep-validation` runs the deeper shader and GPU
+validation stages. The migrated local runners resolve the shader and texture
+trees at the repository root. The former top-level integration directory is
+retained only during the validation and cutover phase, not as a runtime
+dependency.

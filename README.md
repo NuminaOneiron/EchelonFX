@@ -18,13 +18,13 @@ All effect files are under their matching category directory. See [EFFECT_CATALO
 ## Operation
 
 - Enable Framework before other EchelonFX techniques. Effects are independent; avoid stacking competing AA, AO, GI or sharpening methods without visual comparison.
-- Local quality set to `Global` inherits the Framework tier. Compile-time `EFX_KERNEL_QUALITY` defines are tested separately from runtime selector values by the Harness.
+- Local quality set to `Global` inherits the Framework tier. Compile-time `EFX_KERNEL_QUALITY` defines are tested separately from runtime selector values by the ReShade integration.
 - Suggested order: Framework → spatial AA → AO/GI/reflections → denoising as needed → Bloom/Diffusion → HDR → Color Tone → detail effects. HDR must precede Color Tone. Temporal Stabilization depends on valid motion data; evaluate it after the rest of the pipeline.
 - Depth- and motion-dependent effects require usable ReShade inputs. Check Framework diagnostics before tuning them.
 
 ## Resources
 
-`resource-policy.json` describes declared texture dimensions, formats, lifetimes and pooling eligibility. It is a static estimate, not measured VRAM use or an allocation guarantee. AO, GI and SSR remain full-resolution under the current decisions; rationale is in [Harness/docs/DECISIONS.md](../../Harness/docs/DECISIONS.md).
+`resource-policy.json` describes declared texture dimensions, formats, lifetimes and pooling eligibility. It is a static estimate, not measured VRAM use or an allocation guarantee. AO, GI and SSR remain full-resolution under the current decisions; rationale is in [ReShade validation decisions](qa/integrations/reshade/docs/DECISIONS.md).
 
 Runtime assets are in `Textures/EchelonFX/`: lens-dirt overlays, LUTs, noise, film-look and sprite textures. `LUTs/*.cube` are source LUTs; matching PNG slice panels are the default 8-bit atlas. The optional `EFX_LUT_DIRECT_CUBE` path reads cube data at float precision, requires ReShade 5.9+ and is unsupported on D3D9; it uses more texture memory.
 
@@ -46,18 +46,18 @@ A mutating `efx_catalog` run standardizes direct-child LensDirt PNGs through `ef
 Run from the repository root:
 
 ```sh
-python3 Harness/scripts/audit-lighting-family.py --self-test
-python3 Harness/scripts/audit-lighting-family.py --root .
-python3 Harness/scripts/audit-cinematic-family.py --self-test
-python3 Harness/scripts/audit-cinematic-family.py --root .
-python3 Harness/scripts/echelonfx_validate.py --self-test
-python3 Harness/scripts/echelonfx_validate.py --root .
-python3 Harness/scripts/echelonfx_resource_audit.py --self-test
-python3 Harness/scripts/echelonfx_resource_audit.py --root . --width 1920 --height 1080 --check
-Harness/tools/harness/bin/harness validate EchelonFX
-Harness/tools/harness/bin/harness test EchelonFX
-Harness/tools/harness/bin/harness stress EchelonFX
-Harness/tools/harness/bin/harness benchmark EchelonFX
+python3 qa/integrations/reshade/scripts/audit-lighting-family.py --self-test
+python3 qa/integrations/reshade/scripts/audit-lighting-family.py --root .
+python3 qa/integrations/reshade/scripts/audit-cinematic-family.py --self-test
+python3 qa/integrations/reshade/scripts/audit-cinematic-family.py --root .
+python3 qa/integrations/reshade/scripts/echelonfx_validate.py --self-test
+python3 qa/integrations/reshade/scripts/echelonfx_validate.py --root .
+python3 qa/integrations/reshade/scripts/echelonfx_resource_audit.py --self-test
+python3 qa/integrations/reshade/scripts/echelonfx_resource_audit.py --root . --width 1920 --height 1080 --check
+qa/integrations/reshade/tools/harness/bin/harness validate EchelonFX
+qa/integrations/reshade/tools/harness/bin/harness test EchelonFX
+qa/integrations/reshade/tools/harness/bin/harness stress EchelonFX
+qa/integrations/reshade/tools/harness/bin/harness benchmark EchelonFX
 ```
 
 Static checks do not establish image quality or measured GPU cost. Visual regression needs external ReShade captures; runtime performance needs measurement on the target device. Resource estimates are not runtime VRAM measurements. The resource audit also covers 640×480 through 7681×4321 and 1×1/4×4 edge cases.
@@ -66,7 +66,7 @@ Static checks do not establish image quality or measured GPU cost. Visual regres
 
 1. Register effects in `effect-catalog.json` (consumed by the EchelonFX validator) and `resource-policy.json` (consumed by the resource audit); document implementations, inputs and diagnostics in `EFFECT_CATALOG.md`. `efx_catalog` generates only the two `.fxh` selector headers; it does not generate or replace these three project documents.
 2. Declare owned textures with format, dimensions, lifetime and pooling policy. Prefix shared resource names with `EFX_`.
-3. Run catalog, resource and Harness validation before promotion.
+3. Run catalog, resource and ReShade integration validation before promotion.
 4. Verify provenance, licensing and attribution for third-party code.
 5. ReShade lowers `for` loops to `while`; `continue` controlled by input inside `[unroll]` loops can fail downstream FXC (X3511). Use a positive guarded block; the source validator checks this rule.
 
@@ -75,4 +75,4 @@ Static checks do not establish image quality or measured GPU cost. Visual regres
 - [EFFECT_CATALOG.md](EFFECT_CATALOG.md) — complete technique and control reference.
 - [effect-catalog.json](effect-catalog.json) — machine-readable effect/tool catalog.
 - [resource-policy.json](resource-policy.json) — resource declarations and pooling policy.
-- [Harness/docs/DECISIONS.md](../../Harness/docs/DECISIONS.md) — accepted decisions and deferrals.
+- [ReShade validation decisions](qa/integrations/reshade/docs/DECISIONS.md) — accepted decisions and deferrals.
