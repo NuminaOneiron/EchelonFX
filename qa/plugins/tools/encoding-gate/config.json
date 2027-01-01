@@ -1,0 +1,68 @@
+{
+  "enabled": true,
+  "priority": 281,
+  "config": {
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs",
+      "**/*.jsx",
+      "**/*.ts",
+      "**/*.tsx",
+      "**/*.json",
+      "**/*.md",
+      "**/*.html",
+      "**/*.css",
+      "**/*.java",
+      "**/*.go",
+      "**/*.rs",
+      "**/*.rb",
+      "**/*.php",
+      "**/*.kt",
+      "**/*.swift",
+      "**/*.c",
+      "**/*.h",
+      "**/*.cpp",
+      "**/*.cs",
+      "**/*.py",
+      "**/*.sh",
+      "**/*.bat",
+      "**/*.ps1",
+      "**/*.sql",
+      "**/*.yaml",
+      "**/*.yml",
+      "**/*.toml",
+      "**/*.ini",
+      "**/*.xml",
+      "**/*.txt"
+    ],
+    "exclude": [
+      "qa/vendor/**"
+    ],
+    "severities": {
+      "E1": "error",
+      "E2": "error",
+      "E3": "warn",
+      "E4": "warn",
+      "E6": "off",
+      "E7": "warn",
+      "E8": "error",
+      "E9": "error"
+    },
+    "strict": false,
+    "structured": {
+      "json": [
+        ".json"
+      ],
+      "jsonl": [
+        ".jsonl"
+      ],
+      "xml": [
+        ".xml"
+      ],
+      "sniff": [
+        ".fixture"
+      ]
+    }
+  }
+}

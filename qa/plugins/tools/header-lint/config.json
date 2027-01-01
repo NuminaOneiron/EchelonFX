@@ -1,0 +1,33 @@
+{
+  "enabled": true,
+  "priority": 320,
+  "config": {
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs"
+    ],
+    "exclude": [
+      "qa/vendor/**",
+      "fixtures/**"
+    ],
+    "allowedPrefixes": [
+      "\"use strict\";"
+    ],
+    "forbiddenMarkers": [
+      "TODO",
+      "FIXME",
+      "HACK",
+      "XXX"
+    ],
+    "minContentLen": 10,
+    "severities": {
+      "HL1": "error",
+      "HL2": "error",
+      "HL3": "error",
+      "HL4": "error",
+      "HL5": "error",
+      "HL6": "error"
+    }
+  }
+}

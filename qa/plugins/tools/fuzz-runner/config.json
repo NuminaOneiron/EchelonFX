@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "priority": 480,
+  "config": {
+    "iterations": 200,
+    "programs": 6,
+    "seed": 305419896
+  }
+}

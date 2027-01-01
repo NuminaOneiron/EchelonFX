@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "priority": 120,
+  "config": {
+    "scopes": [
+      {
+        "name": "project",
+        "root": "$PROJECT",
+        "include": ["**"],
+        "exclude": []
+      }
+    ],
+    "retention": 20
+  }
+}

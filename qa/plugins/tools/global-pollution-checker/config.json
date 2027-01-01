@@ -1,0 +1,26 @@
+{
+  "enabled": true,
+  "priority": 343,
+  "config": {
+    "include": ["**/*.js", "**/*.mjs", "**/*.cjs"],
+    "exclude": ["qa/vendor/**"],
+    "globals": [
+      "require", "module", "exports", "process", "console", "__dirname",
+      "__filename", "global", "Buffer", "URL", "URLSearchParams",
+      "TextEncoder", "TextDecoder", "Event", "CustomEvent", "MessageEvent",
+      "AbortController", "WebAssembly", "setTimeout", "clearTimeout",
+      "setInterval", "clearInterval", "setImmediate", "clearImmediate",
+      "queueMicrotask", "document", "window", "location", "navigator",
+      "history", "EventSource", "fetch", "requestAnimationFrame",
+      "cancelAnimationFrame", "XMLHttpRequest", "localStorage", "sessionStorage"
+    ],
+    "writableGlobals": ["qaSequence"],
+    "globalApis": [
+      "console", "document", "window", "location", "navigator", "history",
+      "fetch", "EventSource", "require", "module", "exports", "process",
+      "Buffer", "URL", "Promise", "Map", "Set", "JSON", "Math", "Date",
+      "Object", "Array", "String", "Number", "Boolean", "RegExp", "Error",
+      "setTimeout", "setInterval", "clearTimeout", "clearInterval"
+    ]
+  }
+}

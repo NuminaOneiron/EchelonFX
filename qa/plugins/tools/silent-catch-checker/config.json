@@ -1,0 +1,47 @@
+{
+  "enabled": true,
+  "priority": 342,
+  "config": {
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs"
+    ],
+    "exclude": [
+      "qa/vendor/**"
+    ],
+    "logPatterns": [
+      "\\bthrow\\b",
+      "\\breject\\(",
+      "process\\.stderr\\.write",
+      "console\\.(warn|error|log|info|debug)",
+      "\\blog\\.",
+      "\\blogger\\.",
+      "[a-zA-Z_]+Log\\.",
+      "ctx\\.logger",
+      "\\bwarn\\(",
+      "\\berror\\(",
+      "\\bnew Error\\(",
+      "\\bwriteHead\\(\\s*[45]",
+      "\\b(?:e|err|error)\\d*\\.message\\b"
+    ],
+    "swallowPatterns": [
+      "\\breturn\\s+null\\b",
+      "\\breturn\\s+false\\b",
+      "\\breturn\\s+undefined\\b",
+      "\\breturn\\s*;",
+      "\\breturn\\s+",
+      "\\w+\\s*=\\s*null\\s*;",
+      "\\w+\\s*=\\s*(?:true|false)\\s*;",
+      "\\bresolve\\(",
+      "=\\s*(?:e|err|error)\\d*\\s*;",
+      "\\bdelete\\s+\\w+\\[",
+      "\\]\\s*=\\s*null\\s*;",
+      ":\\s*null\\b"
+    ],
+    "severities": {
+      "SC1": "error",
+      "SC2": "warn"
+    }
+  }
+}

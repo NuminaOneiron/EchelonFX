@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "priority": 470,
+  "config": {
+    "defaultBudgetMs": 30000,
+    "lookback": 1,
+    "severity": "warn",
+    "budgets": {}
+  }
+}

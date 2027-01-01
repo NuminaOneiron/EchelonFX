@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/qa/spec/result.schema.json",
+  "title": "QA plugin result",
+  "type": "object",
+  "required": [
+    "status",
+    "summary"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail",
+        "skip"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "description": "Maximum 400 UTF-16 code units; enforced by the QA result contract.",
+      "x-qa-maxUtf16CodeUnits": 400
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "description": "Observable per-finding records; every entry carries type, severity, checkId and evidence.",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "severity",
+          "checkId",
+          "evidence"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warn",
+              "info"
+            ]
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

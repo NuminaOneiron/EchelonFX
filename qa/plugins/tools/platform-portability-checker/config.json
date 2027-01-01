@@ -1,0 +1,42 @@
+{
+  "enabled": true,
+  "priority": 341,
+  "config": {
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs"
+    ],
+    "exclude": [
+      "qa/vendor/**"
+    ],
+    "severities": {
+      "PP1": "error",
+      "PP2": "error",
+      "PP3": "error",
+      "PP4": "error"
+    },
+    "allowlist": [
+      {
+        "file": "qa/plugins/tools/platform-portability-checker/lib.js",
+        "rule": "*",
+        "reason": "self-referential: the predicates quote the patterns they detect"
+      },
+      {
+        "file": "qa/plugins/tools/platform-portability-checker/plugin.js",
+        "rule": "*",
+        "reason": "the gate header documents each rule, quoting the detected patterns"
+      },
+      {
+        "file": "qa/plugins/tools/stale-reference-checker/lib.js:/tmp/",
+        "rule": "PP1",
+        "reason": "the absolute-path classifier inspects /tmp/ prefixes (classification input, never a path use)"
+      },
+      {
+        "file": "qa/plugins/tests/platform-portability-selftest/plugin.js",
+        "rule": "*",
+        "reason": "selftest fixtures quote the detected patterns on purpose (deliberate test vectors)"
+      }
+    ]
+  }
+}

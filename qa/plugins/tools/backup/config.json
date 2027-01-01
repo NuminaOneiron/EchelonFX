@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "priority": 100,
+  "config": {
+    "exclude": [],
+    "includeQa": true,
+    "excludeGitignoreDirs": true,
+    "markerDir": "$PROJECT",
+    "markerPattern": "vN",
+    "retention": 25,
+    "verifySampleCount": 25
+  }
+}

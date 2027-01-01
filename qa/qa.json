@@ -1,0 +1,237 @@
+{
+  "harness": {
+    "name": "universal-qa-harness",
+    "version": "1.12.0"
+  },
+  "scan": {
+    "include": [
+      "**"
+    ],
+    "exclude": [
+      "**/node_modules/**",
+      "**/.git/**",
+      "**/fixtures/negative/**",
+      "qa/spec/parity-corpus/**"
+    ]
+  },
+  "locations": {
+    "backups": {
+      "path": "$QA/locations/backups",
+      "create": true
+    },
+    "sandbox": {
+      "path": "$QA/locations/sandbox",
+      "create": true
+    },
+    "snapshots": {
+      "path": "$QA/locations/snapshots",
+      "create": true
+    },
+    "vc": {
+      "path": "$QA/locations/vc",
+      "create": true
+    },
+    "state": {
+      "path": "$QA/locations/state",
+      "create": true
+    },
+    "logs": {
+      "path": "$QA/locations/logs",
+      "create": true
+    }
+  },
+  "plugins": {
+    "discovery": [
+      "plugins/tools",
+      "plugins/tests"
+    ]
+  },
+  "sequence": {
+    "kindOrder": [
+      "tool",
+      "test"
+    ]
+  },
+  "report": {
+    "retention": 20
+  },
+  "logs": {
+    "retention": 50
+  },
+  "daemon": {
+    "intervalMs": 900000,
+    "passBudgetMs": 840000,
+    "heartbeatMs": 30000
+  },
+  "tools": {
+    "lint-gate": {
+      "config": {
+        "rules": {
+          "no-debugger": "error",
+          "no-undef": "error",
+          "no-unused-vars": [
+            "warn",
+            {
+              "argsIgnorePattern": "^_"
+            }
+          ],
+          "no-redeclare": "warn",
+          "eqeqeq": [
+            "warn",
+            {
+              "null": "ignore"
+            }
+          ],
+          "no-console": [
+            "warn",
+            {
+              "allow": [
+                "warn",
+                "error"
+              ]
+            }
+          ],
+          "semi": "warn",
+          "no-trailing-spaces": "warn"
+        }
+      }
+    },
+    "test-runner": {
+      "config": {
+        "suites": [
+          {
+            "name": "harness-init-check",
+            "entry": "qa/bin/init.js",
+            "args": [
+              "--check"
+            ],
+            "timeoutMs": 60000
+          },
+          {
+            "name": "legacy-shader-harness-selftest",
+            "entry": "Harness/tools/harness/bin/harness.ts",
+            "engine": "node",
+            "prefixArgs": [
+              "--experimental-strip-types"
+            ],
+            "bunTest": false,
+            "args": [
+              "selftest",
+              "--no-color"
+            ],
+            "timeoutMs": 300000
+          },
+          {
+            "name": "echelonfx-ui-contract-selftest",
+            "entry": "Harness/scripts/audit-echelonfx-ui.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "echelonfx-source-validator-selftest",
+            "entry": "Harness/scripts/echelonfx_validate.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "echelonfx-lighting-family-selftest",
+            "entry": "Harness/scripts/audit-lighting-family.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "echelonfx-cinematic-family-selftest",
+            "entry": "Harness/scripts/audit-cinematic-family.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "echelonfx-color-family-selftest",
+            "entry": "Harness/scripts/audit-color-family.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "echelonfx-detail-family-selftest",
+            "entry": "Harness/scripts/audit-detail-family.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "echelonfx-reconstruction-family-selftest",
+            "entry": "Harness/scripts/audit-reconstruction-family.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "echelonfx-effects-requirements-selftest",
+            "entry": "Harness/scripts/audit-effects-requirements.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "echelonfx-adaptive-sampling-selftest",
+            "entry": "Harness/scripts/audit-adaptive-sampling-contract.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "echelonfx-resource-audit-selftest",
+            "entry": "Harness/scripts/echelonfx_resource_audit.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "echelonfx-presentation-validator-selftest",
+            "entry": "Harness/scripts/validate_echelonfx_presentation.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "echelonfx-golden-refresh-selftest",
+            "entry": "Harness/scripts/refresh-echelonfx-golden.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 180000
+          }
+        ]
+      }
+    }
+  },
+  "tests": {}
+}

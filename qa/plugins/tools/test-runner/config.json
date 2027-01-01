@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "priority": 400,
+  "config": {
+    "suites": [],
+    "sharding": {
+      "enabled": false,
+      "include": [
+        "**/*.test.js"
+      ],
+      "exclude": [
+        "qa/vendor/**"
+      ],
+      "maxFilesPerShard": 40,
+      "maxShards": 8,
+      "chunkBudgetMs": 900000,
+      "perFileTimeoutMs": 60000,
+      "cacheTtlMs": 86400000
+    }
+  }
+}

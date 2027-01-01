@@ -1,0 +1,53 @@
+{
+  "enabled": true,
+  "priority": 300,
+  "config": {
+    "fixMode": "check",
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs",
+      "**/*.jsx",
+      "**/*.ts",
+      "**/*.tsx",
+      "**/*.json",
+      "**/*.md",
+      "**/*.html",
+      "**/*.css",
+      "**/*.java",
+      "**/*.go",
+      "**/*.rs",
+      "**/*.rb",
+      "**/*.php",
+      "**/*.kt",
+      "**/*.swift",
+      "**/*.c",
+      "**/*.h",
+      "**/*.cpp",
+      "**/*.cs",
+      "**/*.py",
+      "**/*.sh",
+      "**/*.bat",
+      "**/*.ps1",
+      "**/*.sql",
+      "**/*.yaml",
+      "**/*.yml",
+      "**/*.toml",
+      "**/*.ini",
+      "**/*.xml",
+      "**/*.txt"
+    ],
+    "exclude": [
+      "qa/vendor/**"
+    ],
+    "rules": {
+      "trailingWhitespace": true,
+      "finalNewline": true,
+      "tabIndentation": "spaces",
+      "indentWidth": 2,
+      "maxLineLength": 120,
+      "doubleBlankLines": true
+    },
+    "cacheRetention": 3
+  }
+}

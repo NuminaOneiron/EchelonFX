@@ -1,0 +1,20 @@
+{
+  "enabled": true,
+  "priority": 344,
+  "config": {
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs"
+    ],
+    "exclude": [
+      "qa/vendor/**"
+    ],
+    "severities": {
+      "T1": "error",
+      "T4": "error",
+      "T5": "warn",
+      "T6": "info"
+    }
+  }
+}

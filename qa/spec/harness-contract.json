@@ -1,0 +1,79 @@
+{
+  "specVersion": 1,
+  "result": {
+    "required": [
+      "status",
+      "summary"
+    ],
+    "status": [
+      "pass",
+      "fail",
+      "skip"
+    ],
+    "summary": {
+      "type": "string",
+      "maxUtf16CodeUnits": 400
+    },
+    "metrics": "optional object whose values are finite JSON numbers",
+    "artifacts": "optional array of strings"
+  },
+  "pluginLifecycle": {
+    "requiredHooks": [
+      "init",
+      "run"
+    ],
+    "optionalHooks": [
+      "verify",
+      "finalize",
+      "commit",
+      "cleanup"
+    ],
+    "resultRequiredFor": [
+      "run"
+    ],
+    "resultOptionalFor": [
+      "verify",
+      "finalize",
+      "commit"
+    ],
+    "noResultFor": [
+      "init",
+      "cleanup"
+    ],
+    "cleanupOrder": "reverse execution order",
+    "commitCondition": [
+      "Commit hooks run only when run, verify, and all finalize hooks leave",
+      "the pre-commit aggregate green."
+    ]
+  },
+  "reporting": {
+    "statuses": [
+      "pass",
+      "fail",
+      "skip",
+      "error"
+    ],
+    "aggregateStatuses": [
+      "pass",
+      "fail"
+    ],
+    "determinism": [
+      "Semantic report fields and ordering are stable for identical inputs.",
+      "Run ids and timestamps are intentionally variable."
+    ]
+  },
+  "execution": {
+    "javascript": [
+      "Plugin hooks run synchronously in-process.",
+      "Child processes spawned by tools must use bounded execution."
+    ],
+    "csharp": [
+      "Each manifest phase runs in a child process with a configured timeout",
+      "and bounded output capture."
+    ],
+    "trustBoundary": [
+      "The JavaScript runtime cannot forcibly preempt a synchronous",
+      "in-process plugin hook."
+    ]
+  }
+}

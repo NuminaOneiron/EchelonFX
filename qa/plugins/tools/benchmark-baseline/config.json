@@ -1,0 +1,12 @@
+{
+  "enabled": false,
+  "priority": 430,
+  "config": {
+    "benchmarks": [],
+    "baselines": {},
+    "runsPerBenchmark": 3,
+    "madK": 3,
+    "minPct": 12,
+    "failOn": "never"
+  }
+}

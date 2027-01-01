@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "priority": 472,
+  "config": {
+    "regressionPct": 25,
+    "historyCap": 50,
+    "lookback": 50
+  }
+}

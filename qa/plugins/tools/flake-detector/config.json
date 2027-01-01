@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "priority": 410,
+  "config": {
+    "runs": 5,
+    "suites": [],
+    "severity": "error"
+  }
+}

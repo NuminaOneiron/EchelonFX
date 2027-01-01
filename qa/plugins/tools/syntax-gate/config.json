@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "priority": 280,
+  "config": {
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs"
+    ],
+    "exclude": [
+      "qa/vendor/**"
+    ]
+  }
+}

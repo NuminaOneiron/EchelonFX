@@ -1,0 +1,44 @@
+{
+  "enabled": true,
+  "priority": 350,
+  "config": {
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs"
+    ],
+    "exclude": [
+      "qa/vendor/**"
+    ],
+    "contractFile": null,
+    "emitPatterns": [
+      "\\.emit\\("
+    ],
+    "subscribePatterns": [
+      "\\.on\\(",
+      "\\.once\\("
+    ],
+    "platformEvents": [
+      "data",
+      "end",
+      "error",
+      "close",
+      "exit",
+      "open",
+      "message",
+      "listening",
+      "connection",
+      "finish",
+      "drain",
+      "timeout",
+      "SIGINT",
+      "SIGTERM",
+      "uncaughtException",
+      "beforeExit"
+    ],
+    "payloadContractFile": "contracts/event-contract.json",
+    "payloadGlobs": [
+      "**/event-*.json"
+    ]
+  }
+}

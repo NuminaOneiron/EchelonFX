@@ -1,0 +1,43 @@
+{
+  "enabled": true,
+  "priority": 360,
+  "config": {
+    "include": [
+      "**/*.log"
+    ],
+    "exclude": [],
+    "lookback": 1,
+    "errorLevels": [
+      "error"
+    ],
+    "errorPatterns": [
+      "\\berror\\b",
+      "\\buncaught\\b",
+      "\\bTypeError\\b",
+      "\\bReferenceError\\b",
+      "\\bSyntaxError\\b",
+      "\\bRangeError\\b",
+      "\\bInvalidStateError\\b",
+      "\\bSecurityError\\b",
+      "\\bDOMException\\b",
+      "\\bthrow\\b"
+    ],
+    "silentFailurePatterns": [
+      "debug.*\\b(?:failed|error|threw|exception)\\b",
+      "\\b(?:failed|error|threw|exception)\\b.*debug"
+    ],
+    "warningPatterns": [
+      "\\bwarn\\b",
+      "\\bwarning\\b"
+    ],
+    "statePatterns": [
+      {
+        "re": "\\b(?:enabled|disabled|started|stopped|attached|detached|connected|disconnected|paused|resumed)\\b",
+        "state": "$1"
+      }
+    ],
+    "repeatWindowMs": 1000,
+    "repeatThreshold": 5,
+    "stateWindowMs": 100
+  }
+}

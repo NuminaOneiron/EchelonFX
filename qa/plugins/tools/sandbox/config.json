@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "priority": 110,
+  "config": {
+    "sweepMaxAgeMs": 86400000,
+    "sweepMaxCount": 64
+  }
+}

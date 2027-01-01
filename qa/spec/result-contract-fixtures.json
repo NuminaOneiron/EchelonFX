@@ -1,0 +1,305 @@
+{
+  "specVersion": 1,
+  "cases": [
+    {
+      "name": "minimal-pass",
+      "valid": true,
+      "value": {
+        "status": "pass",
+        "summary": "ok"
+      }
+    },
+    {
+      "name": "fail-with-metrics-and-artifact",
+      "valid": true,
+      "value": {
+        "status": "fail",
+        "summary": "regression",
+        "metrics": {
+          "files": 12,
+          "durationMs": 1.25
+        },
+        "artifacts": [
+          "reports/run.json"
+        ]
+      }
+    },
+    {
+      "name": "skip",
+      "valid": true,
+      "value": {
+        "status": "skip",
+        "summary": "disabled"
+      }
+    },
+    {
+      "name": "empty-optional-fields",
+      "valid": true,
+      "value": {
+        "status": "pass",
+        "summary": "empty",
+        "metrics": {},
+        "artifacts": []
+      }
+    },
+    {
+      "name": "null-result",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "array-result",
+      "valid": false,
+      "value": []
+    },
+    {
+      "name": "invalid-status",
+      "valid": false,
+      "value": {
+        "status": "maybe",
+        "summary": "bad"
+      }
+    },
+    {
+      "name": "missing-status",
+      "valid": false,
+      "value": {
+        "summary": "bad"
+      }
+    },
+    {
+      "name": "missing-summary",
+      "valid": false,
+      "value": {
+        "status": "pass"
+      }
+    },
+    {
+      "name": "summary-too-long",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "x"
+      },
+      "valueFactory": {
+        "kind": "repeat-string",
+        "field": "summary",
+        "character": "x",
+        "count": 401
+      }
+    },
+    {
+      "name": "metrics-not-object",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "bad",
+        "metrics": []
+      }
+    },
+    {
+      "name": "metric-not-number",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "bad",
+        "metrics": {
+          "n": "NaN"
+        }
+      }
+    },
+    {
+      "name": "artifacts-not-array",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "bad",
+        "artifacts": "file.txt"
+      }
+    },
+    {
+      "name": "artifact-not-string",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "bad",
+        "artifacts": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "summary-400-utf16-units-valid",
+      "valid": true,
+      "value": {
+        "status": "pass",
+        "summary": ""
+      },
+      "valueFactory": {
+        "kind": "repeat-string",
+        "field": "summary",
+        "character": "😀",
+        "count": 200
+      }
+    },
+    {
+      "name": "summary-402-utf16-units-invalid",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": ""
+      },
+      "valueFactory": {
+        "kind": "repeat-string",
+        "field": "summary",
+        "character": "😀",
+        "count": 201
+      }
+    },
+    {
+      "name": "findings-well-formed",
+      "valid": true,
+      "value": {
+        "status": "pass",
+        "summary": "ok",
+        "findings": [
+          {
+            "type": "demo",
+            "severity": "warn",
+            "checkId": "D1",
+            "evidence": "something drifted",
+            "file": "src/a.js",
+            "line": 3,
+            "verdict": "drift"
+          }
+        ]
+      }
+    },
+    {
+      "name": "findings-file-level-line-zero",
+      "valid": true,
+      "value": {
+        "status": "pass",
+        "summary": "ok",
+        "findings": [
+          {
+            "type": "demo",
+            "severity": "info",
+            "checkId": "D2",
+            "evidence": "file-level finding keeps line 0",
+            "file": "scripts/run.mjs",
+            "line": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "findings-empty-array-valid",
+      "valid": true,
+      "value": {
+        "status": "pass",
+        "summary": "ok",
+        "findings": []
+      }
+    },
+    {
+      "name": "findings-not-array",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "bad",
+        "findings": "nope"
+      }
+    },
+    {
+      "name": "finding-entry-not-object",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "bad",
+        "findings": [
+          42
+        ]
+      }
+    },
+    {
+      "name": "finding-missing-severity",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "bad",
+        "findings": [
+          {
+            "type": "t",
+            "checkId": "C1",
+            "evidence": "e"
+          }
+        ]
+      }
+    },
+    {
+      "name": "finding-unknown-severity",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "bad",
+        "findings": [
+          {
+            "type": "t",
+            "checkId": "C1",
+            "severity": "note",
+            "evidence": "e"
+          }
+        ]
+      }
+    },
+    {
+      "name": "finding-type-not-string",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "bad",
+        "findings": [
+          {
+            "type": 7,
+            "checkId": "C1",
+            "severity": "warn",
+            "evidence": "e"
+          }
+        ]
+      }
+    },
+    {
+      "name": "finding-checkid-not-string",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "bad",
+        "findings": [
+          {
+            "type": "t",
+            "checkId": 9,
+            "severity": "warn",
+            "evidence": "e"
+          }
+        ]
+      }
+    },
+    {
+      "name": "finding-evidence-not-string",
+      "valid": false,
+      "value": {
+        "status": "pass",
+        "summary": "bad",
+        "findings": [
+          {
+            "type": "t",
+            "checkId": "C1",
+            "severity": "warn",
+            "evidence": 12
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+# Repository integration for the Universal QA Harness.
+name: qa
+
+on:
+  push:
+    paths:
+      - 'qa/**'
+      - 'Harness/**'
+      - 'Shaders/**'
+      - 'Textures/**'
+      - '.github/workflows/qa.yml'
+      - '.gitattributes'
+      - '.gitignore'
+      - '.qa-root'
+  pull_request:
+    paths:
+      - 'qa/**'
+      - 'Harness/**'
+      - 'Shaders/**'
+      - 'Textures/**'
+      - '.github/workflows/qa.yml'
+      - '.gitattributes'
+      - '.gitignore'
+      - '.qa-root'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: qa (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Plan managed QA
+        run: node qa/bin/cli.js plan
+
+      - name: Run managed QA
+        run: node qa/bin/cli.js verify --label ci-${{ matrix.os }}
+
+      - name: Archive QA reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-report-${{ matrix.os }}-${{ github.run_id }}
+          path: qa/locations/state/reports/
+          if-no-files-found: warn
+          retention-days: 14

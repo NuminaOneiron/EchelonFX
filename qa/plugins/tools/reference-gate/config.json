@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "priority": 310,
+  "config": {
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs"
+    ],
+    "exclude": [
+      "qa/vendor/**"
+    ],
+    "checkRelativeImports": true,
+    "checkPathMentions": true,
+    "mentionRoots": [
+      "$PROJECT",
+      "$QA"
+    ],
+    "families": []
+  }
+}

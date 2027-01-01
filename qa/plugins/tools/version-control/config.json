@@ -1,0 +1,18 @@
+{
+  "enabled": true,
+  "priority": 200,
+  "config": {
+    "markerDir": "$PROJECT",
+    "markerPattern": "vN",
+    "advancePolicy": "on-change",
+    "adoptPolicy": "on-green",
+    "scopes": [
+      {
+        "name": "project",
+        "root": "$PROJECT",
+        "include": ["**"],
+        "exclude": []
+      }
+    ]
+  }
+}

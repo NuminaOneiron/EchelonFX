@@ -1,0 +1,18 @@
+{
+  "enabled": false,
+  "priority": 490,
+  "config": {
+    "include": [
+      "qa/**",
+      "package.json",
+      ".qa-root"
+    ],
+    "exclude": [
+      "qa/locations/**"
+    ],
+    "keep": [
+      "qa/locations/*/.gitignore"
+    ],
+    "output": "$PROJECT/qa-harness.zip"
+  }
+}

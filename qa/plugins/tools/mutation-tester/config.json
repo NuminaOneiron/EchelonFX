@@ -1,0 +1,63 @@
+{
+  "enabled": false,
+  "priority": 420,
+  "config": {
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs"
+    ],
+    "exclude": [
+      "qa/vendor/**"
+    ],
+    "operators": [
+      {
+        "kind": "eq",
+        "nodeType": "BinaryExpression",
+        "operator": "===",
+        "from": "===",
+        "to": "!=="
+      },
+      {
+        "kind": "lt",
+        "nodeType": "BinaryExpression",
+        "operator": "<",
+        "from": "<",
+        "to": "<=",
+        "guard": "no-string-literal-operands"
+      },
+      {
+        "kind": "gt",
+        "nodeType": "BinaryExpression",
+        "operator": ">",
+        "from": ">",
+        "to": ">=",
+        "guard": "no-string-literal-operands"
+      },
+      {
+        "kind": "and",
+        "nodeType": "LogicalExpression",
+        "operator": "&&",
+        "from": "&&",
+        "to": "||"
+      },
+      {
+        "kind": "or",
+        "nodeType": "LogicalExpression",
+        "operator": "||",
+        "from": "||",
+        "to": "&&"
+      },
+      {
+        "kind": "not",
+        "nodeType": "UnaryExpression",
+        "operator": "!",
+        "from": "!",
+        "to": ""
+      }
+    ],
+    "maxMutants": 40,
+    "mutantEnv": "QA_MUTANT",
+    "suite": null
+  }
+}

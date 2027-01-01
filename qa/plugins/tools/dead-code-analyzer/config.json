@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "priority": 354,
+  "config": {
+    "include": ["**/*.js", "**/*.mjs", "**/*.cjs"],
+    "exclude": ["qa/vendor/**"],
+    "entryFiles": [
+      "qa/bin/**",
+      "qa/plugins/**/plugin.js",
+      "qa/bin/dashboard.js",
+      "qa/bin/sequence.js",
+      "fixtures/**"
+    ],
+    "includeTests": true,
+    "severities": {
+      "DC1": "error",
+      "DC2": "warn",
+      "DC3": "info"
+    }
+  }
+}

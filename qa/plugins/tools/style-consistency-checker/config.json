@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "priority": 346,
+  "config": {
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs"
+    ],
+    "exclude": [
+      "qa/vendor/**"
+    ],
+    "esMixRatio": 0.2,
+    "namingExceptions": [
+      "use_strict"
+    ],
+    "severities": {
+      "S1": "warn",
+      "S2": "info",
+      "S4": "warn"
+    }
+  }
+}

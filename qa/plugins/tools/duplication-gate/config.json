@@ -1,0 +1,18 @@
+{
+  "enabled": true,
+  "priority": 340,
+  "config": {
+    "include": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.cjs"
+    ],
+    "exclude": [
+      "qa/vendor/**"
+    ],
+    "threshold": 4,
+    "minInternal": 6,
+    "severity": "warn",
+    "failOn": "never"
+  }
+}

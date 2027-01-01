@@ -1,0 +1,20 @@
+{
+  "enabled": true,
+  "priority": 356,
+  "config": {
+    "include": ["**/*.js", "**/*.mjs", "**/*.cjs"],
+    "exclude": ["qa/vendor/**"],
+    "mentionRoots": ["$PROJECT", "$QA"],
+    "runtimeStateNames": [
+      "harness-state.json",
+      "run.lock",
+      "journal.jsonl",
+      "api-surface-baseline.json",
+      "test-runner-shard-cache.json",
+      "dashboard-server.json",
+      "report-server.json",
+      "baseline.json"
+    ],
+    "generatedRoots": ["$STATE", "$LOGS", "$BACKUPS"]
+  }
+}

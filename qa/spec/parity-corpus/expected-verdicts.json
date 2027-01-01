@@ -1,0 +1,85 @@
+{
+  "corpus/arrow-rest.js": {
+    "parses": true
+  },
+  "corpus/async-await.js": {
+    "parses": true
+  },
+  "corpus/class-fields.js": {
+    "parses": true
+  },
+  "corpus/class-static-private.js": {
+    "parses": true
+  },
+  "corpus/destructure-assign.js": {
+    "parses": true
+  },
+  "corpus/destructure-defaults.js": {
+    "parses": true
+  },
+  "corpus/for-of-assign-default.js": {
+    "parses": true
+  },
+  "corpus/generators.js": {
+    "parses": true
+  },
+  "corpus/imports-default.js": {
+    "noUndef": [],
+    "parses": true
+  },
+  "corpus/imports-named.js": {
+    "noUndef": [
+      "a"
+    ],
+    "parses": true
+  },
+  "corpus/imports-namespace.js": {
+    "noUndef": [],
+    "parses": true
+  },
+  "corpus/imports-reexport.js": {
+    "noUndef": [
+      "missingRef"
+    ],
+    "parses": true
+  },
+  "corpus/nested-templates.js": {
+    "parses": true
+  },
+  "corpus/optional-chain.js": {
+    "parses": true
+  },
+  "corpus/optional-chaining.js": {
+    "parses": true
+  },
+  "corpus/spread-rest.js": {
+    "parses": true
+  },
+  "corpus/template-nesting.js": {
+    "parses": true
+  },
+  "invalid/arrow-no-params.js": {
+    "parses": false
+  },
+  "invalid/bad-token.js": {
+    "parses": false
+  },
+  "invalid/obj-default-value.js": {
+    "parses": false
+  },
+  "invalid/optional-assign.js": {
+    "parses": false
+  },
+  "invalid/stray-paren.js": {
+    "parses": false
+  },
+  "invalid/template-unclosed.js": {
+    "parses": false
+  },
+  "invalid/unbalanced.js": {
+    "parses": false
+  },
+  "invalid/unclosed-template.js": {
+    "parses": false
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "priority": 358,
+  "config": {
+    "include": ["**/*.js", "**/*.mjs", "**/*.cjs"],
+    "exclude": ["qa/vendor/**", "qa/locations/**"],
+    "updateBaseline": false
+  }
+}
