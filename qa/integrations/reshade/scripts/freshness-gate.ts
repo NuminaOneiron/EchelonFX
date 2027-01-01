@@ -68,6 +68,20 @@ function listFilesRecursive(root: string, out: string[] = []): string[] {
   return out;
 }
 
+/**
+ * Packaged native utilities live under Shaders/EchelonFX/Tools, but they are
+ * not ReShade source inputs. The compiler, catalog generator and texture
+ * resizer are validated by their own build, version, hash and self-test gates;
+ * their mtimes must not invalidate a shader compile report. Keep source files
+ * in Tools/ (for example FX includes) in the freshness contract.
+ */
+function isPackagedToolBinary(relativePath: string): boolean {
+  const segments = relativePath.replace(/\\/g, '/').split('/');
+  const toolsIndex = segments.findIndex((part) => part.toLowerCase() === 'tools');
+  if (toolsIndex < 0) return false;
+  return /\.(?:exe|dll|pdb|obj|lib|exp|ilk)$/i.test(segments[segments.length - 1]);
+}
+
 export interface FreshnessResult { group: string; fresh: boolean; kind: Finding['kind']; newerFiles: string[] }
 
 /**
@@ -85,6 +99,8 @@ export function checkGroup(groupName: string, groupDir: string, reportFinishedAt
   }
   const newerFiles: string[] = [];
   for (const abs of listFilesRecursive(groupDir)) {
+    const relative = path.relative(groupDir, abs).split(path.sep).join('/');
+    if (isPackagedToolBinary(relative)) continue;
     let mtime: number;
     try {
       mtime = fs.statSync(abs).mtimeMs;
@@ -92,7 +108,7 @@ export function checkGroup(groupName: string, groupDir: string, reportFinishedAt
       continue; // vanished mid-scan: not a freshness signal
     }
     if (mtime > finishedMs) {
-      newerFiles.push(path.relative(groupDir, abs).split(path.sep).join('/'));
+      newerFiles.push(relative);
       if (newerFiles.length >= 8) break; // cap the list; the verdict is the same
     }
   }
@@ -192,6 +208,22 @@ function selfTestSuite(): number {
     fs.utimesSync(path.join(dir, 'Includes', 'h.fxh'), new Date(FUTURE), new Date(FUTURE));
     const r6 = checkGroup('G', dir, new Date(PAST + 1).toISOString());
     assertions.push(['nested newer file detected', r6.fresh === false && r6.newerFiles[0] === 'Includes/h.fxh']);
+
+    // Packaged helper executables under the shader group's Tools directory
+    // are validated by native-tool gates, not by a shader compile report.
+    const toolFixture = fs.mkdtempSync(path.join(os.tmpdir(), 'freshness-tools-selftest-'));
+    try {
+      const toolsDir = path.join(toolFixture, 'Tools');
+      fs.mkdirSync(toolsDir, { recursive: true });
+      const exe = path.join(toolsDir, 'efx_catalog.exe');
+      fs.writeFileSync(exe, 'native tool');
+      fs.utimesSync(exe, new Date(FUTURE), new Date(FUTURE));
+      const r7 = checkGroup('G', toolFixture, new Date(PAST).toISOString());
+      assertions.push(['newer packaged tool executable does not stale shader report',
+        r7.fresh === true && r7.newerFiles.length === 0]);
+    } finally {
+      fs.rmSync(toolFixture, { recursive: true, force: true });
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -53,7 +53,7 @@ export function toolCandidates(harnessRoot: string, base: string): string[] {
     // EchelonFX ships the catalog pair already; prefer those canonical copies
     // so Harness does not need duplicate platform-specific executables.
     ...(base === 'efx_catalog' || base === 'efx_texresize'
-      ? [path.join(harnessRoot, '..', 'Shaders', 'EchelonFX', 'Tools', name)]
+      ? [path.join(harnessRoot, '..', '..', '..', 'Shaders', 'EchelonFX', 'Tools', name)]
       : []),
     path.join(harnessRoot, 'tools', 'bin', platformId(), name),
     path.join(harnessRoot, 'tools', 'bin', name),
