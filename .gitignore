@@ -1,11 +1,4 @@
-# Generated and transient harness state (never committed or backed up).
-Harness/sandbox/
-Harness/artifacts/
-Harness/reports/history/
-Harness/reports/latest/
-Harness/reports/runtime-gpu-*.json
-Harness/reports/metrics/compiler-memory.json
-Harness/scripts/__pycache__/
+# Generated and transient ReShade integration state (never committed or backed up).
 Backups/
 *version*
 *.obj
@@ -33,27 +26,10 @@ Backups/
 .DS_Store
 Thumbs.db
 desktop.ini
-/Harness/tools/bin/**/*.a
-/Harness/tools/bin/reshade-fxc.exe
-/Harness/tools/bin/reshade-fxc.exe.build.json
-/Harness/tools/bin/win32-x64/efx_catalog.exe
-/Harness/tools/bin/win32-x64/efx_texresize.exe
-/Harness/tools/bin/linux-*/**
-/Harness/tools/native/efx_catalog/efx_catalog
-/Harness/tools/native/efx_catalog/efx_catalog.exe
-/Harness/tools/native/efx_texresize/efx_texresize
-/Harness/tools/native/efx_texresize/efx_texresize.exe
-/Harness/tools/native/vkexec/obj/
-/Harness/tools/native/**/*.obj
-/Harness/tools/native/**/*.lib
-/Harness/tools/native/**/*.exp
-/Harness/tools/native/**/*.pdb
-/Harness/tools/native/**/*.ilk
 *efx_catalog.exe*
 *efx_texresize.exe*
 *reshade-fxc.exe*
 /.efx_catalog_selftest
-/Harness/research
 # efx_catalog --check scratch (LUT tile verification)
 .efx_catalog_check/
 

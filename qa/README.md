@@ -1128,6 +1128,6 @@ Repository workflows invoke it directly from that location: the
 `shader-harness` workflow builds and exercises the native tools on Linux and
 Windows, and `echelonfx-deep-validation` runs the deeper shader and GPU
 validation stages. The migrated local runners resolve the shader and texture
-trees at the repository root. The former top-level integration directory is
-retained only during the validation and cutover phase, not as a runtime
-dependency.
+trees at the repository root. The former top-level `Harness/` directory has been removed. The
+`migration-manifest-integrity` suite verifies all 318 destination files by
+Git blob identity and fails if that legacy directory reappears.

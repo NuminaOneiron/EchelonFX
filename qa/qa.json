@@ -12,7 +12,6 @@
       "**/.git/**",
       "**/fixtures/negative/**",
       "qa/spec/parity-corpus/**",
-      "Harness/**",
       "qa/integrations/reshade/**",
       "Shaders/**",
       "Textures/**",
@@ -114,7 +113,7 @@
             "timeoutMs": 60000
           },
           {
-            "name": "legacy-shader-harness-selftest",
+            "name": "reshade-integration-selftest",
             "entry": "qa/integrations/reshade/tools/harness/bin/harness.ts",
             "engine": "node",
             "prefixArgs": [
@@ -232,6 +231,24 @@
             "engine": "python",
             "args": [
               "--self-test"
+            ],
+            "timeoutMs": 180000
+          },
+          {
+            "name": "migration-manifest-selftest",
+            "entry": "qa/integrations/reshade/scripts/verify-migration-manifest.py",
+            "engine": "python",
+            "args": [
+              "--self-test"
+            ],
+            "timeoutMs": 60000
+          },
+          {
+            "name": "migration-manifest-integrity",
+            "entry": "qa/integrations/reshade/scripts/verify-migration-manifest.py",
+            "engine": "python",
+            "args": [
+              "--require-legacy-absent"
             ],
             "timeoutMs": 180000
           }

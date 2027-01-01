@@ -162,7 +162,8 @@ Migration inventory:
 - `docs/`: operational, architecture, compatibility, GPU-validation and
   asset-inventory documentation.
 
-The legacy copy remains present during this staged migration solely as a
-parity reference. Its removal must follow successful Linux and Windows CI,
-compiler/native self-tests, the shader compile matrix, and GPU/resource-baseline
-checks.
+The former top-level directory has been removed after source/destination
+parity verification. `migration-manifest.json` records the original source
+commit/tree and all 318 source-to-destination blob IDs. The managed
+`migration-manifest-integrity` suite checks destination file hashes, sizes,
+path mapping, migration counts, and absence of the old directory.
