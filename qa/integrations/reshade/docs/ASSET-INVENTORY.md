@@ -37,7 +37,7 @@ for three concrete reasons:
 
 The audit exists to make the inventory *visible and bounded*, not to justify
 deletions in third-party trees. (Obsolete content in the harness-owned
-`Harness/` tree is removed aggressively; the promotion and backup policies
+`qa/integrations/reshade/` tree is removed aggressively; the promotion and backup policies
 already keep that tree clean.)
 
 ## Classification of the 102 unreferenced texture files
@@ -93,8 +93,8 @@ Canonical inputs are the loose files under `Textures/EchelonFX/`:
 
 Keep these inputs and both native C tools:
 
-- `Harness/tools/native/efx_catalog/efx_catalog.c` (source version 20)
-- `Harness/tools/native/efx_texresize/efx_texresize.c` (source version 3)
+- `qa/integrations/reshade/tools/native/efx_catalog/efx_catalog.c` (source version 20)
+- `qa/integrations/reshade/tools/native/efx_texresize/efx_texresize.c` (source version 3)
 
 `efx_catalog` preflights the required dirt/CUBE inputs and validates every
 direct-child PNG in `LensDirt/` plus every unpaired PNG in `LUTs/` before it
@@ -125,7 +125,7 @@ second run is byte-identical. The tool exposes read-only single-file and
 directory PNG validation modes. Native self-tests cover metadata retention,
 exact decoded pixel samples, idempotence and corrupt-CRC rejection.
 
-Build both tools together with `Harness/tools/native/efx_catalog/build.sh`
+Build both tools together with `qa/integrations/reshade/tools/native/efx_catalog/build.sh`
 (Linux) or `build.cmd` (Windows). Both scripts build and self-test the paired
 tools; Windows builds use the static MSVC runtime and stage the two PE files
 beside one another in `Shaders/EchelonFX/Tools/`. The Windows shader-harness
@@ -222,14 +222,14 @@ the validator pins were updated; the provenance manifest was rewritten.
 
 ## EchelonFX lens-dirt asset regeneration (2026-10-13, folder-based since 2026-10-17)
 
-`efx_catalog` (current C99 source v20: `Harness/tools/native/efx_catalog/efx_catalog.c`; this paragraph supersedes the earlier v15 behavior) validates all dirt PNGs and unpaired LUT PNGs before resizing, then regenerates `EchelonFX_DirtCatalog.fxh` and `EchelonFX_LUTCatalog.fxh`. New direct-child assets append deterministically after the stable prefix. Each `.cube` produces an optimized sibling atlas; every unpaired PNG is losslessly optimized, and valid slice-grid PNG atlases are cataloged. CUBE and PNG atlas tiers sharing a case-insensitive family name form one
+`efx_catalog` (current C99 source v20: `qa/integrations/reshade/tools/native/efx_catalog/efx_catalog.c`; this paragraph supersedes the earlier v15 behavior) validates all dirt PNGs and unpaired LUT PNGs before resizing, then regenerates `EchelonFX_DirtCatalog.fxh` and `EchelonFX_LUTCatalog.fxh`. New direct-child assets append deterministically after the stable prefix. Each `.cube` produces an optimized sibling atlas; every unpaired PNG is losslessly optimized, and valid slice-grid PNG atlases are cataloged. CUBE and PNG atlas tiers sharing a case-insensitive family name form one
 profile, including mixed-format families, with tiers ordered by detected size.
 A duplicate family/size pair across source formats is rejected before the
 dirt resize stage. The 32 runtime assets are canonical loose files under `Textures/EchelonFX/` and are included directly in backups. `--check` builds expected outputs in scratch, verifies both headers, cube panels and PNG optimization states without writing to the live tree; `--watch` hashes content and watches dirt PNGs, LUT cubes and LUT PNGs.
 
 ## EchelonFX lens-dirt resolution standardization (2026-10-19)
 
-The lens-dirt folder now carries a **resolution standard: 1920×1080** (the pack's accounting default in `resource-policy.json`). A second standalone C99 tool, `Harness/tools/native/efx_texresize/efx_texresize.c` (single file, CRT-only, no third-party libraries, byte-deterministic, same `--root`/exit-code/self-test conventions as `efx_catalog`), brings every direct-child PNG to the standard:
+The lens-dirt folder now carries a **resolution standard: 1920×1080** (the pack's accounting default in `resource-policy.json`). A second standalone C99 tool, `qa/integrations/reshade/tools/native/efx_texresize/efx_texresize.c` (single file, CRT-only, no third-party libraries, byte-deterministic, same `--root`/exit-code/self-test conventions as `efx_catalog`), brings every direct-child PNG to the standard:
 
 - **Resampler:** separable Lanczos3 with adaptive support (the kernel widens proportionally on minification), operating on **premultiplied color** so transparent overlay regions never bleed halos; optional `--sharpen 0..1.5` unsharp mask for aggressive downscales (default off).
 - **Codec:** built-in PNG decode (color types 0/2/3/4/6, depths 1–16, tRNS, Adam7) and 8-bit PNG encode (adaptive per-row filtering, own DEFLATE with dynamic Huffman, stored-block fallback). No image libraries.
@@ -339,5 +339,5 @@ The maintenance script supports dry-run, `--apply` and `--check`; it deliberatel
 
 The Harness catalog gate preflights the required four dirt PNGs and nine built-in `.cube` sources before resizing. It preserves supported color chunks, runs Lanczos3 with premultiplied alpha, then losslessly optimizes resized dirt PNGs and verifies decoded samples and metadata. The 32 EchelonFX runtime assets are canonical loose files under `Textures/EchelonFX/` and are included directly in backups. `efx_catalog` generates both selector headers, optimizes `.cube`-derived sibling atlases, and includes valid PNG-only LUT atlases. Watch mode uses file-content hashes for dirt PNGs, LUT cubes and LUT PNGs. Missing required assets must be restored from a project backup; the catalog tool never reconstructs them from a secondary package.
 
-C sources for `efx_catalog` and `efx_texresize` are retained under `Harness/tools/native/`. The paired build script rebuilds and stages both executables. The catalog source is tool version 20 and the resizer source is version 3. The Windows workflow builds and self-tests both tools with `EFX_SKIP_PORTABLE_PACKAGE=1` and uploads the source-built pair from `Harness/tools/bin/win32-x64/` as a workflow artifact. The checked-in catalog executable remains binary version 18 and is marked `rebuildRequired`; the artifact must be copied into the repository and its hash/version metadata updated before the package is considered refreshed. The checked-in texture resizer is version 3 and matches source. Linux CI retains its package opt-out too.
+C sources for `efx_catalog` and `efx_texresize` are retained under `qa/integrations/reshade/tools/native/`. The paired build script rebuilds and stages both executables. The catalog source is tool version 20 and the resizer source is version 3. The Windows workflow builds and self-tests both tools with `EFX_SKIP_PORTABLE_PACKAGE=1` and uploads the source-built pair from `qa/integrations/reshade/tools/bin/win32-x64/` as a workflow artifact. The checked-in catalog executable remains binary version 18 and is marked `rebuildRequired`; the artifact must be copied into the repository and its hash/version metadata updated before the package is considered refreshed. The checked-in texture resizer is version 3 and matches source. Linux CI retains its package opt-out too.
 
