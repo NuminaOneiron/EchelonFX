@@ -1,6 +1,6 @@
 # ReShade Shader Harness
 
-A zero-npm-dependency TypeScript CLI for validating ReShade FX groups before promotion to `../Shaders` and `../Textures`. It uses the vendored ReShade FX compiler, a nine-target compile matrix, dependency and static checks, regression goldens, stress permutations and performance estimates. Visual comparison uses external captures; shader execution is a separate optional CPU-lavapipe path.
+A zero-npm-dependency TypeScript CLI for validating ReShade FX groups before promotion to repository-root `Shaders/` and `Textures/`. It uses the vendored ReShade FX compiler, a nine-target compile matrix, dependency and static checks, regression goldens, stress permutations and performance estimates. Visual comparison uses external captures; shader execution is a separate optional CPU-lavapipe path.
 
 The workflow is review-first: `promote` creates a review package; production files change only with `promote <group> --apply`.
 
@@ -69,7 +69,7 @@ Adaptive Lens intentionally does not consume USRR. Its light-shaft path already 
 
 ## Backups
 
-`harness backup` creates a compact versioned ZIP. The default retains production shaders/textures, Harness source/config/docs/fixtures/tests/native rebuild sources, active goldens and performance baselines. It excludes sandbox runs, generated artifacts/reports, scratch files, build intermediates and optional GPU runtime binaries. Use `harness backup --with-gpu` to include lavapipe, vkexec, glslang and SPIR-V tools for offline execution/cross-validation. `promote --apply` creates a full backup with the compact default profile. External captures under `sandbox/input/` and `artifacts/captures/` are not included; retain them separately. See [VERSIONING-AND-BACKUPS.md](docs/VERSIONING-AND-BACKUPS.md).
+`harness backup` creates a compact versioned ZIP. The default retains production shaders/textures, ReShade integration source/config/docs/fixtures/tests/native rebuild sources, active goldens and performance baselines. It excludes sandbox runs, generated artifacts/reports, scratch files, build intermediates and optional GPU runtime binaries. Use `harness backup --with-gpu` to include lavapipe, vkexec, glslang and SPIR-V tools for offline execution/cross-validation. `promote --apply` creates a full backup with the compact default profile. External captures under `sandbox/input/` and `artifacts/captures/` are not included; retain them separately. See [VERSIONING-AND-BACKUPS.md](docs/VERSIONING-AND-BACKUPS.md).
 
 ## Compile-time profiling and ReShade logs
 
@@ -134,7 +134,7 @@ See [docs/README.md](docs/README.md) for the complete documentation index. The m
 ## QA-harness integration and migration
 
 This tree is the complete tracked ReShade validation integration, ported from
-the former repository-level `Harness/` directory. The internal layout is
+the former repository-level directory. The internal layout is
 intentionally retained so native build scripts, the compiler CLI, fixtures,
 regression goldens, resource baselines, GPU executor and audit scripts preserve
 their relative contracts.

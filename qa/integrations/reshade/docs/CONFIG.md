@@ -20,18 +20,18 @@ All configuration lives in `qa/integrations/reshade/config/`. Every file carries
 }
 ```
 
-All paths resolve relative to the harness root. Loading a config file from a
+All paths resolve relative to the ReShade integration root. Loading a config file from a
 different location relocates the whole configuration root: satellite configs
 (`targets.json`, `stress-scenarios.json`, `perf-thresholds.json`,
 `warnings-allowlist.json`) load from the config file's own parent directory
 tree, not from the default `qa/integrations/reshade/config/`.
 
-### `paths` (all relative to the harness root)
+### `paths` (all relative to the ReShade integration root)
 
 | Field | Default | Meaning |
 |---|---|---|
-| `shadersRoot` | `../Shaders` | Production shader tree; groups are discovered here |
-| `texturesRoot` | `../Textures` | Production texture tree |
+| `shadersRoot` | `../../../Shaders` | Production shader tree; groups are discovered here |
+| `texturesRoot` | `../../../Textures` | Production texture tree |
 | `sandbox` | `sandbox` | Sandbox root (`working/`, `output/`, `input/` beneath) |
 | `reports` | `reports` | Reports root (`latest/`, `history/`, `baselines/` beneath) |
 | `artifacts` | `artifacts` | Artifacts root (logs, compiler-output, captures, metrics, diffs) |

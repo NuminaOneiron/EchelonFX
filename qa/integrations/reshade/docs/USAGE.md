@@ -20,7 +20,7 @@ The native compiler `reshade-fxc` has its own exit codes: `0` = success, `1` = u
 
 ### `harness list`
 
-Lists all discoverable shader groups under `shadersRoot` (default `../Shaders`), with effect-file and preset counts. Always exits 0.
+Lists all discoverable shader groups under `shadersRoot` (default `../../../Shaders`), with effect-file and preset counts. Always exits 0.
 
 ```sh
 harness list
@@ -176,7 +176,7 @@ Pipeline runs also self-prune: after each run only the newest `sandbox.keepRuns`
 
 | Option | Applies to | Meaning |
 |---|---|---|
-| `--config <path>` | all | Config file (default: `config/harness.config.json`, resolved relative to the harness root) |
+| `--config <path>` | all | Config file (default: `config/harness.config.json`, resolved relative to the ReShade integration root) |
 | `--json` | all | Machine-readable mode: stdout carries only the final JSON object, all console output moves to stderr (see below) |
 | `--strict` | pipeline | Escalate compiler warnings and informational-target failures to failures |
 | `--run-id <id>` | prepare/pipeline/promote | Use/label a specific run id; reuses an existing sandbox |
