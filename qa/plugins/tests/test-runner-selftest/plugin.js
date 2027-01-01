@@ -81,11 +81,18 @@ module.exports = {
        comspec branch can never engage — cmdMode false is the invariant the
        shim path's correctness hangs on. cmdQuoteArg wraps exactly the args
        cmd.exe would word-split. */
-    var posixRes = lib.resolveEngineSpawn("npm");
-    t.eq(posixRes.file, "npm", "on POSIX the engine resolves to itself (PATH stays execvp's job)");
-    t.ok(posixRes.cmdMode === false, "on POSIX cmdMode is never set (no comspec route)");
+    var npmRes = lib.resolveEngineSpawn("npm");
+    if (process.platform === "win32") {
+      t.ok(npmRes.file !== "npm" && path.isAbsolute(npmRes.file),
+        "on Windows a bare engine resolves to a cwd/PATH candidate");
+      t.eq(npmRes.cmdMode, /\\.(?:cmd|bat)$/i.test(npmRes.file),
+        "only Windows command shims use the comspec route");
+    } else {
+      t.eq(npmRes.file, "npm", "on POSIX the engine resolves to itself (PATH stays execvp's job)");
+      t.ok(npmRes.cmdMode === false, "on POSIX cmdMode is never set (no comspec route)");
+    }
     t.eq(lib.resolveEngineSpawn(process.execPath).file, process.execPath,
-      "an absolute engine path passes through on POSIX");
+      "an absolute runtime engine passes through unchanged on every platform");
     t.eq(lib.cmdQuoteArg("plain"), "plain", "bare args pass through cmd quoting untouched");
     t.eq(lib.cmdQuoteArg("a b"), '"a b"', "args with whitespace are cmd-quoted");
     t.eq(lib.cmdQuoteArg('a"b'), '"a""b"', "embedded quotes double (cmd's own escape)");
