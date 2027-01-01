@@ -275,7 +275,7 @@ export interface PipelineOptions {
 // without a manual step; a tool failure is a hard environment error (never a
 // silent skip).
 //
-// The tool is the dependency-free C program Harness/tools/native/
+// The tool is the dependency-free C program qa/integrations/reshade/tools/native/
 // efx_catalog/efx_catalog.c (the former Python generators and their
 // generated-JSON side-cars are retired). The tool source lives only in the
 // harness; its generated catalogs ship in Shaders/EchelonFX. The gate
@@ -375,7 +375,7 @@ function resolveCatalogTool(cfg: ResolvedConfig, logger: Logger): string {
   }
 
   if (!isFile(catalogSource) || !isFile(resizeSource)) {
-    throw new Error('efx_catalog.c or efx_texresize.c source is missing from Harness/tools/native');
+    throw new Error('efx_catalog.c or efx_texresize.c source is missing from qa/integrations/reshade/tools/native');
   }
   let built = false;
   for (const compiler of ['cc', 'gcc', 'clang']) {
@@ -659,7 +659,7 @@ export async function runPipeline(
   pipe: PipelineOptions,
 ): Promise<PipelineResult> {
   if (!isFile(cfg.fxcPath)) {
-    logger.error(`reshade-fxc is not available at ${cfg.fxcPath}. Build it first: Harness/tools/native/reshade-fxc/build.sh (or build.ps1).`);
+    logger.error(`reshade-fxc is not available at ${cfg.fxcPath}. Build it first: qa/integrations/reshade/tools/native/reshade-fxc/build.sh (or build.ps1).`);
     return { exitCode: EXIT_ENVIRONMENT, runId: '', overall: 'fail' };
   }
   const startedAt = timestamp();
@@ -1852,7 +1852,7 @@ export async function cmdPromote(cfg: ResolvedConfig, logger: Logger, group: Gro
     logger.info(`Patch APPLIED to production tree (backup branch created when in git): ${result.patchFile}`);
     // Policy (docs/VERSIONING-AND-BACKUPS.md): every completed promotion that
     // patched the production tree is immediately snapshotted into a versioned
-    // backup archive (Shaders/ + Textures/ + Harness/ + the marker) so the
+    // backup archive (Shaders/ + Textures/ + qa/integrations/reshade/ + the marker) so the
     // patched state can be restored if the environment reverts the filesystem.
     const backup = await createBackup(cfg);
     logger.info(`Backup created: ${backup.fileName} (v${backup.version}, ${backup.entries} ZIP entries — Shaders ${backup.counts.shaders}, Textures ${backup.counts.textures}, Harness ${backup.counts.harness}, repository metadata ${backup.counts.repository}, marker ${backup.counts.markers}; ${humanBytes(backup.bytes)}) -> ${path.dirname(backup.zipPath)}`);
@@ -1952,12 +1952,12 @@ export async function cmdBackup(
   const { restore = false, group, includeGpuRuntime = false } = opts;
   if (restore && group) {
     // Group-scoped restore: writes back only Shaders/ + Textures/ entries of
-    // the newest archive for that group; Harness/ and the version marker are
+    // the newest archive for that group; qa/integrations/reshade/ and the version marker are
     // deliberately untouched (never regresses harness source, never moves
     // the marker).
     const r = await restoreLatestGroupBackup(cfg, group.name);
     logger.info(`Restored group '${r.group}': ${r.filesRestored} file(s) from ${r.fileName} (v${r.version})`);
-    logger.info(`  only Shaders/ + Textures/ entries were restored (${r.harnessAndMarkerSkipped} Harness/marker entries skipped; version marker unchanged)`);
+    logger.info(`  only Shaders/ + Textures/ entries were restored (${r.harnessAndMarkerSkipped} qa/integrations/reshade/marker entries skipped; version marker unchanged)`);
     return EXIT_OK;
   }
   if (restore) {

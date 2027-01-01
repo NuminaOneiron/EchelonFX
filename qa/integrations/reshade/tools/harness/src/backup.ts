@@ -1,6 +1,6 @@
 /**
  * Backup tool: archives the complete source snapshot — Shaders/ + Textures/
- * + Harness/ + .github/ workflows + selected root repository metadata and the
+ * + qa/integrations/reshade/ + .github/ workflows + selected root repository metadata and the
  * version-N marker — into a versioned ZIP so work is recoverable as one tree.
  * work is never lost when the environment reverts the filesystem to an
  * earlier point in time.
@@ -11,7 +11,7 @@
  *
  * Archive layout (mirrors the relevant codebase root):
  *   Shaders/**, Textures/**   — production shaders and all runtime textures.
- *   Harness/**                — harness tools/config/docs/fixtures/tests/CI,
+ *   qa/integrations/reshade/**                — harness tools/config/docs/fixtures/tests/CI,
  *                               active goldens and durable performance baselines;
  *                               generated reports, scratch data and build outputs
  *                               are excluded (see the backup exclusion lists).
@@ -20,7 +20,7 @@
  *   version-N                 — the 0-byte version marker itself.
  *
  * Group-scoped backups (harness backup <group>) archive only Shaders/<Group>,
- * Textures/<Group> (when present), Harness/ and the marker, under a distinct
+ * Textures/<Group> (when present), qa/integrations/reshade/ and the marker, under a distinct
  * name scheme (reshade-shaders-<Group>-vN-…zip) that full-archive tooling
  * (freshness guard, restore-latest) never mistakes for a full archive.
  *
@@ -337,7 +337,7 @@ export function ensureVaultVisible(
 }
 
 /** Non-source state excluded from every Harness backup. Keep this list in sync
- *  with Harness/.gitignore; the self-test compares them exactly. Durable inputs
+ *  with qa/integrations/reshade/.gitignore; the self-test compares them exactly. Durable inputs
  *  (fixtures, active goldens and performance baselines) remain included. */
 export const HARNESS_BACKUP_EXCLUDES = [
   'sandbox/',
@@ -493,7 +493,7 @@ export function harnessBackupEntries(
       const abs = path.join(harnessRoot, rel);
       const stat = fs.statSync(abs);
       return {
-        path: 'Harness/' + normalizeSlashes(rel),
+        path: 'qa/integrations/reshade/' + normalizeSlashes(rel),
         sourcePath: abs,
         mode: stat.mode & 0o777,
       };
@@ -569,7 +569,7 @@ function zipEntryOf(abs: string, base: string, prefix: string): ZipEntryInput {
 }
 
 /**
- * Create a full source snapshot containing Shaders/, Textures/, Harness/,
+ * Create a full source snapshot containing Shaders/, Textures/, qa/integrations/reshade/,
  * .github/ and allowlisted root metadata, plus the version marker, named
  * after the current version-marker number. When no marker
  * exists yet (no harness run has been recorded), the backup creation itself
@@ -632,7 +632,7 @@ export async function createBackup(
     repository: repositoryEntries.length,
     markers: markerEntries.length,
   };
-  if (entries.length === 0) throw new Error('nothing to back up: Shaders/, Textures/ and Harness/ contain no files');
+  if (entries.length === 0) throw new Error('nothing to back up: Shaders/, Textures/ and qa/integrations/reshade/ contain no files');
 
   // Write to a temp name first, then rename, so a crash never leaves a
   // truncated archive that looks like a valid backup. A failed write also
@@ -859,7 +859,7 @@ export interface RestoreResult {
 export function isAllowedBackupEntry(p: string): boolean {
   return p.startsWith('Shaders/')
     || p.startsWith('Textures/')
-    || p.startsWith('Harness/')
+    || p.startsWith('qa/integrations/reshade/')
     || p.startsWith('.github/')
     || REPOSITORY_ROOT_BACKUP_FILES.has(p)
     || VERSION_MARKER_RE.test(p);
@@ -867,7 +867,7 @@ export function isAllowedBackupEntry(p: string): boolean {
 
 /**
  * Restore the most recent backup archive over the codebase root (Shaders/ +
- * Textures/ + Harness/ + the version marker) and set the version marker to
+ * Textures/ + qa/integrations/reshade/ + the version marker) and set the version marker to
  * the backup's version. Use after the environment reverted the working
  * codebase.
  *

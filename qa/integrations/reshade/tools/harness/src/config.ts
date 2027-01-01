@@ -1,6 +1,6 @@
 /**
  * Configuration loading and resolution. All paths are resolved relative to the
- * Harness root directory (the parent of tools/harness).
+ * ReShade integration root directory (the parent of tools/harness).
  */
 import * as path from 'node:path';
 import * as fs from 'node:fs';
@@ -11,7 +11,7 @@ import { UsageError } from './errors.ts';
 import type { HarnessConfig, StressConfig, TargetsConfig } from './types.ts';
 
 export interface ResolvedConfig {
-  root: string;            // Harness/
+  root: string;            // qa/integrations/reshade/
   harnessConfigPath: string;
   config: HarnessConfig;
   targets: TargetsConfig;
@@ -20,7 +20,7 @@ export interface ResolvedConfig {
   allowlist: AllowlistConfig;
 
   // Resolved absolute paths
-  /** Root of the codebase (parent of Shaders/ = parent of Harness/); home of
+  /** Root of the codebase (parent of Shaders/ = parent of qa/integrations/reshade/); home of
    *  the version-N marker file and, on non-sandbox systems, Backups/. */
   codebaseRoot: string;
   shadersRoot: string;

@@ -1394,16 +1394,16 @@ technique T { pass { PixelShader = PS; } }
       const tpng = byPath.get('Textures/t.png');
       assert(afx !== undefined && afx.data.equals(fxBytes), 'shader bytes preserved in archive');
       assert(tpng !== undefined && tpng.data.equals(texBytes), 'texture bytes preserved in archive');
-      const hsrc = byPath.get('Harness/tools/harness/src/backup.ts');
+      const hsrc = byPath.get('qa/integrations/reshade/tools/harness/src/backup.ts');
       assert(hsrc !== undefined && hsrc.data.equals(harnessBytes), 'harness source bytes preserved in archive');
       if (process.platform !== 'win32') assert(hsrc?.mode === 0o755, `executable mode preserved in backup (${hsrc?.mode?.toString(8)})`);
-      assert(byPath.has('Harness/.gitignore') && byPath.has('Harness/config/harness.config.json') && !byPath.has('Harness/reports/latest/G.json'), 'harness source/config retained while regenerable latest reports are omitted');
+      assert(byPath.has('qa/integrations/reshade/.gitignore') && byPath.has('qa/integrations/reshade/config/harness.config.json') && !byPath.has('qa/integrations/reshade/reports/latest/G.json'), 'harness source/config retained while regenerable latest reports are omitted');
       for (const relative of rootFiles.keys()) {
         assert(byPath.has(relative), `full backup retains repository source entry: ${relative}`);
       }
-      assert(!byPath.has('Harness/sandbox/working/run.json'), 'transient sandbox working area excluded');
-      assert(!byPath.has('Harness/artifacts/logs/run.log'), 'transient artifacts/logs excluded');
-      assert(!byPath.has('Harness/reports/history/old.json'), 'transient reports/history excluded');
+      assert(!byPath.has('qa/integrations/reshade/sandbox/working/run.json'), 'transient sandbox working area excluded');
+      assert(!byPath.has('qa/integrations/reshade/artifacts/logs/run.log'), 'transient artifacts/logs excluded');
+      assert(!byPath.has('qa/integrations/reshade/reports/history/old.json'), 'transient reports/history excluded');
       const markerEntry = byPath.get('version-1');
       assert(markerEntry !== undefined && markerEntry.data.length === 0, '0-byte version marker archived at the archive root');
 
@@ -1480,7 +1480,7 @@ technique T { pass { PixelShader = PS; } }
 
       // Group-scoped backups: name scheme disjoint from full archives; the
       // archive carries only Shaders/<Group> (+ Textures/<Group> when present),
-      // Harness/ and the marker; restore-latest ignores them; group restore
+      // qa/integrations/reshade/ and the marker; restore-latest ignores them; group restore
       // touches only the group's trees and never the Harness or the marker.
       const groupInfo: GroupInfo = {
         name: 'Group',
@@ -1500,7 +1500,7 @@ technique T { pass { PixelShader = PS; } }
       assert(gPaths.has('Shaders/Group/A.fx'), 'group archive contains the group shader');
       assert(!gPaths.has('Textures/t.png'), 'group archive excludes other groups\' textures');
       assert(![...gPaths].some((p) => p.startsWith('Shaders/') && !p.startsWith('Shaders/Group/')), 'group archive excludes other groups\' shaders');
-      assert(gPaths.has('version-2') && gPaths.has('Harness/tools/harness/src/backup.ts'), 'group archive carries Harness + marker');
+      assert(gPaths.has('version-2') && gPaths.has('qa/integrations/reshade/tools/harness/src/backup.ts'), 'group archive carries Harness + marker');
       assert(latestBackup(path.join(root, 'Backups'))?.version === 2, 'latestBackup ignores group archives');
       assert(assertCodebaseFresh(cfg2).latestBackup?.version === 2, 'freshness guard unaffected by group archives');
       for (let i = 0; i < 7; i++) {
@@ -1521,7 +1521,7 @@ technique T { pass { PixelShader = PS; } }
       const markerBefore = getVersionMarkerState(root);
       const gr = await restoreLatestGroupBackup(cfg2, 'Group');
       assert(gr.filesRestored === 1, `group restore writes back only the group's files (got ${gr.filesRestored})`);
-      assert(gr.harnessAndMarkerSkipped > 0, 'group restore skips Harness/marker entries');
+      assert(gr.harnessAndMarkerSkipped > 0, 'group restore skips qa/integrations/reshade/marker entries');
       assert(fs.readFileSync(path.join(root, 'Shaders', 'Group', 'A.fx')).equals(fxBytes), 'group restore rewrites the group shader byte-identical');
       assert(fs.readFileSync(H('tools', 'harness', 'src', 'backup.ts')).equals(Buffer.from('corrupted-harness', 'utf8')), 'group restore leaves Harness untouched');
       const markerAfter = getVersionMarkerState(root);
@@ -1575,16 +1575,16 @@ technique T { pass { PixelShader = PS; } }
       assert(b.zipPath.startsWith(path.join(outer, 'upload')), 'archive persisted outside the revert-prone tree');
       assert(b.counts.harness === 1 && b.counts.markers === 1, `reverting-sandbox archive also carries Harness + marker (got ${JSON.stringify(b.counts)})`);
       const sbxTrip = zipRead(fs.readFileSync(b.zipPath));
-      assert(sbxTrip.some((e) => e.path === 'Harness/tools/x.ts') && sbxTrip.some((e) => e.path === 'version-1'), 'harness file and marker present in the upload-area archive');
+      assert(sbxTrip.some((e) => e.path === 'qa/integrations/reshade/tools/x.ts') && sbxTrip.some((e) => e.path === 'version-1'), 'harness file and marker present in the upload-area archive');
     } finally {
       fs.rmSync(outer, { recursive: true, force: true });
     }
 
     // Drift guard: HARNESS_BACKUP_EXCLUDES must mirror the real
-    // Harness/.gitignore exactly, so archives always cover the harness source
+    // qa/integrations/reshade/.gitignore exactly, so archives always cover the harness source
     // state that git tracks and never the transient outputs git ignores.
     const giPath = path.join(cfg.root, '.gitignore');
-    assert(isFile(giPath), `real Harness/.gitignore found at ${giPath}`);
+    assert(isFile(giPath), `real qa/integrations/reshade/.gitignore found at ${giPath}`);
     const gi = fs.readFileSync(giPath, 'utf8')
       .split(/\r?\n/)
       .map((l) => l.trim())
@@ -1593,7 +1593,7 @@ technique T { pass { PixelShader = PS; } }
     const expected = [...HARNESS_BACKUP_EXCLUDES].sort();
     assert(
       expected.length === gi.length && expected.every((v, i) => v === gi[i]),
-      `HARNESS_BACKUP_EXCLUDES mirrors Harness/.gitignore (excludes [${expected.join(', ')}], gitignore [${gi.join(', ')}])`,
+      `HARNESS_BACKUP_EXCLUDES mirrors qa/integrations/reshade/.gitignore (excludes [${expected.join(', ')}], gitignore [${gi.join(', ')}])`,
     );
     assert(isExcludedHarnessPath('tools/native/reshade-fxc/effect_codegen_dxbc.obj'), 'backup excludes native .obj build intermediates');
     assert(isExcludedHarnessPath('tools/bin/glslang/lib/libglslang.a'), 'backup excludes static .a build libraries');
@@ -1653,7 +1653,7 @@ technique T { pass { PixelShader = PS; } }
       assert(!gpuPaths.has('reports/latest/EchelonFX.json'), '--with-gpu never reintroduces temporary reports');
       const entries = harnessBackupEntries(filterRoot);
       const paths = new Set(entries.map((entry) => entry.path));
-      assert(paths.has('Harness/src.ts') && paths.has('Harness/tests/regression/goldens/EchelonFX.json'), 'backup walker retains source and active golden');
+      assert(paths.has('qa/integrations/reshade/src.ts') && paths.has('qa/integrations/reshade/tests/regression/goldens/EchelonFX.json'), 'backup walker retains source and active golden');
       assert(![...paths].some((entry) => entry.endsWith('.spv') || entry.endsWith('.json.bak')), 'backup walker omits loose SPIR-V and inactive golden backups');
       const efxRoot = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'harness-efx-backup-filter-'));
       try {
