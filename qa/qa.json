@@ -12,6 +12,7 @@
       "**/.git/**",
       "**/fixtures/negative/**",
       "qa/spec/parity-corpus/**",
+      "Harness/**",
       "qa/integrations/reshade/**",
       "Shaders/**",
       "Textures/**",

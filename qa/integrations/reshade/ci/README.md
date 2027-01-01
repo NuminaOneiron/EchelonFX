@@ -41,7 +41,7 @@ Exit codes: `0` = selftest passed and no regressions vs the baseline;
 The full local CI scripts additionally require Python >= 3.10 for EchelonFX manifest/source/resource checks. Both sweep launchers require Bun or Node.js >= 22.6 for the TypeScript tree and GPU gates; a missing runtime is a hard error, not a skipped validation set. The setup and sweep scripts also follow the harness exit-code convention
 (`3` = environment missing, `4` = internal error) where applicable.
 
-If `../Shaders` is absent (harness checked out alone), the CI run reduces to
+If `../../../Shaders` is absent (harness checked out alone), the CI run reduces to
 the harness selftest, which already exercises the `MinimalValid` and
 `BrokenKitchen` fixture groups end-to-end.
 
@@ -85,7 +85,7 @@ git commit -m "Enable shader-harness CI"
 The workflow triggers on pushes/pull requests touching `qa/integrations/reshade/**`, `Shaders/**`
 or `Textures/**`, and on manual dispatch (`workflow_dispatch`). Each matrix leg (ubuntu/windows):
 
-1. checks out the **whole** repository (the harness validates `../Shaders`),
+1. checks out the **whole** repository (the harness validates `../../../Shaders`),
 2. installs Bun (`oven-sh/setup-bun@v2`),
 3. builds the native ReShade FX compiler (`build.sh` on ubuntu; on windows it
    loads the MSVC environment via `ilammy/msvc-dev-cmd@v1` then runs
