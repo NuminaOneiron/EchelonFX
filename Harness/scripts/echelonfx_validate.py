@@ -834,6 +834,65 @@ def _forced_unroll_sampling_loops(source: str) -> list[int]:
     return findings
 
 
+# Shared-control contract across effects (cross-effect consistency of names,
+# ranges and defaults). Every local-override slider mirrors the Framework
+# control it overrides - same category and label means same range - so that
+# enabling an override never changes a control's scale, and every
+# Full/Half/Quarter/Global resolution selector defaults to Global so the
+# centralized Framework Resolution governs the suite out of the box.
+_SHARED_OVERRIDE_CATEGORIES = {
+    "Blending", "Film Grain", "Depth Buffer", "Ray Tracing",
+    "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering",
+}
+_TRACE_RESOLUTION_ITEMS = "Full\\0Half\\0Quarter\\0Global\\0"
+
+
+def _labeled_controls(source: str) -> list[tuple[str, str, str | None, str | None, str, str]]:
+    """[(category, label, ui_min, ui_max, ui_items, default)] for labeled, non-radio uniforms."""
+    out: list[tuple[str, str, str | None, str | None, str, str]] = []
+    for _utype, _uname, attr_block, default in _scan_uniforms(strip_source_comments(source)):
+        attrs = _annotation_attrs(attr_block)
+        if "ui_label" not in attrs or "ui_text" in attrs:
+            continue
+        out.append((attrs.get("ui_category", ""), attrs["ui_label"], attrs.get("ui_min"),
+                    attrs.get("ui_max"), attrs.get("ui_items", ""), default.strip()))
+    return out
+
+
+def _numeric_bound(raw: str | None) -> float | None:
+    if raw is None:
+        return None
+    try:
+        return float(raw.strip().rstrip("fF"))
+    except ValueError:
+        return None
+
+
+def shared_control_findings(group_root: Path) -> list[str]:
+    framework_path = group_root / "Core" / "EchelonFX_Framework.fx"
+    if not framework_path.is_file():
+        return []
+    framework_ranges: dict[tuple[str, str], tuple[float, float]] = {}
+    for category, label, ui_min, ui_max, _items, _default in _labeled_controls(framework_path.read_text(encoding="utf-8")):
+        low, high = _numeric_bound(ui_min), _numeric_bound(ui_max)
+        if category in _SHARED_OVERRIDE_CATEGORIES and low is not None and high is not None:
+            framework_ranges[(category, label)] = (low, high)
+    findings: list[str] = []
+    for path in sorted(group_root.rglob("*.fx")):
+        if path == framework_path:
+            continue
+        where_file = path.relative_to(group_root).as_posix()
+        for category, label, ui_min, ui_max, items, default in _labeled_controls(path.read_text(encoding="utf-8")):
+            where = f"{where_file} [{category}] {label}"
+            reference = framework_ranges.get((category, label))
+            if reference is not None and (_numeric_bound(ui_min), _numeric_bound(ui_max)) != reference:
+                findings.append(f"{where}: local override range [{ui_min}, {ui_max}] must mirror the Framework's "
+                                f"[{reference[0]}, {reference[1]}]")
+            if items == _TRACE_RESOLUTION_ITEMS and default != "3":
+                findings.append(f"{where}: a Full/Half/Quarter/Global selector must default to Global (3), found {default}")
+    return findings
+
+
 def _function_loop_annotation_count(
     source: str, function_name: str, annotation: str, loop_header_pattern: str
 ) -> int:
@@ -2012,12 +2071,12 @@ def validate(root: Path) -> dict[str, Any]:
 
     check(selector_items(reflection_source, "EFX_SSR_Resolution") == ["Full", "Half", "Quarter", "Global"]
           and re.search(r'ui_label\s*=\s*"Resolution"', reflection_source) is not None
-          and re.search(r"uniform\s+int\s+EFX_SSR_Resolution\b[\s\S]*?>\s*=\s*0\s*;", reflection_source) is not None
+          and re.search(r"uniform\s+int\s+EFX_SSR_Resolution\b[\s\S]*?>\s*=\s*3\s*;", reflection_source) is not None
           and "int EFX_SSR_ResolveTraceResolution(bool frameworkActive)" in reflection_source
           and "return EFX_Kernel_Resolution(EFX_SSR_Resolution, frameworkActive, frameworkResolution);" in reflection_source
           and "pass SSREstimateHalf" in reflection_source
           and "pass SSREstimateQuarter" in reflection_source,
-          "Reflections Trace Resolution must expose Full/Half/Quarter/Global, default to Full, resolve through Framework Resolution, and schedule both coarse estimate stages")
+          "Reflections Trace Resolution must expose Full/Half/Quarter/Global, default to Framework Global like every sibling trace-resolution selector, resolve through Framework Resolution, and schedule both coarse estimate stages")
     check(selector_items(reflection_source, "EFX_SSR_RoughResolution") == ["Full", "Half", "Quarter", "Global"]
           and re.search(r'ui_label\s*=\s*"Filter Resolution"', reflection_source) is not None
           and re.search(r"uniform\s+int\s+EFX_SSR_RoughResolution\b[\s\S]*?>\s*=\s*3\s*;", reflection_source) is not None
@@ -2321,6 +2380,10 @@ def validate(root: Path) -> dict[str, Any]:
     # tooltips, combo defaults, slider steps and shared-setting semantics.
     for annotation_finding in annotation_findings(group):
         check(False, f"UI annotation contract: {annotation_finding}")
+    # Cross-effect consistency: override ranges mirror the Framework, and
+    # every trace-resolution selector defaults to Framework Global.
+    for shared_finding in shared_control_findings(group):
+        check(False, f"Shared control contract: {shared_finding}")
     # Unreachable code: a function no effect, header or validator references.
     for dead_function_finding in dead_function_findings(group):
         check(False, f"dead code: {dead_function_finding}")

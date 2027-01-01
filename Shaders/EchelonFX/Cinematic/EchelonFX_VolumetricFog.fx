@@ -497,7 +497,7 @@ uniform int EFX_Fog_WindBehavior < ui_category = "Volumetric Fog"; ui_label = "M
         "of sliding. Gusts: periodic temporal density pulses\n"
         "traveling through the depth-anchored phase.\n"
         ""; > = 0;
-uniform float EFX_Fog_WindSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Motion Speed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+uniform float EFX_Fog_WindSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Motion Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Temporal velocity of the motion field (and of the gust\n"
         "fronts through the depth-anchored phase). 0 slows the\n"
         "drift to its base floor (the field still creeps at the\n"

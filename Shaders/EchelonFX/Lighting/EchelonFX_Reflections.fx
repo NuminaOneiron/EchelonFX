@@ -302,7 +302,7 @@ uniform int EFX_SSR_Resolution <
         "Framework Resolution. Quality controls ray budgets; Filter\n"
         "Resolution independently controls the rough-reflection filter.\n"
         "";
-> = 0;
+> = 3;
 
 uniform float EFX_SSR_Strength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
