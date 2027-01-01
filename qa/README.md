@@ -1101,6 +1101,15 @@ the legacy ReShade shader harness self-test and the EchelonFX Python
 contract/audit self-tests. These suites are run as bounded subprocesses
 and their outcomes are included in the managed QA report.
 
+The generic QA file-policy tools scan the repository while explicitly
+excluding `Harness/`, `Shaders/` and `Textures/`. Those trees have their
+own format, encoding, compiler and asset contracts; applying generic text
+formatting rules to ReShade effects, binary assets or path-coupled tooling is
+not a valid substitute for those checks. The configured `test-runner`
+still invokes the legacy Harness self-test and the EchelonFX contract/audit
+self-tests from their canonical paths, so they remain part of every managed
+QA run.
+
 The ReShade-specific compiler, compile matrix, shader-group fixtures,
 resource baselines and GPU validation remain canonical under `Harness/`.
 Those tools resolve paths relative to that directory and are exercised by
