@@ -514,7 +514,7 @@ export function qaCoreBackupEntries(qaRoot: string): ZipEntryInput[] {
       if (normalized.startsWith('locations/')) return path.posix.basename(normalized) === '.gitignore';
       const segments = normalized.split('/');
       if (segments.some((s) => ['node_modules', '.git', '.cache', 'tmp', 'temp'].includes(s))) return false;
-      if (/(?:\\.log|\\.tmp|\\.temp|\\.bak|\\.last-run\\.json)$/i.test(normalized)) return false;
+      if (/(?:\.log|\.tmp|\.temp|\.bak|\.last-run\.json)$/i.test(normalized)) return false;
       return true;
     })
     .map((rel) => {

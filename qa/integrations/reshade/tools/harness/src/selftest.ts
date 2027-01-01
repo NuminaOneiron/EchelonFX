@@ -1723,10 +1723,10 @@ technique T { pass { PixelShader = PS; } }
       cfgLoose.codebaseRoot = root;
       cfgLoose.shadersRoot = shaders;
       cfgLoose.texturesRoot = textures;
-      cfgLoose.sandboxDir = path.join(root, 'Harness', 'sandbox');
-      cfgLoose.reportsDir = path.join(root, 'Harness', 'reports');
-      cfgLoose.artifactsDir = path.join(root, 'Harness', 'artifacts');
-      cfgLoose.fixturesDir = path.join(root, 'Harness', 'fixtures');
+      cfgLoose.sandboxDir = path.join(root, 'qa', 'integrations', 'reshade', 'sandbox');
+      cfgLoose.reportsDir = path.join(root, 'qa', 'integrations', 'reshade', 'reports');
+      cfgLoose.artifactsDir = path.join(root, 'qa', 'integrations', 'reshade', 'artifacts');
+      cfgLoose.fixturesDir = path.join(root, 'qa', 'integrations', 'reshade', 'fixtures');
       cfgLoose.config = { ...cfgLoose.config, backup: {} };
 
       const backup = await createBackup(cfgLoose, { now: new Date(2025, 0, 2, 4, 0, 0) });
