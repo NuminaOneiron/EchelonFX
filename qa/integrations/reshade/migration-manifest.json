@@ -1162,9 +1162,9 @@
       "source_path": "Harness/README.md",
       "destination_path": "qa/integrations/reshade/README.md",
       "source_blob_sha1": "d634a4cf48f4b16e66bf7af4df3da1c8a2d15bb5",
-      "destination_blob_sha1": "8aad3363f3c908a508dc14ff0534064243a1c937",
+      "destination_blob_sha1": "814a37b19a3c1dc6838fb7b4644f10e64b3cf86b",
       "source_size_bytes": 10701,
-      "destination_size_bytes": 12970,
+      "destination_size_bytes": 13091,
       "status": "adapted"
     },
     {
