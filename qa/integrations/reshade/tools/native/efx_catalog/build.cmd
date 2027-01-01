@@ -3,8 +3,8 @@ rem Build the EchelonFX texture resizer and catalog in dependency order.
 rem Runtime textures are ordinary files under Textures/EchelonFX.
 setlocal
 set DIR=%~dp0
-set "ROOT=%DIR%..\..\..\.."
-set "HARNESS_BIN=%ROOT%\Harness\tools\bin\win32-x64"
+set "ROOT=%DIR%..\..\..\..\..\.."
+set "HARNESS_BIN=%ROOT%\qa\integrations\reshade\tools\bin\win32-x64"
 set "PACK_DIR=%ROOT%\Shaders\EchelonFX\Tools"
 
 call "%DIR%..\efx_texresize\build.cmd"

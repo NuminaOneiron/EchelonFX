@@ -3,19 +3,19 @@
 # Usage: ./build.sh [output-path]   (default: ./efx_catalog next to this script)
 #
 # When run WITHOUT an output-path argument, this script additionally refreshes
-# the harness binary (Harness/tools/bin/efx_catalog) and - if a Windows cross
+# the harness binary (qa/integrations/reshade/tools/bin/efx_catalog) and - if a Windows cross
 # toolchain is available (x86_64-w64-mingw32-gcc, or zig via `zig cc`) -
 # rebuilds BOTH SHIPPED portable executables at Shaders/EchelonFX/Tools/ and
 # prints both SHA-256 values (the pins in effect-catalog.json -> catalogTool
 # must be updated after a rebuild).
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
-ROOT="$(cd "$DIR/../../../.." && pwd)"
+ROOT="$(cd "$DIR/../../../../../../" && pwd)"
 OUT="${1:-$DIR/efx_catalog}"
 sh "$DIR/../efx_texresize/build.sh" "$DIR/../efx_texresize/efx_texresize"
-mkdir -p "$ROOT/Harness/tools/bin"
-cp "$DIR/../efx_texresize/efx_texresize" "$ROOT/Harness/tools/bin/efx_texresize"
-chmod +x "$ROOT/Harness/tools/bin/efx_texresize"
+mkdir -p "$ROOT/qa/integrations/reshade/tools/bin"
+cp "$DIR/../efx_texresize/efx_texresize" "$ROOT/qa/integrations/reshade/tools/bin/efx_texresize"
+chmod +x "$ROOT/qa/integrations/reshade/tools/bin/efx_texresize"
 for CC in gcc clang cc tcc; do
     if command -v "$CC" >/dev/null 2>&1; then
         # shellcheck disable=SC2086
@@ -29,18 +29,18 @@ done
 [ "$1" != "" ] && exit 0   # explicit output path: build only, no side trips
 
 # Keep the harness-side copy in sync (the freshness gate looks there first).
-ROOT="$(cd "$DIR/../../../.." && pwd)"
-if [ "$OUT" != "$ROOT/Harness/tools/bin/efx_catalog" ]; then
-    mkdir -p "$ROOT/Harness/tools/bin"
-    cp "$OUT" "$ROOT/Harness/tools/bin/efx_catalog"
-    chmod +x "$ROOT/Harness/tools/bin/efx_catalog"
-    echo "harness binary refreshed -> $ROOT/Harness/tools/bin/efx_catalog"
+ROOT="$(cd "$DIR/../../../../../../" && pwd)"
+if [ "$OUT" != "$ROOT/qa/integrations/reshade/tools/bin/efx_catalog" ]; then
+    mkdir -p "$ROOT/qa/integrations/reshade/tools/bin"
+    cp "$OUT" "$ROOT/qa/integrations/reshade/tools/bin/efx_catalog"
+    chmod +x "$ROOT/qa/integrations/reshade/tools/bin/efx_catalog"
+    echo "harness binary refreshed -> $ROOT/qa/integrations/reshade/tools/bin/efx_catalog"
 fi
 
 # Exercise catalog generation, companion discovery and tier tests using the
 # exact paired Linux binaries staged above. Fixture-root operations are
 # isolated under the native tool's temporary self-test directory.
-EFX_TEXRESIZE_TOOL="$ROOT/Harness/tools/bin/efx_texresize" "$ROOT/Harness/tools/bin/efx_catalog" --self-test
+EFX_TEXRESIZE_TOOL="$ROOT/qa/integrations/reshade/tools/bin/efx_texresize" "$ROOT/qa/integrations/reshade/tools/bin/efx_catalog" --self-test
 
 # Keep CI verification read-only with respect to the packaged release pair.
 # The native harness binaries above are freshly built and tested; the pinned

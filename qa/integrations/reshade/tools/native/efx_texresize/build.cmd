@@ -5,7 +5,7 @@ rem in order. After a successful build the fresh executable is copied to the
 rem shipped portable location Shaders\EchelonFX\Tools\efx_texresize.exe.
 setlocal
 set DIR=%~dp0
-set ROOT=%DIR%..\..\..\..
+set ROOT=%DIR%..\..\..\..\..\..
 set OUT=%DIR%efx_texresize.exe
 where cl >nul 2>nul
 if %errorlevel%==0 (
@@ -43,7 +43,7 @@ rem Always stage the freshly built Harness tool. CI sets the opt-out below
 rem so validation never replaces the separately pinned portable release binary.
 set PACK_DIR=%ROOT%\Shaders\EchelonFX\Tools
 set PACK_EXE=%PACK_DIR%\efx_texresize.exe
-set HARNESS_BIN=%ROOT%\Harness\tools\bin\win32-x64
+set HARNESS_BIN=%ROOT%\qa\integrations\reshade\tools\bin\win32-x64
 if not exist "%HARNESS_BIN%" mkdir "%HARNESS_BIN%"
 copy /y "%OUT%" "%HARNESS_BIN%\efx_texresize.exe" >nul
 if errorlevel 1 exit /b 1
