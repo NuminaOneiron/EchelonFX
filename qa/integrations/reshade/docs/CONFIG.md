@@ -1,6 +1,6 @@
 # Configuration Reference
 
-All configuration lives in `Harness/config/`. Every file carries a `_doc` pointer back to this document. Values shown are the shipped defaults.
+All configuration lives in `qa/integrations/reshade/config/`. Every file carries a `_doc` pointer back to this document. Values shown are the shipped defaults.
 
 ## `harness.config.json` — main configuration
 
@@ -24,7 +24,7 @@ All paths resolve relative to the harness root. Loading a config file from a
 different location relocates the whole configuration root: satellite configs
 (`targets.json`, `stress-scenarios.json`, `perf-thresholds.json`,
 `warnings-allowlist.json`) load from the config file's own parent directory
-tree, not from the default `Harness/config/`.
+tree, not from the default `qa/integrations/reshade/config/`.
 
 ### `paths` (all relative to the harness root)
 

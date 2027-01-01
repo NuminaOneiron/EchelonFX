@@ -13,13 +13,13 @@ The workflow is review-first: `promote` creates a review package; production fil
 ## Quick start
 
 ```sh
-Harness/tools/harness/bin/harness doctor
-Harness/tools/harness/bin/harness selftest
-Harness/tools/harness/bin/harness list
-Harness/tools/harness/bin/harness validate EchelonFX
+qa/integrations/reshade/tools/harness/bin/harness doctor
+qa/integrations/reshade/tools/harness/bin/harness selftest
+qa/integrations/reshade/tools/harness/bin/harness list
+qa/integrations/reshade/tools/harness/bin/harness validate EchelonFX
 ```
 
-If the compiler is absent, build it with `Harness/tools/native/reshade-fxc/build.sh` (Linux) or `build.ps1` (Windows, MSVC developer environment).
+If the compiler is absent, build it with `qa/integrations/reshade/tools/native/reshade-fxc/build.sh` (Linux) or `build.ps1` (Windows, MSVC developer environment).
 
 ## Common workflow
 
@@ -38,26 +38,26 @@ Edit only `sandbox/working/<run>/` between runs. Use `--run-id` to reuse a sandb
 ## EchelonFX checks
 
 ```sh
-python3 Harness/scripts/audit-echelonfx-ui.py --self-test
-python3 Harness/scripts/audit-echelonfx-ui.py --root .
-python3 Harness/scripts/echelonfx_validate.py --self-test
-python3 Harness/scripts/audit-lighting-family.py --self-test
-python3 Harness/scripts/audit-lighting-family.py
-python3 Harness/scripts/audit-cinematic-family.py --self-test
-python3 Harness/scripts/audit-cinematic-family.py
-python3 Harness/scripts/audit-color-family.py --self-test
-python3 Harness/scripts/audit-color-family.py
-python3 Harness/scripts/audit-detail-family.py --self-test
-python3 Harness/scripts/audit-detail-family.py
-python3 Harness/scripts/echelonfx_resource_audit.py --self-test
-python3 Harness/scripts/echelonfx_resource_audit.py --width 1920 --height 1080 --check
+python3 qa/integrations/reshade/scripts/audit-echelonfx-ui.py --self-test
+python3 qa/integrations/reshade/scripts/audit-echelonfx-ui.py --root .
+python3 qa/integrations/reshade/scripts/echelonfx_validate.py --self-test
+python3 qa/integrations/reshade/scripts/audit-lighting-family.py --self-test
+python3 qa/integrations/reshade/scripts/audit-lighting-family.py
+python3 qa/integrations/reshade/scripts/audit-cinematic-family.py --self-test
+python3 qa/integrations/reshade/scripts/audit-cinematic-family.py
+python3 qa/integrations/reshade/scripts/audit-color-family.py --self-test
+python3 qa/integrations/reshade/scripts/audit-color-family.py
+python3 qa/integrations/reshade/scripts/audit-detail-family.py --self-test
+python3 qa/integrations/reshade/scripts/audit-detail-family.py
+python3 qa/integrations/reshade/scripts/echelonfx_resource_audit.py --self-test
+python3 qa/integrations/reshade/scripts/echelonfx_resource_audit.py --width 1920 --height 1080 --check
 harness validate EchelonFX
 harness test EchelonFX
 harness stress EchelonFX
 harness benchmark EchelonFX
 ```
 
-The Detail-family audit pins Local Contrast, Sharpening, Clarity and Relief implementation ordering/ID maps, Global quality resolution, shared ring/gather ladders, neutral-strength bypasses, pooled CLAHE statistics and opacity-aware local Grain/Debanding scope. The unified EchelonFX UI audit reads the 21-effect contract in `Harness/config/echelonfx-ui-contracts.json` and verifies the live uniform declarations against their published category order, subgroup order, selected primary-control order and selector metadata. It is the single layout snapshot; intentional UI changes must update the manifest and source together. It also enforces the Virtual Lights contract that Shaft Intensity is the only per-light shaft activation control. EchelonFX validation checks deeper source/catalog contracts, implementation behavior and declared texture budgets. The Lighting-family audit pins lighting pass graphs, Framework override scope, USRR control publication, per-consumer contribution/normal/history contracts and resource lifetimes. The Cinematic-family audit pins cinematic technique graphs, implementation quality tiers, regional override scope, Adaptive Lens early-outs, temporal reuse and resource lifetimes. The Color-family audit pins Color technique pass graphs, Implementation selector-to-ID mappings, the Performance-to-Ultra/Global quality selector, effect-active Debanding & Dithering scope and HDR transient-versus-history resource lifetimes. It complements rather than replaces compiler, permutation, resource, regression and repository-wide hygiene checks. The shell and PowerShell local CI runners execute the UI, family, source and resource audits automatically. Resource audits are static estimates, not VRAM profilers.
+The Detail-family audit pins Local Contrast, Sharpening, Clarity and Relief implementation ordering/ID maps, Global quality resolution, shared ring/gather ladders, neutral-strength bypasses, pooled CLAHE statistics and opacity-aware local Grain/Debanding scope. The unified EchelonFX UI audit reads the 21-effect contract in `qa/integrations/reshade/config/echelonfx-ui-contracts.json` and verifies the live uniform declarations against their published category order, subgroup order, selected primary-control order and selector metadata. It is the single layout snapshot; intentional UI changes must update the manifest and source together. It also enforces the Virtual Lights contract that Shaft Intensity is the only per-light shaft activation control. EchelonFX validation checks deeper source/catalog contracts, implementation behavior and declared texture budgets. The Lighting-family audit pins lighting pass graphs, Framework override scope, USRR control publication, per-consumer contribution/normal/history contracts and resource lifetimes. The Cinematic-family audit pins cinematic technique graphs, implementation quality tiers, regional override scope, Adaptive Lens early-outs, temporal reuse and resource lifetimes. The Color-family audit pins Color technique pass graphs, Implementation selector-to-ID mappings, the Performance-to-Ultra/Global quality selector, effect-active Debanding & Dithering scope and HDR transient-versus-history resource lifetimes. It complements rather than replaces compiler, permutation, resource, regression and repository-wide hygiene checks. The shell and PowerShell local CI runners execute the UI, family, source and resource audits automatically. Resource audits are static estimates, not VRAM profilers.
 
 ### USRR scope
 
@@ -85,11 +85,11 @@ compiler profiles:
 
 ~~~powershell
 $env:HARNESS_PROFILE_ENTRY_POINTS = "1"
-pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
+pwsh -NoProfile -ExecutionPolicy Bypass -File qa/integrations/reshade/ci/run-local.ps1 -SkipSetup
 ~~~
 
 The Windows CI validation already enables this flag and uploads
-Harness/artifacts/compiler-output/**/entry-point-profiles/*.json. Profiles
+qa/integrations/reshade/artifacts/compiler-output/**/entry-point-profiles/*.json. Profiles
 are restricted to EchelonFX's d3d11-sm50 target to avoid generating duplicate
 reports for unrelated effects and backend permutations. Use the per-entry-point
 timings with each effect's durationMs, peak RSS and Windows peak commit to
@@ -129,3 +129,40 @@ See [docs/README.md](docs/README.md) for the complete documentation index. The m
 | [SELF-TESTS.md](docs/SELF-TESTS.md) | Test suites and fixtures |
 | [VERSIONING-AND-BACKUPS.md](docs/VERSIONING-AND-BACKUPS.md) | Archive contents, profiles and recovery |
 | [THIRD-PARTY.md](docs/THIRD-PARTY.md) | Vendored components and licenses |
+
+ 
+## QA-harness integration and migration
+
+This tree is the complete tracked ReShade validation integration, ported from
+the former repository-level `Harness/` directory. The internal layout is
+intentionally retained so native build scripts, the compiler CLI, fixtures,
+regression goldens, resource baselines, GPU executor and audit scripts preserve
+their relative contracts.
+
+The integration root is `qa/integrations/reshade/`; the shader and texture
+trees remain repository-level siblings reached through
+`../../../Shaders` and `../../../Textures` in the migrated configuration.
+Generated reports, logs, artifacts and sandbox inputs remain inside this
+integration tree and are ignored by Git. Repository CI invokes these tools
+through migrated paths; runtime workflows must not reference the former
+top-level directory.
+
+Migration inventory:
+- `ci/`, `scripts/`: local CI, platform launchers, source audits, resource
+  checks, GPU-chain runner and report verification.
+- `config/`: compiler targets, warning allowlists, quality/performance gates,
+  stress cases, UI contracts and asset-processing manifests.
+- `tools/harness/`: ReShade compiler orchestration, analysis, reporting,
+  backup, sandbox, profiling, self-tests and CLI.
+- `tools/native/`, `tools/bin/`: native compiler, catalog, texture-resizer
+  and Vulkan executor source/build systems plus tracked platform assets.
+- `fixtures/`, `tests/regression/goldens/`, `reports/baselines/`: header
+  harnesses, synthetic shader/texture/image fixtures, structural regression
+  goldens and performance/resource baselines.
+- `docs/`: operational, architecture, compatibility, GPU-validation and
+  asset-inventory documentation.
+
+The legacy copy remains present during this staged migration solely as a
+parity reference. Its removal must follow successful Linux and Windows CI,
+compiler/native self-tests, the shader compile matrix, and GPU/resource-baseline
+checks.
