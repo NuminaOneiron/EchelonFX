@@ -5,7 +5,7 @@
 # What it does:
 #   1. Prepares the environment (scripts/setup.sh: runtime check, native
 #      compiler build, doctor, selftest) unless --skip-setup is given.
-#   2. Validates REAL shader groups from ../Shaders (relative to the Harness
+#   2. Validates REAL shader groups from ../../../Shaders (relative to the Harness
 #      root) with `harness validate` — every group listed by `harness list`
 #      (or just SweetFX / iMMERSE / qUINT with --quick).
 #   3. Compares the results against ci/known-baseline.json:
@@ -111,7 +111,7 @@ _harness_platform_id() {
   printf '%s-%s' "$os_name" "$arch"
 }
 PLATFORM_BIN_DIR="$ROOT/tools/bin/$(_harness_platform_id)"
-EXPECTED_CATALOG_VERSION="$("$PYTHON_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))["catalogTool"]["toolVersion"])' "$ROOT/../Shaders/EchelonFX/effect-catalog.json")"
+EXPECTED_CATALOG_VERSION="$("$PYTHON_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))["catalogTool"]["toolVersion"])' "$ROOT/../../../Shaders/EchelonFX/effect-catalog.json")"
 # A binary older than its source is stale even when it reports the expected
 # version: a same-version source edit keeps the version but changes the output
 # (stale binaries re-encoding tracked textures is how tracked assets churn).
