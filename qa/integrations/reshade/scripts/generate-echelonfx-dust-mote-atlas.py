@@ -216,7 +216,7 @@ def main() -> int:
     parser.add_argument("--root", default=None, help="repository root (default: auto-detect)")
     parser.add_argument("--check", action="store_true", help="verify the committed atlases match the generator output")
     args = parser.parse_args()
-    root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[2]
+    root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[4]
     textures = root / "Textures" / "EchelonFX"
     sprite_path = textures / "EFX_DustMoteSet.png"
     normal_path = textures / "EFX_DustMoteNormalSet.png"

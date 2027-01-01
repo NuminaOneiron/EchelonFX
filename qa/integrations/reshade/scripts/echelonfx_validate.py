@@ -258,7 +258,7 @@ def _catalog_label(stem: str) -> str:
     return "".join(out)
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 GROUP = ROOT / "Shaders" / "EchelonFX"
 EXPECTED_PROFILES = ["Performance", "Balanced", "Quality", "Ultra", "Global"]
 REQUIRED_CONTROLS = ["Implementation", "Quality", "Blend Mode", "Opacity", "Debug View"]
@@ -7794,7 +7794,7 @@ def _main():
     # so the old default="." resolved Shaders/EchelonFX against the runner's
     # cwd and crashed with FileNotFoundError when launched outside the repo
     # root (the same path class the catalog-tool --root fix documented).
-    default_root = Path(__file__).resolve().parents[2]
+    default_root = Path(__file__).resolve().parents[4]
     parser = _ap.ArgumentParser(description="EchelonFX structural validator")
     parser.add_argument("legacy_root", nargs="?", type=Path, default=None,
                         help=_ap.SUPPRESS)

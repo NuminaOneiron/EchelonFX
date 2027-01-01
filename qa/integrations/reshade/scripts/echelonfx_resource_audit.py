@@ -22,7 +22,7 @@ except (AttributeError, ValueError):
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_POLICY = ROOT / "Shaders" / "EchelonFX" / "resource-policy.json"
 MIB = 1024 * 1024
 

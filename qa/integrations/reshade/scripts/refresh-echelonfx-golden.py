@@ -307,7 +307,7 @@ def self_test() -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[4])
     parser.add_argument("--mode", choices=("metadata", "structural"))
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
