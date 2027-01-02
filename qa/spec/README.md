@@ -1,15 +1,16 @@
 # Shared QA contract — specification v1
 
-This directory defines the language-independent lifecycle and result behavior
-that the Node.js and C# harnesses must preserve. The contract files are
-copied into each standalone `qa/` distribution so either archive can be
-installed independently.
+This directory defines the language-independent plugin lifecycle and result
+behavior used by the Node.js QA harness in this repository. The files are
+self-contained so a separately distributed runtime can consume the same
+contract, but no second-language implementation is included or validated by
+this repository's CI.
 
 | File | Role |
 | --- | --- |
 | `harness-contract.json` | Required and optional lifecycle phases, ordering and report semantics. |
 | `result.schema.json` | JSON Schema 2020-12 description of a plugin result. |
-| `result-contract-fixtures.json` | Executable cross-runtime conformance cases, including boundary values. |
+| `result-contract-fixtures.json` | Executable result-contract cases, including boundary values. |
 
 ## Result shape
 
@@ -22,7 +23,7 @@ Optional properties are `metrics` (an object containing finite numeric
 values), `artifacts` (an array of strings) and `findings` (an array of
 finding objects). Every finding carries four shared keys — `type`,
 `severity` (`error`, `warn` or `info`), `checkId` and `evidence`, all
-strings — so diffs and cross-runtime report comparisons can rely on them;
+strings — so report diffs and consumers of the contract can rely on them;
 `file`, `line`, `symbol`, `verdict` and friends stay optional. Unknown
 properties are allowed for forward compatibility.
 
@@ -44,15 +45,14 @@ before the commit decision. Commit hooks run only if the aggregate remains
 green through all pre-commit work. Cleanup runs in reverse execution order
 and is best-effort teardown.
 
-## Cross-runtime maintenance
+## Contract maintenance
 
-The Node.js and C# archives carry duplicate copies of these contract files.
 Keep `harness-contract.json`, `result.schema.json`, and
-`result-contract-fixtures.json` byte-identical when changing shared semantics.
-Add or update fixtures before changing result behavior; the same inputs must
-have the same expected validity in both runtimes.
+`result-contract-fixtures.json` consistent when changing shared semantics.
+Add or update fixtures before changing result behavior. The Node.js
+implementation exercises the contract through its core and contract
+self-tests.
 
-The Node.js implementation exercises the shared contract through its
-self-test plugins. The C# orchestrator validates the lifecycle contract and
-result fixtures before plugin discovery. A contract change is incomplete
-until both implementations have been checked.
+A separately distributed runtime may copy and consume these files, but its
+conformance is outside this repository's CI. Do not interpret a passing
+Node.js run as evidence that another runtime has passed the same fixtures.

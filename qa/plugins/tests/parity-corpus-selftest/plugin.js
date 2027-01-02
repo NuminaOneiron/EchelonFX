@@ -2,25 +2,23 @@
 /* ─────────────────────────────────────────────────────────────────────────────
    qa/plugins/tests/parity-corpus-selftest/plugin.js — the corpus is truth.
 
-   The shared parity corpus (qa/spec/parity-corpus, byte-identical across
-   both harness runtimes) carries the cross-runtime contract: what must
-   parse, what must be rejected, and which references stay free after
-   import binding. This selftest pins the corpus to ITS truth source —
-   the vendored acorn parser — so the expected-verdicts.json file can
-   never drift from what acorn actually does:
-     - every corpus/ file parses under acorn (module goal);
-     - every invalid/ file throws under acorn;
-     - expected-verdicts.json covers exactly the on-disk files, once;
+   The parser-conformance corpus (qa/spec/parity-corpus) records which
+   JavaScript fixtures must parse and which must be rejected. This selftest
+   pins those verdicts to the vendored Acorn parser and validates the
+   expected-verdicts.json manifest:
+     - every corpus/ file parses under Acorn (module goal);
+     - every invalid/ file throws under Acorn;
+     - the manifest covers exactly the on-disk files, once;
      - every entry is well-formed (parses boolean, optional noUndef
        string array).
-   The C# parity-gate consumes the same files against ITS parser — one
-   corpus, two enforcements, no third copy of the truth.
+   Optional noUndef metadata is shape-checked here; this plugin does not
+   run a separate import-binding scope analyzer.
    ───────────────────────────────────────────────────────────────────────────── */
 
 var path = require("path");
 var fs = require("fs");
 var tassert = require("../_helpers/tassert.js");
-var acorn = require("../../../vendor/acorn.js");
+var Acorn = require("../../../vendor/Acorn.js");
 
 function corpusDir(ctx) {
   return path.join(ctx.paths.qaRoot, "spec", "parity-corpus");
@@ -38,7 +36,7 @@ module.exports = {
   name: "parity-corpus-selftest",
   kind: "test",
   version: "1.0.0",
-  description: "Parity corpus pinned to acorn truth; expected-verdicts.json is complete and well-formed",
+  description: "Parser-conformance fixtures pinned to Acorn; expected-verdicts.json is complete and well-formed",
   requires: [],
   provides: [],
 
@@ -79,16 +77,16 @@ module.exports = {
         "spec has an entry for " + key);
     });
 
-    /* ── Verdicts match acorn — the corpus is pinned to truth ── */
+    /* ── Verdicts match Acorn — the corpus is pinned to truth ── */
     Object.keys(onDisk).forEach(function (key) {
       var src = fs.readFileSync(path.join(base, key), "utf8");
       var ok = true;
       try {
-        acorn.parse(src, { ecmaVersion: 2022, sourceType: "module" });
+        Acorn.parse(src, { ecmaVersion: 2022, sourceType: "module" });
       } catch (e) {
         ok = false;
       }
-      t.eq(ok, spec[key].parses, "acorn verdict for " + key);
+      t.eq(ok, spec[key].parses, "Acorn verdict for " + key);
     });
 
     return t.result();

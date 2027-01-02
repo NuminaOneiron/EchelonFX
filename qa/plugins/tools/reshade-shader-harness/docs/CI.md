@@ -81,7 +81,8 @@ number in documentation.
 ### EchelonFX deep validation
 
 `.github/workflows/echelonfx-deep-validation.yml` runs on the
-`ubuntu-24.04` runner, on a daily schedule and by manual dispatch. It builds
+`ubuntu-24.04` runner when relevant EchelonFX/harness files change, on a
+daily schedule and by manual dispatch. It builds
 the native compiler and native EchelonFX tools, verifies textures/catalogs,
 restores the runner-scoped performance baseline and runs the
 `reshade-harness-selftest` test plugin.

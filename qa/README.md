@@ -110,14 +110,14 @@ node qa\bin\cli.js init
 node qa\bin\cli.js verify
 ```
 
-## Separate C# companion distribution
+## Companion implementations
 
-A C#/.NET companion implementation is maintained as a separate distribution.
-Its runtime sources and workflow are not included in this repository's
-`qa/` tree, so the managed QA results and inventory below apply only to the
-Node.js implementation (with Bun compatibility as described above). The
-companion distribution must be evaluated against its own source and CI; its
-tool counts and runtime status are not inferred from this repository.
+The C#/.NET companion implementation referenced by earlier material is not
+included in this repository's source tree. This README, the inventory below
+and the GitHub Actions results describe only the Node.js implementation (with
+Bun compatibility as described above). A separate .NET distribution must be
+evaluated against its own sources and CI; its tool counts and runtime status
+are not established by this repository.
 
 ## What verify runs
 
@@ -210,7 +210,7 @@ language-specific tools where semantic analysis outside JavaScript is needed.
 ```
 qa/
 ├── README.md               this file
-├── spec/                   shared JS/C# contract, JSON Schema, conformance fixtures
+├── spec/                   plugin lifecycle/result contract, JSON Schema and fixtures
 ├── qa.json                 master config: scan profile, locations map,
 │                           plugin tailoring, sequence, retention, daemon
 ├── bin/
@@ -285,11 +285,12 @@ One verify run:
 
 Plugin hooks execute synchronously in the harness process; the harness cannot
 forcibly interrupt a plugin that blocks the Node.js event loop. Subprocesses
-started by tools use bounded spawn operations with explicit timeouts. The shared
-`spec/` directory defines cross-runtime contracts and is checked by the core
-self-test. Both lifecycle and result fixtures are shared with the C#
-implementation. This in-process hook limitation is intentional and should
-be treated as a trust boundary: only load plugins you trust.
+started by tools use bounded spawn operations with explicit timeouts. The
+`spec/` directory defines the language-neutral lifecycle and result contract;
+the Node.js core self-tests validate the contract and its fixtures. Other
+language runtimes may consume the same files, but they are not built or tested
+by this repository's workflows. This in-process hook limitation is intentional
+and should be treated as a trust boundary: only load plugins you trust.
 
 ## The plugin contract
 
@@ -335,9 +336,9 @@ Result: `status` pass|fail|skip, `summary` (<= 400 UTF-16 code units — the
 harness clamps an over-long one centrally rather than refusing), optional
 `metrics` (finite numbers), `artifacts` (path strings), and `findings` (an
 array of plain finding objects — malformed findings are a contract error).
-The cross-runtime contract and executable fixtures live in `spec/`; the C#
-runtime validates the same fixture corpus before discovery. Findings (gate
-plugins) use the repo-wide shape:
+The lifecycle/result contract and executable fixtures live in `spec/` and are
+validated by this Node.js implementation. Findings (gate plugins) use the
+repo-wide shape:
 `{type, checkId, severity: error|warn|info, file, line?, symbol?, evidence, verdict}`;
 the run report carries them through, capped at 500 entries per plugin.
 
@@ -1050,20 +1051,23 @@ Give it a test plugin (kind "test", `requires: ["line-counter", "sandbox"]`)
 that exercises its lib against fixtures staged in a sandbox slot — see any
 `*-selftest` for the pattern.
 
-## The parity corpus — one contract, two runtimes
+## Parser-conformance fixtures
 
-`qa/spec/parity-corpus/` (byte-identical in both harnesses) carries the
-cross-runtime contract as data: `corpus/*.js` files that must parse,
-`invalid/*.js` files that must be rejected, and per-file `noUndef`
-expectations pinning the import-binding scope model. The truth source is
-acorn — `parity-corpus-selftest` pins the expected-verdicts file to it on
-every Node run; the C# `parity-gate` tool enforces the same verdicts
-against the canonical C# parser and lint scope model. Run reports carry a
-`harness.specDigest` (sha256 over both `spec/` contract files, identical
-construction on both sides), so spec drift between runtimes is detectable
-byte-for-byte. The C# side adds `parser-fuzzer` (mutation-fuzzing the same
-corpus: the parser must return a verdict for every input, deterministically,
-inside a work wall — never crash).
+`qa/spec/parity-corpus/` contains JavaScript parser fixtures:
+`corpus/*.js` files must parse, while `invalid/*.js` files must be rejected.
+`expected-verdicts.json` records the expected parse verdict for every file
+and may carry additional `noUndef` scope expectations for consumers that
+implement that analysis. The `parity-corpus-selftest` test plugin uses the
+vendored Acorn parser to verify the positive/negative parse verdicts and
+ensure the manifest covers every fixture exactly once; it also validates the
+shape of optional `noUndef` entries, but does not execute a separate
+cross-language scope analyzer.
+
+Run reports include `harness.specDigest`, a SHA-256 digest of the shared
+contract files, so reports produced against different spec revisions can be
+identified before comparison. A companion runtime may replay the same corpus
+independently, but no second parser implementation or cross-language
+conformance run is included in this repository.
 
 ## Deliberate design decisions
 
