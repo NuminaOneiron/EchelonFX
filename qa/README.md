@@ -1112,8 +1112,8 @@ conformance run is included in this repository.
 The ReShade integration follows the same plugin architecture as the rest of
 the harness. The 38 managed tools are discovered from `qa/plugins/tools/`;
 the 56 test plugins are discovered from `qa/plugins/tests/`. There is no
-separate `qa/integrations/reshade/` runtime and no EchelonFX suite list wired
-through the generic `test-runner` configuration.
+separate standalone runtime subtree or EchelonFX suite list wired through the
+generic `test-runner` configuration.
 
 Seven ReShade-specific tools own the specialized work:
 

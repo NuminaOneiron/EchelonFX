@@ -1,8 +1,8 @@
 # Changelog — universal-qa-harness
 
-All notable changes to the Node harness are listed here. The C# port
-(`csharp-qa-harness`) keeps its own changelog; shared spec files under
-`qa/spec/` must stay byte-identical across the two repositories.
+This changelog records changes to the Node.js QA harness in this repository.
+The lifecycle and result contract is documented in `qa/spec/` and is
+validated here by the Node.js core and contract self-tests.
 
 ## 1.12.0 — 2026-11-26
 
