@@ -46,12 +46,36 @@ function validDescriptor(descriptor, expectedName, expectedKind) {
 
 function selfTest() {
   var cases = [
-    validDescriptor({ name: "example-tool", kind: "tool", version: "1.0.0", description: "valid" }, "example-tool", "tool"),
-    validDescriptor({ name: "example-test", kind: "test", version: "2.3.4", description: "valid" }, "example-test", "test"),
-    !validDescriptor({ name: "wrong-name", kind: "tool", version: "1.0.0", description: "bad" }, "example-tool", "tool"),
-    !validDescriptor({ name: "example-tool", kind: "test", version: "1.0.0", description: "bad kind" }, "example-tool", "tool"),
-    !validDescriptor({ name: "example-tool", kind: "tool", version: "latest", description: "bad version" }, "example-tool", "tool"),
-    !validDescriptor({ name: "example-tool", kind: "tool", version: "1.0.0", description: "" }, "example-tool", "tool")
+    validDescriptor(
+      { name: "example-tool", kind: "tool", version: "1.0.0", description: "valid" },
+      "example-tool",
+      "tool"
+    ),
+    validDescriptor(
+      { name: "example-test", kind: "test", version: "2.3.4", description: "valid" },
+      "example-test",
+      "test"
+    ),
+    !validDescriptor(
+      { name: "wrong-name", kind: "tool", version: "1.0.0", description: "bad" },
+      "example-tool",
+      "tool"
+    ),
+    !validDescriptor(
+      { name: "example-tool", kind: "test", version: "1.0.0", description: "bad kind" },
+      "example-tool",
+      "tool"
+    ),
+    !validDescriptor(
+      { name: "example-tool", kind: "tool", version: "latest", description: "bad version" },
+      "example-tool",
+      "tool"
+    ),
+    !validDescriptor(
+      { name: "example-tool", kind: "tool", version: "1.0.0", description: "" },
+      "example-tool",
+      "tool"
+    )
   ];
   var failures = cases.filter(function (ok) { return !ok; }).length;
   return { checks: cases.length, failures: failures };
@@ -78,7 +102,9 @@ function verifyPluginFolder(qaRoot, kind, name, errors) {
     var config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     if (typeof config.enabled !== "boolean") errors.push(name + ": config.enabled must be boolean");
     if (kind === "test" && config.enabled !== true) errors.push(name + ": migrated test plugins must be enabled");
-    if (typeof config.priority !== "number" || config.priority < 1) errors.push(name + ": config.priority must be positive");
+    if (typeof config.priority !== "number" || config.priority < 1) {
+      errors.push(name + ": config.priority must be positive");
+    }
   } catch (error) {
     errors.push(name + ": invalid config.json (" + error.message + ")");
   }
@@ -125,7 +151,10 @@ function verify(projectRoot) {
     ["shadersRoot", "texturesRoot"].forEach(function (key) {
       var resolved = path.resolve(packageRoot, cfg.paths[key]);
       var expected = path.resolve(root, key === "shadersRoot" ? "Shaders" : "Textures");
-      if (resolved !== expected) errors.push("config.harness.config.json " + key + " resolves to " + resolved + ", expected " + expected);
+      if (resolved !== expected) {
+        errors.push("config.harness.config.json " + key + " resolves to " +
+          resolved + ", expected " + expected);
+      }
     });
   } catch (error) {
     errors.push("cannot validate ReShade harness path configuration: " + error.message);

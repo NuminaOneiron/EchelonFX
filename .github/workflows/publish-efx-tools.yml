@@ -36,7 +36,8 @@ jobs:
           if ($env:GITHUB_REF -ne "refs/heads/work/echelonfx") {
             throw "Refusing to publish EchelonFX tools outside work/echelonfx."
           }
-          pwsh -NoProfile -ExecutionPolicy Bypass -File qa/plugins/tools/reshade-shader-harness/tools/native/build.ps1 -Only efx_catalog
+          $buildScript = "qa/plugins/tools/reshade-shader-harness/tools/native/build.ps1"
+          pwsh -NoProfile -ExecutionPolicy Bypass -File $buildScript -Only efx_catalog
           if ($LASTEXITCODE -ne 0) { throw "Native EchelonFX tool build failed: $LASTEXITCODE" }
 
       - name: Regenerate catalogs and verify source assets
