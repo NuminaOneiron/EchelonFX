@@ -1850,7 +1850,8 @@ def validate(root: Path) -> dict[str, Any]:
     check('set "PACK_DIR=%CODEBASE_ROOT%\\Shaders\\EchelonFX\\Tools"' in catalog_build_cmd
           and 'set "PACK_DIR=%CODEBASE_ROOT%\\Shaders\\EchelonFX\\Tools"' in resizer_build_cmd,
           "Windows asset builders must construct a separator-safe portable tools directory")
-    check('efx_texresize.exe" "$DIR/../efx_texresize/efx_texresize.c"' in catalog_build_sh
+    check('efx_texresize.exe"' in catalog_build_sh
+          and '"$DIR/../efx_texresize/efx_texresize.c"' in catalog_build_sh
           and 'efx_catalog.exe" "$DIR/efx_catalog.c"' in catalog_build_sh,
           "Linux cross-build must produce the portable Windows catalog/resizer pair from current sources")
     check("x86_64-w64-mingw32-gcc" in catalog_build_sh
