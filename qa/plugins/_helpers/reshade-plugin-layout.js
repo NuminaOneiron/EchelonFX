@@ -127,6 +127,9 @@ function verify(projectRoot) {
   if (fs.existsSync(path.join(qaRoot, "integrations", "reshade"))) {
     errors.push("legacy qa/integrations/reshade directory still exists");
   }
+  if (fs.existsSync(path.join(root, "Harness"))) {
+    errors.push("legacy top-level Harness directory still exists");
+  }
   var discovery = qaJson.plugins && qaJson.plugins.discovery || [];
   if (discovery.indexOf("plugins/tools") < 0 || discovery.indexOf("plugins/tests") < 0) {
     errors.push("qa.json discovery must include both plugins/tools and plugins/tests");
