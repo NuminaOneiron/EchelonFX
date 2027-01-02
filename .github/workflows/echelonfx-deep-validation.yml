@@ -211,7 +211,7 @@ jobs:
         working-directory: qa/plugins/tools/reshade-shader-harness
         shell: bash
         continue-on-error: true
-        run: bun tools/harness/bin/harness.ts test EchelonFX --with-stress --concurrency 2 --json --no-color
+        run: node qa/plugins/tools/reshade-visual-regression/plugin.js
 
       - name: Commit verified EchelonFX golden refresh
         id: commit_golden
