@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "priority": 632,
+  "config": {
+    "suite": {
+      "name": "echelonfx-adaptive-sampling-selftest",
+      "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-adaptive-sampling-contract.py",
+      "engine": "python",
+      "args": [
+        "--self-test"
+      ],
+      "timeoutMs": 180000
+    }
+  }
+}

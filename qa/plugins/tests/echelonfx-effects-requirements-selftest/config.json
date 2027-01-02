@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "priority": 631,
+  "config": {
+    "suite": {
+      "name": "echelonfx-effects-requirements-selftest",
+      "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-effects-requirements.py",
+      "engine": "python",
+      "args": [
+        "--self-test"
+      ],
+      "timeoutMs": 180000
+    }
+  }
+}
