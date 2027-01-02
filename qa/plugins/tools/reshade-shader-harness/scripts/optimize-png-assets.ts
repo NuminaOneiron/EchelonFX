@@ -123,9 +123,11 @@ for (const file of files) {
       mismatches.push('missing manifest entry');
     } else {
       if (reference.optimizer !== entry.optimizer) mismatches.push('optimizer');
-      if (entry.optimizer !== 'native-catalog' && reference.optimizedSha256 !== entry.optimizedSha256) {
-        mismatches.push('optimizedSha256');
-      }
+      // Validate the committed bytes, not a newly recompressed candidate.
+      // zlib versions can emit different valid DEFLATE streams for the same
+      // filtered samples; the pixel and metadata hashes below validate the
+      // semantic image while this check pins the actual on-disk artifact.
+      if (reference.optimizedSha256 !== currentSha) mismatches.push('fileSha256');
       if (reference.pixelSha256 !== entry.pixelSha256) mismatches.push('pixelSha256');
       if (reference.metadataSha256 !== entry.metadataSha256) mismatches.push('metadataSha256');
       if (reference.width !== entry.width) mismatches.push('width');
