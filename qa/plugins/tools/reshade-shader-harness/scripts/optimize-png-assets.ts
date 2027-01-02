@@ -118,12 +118,24 @@ for (const file of files) {
   };
   if (check) {
     const reference = existingManifest?.entries.find((item) => item.path === relative);
-    if (!reference || reference.optimizer !== entry.optimizer
-        || (entry.optimizer !== 'native-catalog' && reference.optimizedSha256 !== entry.optimizedSha256)
-        || reference.pixelSha256 !== entry.pixelSha256
-        || reference.metadataSha256 !== entry.metadataSha256 || reference.width !== entry.width || reference.height !== entry.height
-        || reference.bitDepth !== entry.bitDepth || reference.colorType !== entry.colorType || reference.hasAlpha !== entry.hasAlpha) {
-      throw new Error(`${relative}: manifest mismatch`);
+    const mismatches: string[] = [];
+    if (!reference) {
+      mismatches.push('missing manifest entry');
+    } else {
+      if (reference.optimizer !== entry.optimizer) mismatches.push('optimizer');
+      if (entry.optimizer !== 'native-catalog' && reference.optimizedSha256 !== entry.optimizedSha256) {
+        mismatches.push('optimizedSha256');
+      }
+      if (reference.pixelSha256 !== entry.pixelSha256) mismatches.push('pixelSha256');
+      if (reference.metadataSha256 !== entry.metadataSha256) mismatches.push('metadataSha256');
+      if (reference.width !== entry.width) mismatches.push('width');
+      if (reference.height !== entry.height) mismatches.push('height');
+      if (reference.bitDepth !== entry.bitDepth) mismatches.push('bitDepth');
+      if (reference.colorType !== entry.colorType) mismatches.push('colorType');
+      if (reference.hasAlpha !== entry.hasAlpha) mismatches.push('hasAlpha');
+    }
+    if (mismatches.length > 0) {
+      throw new Error(relative + ': manifest mismatch (' + mismatches.join(', ') + ')');
     }
     entry.originalSha256 = reference.originalSha256;
     entry.originalBytes = reference.originalBytes;

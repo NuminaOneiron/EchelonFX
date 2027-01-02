@@ -321,7 +321,14 @@ function create(spec) {
           var diagnostic = [item.stderrTail, item.stdoutTail].filter(Boolean).join("\\n");
           if (diagnostic) {
             var diagnosticLines = diagnostic.trim().split("\\n");
-            detail += " — " + diagnosticLines.slice(-3).join(" | ");
+            var primary = diagnosticLines.filter(function (line) {
+              return /(?:Error:|error:|fatal:|manifest mismatch|not found|usage:|fail(?:ed|ure)?)/i.test(line);
+            }).slice(-2);
+            var tail = diagnosticLines.slice(-2);
+            var selected = primary.concat(tail).filter(function (line, index, all) {
+              return line.trim() && all.indexOf(line) === index;
+            }).slice(-4);
+            detail += " — " + selected.join(" | ");
           }
         }
         return detail;
