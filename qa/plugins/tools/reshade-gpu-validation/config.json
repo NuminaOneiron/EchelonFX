@@ -12,10 +12,7 @@
         ],
         "bunTest": false,
         "args": [
-          "--smoke",
-          "--ci",
-          "--group",
-          "EchelonFX"
+          "--self-test"
         ],
         "timeoutMs": 600000
       },
@@ -40,6 +37,37 @@
           "--self-test"
         ],
         "timeoutMs": 180000
+      },
+      {
+        "name": "runtime-gpu.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/runtime-gpu.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--smoke",
+          "--ci",
+          "--group",
+          "EchelonFX",
+          "--gpu",
+          "software"
+        ],
+        "timeoutMs": 900000,
+        "platforms": [
+          "linux"
+        ]
+      },
+      {
+        "name": "EchelonFX chained Vulkan GPU validation",
+        "entry": "qa/plugins/tools/reshade-shader-harness/ci/run-echelonfx-gpu-chains.sh",
+        "engine": "bash",
+        "args": [],
+        "platforms": [
+          "linux"
+        ],
+        "timeoutMs": 900000
       }
     ]
   }

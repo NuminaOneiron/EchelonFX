@@ -17,6 +17,21 @@
         "timeoutMs": 180000
       },
       {
+        "name": "register-pressure.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/register-pressure.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--group",
+          "EchelonFX",
+          "--json"
+        ],
+        "timeoutMs": 300000
+      },
+      {
         "name": "warning-trend.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/warning-trend.ts",
         "engine": "node",
@@ -56,7 +71,7 @@
         "timeoutMs": 180000
       },
       {
-        "name": "ReShade harness benchmark",
+        "name": "ReShade EchelonFX benchmark",
         "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
         "engine": "node",
         "prefixArgs": [

@@ -30,7 +30,7 @@
         "timeoutMs": 180000
       },
       {
-        "name": "ReShade harness test",
+        "name": "ReShade EchelonFX regression test",
         "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
         "engine": "node",
         "prefixArgs": [
