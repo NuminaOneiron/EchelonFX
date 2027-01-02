@@ -12,7 +12,7 @@ The Harness CLI is self-contained at runtime: no npm packages, package lock, net
 
 - **CLI runtime:** a recent Bun release, or Node.js >= 22.6. The launchers select `--experimental-strip-types` for Node 22.6–22.17 and 23.0–23.5; Node 22.18+ and 23.6+ enable type stripping by default. The package engine range matches the minimum. The CLI uses Node built-ins only (`fs`, `path`, `zlib`, `crypto`, `child_process`, `os`).
 - **Native compiler build:** C++20; g++ >= 11, clang++ >= 14, or MSVC 2019+ from a Developer Command Prompt. On Windows, `build.ps1` optionally uses `d3dcompiler.lib` and `dxcompiler.lib` for real DXBC/DXIL; without them those targets use the documented HLSL shim.
-- **EchelonFX native tools:** `efx_catalog` and `efx_texresize` are standalone C99 tools with no third-party library dependency. Build them with `qa/integrations/reshade/tools/native/efx_catalog/build.sh` (or `build.cmd` on Windows); the paired script builds and stages both tools.
+- **EchelonFX native tools:** `efx_catalog` and `efx_texresize` are standalone C99 tools with no third-party library dependency. Build them with `qa/plugins/tools/reshade-shader-harness/tools/native/efx_catalog/build.sh` (or `build.cmd` on Windows); the paired script builds and stages both tools.
 - **Repository audit scripts:** Python >= 3.10, standard library only. Python is used by EchelonFX validation/resource audits, not by the core CLI.
 - **Optional git:** used by `harness promote --apply` for branch creation and `git apply --check`/`git apply`. Outside a Git worktree, the harness uses its built-in patch applier.
 
