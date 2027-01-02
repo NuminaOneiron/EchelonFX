@@ -1,6 +1,6 @@
 "use strict";
 /* Self-tests the reusable ReShade plugin-layout contract validator. */
-var layout = require("../_helpers/reshade-plugin-layout.js");
+var layout = require("../../_helpers/reshade-plugin-layout.js");
 module.exports = {
   name: "reshade-plugin-layout-selftest",
   kind: "test",

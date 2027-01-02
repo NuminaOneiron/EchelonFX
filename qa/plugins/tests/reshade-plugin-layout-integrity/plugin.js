@@ -1,6 +1,6 @@
 "use strict";
 /* Verifies the live repository uses only the managed ReShade plugin layout. */
-var layout = require("../_helpers/reshade-plugin-layout.js");
+var layout = require("../../_helpers/reshade-plugin-layout.js");
 module.exports = {
   name: "reshade-plugin-layout-integrity",
   kind: "test",
