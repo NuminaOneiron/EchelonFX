@@ -17,7 +17,7 @@ var runner = require("../tools/test-runner/lib.js");
 var MAX_COMMANDS = 64;
 var MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 var SUITE_KEYS = [
-  "name", "entry", "engine", "prefixArgs", "args", "timeoutMs", "bunTest", "platforms", "outputFile"
+  "name", "entry", "engine", "prefixArgs", "args", "timeoutMs", "bunTest", "platforms", "outputFile", "direct"
 ];
 var KNOWN_PLATFORMS = ["linux", "win32", "darwin"];
 
@@ -66,6 +66,12 @@ function validateSuite(suite, label) {
   }
   if (suite.bunTest !== undefined && typeof suite.bunTest !== "boolean") {
     errors.push(where + ".bunTest must be a boolean");
+  }
+  if (suite.direct !== undefined && typeof suite.direct !== "boolean") {
+    errors.push(where + ".direct must be a boolean");
+  }
+  if (suite.direct === true && suite.engine !== undefined) {
+    errors.push(where + ".engine must be omitted when direct execution is enabled");
   }
   if (suite.outputFile !== undefined) {
     var outputPath = suite.outputFile;
@@ -171,7 +177,13 @@ function selfTest() {
     !validateSuite(
       { name: "windows-report", entry: "report.py", outputFile: "qa\\reports\\report.json" },
       "windows-report"
-    ).ok
+    ).ok,
+    validateSuite({
+      name: "direct-native", entry: "tool.exe", direct: true, args: ["--self-test"]
+    }, "direct-native").ok,
+    !validateSuite({
+      name: "ambiguous-native", entry: "tool.exe", direct: true, engine: "node"
+    }, "ambiguous-native").ok
   ];
 
   /* Exercise the actual subprocess -> captured stdout -> safe report file path.
@@ -240,7 +252,32 @@ function selfTest() {
     });
     var diagnosticWorked = diagnosticResult.status === "fail" &&
       diagnosticResult.summary.indexOf("Error: deliberate diagnostic fixture") !== -1;
-    captureWorked = captureWorked && diagnosticWorked;
+
+    var directPlugin = create({
+      name: "command-direct-execution-selftest",
+      kind: "tool",
+      description: "temporary direct-executable adapter self-test"
+    });
+    var directResult = directPlugin.run({
+      config: {
+        commands: [{
+          name: "run executable without script-path injection",
+          entry: process.execPath,
+          direct: true,
+          args: ["-e", 'process.stdout.write("direct-mode-ok")'],
+          timeoutMs: 10000,
+          outputFile: "reports/direct-mode.txt"
+        }]
+      },
+      paths: { projectRoot: tempRoot }
+    });
+    var directOutput = fs.readFileSync(
+      path.join(tempRoot, "reports", "direct-mode.txt"),
+      "utf8"
+    );
+    var directWorked = directResult.status === "pass" &&
+      directOutput === "direct-mode-ok";
+    captureWorked = captureWorked && diagnosticWorked && directWorked;
   } catch (error) {
     captureWorked = false;
   } finally {
