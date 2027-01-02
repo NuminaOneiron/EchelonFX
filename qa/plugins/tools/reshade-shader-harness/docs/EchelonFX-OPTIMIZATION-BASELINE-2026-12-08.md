@@ -127,7 +127,7 @@ A conservative cleanup candidate is the direct Common include where Kernel alrea
 
 ## Timing and memory baseline
 
-The committed `qa/integrations/reshade/reports/baselines/EchelonFX.json` records:
+The committed `qa/plugins/tools/reshade-shader-harness/reports/baselines/EchelonFX.json` records:
 
 | Metric | Stored value |
 |---|---:|
@@ -143,7 +143,7 @@ The committed `qa/integrations/reshade/reports/baselines/EchelonFX.json` records
 
 This is a historical aggregate compiler baseline, not a verified cold-cache ReShade load measurement. It has no per-effect compile durations and no cold-cache marker. It predates the 14:08 UTC source update in the current starting commit.
 
-Peak compiler memory is unavailable in the committed report. The Harness roadmap says compiler peak-RSS telemetry is local in `qa/integrations/reshade/reports/metrics/compiler-memory.json` and is excluded from backups. No file with that telemetry was present in the tracked report tree.
+Peak compiler memory is unavailable in the committed report. The Harness roadmap says compiler peak-RSS telemetry is local in `qa/plugins/tools/reshade-shader-harness/reports/metrics/compiler-memory.json` and is excluded from backups. No file with that telemetry was present in the tracked report tree.
 
 The 394,414,620-byte texture footprint and ALU weight are static Harness metrics, not measured VRAM usage or GPU execution time.
 
@@ -154,7 +154,7 @@ The 394,414,620-byte texture footprint and ALU weight are static Harness metrics
 | Compile matrix | Roadmap documents 189/189 normal compiles with zero warnings on 2026-12-07 | Historical; not rerun against the 2026-12-08 source update |
 | Selector permutations | Roadmap documents 682/682 on 2026-12-07 | Historical; not rerun against current source |
 | Validator | Validator script is present; supplied anchor is 2,798 checks | Check count not executed/confirmed in this environment |
-| Quality gates | 14 gate definitions in `qa/integrations/reshade/config/quality-gates.json` | Gate definitions confirmed; no current run status report |
+| Quality gates | 14 gate definitions in `qa/plugins/tools/reshade-shader-harness/config/quality-gates.json` | Gate definitions confirmed; no current run status report |
 | Stress | Harness stress command and 31-scenario configuration exist | No current execution result available |
 | GPU smoke | `runtime-gpu.ts`, `gpu-doctor.ts`, and vendored Vulkan/lavapipe assets exist | No current smoke result available |
 | Goldens | Schema v2 golden is committed with 22 techniques, 1,494 uniforms, 100 textures and 116 passes | Snapshot is present; candidate comparison not run |

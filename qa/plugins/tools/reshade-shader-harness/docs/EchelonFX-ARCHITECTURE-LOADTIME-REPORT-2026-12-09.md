@@ -2,7 +2,7 @@
 
 > **Revision scope and historical-data notice.** Sections 1–14.5 below are retained as an archival record of earlier 22-effect / 116-pass revisions and their measurements. They are not the current baseline for this workstream. The authoritative starting snapshot is the 21-effect baseline at `71263fdc8eaf21204fc9435c00b9abf9c833e4e9`; current measurements and validation for `work/echelonfx` are recorded in Sections 15–17. Do not use the earlier 22-effect counts as the current suite inventory.
 
-**Scope:** `Shaders/EchelonFX` and its `qa/integrations/reshade/` validation suite  
+**Scope:** `Shaders/EchelonFX` and its `qa/plugins/tools/reshade-shader-harness/` validation suite  
 **Branch:** `work/echelonfx`  
 **Current workstream baseline revision:** `71263fdc8eaf21204fc9435c00b9abf9c833e4e9`  
 **Current measured revision:** `9d83a3b083ccef39eddfcb2dac8a00d124e2890b`  
@@ -973,7 +973,7 @@ The 189 compile invocations cover every effect on d3d9-sm30, d3d10-sm40, d3d11-s
 
 ### 17.5 Generic Harness limitations
 
-The separate generic `shader-harness` workflow (run `48350012853`) remains failed. Its Linux job explicitly reports the production `EchelonFX` group as **PASS**, while the `_root` fixture group fails because its test fixtures deliberately contain broken include/resource declarations. The broader tree gates also cannot run the vendored `spirv-val` / `glslangValidator` checks or execute lavapipe/vkexec in that environment. The Windows job reaches the generated-catalog freshness checks but fails because generated LUT atlas files, a nonstandard dirt texture, and a generated catalog header are stale. These are qa/integrations/reshade/repository-tree issues distinct from the dedicated EchelonFX production compile and validation result; they were not suppressed or allowlisted.
+The separate generic `shader-harness` workflow (run `48350012853`) remains failed. Its Linux job explicitly reports the production `EchelonFX` group as **PASS**, while the `_root` fixture group fails because its test fixtures deliberately contain broken include/resource declarations. The broader tree gates also cannot run the vendored `spirv-val` / `glslangValidator` checks or execute lavapipe/vkexec in that environment. The Windows job reaches the generated-catalog freshness checks but fails because generated LUT atlas files, a nonstandard dirt texture, and a generated catalog header are stale. These are qa/plugins/tools/reshade-shader-harness/repository-tree issues distinct from the dedicated EchelonFX production compile and validation result; they were not suppressed or allowlisted.
 
 ### 17.6 Scope and remaining work
 
@@ -1082,7 +1082,7 @@ The twelve dirt-blur iterations are explicit ping-pong stages; the horizontal an
 
 A single-pass rewrite of the dirt chain would change the sampling pattern unless its kernel is constructed to reproduce the existing sequence. Replacing separable horizontal/vertical stages with a broad two-dimensional gather can also raise tap count and alter edge response. The tracked shaft and temporal history stages have explicit frame dependencies. No pass was fused, removed, reordered, or numerically rewritten.
 
-The visual-diff tool is available at `qa/integrations/reshade/scripts/visual-diff.ts` and can compare captured before/after PNGs. The current validation artifacts contain no matched Adaptive Lens image pairs, and the CI report marks `visual.tolerance` as skipped. Accordingly, the investigation is a static pass/resource dependency analysis only: **visual equivalence has not been established**. A candidate pass rewrite should remain unmerged until captures with identical scene, resolution, depth input, effect settings, quality tier, and frame-history warm-up can be compared against the unmodified chain.
+The visual-diff tool is available at `qa/plugins/tools/reshade-shader-harness/scripts/visual-diff.ts` and can compare captured before/after PNGs. The current validation artifacts contain no matched Adaptive Lens image pairs, and the CI report marks `visual.tolerance` as skipped. Accordingly, the investigation is a static pass/resource dependency analysis only: **visual equivalence has not been established**. A candidate pass rewrite should remain unmerged until captures with identical scene, resolution, depth input, effect settings, quality tier, and frame-history warm-up can be compared against the unmodified chain.
 
 ### 19.5 Latest deep-validation result
 
