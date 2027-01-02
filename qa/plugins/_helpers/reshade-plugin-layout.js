@@ -220,8 +220,9 @@ function verify(projectRoot) {
     }
 
     var nativeBuild = fs.readFileSync(path.join(packageRoot, "tools", "native", "build.ps1"), "utf8");
-    if (nativeBuild.indexOf('..\\..\\..\\..\\Shaders\\EchelonFX\\Tools') === -1) {
-      errors.push("native build.ps1 does not resolve packaged companion tools from the repository root");
+    if (nativeBuild.indexOf('Join-Path $outDir "efx_texresize.exe"') === -1 ||
+        nativeBuild.indexOf("efx_texresize (missing staged output") === -1) {
+      errors.push("native build.ps1 does not require the freshly staged platform-bin companion");
     }
   } catch (error) {
     errors.push("cannot verify migrated repository-relative paths: " + error.message);
