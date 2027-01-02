@@ -5,7 +5,7 @@
 # What it does:
 #   1. Prepares the environment (scripts/setup.sh: runtime check, native
 #      compiler build, doctor, selftest) unless --skip-setup is given.
-#   2. Validates REAL shader groups from ../../../Shaders (relative to the Harness
+#   2. Validates REAL shader groups from ../../../../Shaders (relative to the Harness
 #      root) with `harness validate` — every group listed by `harness list`
 #      (or just SweetFX / iMMERSE / qUINT with --quick).
 #   3. Compares the results against ci/known-baseline.json:

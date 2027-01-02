@@ -2051,7 +2051,7 @@ function smoke(args: Args): number {
       const ctx: EffectCtx = {
         tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'rgpu-')),
         includeArgs: sharedIncludeArgs,
-        fxc, spirvDis, vkexec, env: vk.env, repoRoot: path.resolve(harnessRoot, '../../..'), width, height,
+        fxc, spirvDis, vkexec, env: vk.env, repoRoot: path.resolve(harnessRoot, '../../../..'), width, height,
         budgetMs: args.budgetMs ?? (args.ci ? 20000 : 45000),
       };
       try {
@@ -2255,7 +2255,7 @@ function fuzz(args: Args): number {
                   const fwTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rgpu-fw-'));
                   fw = {
                     mod: fwMod0, rel: fwRel0, abs: fwAbs0,
-                    ctx: { tmp: fwTmp, includeArgs: sharedIncludeArgs, fxc, spirvDis, vkexec, env: vk.env, repoRoot: path.resolve(harnessRoot, '../../..'), width, height, budgetMs: args.budgetMs ?? 45000 },
+                    ctx: { tmp: fwTmp, includeArgs: sharedIncludeArgs, fxc, spirvDis, vkexec, env: vk.env, repoRoot: path.resolve(harnessRoot, '../../../..'), width, height, budgetMs: args.budgetMs ?? 45000 },
                     tmp: fwTmp, techIdx, techName: fwTech.name,
                     ctrlPass, vecPass: passOf('EchelonFX_MotionVectors'), metaPass: passOf('EchelonFX_MotionMeta'),
                     selectorSteps: Math.min(24, Math.max(0, ...fwMod0.uniforms.map((u) => {
@@ -2294,7 +2294,7 @@ function fuzz(args: Args): number {
       const ctx: EffectCtx = {
         tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'rgpu-fuzz-')),
         includeArgs: sharedIncludeArgs,
-        fxc, spirvDis, vkexec, env: vk.env, repoRoot: path.resolve(harnessRoot, '../../..'), width, height,
+        fxc, spirvDis, vkexec, env: vk.env, repoRoot: path.resolve(harnessRoot, '../../../..'), width, height,
         budgetMs: args.budgetMs ?? (args.ci ? 20000 : 45000),
       };
       try {
@@ -3079,7 +3079,7 @@ OpMemberName %_struct_2 4 "Steps"
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rgpu-selftest-'));
   const ctx: EffectCtx = {
     tmp, includeArgs: ['-I', cfg.shadersRoot], fxc, spirvDis, vkexec,
-    env: vk.env, repoRoot: path.resolve(harnessRoot, '../../..'), width: 64, height: 64, budgetMs: 60000,
+    env: vk.env, repoRoot: path.resolve(harnessRoot, '../../../..'), width: 64, height: 64, budgetMs: 60000,
   };
   const fastVolumeModule = {
     textures: ['A', 'B'].map((suffix) => ({

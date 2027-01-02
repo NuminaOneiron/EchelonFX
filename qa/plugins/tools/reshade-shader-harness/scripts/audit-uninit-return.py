@@ -60,7 +60,7 @@ except (AttributeError, ValueError):
 
 def default_root():
     # <repo>/qa/plugins/tools/reshade-shader-harness/scripts/<this file> -> <repo>
-    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))))
 
 VOID_RETURNS = ("void",)
 

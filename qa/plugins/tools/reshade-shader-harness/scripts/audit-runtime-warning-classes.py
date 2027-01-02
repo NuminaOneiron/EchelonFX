@@ -80,7 +80,7 @@ review but do not fail the gate; recorded in docs/LIMITATIONS.md.
 import os, platform, re, subprocess, sys
 from typing import NoReturn
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))))
 SHADERS = os.path.join(ROOT, "Shaders")
 
 

@@ -1590,7 +1590,7 @@ def validate(root: Path) -> dict[str, Any]:
     group = shaders_root / "EchelonFX"
     catalog = load_json(group / "effect-catalog.json")
     policy = load_json(group / "resource-policy.json")
-    stress_config = load_json(root / "qa" / "integrations" / "reshade" / "config" / "stress-scenarios.json")
+    stress_config = load_json(root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "config" / "stress-scenarios.json")
     issues: list[str] = []
     checks = 0
     def check(condition: bool, message: str) -> None:
@@ -1686,14 +1686,14 @@ def validate(root: Path) -> dict[str, Any]:
           "Blue Noise catalog semantics must describe the project's high-pass-ranked tile without claiming an unverified certified spectrum")
     shader_workflow_path = root / ".github" / "workflows" / "shader-harness.yml"
     shader_workflow = shader_workflow_path.read_text(encoding="utf-8") if shader_workflow_path.is_file() else ""
-    workflow_mirror_path = root / "qa" / "integrations" / "reshade" / "ci" / "github-actions-shader-harness.yml"
+    workflow_mirror_path = root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "ci" / "github-actions-shader-harness.yml"
     deep_workflow_path = root / ".github" / "workflows" / "echelonfx-deep-validation.yml"
     deep_workflow = deep_workflow_path.read_text(encoding="utf-8") if deep_workflow_path.is_file() else ""
     catalog_build_scripts = [
-        root / "qa" / "integrations" / "reshade" / "tools" / "native" / "efx_catalog" / "build.sh",
-        root / "qa" / "integrations" / "reshade" / "tools" / "native" / "efx_catalog" / "build.cmd",
-        root / "qa" / "integrations" / "reshade" / "tools" / "native" / "efx_texresize" / "build.sh",
-        root / "qa" / "integrations" / "reshade" / "tools" / "native" / "efx_texresize" / "build.cmd",
+        root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_catalog" / "build.sh",
+        root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_catalog" / "build.cmd",
+        root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_texresize" / "build.sh",
+        root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_texresize" / "build.cmd",
     ]
     catalog_build_sources = [p.read_text(encoding="utf-8") if p.is_file() else "" for p in catalog_build_scripts]
     workflow_mirror = workflow_mirror_path.read_text(encoding="utf-8") if workflow_mirror_path.is_file() else ""
@@ -1765,8 +1765,8 @@ def validate(root: Path) -> dict[str, Any]:
     # independently of platform-specific prebuilt binaries: source validation,
     # metadata-preserving PNG optimization, catalog binding and read-only
     # freshness verification must all remain present in the compiled tools.
-    catalog_source_path = root / "qa" / "integrations" / "reshade" / "tools" / "native" / "efx_catalog" / "efx_catalog.c"
-    resizer_source_path = root / "qa" / "integrations" / "reshade" / "tools" / "native" / "efx_texresize" / "efx_texresize.c"
+    catalog_source_path = root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_catalog" / "efx_catalog.c"
+    resizer_source_path = root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_texresize" / "efx_texresize.c"
     check(catalog_source_path.is_file(), "native efx_catalog source must exist")
     check(resizer_source_path.is_file(), "native efx_texresize source must exist")
     catalog_source = catalog_source_path.read_text(encoding="utf-8") if catalog_source_path.is_file() else ""
@@ -1830,9 +1830,9 @@ def validate(root: Path) -> dict[str, Any]:
 
     # Both executable build systems must stage a matched companion pair and
     # exercise the native catalog suite; Windows must use the static MSVC CRT.
-    catalog_build_sh = (root / "qa" / "integrations" / "reshade" / "tools" / "native" / "efx_catalog" / "build.sh").read_text(encoding="utf-8")
-    catalog_build_cmd = (root / "qa" / "integrations" / "reshade" / "tools" / "native" / "efx_catalog" / "build.cmd").read_text(encoding="utf-8")
-    resizer_build_cmd = (root / "qa" / "integrations" / "reshade" / "tools" / "native" / "efx_texresize" / "build.cmd").read_text(encoding="utf-8")
+    catalog_build_sh = (root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_catalog" / "build.sh").read_text(encoding="utf-8")
+    catalog_build_cmd = (root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_catalog" / "build.cmd").read_text(encoding="utf-8")
+    resizer_build_cmd = (root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_texresize" / "build.cmd").read_text(encoding="utf-8")
     check('EFX_TEXRESIZE_TOOL="$ROOT/qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize"' in catalog_build_sh
           and 'efx_catalog" --self-test' in catalog_build_sh,
           "Linux catalog build must execute its self-test with the paired resizer")
@@ -1864,7 +1864,7 @@ def validate(root: Path) -> dict[str, Any]:
     # The runtime catalog resolver must consume the source tool version, not
     # the retired validatedHarnessBuilds.textureResizer version (which remains
     # in the manifest only as historical provenance).
-    harness_commands_path = root / "qa" / "integrations" / "reshade" / "tools" / "harness" / "src" / "commands.ts"
+    harness_commands_path = root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "harness" / "src" / "commands.ts"
     check(harness_commands_path.is_file(), "ReShade integration command source must exist for catalog tool version resolution")
     harness_commands = harness_commands_path.read_text(encoding="utf-8") if harness_commands_path.is_file() else ""
     check("textureResizerToolVersion?: number" in harness_commands and
@@ -2656,7 +2656,7 @@ def validate(root: Path) -> dict[str, Any]:
     check(lut_catalog_source.count("if (quality < 0 || quality > 3) result = EFX_Catalog_LUTDirectFetch(") == 3,
           "Direct-cube LUT fallback assignments must run only for out-of-range quality selectors")
 
-    catalog_generator_path = root / "qa" / "integrations" / "reshade" / "tools" / "native" / "efx_catalog" / "efx_catalog.c"
+    catalog_generator_path = root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_catalog" / "efx_catalog.c"
     if catalog_generator_path.is_file():
         catalog_generator = catalog_generator_path.read_text(encoding="utf-8")
         check("float3 result = 0.0.xxx;" in catalog_generator
@@ -2808,7 +2808,7 @@ def validate(root: Path) -> dict[str, Any]:
     # Pin the ReShade FX compiler's source-attribute mapping: on SM4+ a
     # source [loop] becomes HLSL [fastopt], the attribute that prevents FXC
     # auto-unrolling and reduces compile time for sampling-heavy loops.
-    hlsl_codegen_path = root / "qa" / "integrations" / "reshade" / "tools" / "native" / "reshade-fxc" / "vendor" / "source" / "effect_codegen_hlsl.cpp"
+    hlsl_codegen_path = root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "reshade-fxc" / "vendor" / "source" / "effect_codegen_hlsl.cpp"
     hlsl_codegen_source = hlsl_codegen_path.read_text(encoding="utf-8") if hlsl_codegen_path.is_file() else ""
     check('attributes += _shader_model >= 40 ? "[fastopt] " : "[loop] ";' in hlsl_codegen_source,
           "ReShade FX [loop] must map to [fastopt] on SM4+ so rolled sampling loops cannot expand back into FXC unroll cascades")
