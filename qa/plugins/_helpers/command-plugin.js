@@ -214,7 +214,10 @@ function selfTest() {
 
     fs.writeFileSync(
       path.join(tempRoot, "emit-error.js"),
-      'process.stderr.write("Error: deliberate diagnostic fixture\\\\n"); process.exitCode = 7;\\n',
+      [
+        'process.stderr.write("Error: deliberate diagnostic fixture");',
+        "process.exitCode = 7;"
+      ].join("\n"),
       "utf8"
     );
     var diagnosticPlugin = create({
