@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "priority": 625,
+  "config": {
+    "suite": {
+      "name": "echelonfx-source-validator-selftest",
+      "entry": "qa/plugins/tools/reshade-shader-harness/scripts/echelonfx_validate.py",
+      "engine": "python",
+      "args": [
+        "--self-test"
+      ],
+      "timeoutMs": 180000
+    }
+  }
+}
