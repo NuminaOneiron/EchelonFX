@@ -38,10 +38,7 @@
       {
         "name": "cross-effect texture collision audit",
         "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "check-collisions",
@@ -70,10 +67,7 @@
       {
         "name": "audit-include-hygiene.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-include-hygiene.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--self-test"
@@ -83,10 +77,7 @@
       {
         "name": "audit-include-hygiene.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-include-hygiene.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--group",
@@ -97,10 +88,7 @@
       {
         "name": "audit-shader-dead-functions.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-shader-dead-functions.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--self-test"
@@ -110,10 +98,7 @@
       {
         "name": "audit-shader-dead-functions.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-shader-dead-functions.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--group",
@@ -124,10 +109,7 @@
       {
         "name": "audit-ui-annotations.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-ui-annotations.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--self-test"
@@ -137,10 +119,7 @@
       {
         "name": "audit-ui-annotations.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-ui-annotations.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--group",
@@ -151,10 +130,7 @@
       {
         "name": "audit-duplicate-code.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-duplicate-code.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--self-test"
@@ -164,10 +140,7 @@
       {
         "name": "audit-duplicate-code.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-duplicate-code.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--group",
@@ -178,10 +151,7 @@
       {
         "name": "audit-resource-graph.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-resource-graph.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--self-test"
@@ -191,10 +161,7 @@
       {
         "name": "array-bounds.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/array-bounds.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--self-test"
@@ -204,10 +171,7 @@
       {
         "name": "technique-graph.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/technique-graph.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--self-test"
@@ -217,10 +181,7 @@
       {
         "name": "uniform-defaults.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/uniform-defaults.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--self-test"
@@ -230,10 +191,7 @@
       {
         "name": "audit-compute-rules.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-compute-rules.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--self-test"

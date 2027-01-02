@@ -6,10 +6,7 @@
       {
         "name": "visual-diff.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/visual-diff.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--self-test"
@@ -19,10 +16,7 @@
       {
         "name": "equivalence-check.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/equivalence-check.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--self-test"
@@ -32,10 +26,7 @@
       {
         "name": "ReShade EchelonFX regression test",
         "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "test",

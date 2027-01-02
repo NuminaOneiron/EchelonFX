@@ -6,10 +6,7 @@
       {
         "name": "discover ReShade shader groups",
         "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "list",
@@ -20,10 +17,7 @@
       {
         "name": "harness self-test",
         "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "selftest",
@@ -34,10 +28,7 @@
       {
         "name": "harness doctor",
         "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "doctor",

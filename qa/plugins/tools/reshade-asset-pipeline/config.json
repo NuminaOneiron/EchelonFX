@@ -17,10 +17,7 @@
       {
         "name": "optimize-png-assets.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/optimize-png-assets.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--check"
@@ -30,10 +27,7 @@
       {
         "name": "audit-unused-assets.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-unused-assets.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [
           "--group",

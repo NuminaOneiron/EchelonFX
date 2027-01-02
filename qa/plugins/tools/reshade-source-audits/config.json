@@ -323,10 +323,7 @@
       {
         "name": "echelonfx-architecture-report.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/echelonfx-architecture-report.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
+        "engine": "bun",
         "bunTest": false,
         "args": [],
         "timeoutMs": 180000
