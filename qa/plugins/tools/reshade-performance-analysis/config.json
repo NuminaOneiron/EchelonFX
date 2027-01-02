@@ -29,7 +29,8 @@
           "EchelonFX",
           "--json"
         ],
-        "timeoutMs": 300000
+        "timeoutMs": 300000,
+        "outputFile": "qa/plugins/tools/reshade-shader-harness/reports/latest/EchelonFX-register-pressure.json"
       },
       {
         "name": "warning-trend.ts",

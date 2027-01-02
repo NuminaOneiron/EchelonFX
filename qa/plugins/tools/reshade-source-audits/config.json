@@ -229,9 +229,11 @@
           "640",
           "--height",
           "480",
-          "--check"
+          "--check",
+          "--json"
         ],
-        "timeoutMs": 180000
+        "timeoutMs": 180000,
+        "outputFile": "qa/plugins/tools/reshade-shader-harness/reports/latest/resource-audit/640x480.json"
       },
       {
         "name": "echelonfx_resource_audit.py",
@@ -244,9 +246,11 @@
           "1280",
           "--height",
           "720",
-          "--check"
+          "--check",
+          "--json"
         ],
-        "timeoutMs": 180000
+        "timeoutMs": 180000,
+        "outputFile": "qa/plugins/tools/reshade-shader-harness/reports/latest/resource-audit/1280x720.json"
       },
       {
         "name": "echelonfx_resource_audit.py",
@@ -259,9 +263,11 @@
           "1920",
           "--height",
           "1080",
-          "--check"
+          "--check",
+          "--json"
         ],
-        "timeoutMs": 180000
+        "timeoutMs": 180000,
+        "outputFile": "qa/plugins/tools/reshade-shader-harness/reports/latest/resource-audit/1920x1080.json"
       },
       {
         "name": "echelonfx_resource_audit.py",
@@ -274,9 +280,11 @@
           "2560",
           "--height",
           "1440",
-          "--check"
+          "--check",
+          "--json"
         ],
-        "timeoutMs": 180000
+        "timeoutMs": 180000,
+        "outputFile": "qa/plugins/tools/reshade-shader-harness/reports/latest/resource-audit/2560x1440.json"
       },
       {
         "name": "echelonfx_resource_audit.py",
@@ -289,9 +297,11 @@
           "3840",
           "--height",
           "2160",
-          "--check"
+          "--check",
+          "--json"
         ],
-        "timeoutMs": 180000
+        "timeoutMs": 180000,
+        "outputFile": "qa/plugins/tools/reshade-shader-harness/reports/latest/resource-audit/3840x2160.json"
       },
       {
         "name": "echelonfx_resource_audit.py",
@@ -304,9 +314,11 @@
           "7681",
           "--height",
           "4321",
-          "--check"
+          "--check",
+          "--json"
         ],
-        "timeoutMs": 180000
+        "timeoutMs": 180000,
+        "outputFile": "qa/plugins/tools/reshade-shader-harness/reports/latest/resource-audit/7681x4321.json"
       },
       {
         "name": "echelonfx-architecture-report.ts",
