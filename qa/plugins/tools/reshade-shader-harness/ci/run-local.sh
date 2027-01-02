@@ -38,7 +38,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 HARNESS="$ROOT/tools/harness/bin/harness"
-SHADERS_ROOT="$ROOT/../../../../../Shaders"
+SHADERS_ROOT="$ROOT/../../../../Shaders"
 BASELINE_FILE="$HERE/known-baseline.json"
 CI_LOG_DIR="$ROOT/artifacts/ci"
 
@@ -111,7 +111,7 @@ _harness_platform_id() {
   printf '%s-%s' "$os_name" "$arch"
 }
 PLATFORM_BIN_DIR="$ROOT/tools/bin/$(_harness_platform_id)"
-EXPECTED_CATALOG_VERSION="$("$PYTHON_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))["catalogTool"]["toolVersion"])' "$ROOT/../../../../../Shaders/EchelonFX/effect-catalog.json")"
+EXPECTED_CATALOG_VERSION="$("$PYTHON_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))["catalogTool"]["toolVersion"])' "$ROOT/../../../../Shaders/EchelonFX/effect-catalog.json")"
 # A binary older than its source is stale even when it reports the expected
 # version: a same-version source edit keeps the version but changes the output
 # (stale binaries re-encoding tracked textures is how tracked assets churn).
