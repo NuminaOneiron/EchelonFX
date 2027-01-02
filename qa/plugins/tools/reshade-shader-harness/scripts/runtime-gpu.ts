@@ -64,6 +64,7 @@ import type { FxModule, FxPass } from '../tools/harness/src/types.ts';
 import { matchEntryPoints } from './backend-cross-validate.ts';
 import { resolveTool } from '../tools/harness/src/platform.ts';
 import { reflectSpirv, type DescEntry } from '../tools/harness/src/spirv.ts';
+import { classifyGpuVendor, parseVulkanDeviceReport, selectVulkanDevice, type GpuVendor, type VulkanDeviceInfo } from './gpu-devices.ts';
 
 /* ------------------------------------------------------------------ */
 /* args                                                                */
@@ -74,7 +75,7 @@ interface Args {
   fuzz: boolean; seed: number | null; fuzzVectors: number | null;
   recordGoldens: boolean; budgetMs: number | null;
   families: { classic: boolean; selector: boolean; selectorLocal: boolean; globalChain: boolean; pair: boolean };
-  gpu: GpuPolicy; device: number | null; deviceName: string | null; timestamps: boolean; repeat: number | null; chain: boolean;
+  gpu: GpuPolicy; device: number | null; deviceName: string | null; requiredVendors: GpuVendor[] | null; timestamps: boolean; repeat: number | null; chain: boolean;
   width: number; height: number; frames: number;
   uniformOverrides: { name: string; value: string }[];
 }
@@ -99,7 +100,7 @@ function parseFamilies(spec: string): Args['families'] {
 
 function parseArgs(): Args {
   const argv = process.argv.slice(2);
-  const a: Args = { smoke: false, ci: false, group: [], json: false, selfTest: false, maxEffects: null, effect: null, fuzz: false, seed: null, fuzzVectors: null, recordGoldens: false, budgetMs: null, families: parseFamilies(''), gpu: 'auto', device: null, deviceName: null, timestamps: false, repeat: null, chain: false, width: 320, height: 180, frames: 1, uniformOverrides: [] };
+  const a: Args = { smoke: false, ci: false, group: [], json: false, selfTest: false, maxEffects: null, effect: null, fuzz: false, seed: null, fuzzVectors: null, recordGoldens: false, budgetMs: null, families: parseFamilies(''), gpu: 'auto', device: null, deviceName: null, requiredVendors: null, timestamps: false, repeat: null, chain: false, width: 320, height: 180, frames: 1, uniformOverrides: [] };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--smoke') a.smoke = true;
     else if (argv[i] === '--ci') a.ci = true;
@@ -124,6 +125,17 @@ function parseArgs(): Args {
     }
     else if (argv[i] === '--device') a.device = Number(argv[++i]);
     else if (argv[i] === '--device-name') a.deviceName = String(argv[++i]);
+    else if (argv[i] === '--require-vendor') {
+      const value = String(argv[++i] ?? '').toLowerCase();
+      const vendors = value.split(',').map((part) => part.trim()).filter(Boolean);
+      const allowed: GpuVendor[] = ['nvidia', 'amd'];
+      if (vendors.length === 0 || vendors.some((vendor) => !allowed.includes(vendor as GpuVendor))
+          || new Set(vendors).size !== vendors.length) {
+        console.error("error: --require-vendor expects a comma-separated list of nvidia and/or amd (got '" + value + "')");
+        process.exit(2);
+      }
+      a.requiredVendors = vendors as GpuVendor[];
+    }
     else if (argv[i] === '--timestamps') a.timestamps = true;
     else if (argv[i] === '--chain') a.chain = true;
     else if (argv[i] === '--repeat') a.repeat = Number(argv[++i]);
@@ -147,7 +159,7 @@ function parseArgs(): Args {
     }
     else {
       console.error(`error: unknown argument '${argv[i]}'`);
-      console.error('usage: runtime-gpu.ts [--smoke|--fuzz] [--ci] [--group NAME]... [--effect SUBSTR] [--json] [--self-test] [--max-effects N] [--seed N] [--fuzz-vectors N] [--families LIST] [--record-goldens] [--budget-ms N] [--gpu auto|native|software] [--device N] [--device-name SUBSTR] [--timestamps] [--repeat N] [--frames N] [--width N] [--height N] [--chain] [--uniform NAME=VALUE]...');
+      console.error('usage: runtime-gpu.ts [--smoke|--fuzz] [--ci] [--group NAME]... [--effect SUBSTR] [--json] [--self-test] [--max-effects N] [--seed N] [--fuzz-vectors N] [--families LIST] [--record-goldens] [--budget-ms N] [--gpu auto|native|software] [--device N] [--device-name SUBSTR] [--require-vendor nvidia,amd] [--timestamps] [--repeat N] [--frames N] [--width N] [--height N] [--chain] [--uniform NAME=VALUE]...');
       console.error('  --width/--height set the smoke backbuffer size (default 320x180; up to 33,177,600 pixels). --frames repeats each draw/dispatch in one vkexec submission and timestamps are normalized per draw.');
       console.error('  --uniform repeats on --smoke to override selected uniforms while preserving all other source defaults (for example --uniform EFX_Dust_Implementation=2).');
       console.error('  --fuzz runs the classic vector families (min/max/crossed/rand/mid at uniform extremes) PLUS four deterministic sweep families (release scope; CI keeps the classic five): the selector sweep (one vector per selector index, capped at 24 — every Implementation/Quality/Depth Range/Debug/Debanding & Dithering dispatch executes with the remaining uniforms at their defaults), the selector-local sweep (the same indices with every per-system Override toggle forced on, so the LOCAL blend/depth/CA/DD/MV mode drives the shared-contract dispatch instead of the framework-global fallback), the global-chain sweep for framework groups (the real framework publish passes run with swept framework selectors and their dumped controls/motion-vector/meta outputs are bound into consumer passes with the consumer at its defaults, so the GLOBAL branches — quality/blend/CA/depth/DD globals, the motion-vector-published temporal path and the usable-depth path — execute against real published values), and the selector-pair sweep (one deterministic vector per (primary Implementation, real quality tier) pair — the cross-selector configurations the diagonal sweeps produce only by random draw).');
@@ -250,22 +262,31 @@ function toolPath(harnessRoot: string, base: string): string {
 /* ------------------------------------------------------------------ */
 /* GPU selection                                                       */
 
-interface VkDeviceInfo {
-  name: string; type: string; api?: string;
-  vendorId?: number; deviceId?: number; driverVersion?: number;
-  maxImageDimension2D?: number; timestampPeriodNs?: number;
-}
+type VkDeviceInfo = VulkanDeviceInfo;
 
 let CLI_ARGS: Args | null = null;
 let DEVICE_ARGS: string[] = [];
 let DEVICE_INFO: ({ index: number } & VkDeviceInfo) | null = null;
+let DEVICE_SELECTION_ERROR: string | null = null;
 let VULKAN_MODE: 'native' | 'software' | 'declined' = 'declined';
 let VULKAN_DETAIL = '';
 
 function deviceArgsFor(): string[] { return DEVICE_ARGS; }
 
-export function gpuReport(): { mode: string; detail: string; device: typeof DEVICE_INFO; available: VkDeviceInfo[] } {
-  return { mode: VULKAN_MODE, detail: VULKAN_DETAIL, device: DEVICE_INFO, available: DEVICES };
+export function gpuReport(): {
+  mode: string;
+  detail: string;
+  device: ({ index: number; vendor: GpuVendor } & VkDeviceInfo) | null;
+  available: (VkDeviceInfo & { vendor: GpuVendor })[];
+  selectionError: string | null;
+} {
+  return {
+    mode: VULKAN_MODE,
+    detail: VULKAN_DETAIL,
+    device: DEVICE_INFO ? { ...DEVICE_INFO, vendor: classifyGpuVendor(DEVICE_INFO) } : null,
+    available: DEVICES.map((device) => ({ ...device, vendor: classifyGpuVendor(device) })),
+    selectionError: DEVICE_SELECTION_ERROR,
+  };
 }
 let DEVICES: VkDeviceInfo[] = [];
 
@@ -279,30 +300,49 @@ function vulkanEnvFor(harnessRoot: string): VulkanEnv {
   const vk = resolveVulkanEnv(harnessRoot, policy);
   VULKAN_MODE = vk.mode;
   VULKAN_DETAIL = vk.detail;
+  DEVICE_ARGS = [];
+  DEVICE_INFO = null;
+  DEVICE_SELECTION_ERROR = null;
+  DEVICES = [];
   if (!vk.ok) return vk;
-  const self = runBin(toolPath(harnessRoot, 'vkexec'), ['self-check'], vk.env, 30000);
-  if (self.status !== 0) return vk;
-  try {
-    const at = self.stdout.indexOf('{');
-    const parsed = JSON.parse(self.stdout.slice(at)) as { devices?: VkDeviceInfo[] };
-    DEVICES = parsed.devices ?? [];
-  } catch { DEVICES = []; }
-  if (DEVICES.length === 0) return vk;
 
-  let index = -1;
-  const wanted = CLI_ARGS?.deviceName?.toLowerCase();
-  if (wanted) index = DEVICES.findIndex((d) => d.name.toLowerCase().includes(wanted));
-  else if (CLI_ARGS?.device !== null && CLI_ARGS?.device !== undefined) index = CLI_ARGS.device;
-  else if (vk.mode === 'native') {
-    index = DEVICES.findIndex((d) => d.type === 'discrete');
-    if (index < 0) index = DEVICES.findIndex((d) => d.type !== 'cpu');
+  const self = runBin(toolPath(harnessRoot, 'vkexec'), ['self-check'], vk.env, 30000);
+  if (self.status !== 0) {
+    DEVICE_SELECTION_ERROR = "vkexec self-check failed (exit " + self.status + "): " + (self.stderr || self.stdout).split('\n')[0];
+    return { ...vk, ok: false, mode: 'declined', detail: DEVICE_SELECTION_ERROR };
   }
-  if (index < 0) index = 0;
-  if (index < DEVICES.length) {
-    DEVICE_INFO = { index, ...DEVICES[index] };
-    DEVICE_ARGS = ['--device', String(index)];
+
+  const parsed = parseVulkanDeviceReport(self.stdout);
+  DEVICES = parsed.devices;
+  if (!parsed.available) {
+    DEVICE_SELECTION_ERROR = parsed.error ?? 'vkexec did not enumerate a Vulkan physical device';
+    return { ...vk, ok: false, mode: 'declined', detail: DEVICE_SELECTION_ERROR };
   }
-  return vk;
+
+  const selection = selectVulkanDevice(DEVICES, {
+    explicitIndex: CLI_ARGS?.device,
+    explicitName: CLI_ARGS?.deviceName,
+    preferredVendors: CLI_ARGS?.requiredVendors,
+    excludeCpu: vk.mode === 'native',
+  });
+  if (selection.index === null || selection.device === null) {
+    DEVICE_SELECTION_ERROR = selection.reason ?? 'no eligible Vulkan device was selected';
+    return { ...vk, ok: false, mode: 'declined', detail: DEVICE_SELECTION_ERROR };
+  }
+
+  DEVICE_INFO = { index: selection.index, ...selection.device };
+  DEVICE_ARGS = ['--device', String(selection.index)];
+  if (CLI_ARGS?.requiredVendors?.length) {
+    const vendor = classifyGpuVendor(selection.device);
+    if (!CLI_ARGS.requiredVendors.includes(vendor)) {
+      DEVICE_SELECTION_ERROR = "selected Vulkan device '" + selection.device.name + "' is " + vendor
+        + ", not one of the required vendors";
+      return { ...vk, ok: false, mode: 'declined', detail: DEVICE_SELECTION_ERROR };
+    }
+  }
+  VULKAN_DETAIL = vk.detail + "; selected " + classifyGpuVendor(selection.device).toUpperCase()
+    + " " + selection.device.name + " (device index " + selection.index + ")";
+  return { ...vk, detail: VULKAN_DETAIL };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1975,13 +2015,27 @@ function smoke(args: Args): number {
   const vkexec = toolPath(harnessRoot, 'vkexec');
   const vk = vulkanEnvFor(harnessRoot);
   if (!vk.ok) {
-    console.log(`runtime GPU smoke: SKIP — ${vk.detail}`);
+    if (args.requiredVendors?.length) {
+      console.error("runtime GPU smoke: FAIL — a " + args.requiredVendors.join(" or ")
+        + " physical Vulkan GPU is required: " + vk.detail);
+      return 1;
+    }
+    console.log("runtime GPU smoke: SKIP — " + vk.detail);
     return 0;
   }
   const self = runBin(vkexec, ['self-check'], vk.env, 30000);
   if (self.status !== 0) {
-    console.log(`runtime GPU smoke: SKIP — vkexec self-check failed (exit ${self.status}): ${(self.stderr || self.stdout).split('\n')[0]}`);
+    const detail = "vkexec self-check failed (exit " + self.status + "): " + (self.stderr || self.stdout).split('\n')[0];
+    if (args.requiredVendors?.length) {
+      console.error("runtime GPU smoke: FAIL — " + detail);
+      return 1;
+    }
+    console.log("runtime GPU smoke: SKIP — " + detail);
     return 0;
+  }
+  if (args.requiredVendors?.length && !DEVICE_INFO) {
+    console.error("runtime GPU smoke: FAIL — " + (DEVICE_SELECTION_ERROR ?? "no NVIDIA/AMD physical Vulkan device selected"));
+    return 1;
   }
 
   const width = args.width, height = args.height; // execution resolution (macros; textures at declared sizes)
