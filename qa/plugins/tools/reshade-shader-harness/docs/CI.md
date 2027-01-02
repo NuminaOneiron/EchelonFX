@@ -60,7 +60,7 @@ the native ReShade FX compiler and the EchelonFX catalog/texture-resizer
 companion pair (using MSVC on Windows), stages the catalog tools beside the
 legacy paths used by `run-local.ps1`, runs `selftest` and `doctor`, then
 executes the full local validation sweep. Changes under
-`qa/integrations/reshade/**`, `Shaders/**`, `Textures/**` or `.github/workflows/**` trigger
+`qa/plugins/tools/reshade-shader-harness/**`, `Shaders/**`, `Textures/**` or `.github/workflows/**` trigger
 the workflow on pushes and pull requests.
 
 The core Actions use Node 24-compatible releases: `actions/checkout@v7`,

@@ -264,7 +264,7 @@ pipeable for every command:
   "exitCode": 0,
   "runId": "SweetFX_20261001-160505_ysd5",
   "overall": "pass",
-  "report": "qa/integrations/reshade/reports/latest/SweetFX.json"
+  "report": "qa/plugins/tools/reshade-shader-harness/reports/latest/SweetFX.json"
 }
 ```
 
@@ -289,11 +289,11 @@ Levels: `debug` (only with `--verbose`), `info`, `warn`, `error`. Console output
 The specialized optimizer is a standalone maintenance script; it is not run implicitly by validation or backup. From the repository root:
 
 ```sh
-node --experimental-strip-types qa/integrations/reshade/scripts/optimize-png-assets.ts          # dry-run
-node --experimental-strip-types qa/integrations/reshade/scripts/optimize-png-assets.ts --apply  # replace only smaller, verified outputs
-node --experimental-strip-types qa/integrations/reshade/scripts/optimize-png-assets.ts --check  # verify manifest and current assets
+node --experimental-strip-types qa/plugins/tools/reshade-shader-harness/scripts/optimize-png-assets.ts          # dry-run
+node --experimental-strip-types qa/plugins/tools/reshade-shader-harness/scripts/optimize-png-assets.ts --apply  # replace only smaller, verified outputs
+node --experimental-strip-types qa/plugins/tools/reshade-shader-harness/scripts/optimize-png-assets.ts --check  # verify manifest and current assets
 ```
 
 It supports non-interlaced 8-bit PNG color types 0, 2, 3, 4 and 6. It preserves non-IDAT chunks and verifies decoded samples (including alpha) before replacement. Catalog-generated LUT panels are an exception: the native `efx_catalog` → `efx_texresize --optimize-file` path optimizes and hashes them before writing the catalog header. The v2 manifest records the per-file optimizer and pixel/metadata fingerprints; `--apply` never rewrites native catalog panels.
 
-The Harness catalog gate preserves supported source color-space chunks around lens-dirt resizing, applies the Harness zlib optimizer to resized dirt PNGs, refreshes manifest data, and reruns catalog generation so the SHA-256 provenance matches the final files. Native LUT panel optimization is independent of Node and runs in the C companion tool. Both native tools expose `--version`; Harness rebuilds a stale/missing platform pair rather than silently selecting an older packaged executable. The checked-in Windows PE files are still older than source v15/v2; rebuild and self-test both using `qa/integrations/reshade/tools/native/efx_catalog/build.cmd` on Windows before relying on them.
+The Harness catalog gate preserves supported source color-space chunks around lens-dirt resizing, applies the Harness zlib optimizer to resized dirt PNGs, refreshes manifest data, and reruns catalog generation so the SHA-256 provenance matches the final files. Native LUT panel optimization is independent of Node and runs in the C companion tool. Both native tools expose `--version`; Harness rebuilds a stale/missing platform pair rather than silently selecting an older packaged executable. The checked-in Windows PE files are still older than source v15/v2; rebuild and self-test both using `qa/plugins/tools/reshade-shader-harness/tools/native/efx_catalog/build.cmd` on Windows before relying on them.
