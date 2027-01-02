@@ -309,38 +309,6 @@
         "timeoutMs": 180000
       },
       {
-        "name": "audit-runtime-warning-classes.py",
-        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-runtime-warning-classes.py",
-        "engine": "python",
-        "args": [
-          "--self-test"
-        ],
-        "timeoutMs": 180000
-      },
-      {
-        "name": "audit-runtime-warning-classes.py",
-        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-runtime-warning-classes.py",
-        "engine": "python",
-        "args": [],
-        "timeoutMs": 180000
-      },
-      {
-        "name": "audit-uninit-return.py",
-        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-uninit-return.py",
-        "engine": "python",
-        "args": [
-          "--self-test"
-        ],
-        "timeoutMs": 180000
-      },
-      {
-        "name": "audit-uninit-return.py",
-        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-uninit-return.py",
-        "engine": "python",
-        "args": [],
-        "timeoutMs": 180000
-      },
-      {
         "name": "echelonfx-architecture-report.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/echelonfx-architecture-report.ts",
         "engine": "node",

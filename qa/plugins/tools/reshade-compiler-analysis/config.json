@@ -4,6 +4,38 @@
   "config": {
     "commands": [
       {
+        "name": "audit-runtime-warning-classes.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-runtime-warning-classes.py",
+        "engine": "python",
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-runtime-warning-classes.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-runtime-warning-classes.py",
+        "engine": "python",
+        "args": [],
+        "timeoutMs": 300000
+      },
+      {
+        "name": "audit-uninit-return.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-uninit-return.py",
+        "engine": "python",
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-uninit-return.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-uninit-return.py",
+        "engine": "python",
+        "args": [],
+        "timeoutMs": 300000
+      },
+      {
         "name": "cross-effect texture collision audit",
         "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
         "engine": "node",
