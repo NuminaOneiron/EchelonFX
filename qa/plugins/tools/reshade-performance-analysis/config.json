@@ -69,21 +69,6 @@
           "--self-test"
         ],
         "timeoutMs": 180000
-      },
-      {
-        "name": "ReShade EchelonFX benchmark",
-        "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
-        "engine": "node",
-        "prefixArgs": [
-          "--experimental-strip-types"
-        ],
-        "bunTest": false,
-        "args": [
-          "benchmark",
-          "EchelonFX",
-          "--no-color"
-        ],
-        "timeoutMs": 900000
       }
     ]
   }

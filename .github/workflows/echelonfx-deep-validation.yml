@@ -44,6 +44,11 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
+      - name: Set up Node.js for managed tool plugins
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Set up Python for EchelonFX audits
         uses: actions/setup-python@v7
         with:
@@ -93,31 +98,17 @@ jobs:
           restore-keys: |
             echelonfx-perf-baseline-v4-ubuntu-24.04-${{ github.ref_name }}-
 
-      - name: ReShade integration self-test
-        working-directory: qa/plugins/tools/reshade-shader-harness
+      - name: Managed ReShade harness self-test plugin
         shell: bash
-        run: bun tools/harness/bin/harness.ts selftest --no-color
+        run: node qa/plugins/tests/reshade-harness-selftest/plugin.js
 
-      - name: ReShade integration environment and compiler diagnostics
-        working-directory: qa/plugins/tools/reshade-shader-harness
-        shell: bash
-        run: bun tools/harness/bin/harness.ts doctor --no-color
-
-      # Run the integrated test pipeline once, including its stress permutations.
-      # The default compile matrix supplies the base result for version-guard
-      # skip classification; stress then adds only the 31 scenario matrices.
-      # This avoids rerunning the 198-case default matrix in a second `stress`
-      # command. The same pipeline also performs selector permutations, static
-      # analysis, benchmark comparison, visual checks and regression goldens.
-      # Keep concurrency at two to match the pinned runner's memory budget.
-      # continue-on-error lets later structural audits still produce reports;
-      # the aggregate gate below remains authoritative.
-      - name: EchelonFX integrated compile, regression and stress suite
+      # The visual-regression tool owns the complete compile, regression,
+      # benchmark and 31-scenario stress pipeline for EchelonFX.
+      - name: Managed EchelonFX compile, regression and stress tool
         id: regression
-        working-directory: qa/plugins/tools/reshade-shader-harness
-        shell: bash
         continue-on-error: true
-        run: bun tools/harness/bin/harness.ts test EchelonFX --with-stress --concurrency 2 --json --no-color
+        shell: bash
+        run: node qa/plugins/tools/reshade-visual-regression/plugin.js
 
       - name: Preserve EchelonFX regression and selector report
         if: always() && steps.regression.outcome == 'success'
@@ -153,89 +144,20 @@ jobs:
               )
           PY
 
-      - name: EchelonFX cross-effect texture collision audit
+      - name: Managed ReShade compiler-analysis tool plugin
         id: collision_audit
         shell: bash
-        run: bun qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts check-collisions --no-color
+        run: node qa/plugins/tools/reshade-compiler-analysis/plugin.js
 
-      - name: EchelonFX source-contract and architecture inventory
+      - name: Managed EchelonFX source-audits tool plugin
         id: source_audit
         shell: bash
-        run: |
-          # Run every deterministic audit even when an earlier source-contract
-          # gate fails. The step remains a hard gate: any non-zero command marks
-          # the aggregate result failed after all reports have been produced.
-          set -uo pipefail
-          failures=0
+        run: node qa/plugins/tools/reshade-source-audits/plugin.js
 
-          run_audit() {
-            printf '\n== %s ==\n' "$*"
-            if "$@"; then
-              status=0
-            else
-              status=$?
-            fi
-            if [[ "$status" -ne 0 ]]; then
-              echo "::error::Audit failed (exit $status): $*"
-              failures=$((failures + 1))
-            fi
-          }
-
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-echelonfx-ui.py --self-test
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-echelonfx-ui.py --root .
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/validate_echelonfx_presentation.py --self-test
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/validate_echelonfx_presentation.py --root .
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/echelonfx_validate.py .
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/echelonfx_validate.py --self-test
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/refresh-echelonfx-golden.py --self-test
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-lighting-family.py --self-test
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-lighting-family.py --root .
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-cinematic-family.py --self-test
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-cinematic-family.py --root .
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/generate-echelonfx-dust-mote-atlas.py --check --root .
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-color-family.py --self-test
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-color-family.py --root .
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-detail-family.py --self-test
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-detail-family.py --root .
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-reconstruction-family.py --self-test
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-reconstruction-family.py --root .
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-effects-requirements.py --self-test
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-effects-requirements.py --root .
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-adaptive-sampling-contract.py --self-test
-          run_audit python qa/plugins/tools/reshade-shader-harness/scripts/audit-adaptive-sampling-contract.py
-          run_audit bun qa/plugins/tools/reshade-shader-harness/scripts/audit-include-hygiene.ts --self-test
-          run_audit bun qa/plugins/tools/reshade-shader-harness/scripts/audit-include-hygiene.ts --group EchelonFX
-          run_audit bun qa/plugins/tools/reshade-shader-harness/scripts/audit-shader-dead-functions.ts --self-test
-          run_audit bun qa/plugins/tools/reshade-shader-harness/scripts/audit-shader-dead-functions.ts --group EchelonFX
-          run_audit bun qa/plugins/tools/reshade-shader-harness/scripts/audit-ui-annotations.ts --self-test
-          run_audit bun qa/plugins/tools/reshade-shader-harness/scripts/audit-ui-annotations.ts --group EchelonFX
-          run_audit bun qa/plugins/tools/reshade-shader-harness/scripts/audit-duplicate-code.ts --self-test
-          run_audit bun qa/plugins/tools/reshade-shader-harness/scripts/audit-duplicate-code.ts --group EchelonFX
-          run_audit bun qa/plugins/tools/reshade-shader-harness/scripts/audit-unused-assets.ts --group EchelonFX
-          run_audit bun qa/plugins/tools/reshade-shader-harness/scripts/register-pressure.ts --self-test
-
-          if ! mkdir -p qa/plugins/tools/reshade-shader-harness/reports/latest; then
-            echo "::error::Could not create the ReShade integration report directory"
-            failures=$((failures + 1))
-          else
-            if bun qa/plugins/tools/reshade-shader-harness/scripts/register-pressure.ts --group EchelonFX --json > qa/plugins/tools/reshade-shader-harness/reports/latest/EchelonFX-register-pressure.json; then
-              status=0
-            else
-              status=$?
-            fi
-            if [[ "$status" -ne 0 ]]; then
-              echo "::error::Register-pressure report generation failed (exit $status)"
-              failures=$((failures + 1))
-            fi
-          fi
-
-          run_audit bun qa/plugins/tools/reshade-shader-harness/scripts/echelonfx-architecture-report.ts
-
-          if [[ "$failures" -ne 0 ]]; then
-            echo "::error::Source audit inventory completed with $failures failing command(s)"
-            exit 1
-          fi
-          echo "All EchelonFX source, UI, hygiene and architecture audits passed."
+      - name: Managed ReShade performance-analysis tool plugin
+        id: performance_audit
+        shell: bash
+        run: node qa/plugins/tools/reshade-performance-analysis/plugin.js
 
       # Metadata refreshes retain the original strict policy. Structural
       # refreshes require a separate one-time marker and full validation of
