@@ -1,0 +1,5 @@
+{
+  "name": "reshade-shader-harness-scripts",
+  "private": true,
+  "type": "module"
+}
