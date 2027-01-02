@@ -163,9 +163,15 @@ function selfTest() {
     !validateSuite({ name: "bad-platform", entry: "check.sh", platforms: ["win" ] }, "bad-platform").ok,
     !validateSuite({ name: "empty-platforms", entry: "check.sh", platforms: [] }, "empty-platforms").ok,
     validateSuite({ name: "json-report", entry: "report.py", outputFile: "qa/reports/report.json" }, "json-report").ok,
-    !validateSuite({ name: "absolute-report", entry: "report.py", outputFile: "/tmp/report.json" }, "absolute-report").ok,
+    !validateSuite(
+      { name: "absolute-report", entry: "report.py", outputFile: "/tmp/report.json" },
+      "absolute-report"
+    ).ok,
     !validateSuite({ name: "parent-report", entry: "report.py", outputFile: "../report.json" }, "parent-report").ok,
-    !validateSuite({ name: "windows-report", entry: "report.py", outputFile: "qa\\reports\\report.json" }, "windows-report").ok
+    !validateSuite(
+      { name: "windows-report", entry: "report.py", outputFile: "qa\\reports\\report.json" },
+      "windows-report"
+    ).ok
   ];
 
   /* Exercise the actual subprocess -> captured stdout -> safe report file path.
