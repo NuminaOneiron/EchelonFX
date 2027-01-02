@@ -4,10 +4,10 @@
 
    The parser-conformance corpus (qa/spec/parity-corpus) records which
    JavaScript fixtures must parse and which must be rejected. This selftest
-   pins those verdicts to the vendored Acorn parser and validates the
+   pins those verdicts to the vendored acorn parser and validates the
    expected-verdicts.json manifest:
-     - every corpus/ file parses under Acorn (module goal);
-     - every invalid/ file throws under Acorn;
+     - every corpus/ file parses under acorn (module goal);
+     - every invalid/ file throws under acorn;
      - the manifest covers exactly the on-disk files, once;
      - every entry is well-formed (parses boolean, optional noUndef
        string array).
@@ -18,7 +18,7 @@
 var path = require("path");
 var fs = require("fs");
 var tassert = require("../_helpers/tassert.js");
-var Acorn = require("../../../vendor/Acorn.js");
+var acorn = require("../../../vendor/acorn.js");
 
 function corpusDir(ctx) {
   return path.join(ctx.paths.qaRoot, "spec", "parity-corpus");
@@ -77,16 +77,16 @@ module.exports = {
         "spec has an entry for " + key);
     });
 
-    /* ── Verdicts match Acorn — the corpus is pinned to truth ── */
+    /* ── Verdicts match acorn — the corpus is pinned to truth ── */
     Object.keys(onDisk).forEach(function (key) {
       var src = fs.readFileSync(path.join(base, key), "utf8");
       var ok = true;
       try {
-        Acorn.parse(src, { ecmaVersion: 2022, sourceType: "module" });
+        acorn.parse(src, { ecmaVersion: 2022, sourceType: "module" });
       } catch (e) {
         ok = false;
       }
-      t.eq(ok, spec[key].parses, "Acorn verdict for " + key);
+      t.eq(ok, spec[key].parses, "acorn verdict for " + key);
     });
 
     return t.result();
