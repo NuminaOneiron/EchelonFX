@@ -1,107 +1,97 @@
-# ReShade Integration CI
+# ReShade Shader Harness CI
 
-Continuous-integration glue for the ReShade shader test harness. Everything
-here works from any directory — scripts resolve their own location.
+This directory contains local launchers and a workflow mirror for the
+ReShade/EchelonFX validation tool plugins. The active GitHub Actions workflows
+are stored at the repository root in `.github/workflows/`; the mirror here is
+review-only and must remain byte-identical to
+`.github/workflows/shader-harness.yml`.
 
-## Files
+## Local shader-group runners
 
-| File | What it does |
-|------|--------------|
-| `scripts/setup.sh` | One-command environment setup (Linux/macOS): detects Bun or Node.js >= 22.6, builds the native ReShade FX compiler (`tools/native/reshade-fxc/build.sh`), runs `harness doctor` and `harness selftest`. `--skip-build` skips the C++ build when `tools/bin/reshade-fxc` already exists. |
-| `scripts/setup.ps1` | Same for Windows (PowerShell 5.1+). Calls `tools/native/reshade-fxc/build.ps1`, which requires cl.exe (run from a Visual Studio Developer PowerShell). Uses `tools/harness/bin/harness.cmd`. |
-| `ci/run-local.sh` | Local CI run (Linux/macOS): runs setup, then validates every group under `../../../Shaders` with `harness validate`, compares against `known-baseline.json`, prints a summary table. Flags: `--quick` (SweetFX, iMMERSE, qUINT only), `--skip-setup` (environment already prepared). Per-group logs go to `artifacts/ci/<group>.log`, summary to `artifacts/ci/summary.txt`. |
-| `ci/run-local.ps1` | Windows equivalent (`-Quick`, `-SkipSetup`). |
-| `scripts/audit-lighting-family.py`, `scripts/audit-cinematic-family.py`, `scripts/echelonfx_validate.py`, `scripts/echelonfx_resource_audit.py` | Python >= 3.10 standard-library source-contract audits for the Lighting and Cinematic families, EchelonFX source/catalog checks, LUT asset validation and declared-resource budgets. Both local CI runners execute both family-audit self-tests and full audits, validator self-tests and resource-budget checks at six resolutions from 640x480 through 7681x4321 before shader-group validation. |
-| `scripts/audit-include-hygiene.ts`, `scripts/audit-shader-dead-functions.ts`, `scripts/audit-duplicate-code.ts` | Read-only TypeScript source-hygiene scans. Both local runners self-test these tools and run them against EchelonFX (`--group EchelonFX`) to report unused/duplicate includes, dead functions, duplicate logic/samplers and dead textures. Findings are candidate reports; nothing is deleted automatically. |
-| `ci/known-baseline.json` | The recorded known-good set: `expectedPassingGroups` and `knownFailingGroups` (group -> reason). See policy below. |
-| `ci/github-actions-shader-harness.yml` | GitHub Actions workflow (ubuntu-latest + windows-latest matrix). Not active until copied into place — see below. |
-
-## Running local CI
-
-Linux / macOS:
+Run from the repository root (or any working directory; each script resolves
+its own location):
 
 ```bash
-# full sweep (all groups; builds the native compiler on first run)
-qa/integrations/reshade/scripts/setup.sh
-qa/integrations/reshade/ci/run-local.sh
-
-# fast check
-qa/integrations/reshade/ci/run-local.sh --quick
+bash qa/plugins/tools/reshade-shader-harness/ci/run-local.sh
+bash qa/plugins/tools/reshade-shader-harness/ci/run-local.sh --quick
+bash qa/plugins/tools/reshade-shader-harness/ci/run-local.sh --skip-setup
 ```
-
-Windows (from a VS Developer PowerShell for the native build):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File qa\integrations\reshade\scripts\setup.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File qa\integrations\reshade\ci\run-local.ps1 -Quick
+pwsh -NoProfile -ExecutionPolicy Bypass -File qa/plugins/tools/reshade-shader-harness/ci/run-local.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File qa/plugins/tools/reshade-shader-harness/ci/run-local.ps1 -Quick
+pwsh -NoProfile -ExecutionPolicy Bypass -File qa/plugins/tools/reshade-shader-harness/ci/run-local.ps1 -SkipSetup
 ```
 
-Exit codes: `0` = selftest passed and no regressions vs the baseline;
-`1` = new failures / regressions / environment error; `2` = usage error.
-The full local CI scripts additionally require Python >= 3.10 for EchelonFX manifest/source/resource checks. Both sweep launchers require Bun or Node.js >= 22.6 for the TypeScript tree and GPU gates; a missing runtime is a hard error, not a skipped validation set. The setup and sweep scripts also follow the harness exit-code convention
-(`3` = environment missing, `4` = internal error) where applicable.
+Requirements are Bun or Node.js 22.6+, a C++20-capable compiler for building
+the native ReShade FX compiler when no usable binary is staged, and the
+repository-level `Shaders/` tree. The Windows native compiler build uses the
+repository's MSVC environment setup script.
 
-If `../../../Shaders` is absent (harness checked out alone), the CI run reduces to
-the harness selftest, which already exercises the `MinimalValid` and
-`BrokenKitchen` fixture groups end-to-end.
+The local runners:
 
-## Baseline comparison rules
+1. Prepare the compiler, then run the harness `doctor` and `selftest`
+   unless setup is skipped.
+2. Discover shader groups and compile each group against the configured target
+   matrix, comparing results with `ci/known-baseline.json`.
+3. Run the cross-effect texture collision check.
+4. Run deterministic tree checks for provenance, freshness, warning trends,
+   uniform defaults, technique graphs, array bounds and backend cross-validation.
+5. Self-test and report include-hygiene, dead-function and duplicate-code
+   scans. These source scans are candidate reports, not automatic deletions.
+6. Run the UI-annotation diagnostic and capability-gated software-Vulkan
+   smoke, timestamp-query and uniform-fuzz checks.
 
-- A group that fails and is **not** listed in `knownFailingGroups`
-  → CI **fails** (regression).
-- A group in `knownFailingGroups` that still fails → tolerated, reported as
-  `FAIL (known: <reason>)`.
-- A group in `knownFailingGroups` that now passes → informational note asking
-  to update the baseline (not a failure).
-- An `expectedPassingGroups` entry that disappears from the shader tree
-  → CI **fails** (skipped in `--quick` mode).
+`--quick` restricts shader-group compilation to SweetFX, iMMERSE and qUINT;
+it is not a full-repository validation and does not enforce the complete
+expected-group inventory. `--skip-setup` requires an already built compiler
+and a working runtime.
 
-## Baseline-update policy
+Exit codes: `0` = pass, `1` = validation failure or environment error,
+`2` = usage error. Full logs and summaries are written under this plugin's
+`artifacts/ci/` directory.
 
-Update `ci/known-baseline.json` **only** when:
+**Scope boundary:** The local runners do not run the EchelonFX family/UI
+contract validators, catalog/texture asset pipeline, declared-resource budget
+sweep, compiler-warning class analysis or performance analysis. Those checks
+are owned by their dedicated plugins under `qa/plugins/tools/`.
 
-1. a previously-failing group is fixed (move it from `knownFailingGroups` to
-   `expectedPassingGroups`), or
-2. a new group is added to the shader tree (add it to the appropriate list
-   after verifying it locally with `ci/run-local.sh`), or
-3. a group is removed/renamed (update both lists in the same change).
+## Managed QA plugins
 
-Do not loosen the baseline to make CI pass; a new failure means either a
-shader regression or a harness/analyzer change, and should be investigated
-first. The baseline file is the authority for expected-passing and known-failing groups; update it only after independently verifying an intentional source or baseline change.
+The ReShade integration is plugin-native:
 
-## Enabling the GitHub Actions workflow
+| Tool plugin | Responsibility |
+| --- | --- |
+| `reshade-shader-harness` | Compiler, shader-group compile/validation engine and regression framework |
+| `reshade-asset-pipeline` | Catalogs, textures, generated atlases and unused-asset checks |
+| `reshade-source-audits` | EchelonFX source, UI, family and resource contracts |
+| `reshade-compiler-analysis` | Compiler diagnostics, numerical/portability/resource and control-flow audits |
+| `reshade-gpu-validation` | Capability-gated Vulkan execution and backend validation |
+| `reshade-performance-analysis` | Shader cost, register pressure and warning/compile trends |
+| `reshade-visual-regression` | Integrated EchelonFX compile, regression-golden and stress run |
 
-GitHub only reads workflows from `<repository-root>/.github/workflows/`, so
-the file is kept here for review. To enable CI for the repository:
+The tool plugins are configured as disabled in the generic managed verify to
+avoid running long compiler/GPU campaigns on every QA invocation. Dedicated
+workflows invoke them explicitly. First-class test plugins under
+`qa/plugins/tests/` cover tool layout, command-adapter and harness behavior,
+plus EchelonFX source/UI/family/requirements/resource/presentation contracts.
 
-```bash
-mkdir -p .github/workflows
-cp qa/integrations/reshade/ci/github-actions-shader-harness.yml .github/workflows/shader-harness.yml
-git add .github/workflows/shader-harness.yml
-git commit -m "Enable shader-harness CI"
-```
+## Active GitHub Actions workflows
 
-The workflow triggers on pushes/pull requests touching `qa/integrations/reshade/**`, `Shaders/**`
-or `Textures/**`, and on manual dispatch (`workflow_dispatch`). Each matrix leg (ubuntu/windows):
+- **`.github/workflows/shader-harness.yml`** — standard cross-platform
+  validation on `ubuntu-24.04` and `windows-2025`. It builds/stages native
+  compiler and catalog tools, then invokes the asset-pipeline,
+  shader-harness, source-audits, compiler-analysis and GPU-validation plugins.
+- **`.github/workflows/echelonfx-deep-validation.yml`** — scheduled and manual
+  EchelonFX compile/regression/stress validation on `ubuntu-24.04`, followed
+  by compiler, source and performance analysis. It restores/saves a
+  runner-scoped performance baseline and uploads reports/artifacts.
+- **`.github/workflows/qa.yml`** — the universal managed QA verify on Linux
+  and Windows, including the ReShade layout/adapter/harness tests and the
+  EchelonFX contract/family tests.
 
-1. checks out the **whole** repository (the harness validates `../../../Shaders`),
-2. installs Bun (`oven-sh/setup-bun@v2`),
-3. builds the native ReShade FX compiler (`build.sh` on ubuntu; on windows it
-   loads the MSVC environment via `ilammy/msvc-dev-cmd@v1` then runs
-   `build.ps1`),
-4. runs `harness selftest` and `harness doctor`,
-5. runs the full validation sweep (`ci/run-local.sh --skip-setup` /
-   `ci/run-local.ps1 -SkipSetup`) with the same baseline rules as locally,
-6. uploads `qa/integrations/reshade/reports/`, `qa/integrations/reshade/artifacts/logs/` and
-   `qa/integrations/reshade/artifacts/ci/` as build artifacts when the job fails.
-
-## Notes
-
-- **Bun is recommended.** Node.js >= 22.6 is also supported. The launchers
-  enable `--experimental-strip-types` on Node 22.6–22.17 and 23.0–23.5;
-  stripping is enabled by default on Node 22.18+ and 23.6+. Suite/assertion
-  totals are printed live by `harness selftest`.
-- On Linux, DXBC/DXIL compile requests are validated through the HLSL backend
-  (shim) — real DXBC/DXIL codegen needs Windows D3D APIs; `harness doctor`
-  reports which backends are real vs shimmed on each platform.
+The workflow mirror
+`github-actions-shader-harness.yml` is review-only. Do not copy it into
+`.github/workflows/` to "enable" CI; the active workflow already exists there.
+When changing the active standard workflow, update the mirror in the same
+commit and verify that both files are byte-identical.

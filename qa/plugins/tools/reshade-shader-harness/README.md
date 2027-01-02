@@ -131,39 +131,34 @@ See [docs/README.md](docs/README.md) for the complete documentation index. The m
 | [THIRD-PARTY.md](docs/THIRD-PARTY.md) | Vendored components and licenses |
 
  
-## QA-harness integration and migration
+## QA plugin architecture
 
-This tree is the complete tracked ReShade validation integration, ported from
-the former repository-level directory. The internal layout is
-intentionally retained so native build scripts, the compiler CLI, fixtures,
-regression goldens, resource baselines, GPU executor and audit scripts preserve
-their relative contracts.
+This directory is the implementation owned by the
+`reshade-shader-harness` tool plugin. It contains the ReShade FX compiler
+wrapper, shader-group discovery and compile engine, analysis modules, target
+and stress configuration, fixtures, regression goldens, baselines, native
+build sources and operational documentation.
 
-The integration root is `qa/plugins/tools/reshade-shader-harness/`; the shader and texture
-trees remain repository-level siblings reached through
-`../../../Shaders` and `../../../Textures` in the migrated configuration.
-Generated reports, logs, artifacts and sandbox inputs remain inside this
-integration tree and are ignored by Git. Repository CI invokes these tools
-through migrated paths; runtime workflows must not reference the former
-top-level directory.
+The shader and texture trees remain repository-level siblings. The harness
+configuration resolves them from this plugin root through
+`../../../../Shaders` and `../../../../Textures`. Generated sandbox data,
+reports, logs, artifacts and locally built native executables are ignored by
+the plugin's own `.gitignore`; generated outputs should not be committed as
+source changes.
 
-Migration inventory:
-- `ci/`, `scripts/`: local CI, platform launchers, source audits, resource
-  checks, GPU-chain runner and report verification.
-- `config/`: compiler targets, warning allowlists, quality/performance gates,
-  stress cases, UI contracts and asset-processing manifests.
-- `tools/harness/`: ReShade compiler orchestration, analysis, reporting,
-  backup, sandbox, profiling, self-tests and CLI.
-- `tools/native/`, `tools/bin/`: native compiler, catalog, texture-resizer
-  and Vulkan executor source/build systems plus tracked platform assets.
-- `fixtures/`, `tests/regression/goldens/`, `reports/baselines/`: header
-  harnesses, synthetic shader/texture/image fixtures, structural regression
-  goldens and performance/resource baselines.
-- `docs/`: operational, architecture, compatibility, GPU-validation and
-  asset-inventory documentation.
+Specialized EchelonFX work is split into sibling tool plugins under
+`qa/plugins/tools/` rather than being hidden inside this tool's local runner:
+`reshade-asset-pipeline`, `reshade-source-audits`,
+`reshade-compiler-analysis`, `reshade-gpu-validation`,
+`reshade-performance-analysis` and `reshade-visual-regression`.
+Each wrapper owns its command manifest and standalone entry point. The
+repository workflows invoke the appropriate tools explicitly.
 
-The former top-level directory has been removed after source/destination
-parity verification. `migration-manifest.json` records the original source
-commit/tree and all 318 source-to-destination blob IDs. The managed
-`migration-manifest-integrity` suite checks destination file hashes, sizes,
-path mapping, migration counts, and absence of the old directory.
+ReShade and EchelonFX regression/self-test contracts live in
+`qa/plugins/tests/` as `kind: "test"` plugins. In particular,
+`reshade-plugin-layout-selftest` tests the layout validator, while
+`reshade-plugin-layout-integrity` checks the live tool/test paths and
+workflow references. The EchelonFX test plugins cover source, UI, effect
+requirements, quality families, adaptive sampling, resources and presentation.
+The universal QA runtime discovers and sequences these tests alongside the
+harness's other self-tests.

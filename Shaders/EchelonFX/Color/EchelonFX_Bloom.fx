@@ -939,9 +939,9 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
         const float chainDepth = gateNeedsDepth ? EFX_SampleDepth(uv) : 0.0;
 
-        // BlurTex feeds Multi-Scale/Orton/HDR recombination as bloomA.
-        // Dual-Filter samples the same texel only for its optional spectral
-        // fringe. The master-off fast path above returns before this point.
+        // BlurTex (bloomA) feeds the Multi-Scale/Orton/HDR recombination only:
+        // Dual-Filter (the only recombination that never consumes bloomA) skips
+        // the fetch. The master-off fast path above returns before this point.
         // Both recombination paths consume the same BlurTex texel at the same
         // coordinates: Multi-Scale/Orton/HDR use it as bloomA, while Dual-Filter
         // uses it only for the optional tight spectral fringe. The selectors are

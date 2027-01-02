@@ -1,144 +1,127 @@
 # Continuous integration
 
-The executable local CI definitions are `ci/run-local.sh` and
-`ci/run-local.ps1`. The active GitHub Actions workflows live in the repository
-root under `.github/workflows/`. The matching `ci/github-actions-shader-harness.yml`
-file is kept as the reviewable Harness-side mirror of the standard workflow;
-keep it synchronized with `.github/workflows/shader-harness.yml`.
+The ReShade/EchelonFX validation is split between the local shader-group
+runner, the managed QA plugins and three repository-level GitHub Actions
+workflows. Active workflows live in `.github/workflows/`; the
+`ci/github-actions-shader-harness.yml` copy is a review mirror of the
+standard shader workflow, not an activation template.
 
-## Requirements
+## Requirements and local runners
 
-- Bun, or Node.js >= 22.6. The harness launcher selects Node's
-  `--experimental-strip-types` flag on Node 22.6–22.17 and 23.0–23.5; it is
-  enabled by default on Node 22.18+ and 23.6+.
-- A C++20 compiler to build `reshade-fxc` when the native binary is absent.
-- Python >= 3.10 and a C compiler for the EchelonFX catalog/source/resource checks.
-- The sibling `Shaders/` and `Textures/` trees for production validation.
+The local runners are:
 
-## Local runners
+- `ci/run-local.sh` — Linux/macOS.
+- `ci/run-local.ps1` — Windows.
 
-Run from any directory; paths resolve relative to the script:
+Invoke them from the repository root:
 
-```sh
-ci/run-local.sh [--quick] [--skip-setup]
+```bash
+bash qa/plugins/tools/reshade-shader-harness/ci/run-local.sh [--quick] [--skip-setup]
 ```
 
 ```powershell
-ci/run-local.ps1 [-Quick] [-SkipSetup]
+pwsh -NoProfile -ExecutionPolicy Bypass -File qa/plugins/tools/reshade-shader-harness/ci/run-local.ps1 [-Quick] [-SkipSetup]
 ```
 
-Both runners:
+They require Bun or Node.js 22.6+, the repository's `Shaders/` tree and a
+C++20-capable compiler when the native ReShade FX compiler must be rebuilt.
+The Windows compiler build initializes MSVC through
+`tools/native/vs-env.ps1`.
 
-1. Run setup unless skipped: runtime check, native compiler build, `doctor`
-   and `selftest`.
-2. Check the EchelonFX catalog and source contract; run resource-budget checks
-   at six configured resolutions, plus runtime-warning and return-path audits.
-3. Discover shader groups and validate each group against
-   `ci/known-baseline.json`. New failures or missing expected-passing groups
-   fail the sweep; known failures are reported, and a known failure that now
-   passes prompts a baseline update.
-4. Run deterministic tree gates (provenance, freshness, warning trend,
-   uniform defaults, technique graph, array bounds and backend cross-validation),
-   plus the include-hygiene, shader dead-function and duplicate-code audit
-   self-tests. These audit tools remain informational when run against the tree;
-   only their deterministic self-test failures block CI.
-5. Run capability-gated lavapipe smoke/fuzz checks. The UI-annotation audit is
-   informational, not a gate.
+The local runner prepares the compiler and runs `doctor`/ `selftest`, then
+performs the shader-group compile matrix and known-baseline comparison,
+cross-effect texture-collision check, deterministic source-tree checks,
+source-hygiene candidate scans and capability-gated lavapipe smoke/timestamp/
+uniform-fuzz checks. The `--quick` option restricts shader-group compilation
+to SweetFX, iMMERSE and qUINT; it does not enforce full expected-group
+coverage. `--skip-setup` requires an existing working compiler.
 
-`--quick` limits the shader sweep to SweetFX, iMMERSE and qUINT. It does not
-run the full missing-expected-group comparison. `--skip-setup` requires an
-already-built compiler. CI summaries and per-group logs are written under
-`artifacts/ci/`.
+The local runners deliberately do **not** own EchelonFX family/UI validators,
+catalog and texture checks, six-resolution declared-resource budgets,
+compiler-warning classification or performance analysis. Those are separate
+managed tool plugins, which prevents duplicate implementations of the same
+contracts.
+
+## Managed plugin architecture
+
+All ReShade-specific tools are first-class `kind: "tool"` plugins under
+`qa/plugins/tools/`. ReShade and EchelonFX contracts/self-tests are
+`kind: "test"` plugins under `qa/plugins/tests/`. The generic QA verify
+discovers and sequences the tests. The specialized tool plugins are disabled
+in the generic verify by default and run explicitly in their dedicated
+workflows.
+
+| Plugin | Responsibility |
+| --- | --- |
+| `reshade-asset-pipeline` | Catalog, texture, atlas and unused-asset validation |
+| `reshade-shader-harness` | Compiler, shader-group discovery, compile matrix and regression infrastructure |
+| `reshade-source-audits` | EchelonFX source, UI, family and declared-resource contracts |
+| `reshade-compiler-analysis` | Compiler-warning, numerical, portability, resource-graph and control-flow analysis |
+| `reshade-gpu-validation` | Capability-gated Vulkan execution and backend validation |
+| `reshade-performance-analysis` | Shader-cost, register-pressure, compiler-time and warning-trend analysis |
+| `reshade-visual-regression` | Integrated EchelonFX compile/regression/stress tests and captured-image comparison |
 
 ## GitHub Actions
 
 ### Standard cross-platform validation
 
-`.github/workflows/shader-harness.yml` runs the baseline-aware validation
-pipeline on pinned `ubuntu-24.04` and `windows-2025` runner labels. It builds
-the native ReShade FX compiler and the EchelonFX catalog/texture-resizer
-companion pair (using MSVC on Windows), stages the catalog tools beside the
-legacy paths used by `run-local.ps1`, runs `selftest` and `doctor`, then
-executes the full local validation sweep. Changes under
-`qa/plugins/tools/reshade-shader-harness/**`, `Shaders/**`, `Textures/**` or `.github/workflows/**` trigger
-the workflow on pushes and pull requests.
+`.github/workflows/shader-harness.yml` runs on `ubuntu-24.04` and
+`windows-2025`. It sets up Bun, Node.js and Python; builds the native FX
+compiler; builds/stages the EchelonFX catalog and texture tools; then invokes
+the asset-pipeline, shader-harness, source-audits, compiler-analysis and
+GPU-validation tool plugins. The standard workflow triggers for changes under
+`qa/plugins/tools/reshade-shader-harness/`, `Shaders/`, `Textures/` and
+`.github/workflows/`, and supports manual dispatch.
 
-The core Actions use Node 24-compatible releases: `actions/checkout@v7`,
-`actions/setup-python@v7`, and `actions/upload-artifact@v7`. The deep workflow
-uses `actions/cache@v6` for the persistent baseline. Windows native build
-scripts initialize MSVC directly through `tools/native/vs-env.ps1`, so CI does
-not need a separate Visual Studio environment action.
+The workflow uploads reports, logs, compiler profiles and diagnostics on
+completed runs. Artifact retention is configured in the workflow file; check
+that file for the current retention period rather than relying on a copied
+number in documentation.
 
-The workflow uploads reports and diagnostics on **every** completed run, not
-only failures. In particular, the JSON reports preserve each compiler
-invocation's `durationMs`, target, effect, scenario, exit status and available
-memory measurements. The artifact also includes Markdown reports, structured
-logs and CI summaries. Standard artifacts are retained for 30 days.
+### EchelonFX deep validation
 
-### EchelonFX deep validation and timing
+`.github/workflows/echelonfx-deep-validation.yml` runs on the
+`ubuntu-24.04` runner, on a daily schedule and by manual dispatch. It builds
+the native compiler and native EchelonFX tools, verifies textures/catalogs,
+restores the runner-scoped performance baseline and runs the
+`reshade-harness-selftest` test plugin.
 
-`.github/workflows/echelonfx-deep-validation.yml` runs daily at 03:17 UTC and
-can also be started manually. It runs on `ubuntu-24.04` to keep the performance
-baseline within one runner family. It builds the native ReShade FX compiler and EchelonFX catalog/resizer pair,
-runs the Harness self-tests and environment diagnostics, then executes the following
-commands serially with a fixed compile concurrency of two. Each command is
-allowed to finish and write its report even when a prior command fails; a final
-aggregate gate then marks the job failed if benchmark, regression or stress
-failed. This preserves diagnostics for all three stages without weakening
-the exit-code gate.
+The `reshade-visual-regression` tool plugin invokes the harness regression
+command for the EchelonFX group with stress enabled and compile concurrency
+limited to two. The workflow then runs the dedicated compiler-analysis,
+source-audits and performance-analysis plugins. A final aggregate step gates
+the workflow on the integrated compile/regression/stress result and successful
+analysis stages. Baseline refresh is a separate guarded operation, not an
+automatic consequence of a changed report.
 
-1. `harness benchmark EchelonFX` — static shader-cost analysis and actual
-   compiler-process wall-time measurements.
-2. `harness test EchelonFX` — validation plus regression-golden and
-   performance-baseline checks.
-3. `harness stress EchelonFX` — the full scenario matrix. The checked-in
-   `effectLimitByGroup.EchelonFX` override is `22`, so all 22 effects are
-   included rather than the default eight-effect cap.
+The workflow stores a new baseline cache entry only after the aggregate gate
+passes and uploads the JSON/Markdown reports, compiler timings, diagnostics
+and baseline artifact.
 
-The Linux setup builds the native ReShade FX compiler and the EchelonFX
-catalog/resizer pair directly. It deliberately does not invoke the optional
-`vkexec` native build: hosted CPU-only validation must not fail because an
-optional Vulkan device self-check is unavailable. The separate capability-
-gated lavapipe smoke/fuzz gate remains part of the standard local runner.
+### Universal managed QA
 
-The EchelonFX performance baseline is restored and saved through a
-branch-scoped GitHub Actions cache keyed to the pinned Ubuntu runner family.
-A copy of the baseline and the run's JSON/Markdown reports, structured logs
-and metrics is uploaded as a 30-day artifact. The first run without a cached
-baseline establishes it; later runs compare against the prior baseline.
-Review baseline changes rather than automatically committing them to the
-source branch.
+`.github/workflows/qa.yml` runs `node qa/bin/cli.js verify` on
+`ubuntu-24.04` and `windows-2025`. This is the generic harness validation:
+it runs enabled tool plugins and the discovered test plugins, including
+ReShade plugin-layout and command-adapter tests, the harness self-test, and
+EchelonFX source/UI/family/requirements/resource/presentation contract tests.
+The specialized ReShade tools remain disabled in this managed pass and are
+covered by the standard and deep workflows above.
 
-### Timing and GPU boundaries
+## Timing, GPU and visual-validation boundaries
 
-The per-compile `durationMs` values are measured wall-clock durations of
-compiler subprocesses. They are useful for tracking compiler workload changes,
-but hosted-runner load and hardware image updates still introduce noise. Pinning
-the OS image label, keeping concurrency fixed and retaining the complete
-reports makes comparisons more controlled; it does not make a shared hosted
-runner a hardware benchmark appliance.
+Compile `durationMs` is wall-clock time for compiler subprocesses, not GPU
+frametime. The static shader-cost model and register-pressure reports are
+estimates. A hosted CI runner is not a stable hardware benchmark appliance.
 
-The Harness `benchmark` command's shader-cost model is static analysis, not
-measured GPU execution time. The optional lavapipe smoke/fuzz stage executes
-through a software Vulkan implementation on the CPU. Real GPU frametime
-validation still requires externally captured samples in
-`sandbox/input/EchelonFX/frametime.csv` (at least 10 samples for ingestion and
-60 samples for the configured regression decision), or a future capture
-integration. No self-hosted GPU job is configured because the repository does
-not yet contain an automated real-application capture path.
+The software Vulkan path uses Mesa lavapipe on the CPU. A passing lavapipe
+check proves software-backend execution, not physical-GPU behavior. Captured
+visual regression requires externally supplied base/candidate image pairs;
+without those images, the visual-tolerance gate is skipped rather than passed.
+Real-application frametime and physical-GPU profiling still require external
+captures or a dedicated machine with a capture path.
 
-## Validation boundaries
-
-The standard compile/static pipeline does not execute shaders on a GPU. GPU
-smoke and uniform-fuzz checks run only when the optional software-GPU runtime
-is available. Visual validation requires externally captured image pairs;
-without them the visual gate is skipped, not passed. Windows may build real
-DXBC/DXIL backends when the required DirectX libraries are available; other
-builds report the HLSL shim honestly. See [LIMITATIONS.md](LIMITATIONS.md) and
+On non-Windows builds, DXBC/DXIL requests may use the documented HLSL codegen
+shim instead of producing D3D bytecode. Reports and `harness doctor` expose
+the actual backend provenance. See [LIMITATIONS.md](LIMITATIONS.md) and
 [API-COMPATIBILITY.md](API-COMPATIBILITY.md).
-
-## Tool details
-
-The EchelonFX validators and standalone audit tools are described in
-[TOOLING-CONVENTIONS.md](TOOLING-CONVENTIONS.md); their asset classifications
-and accepted findings are recorded in [ASSET-INVENTORY.md](ASSET-INVENTORY.md).

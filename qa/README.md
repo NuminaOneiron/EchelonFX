@@ -110,35 +110,14 @@ node qa\bin\cli.js init
 node qa\bin\cli.js verify
 ```
 
-## Companion implementation: C#/.NET 10
+## Separate C# companion distribution
 
-The second archive is a C# implementation of the same 31-tool inventory and
-shared lifecycle/result contract. It uses .NET 10 file-based apps and
-`#:include`-based shared source instead of Node modules. It is a separate
-runtime distribution, not a dependency of this Node.js archive.
-
-| Capability | Node.js archive | C# archive |
-| --- | --- | --- |
-| Runtime | Node.js 22+ (tested); Bun (not run) | .NET SDK 10.0.300+ (tested on 11.0.100) |
-| Tool inventory | 31 plugins | 33 file-based `.cs` tools |
-| Test plugins | 38 self-tests + 1 restore drill | No test-kind plugin population |
-| Orchestration | `qa/bin/cli.js` and `qa/bin/verify.js` | `qa/bin/verify.cs` |
-| Tool execution | Synchronous in-process plugin hooks | One bounded child process per tool phase |
-| Shared services | In-process service registry | No cross-process service registry |
-| Additional surfaces | `init`, daemon, dashboard, package | No `init`, daemon or dashboard command |
-| Standalone tool | Managed execution with requirement closure | That tool's own phases only |
-| Array flags | Repeated values: last occurrence wins | Repeated values accumulate |
-
-Both distributions keep byte-identical lifecycle and result-contract files in
-`qa/spec/`. The C# runtime is written in C#, but its shipped AST, module,
-import and API-surface analyzers remain JavaScript-oriented; broad text
-hygiene gates cover additional file types. Neither archive should be mistaken
-for a general-purpose compiler or semantic analyzer for every language.
-
-The C# runtime requires the .NET 10 SDK's `#:include` support, documented in
-[Microsoft's file-based-app guide](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps).
-See the C# archive's `qa/README.md` for its configuration, per-tool behavior,
-and operational differences.
+A C#/.NET companion implementation is maintained as a separate distribution.
+Its runtime sources and workflow are not included in this repository's
+`qa/` tree, so the managed QA results and inventory below apply only to the
+Node.js implementation (with Bun compatibility as described above). The
+companion distribution must be evaluated against its own source and CI; its
+tool counts and runtime status are not inferred from this repository.
 
 ## What verify runs
 
@@ -175,10 +154,20 @@ and operational differences.
 | mutation-tester | tool | Mutation testing with the operator table as data (disabled by default) |
 | benchmark-baseline | tool | Wall-clock regressions against committed baselines (disabled by default) |
 | deployment-packager | tool | Byte-deterministic deployable zip, self-verified (operator tool, disabled by default) |
-| *-selftest, restore-drill | test | 37 test plugins pinning contract, sequencer, config, CLI conventions, every tool |
+| reshade-asset-pipeline | tool | EchelonFX texture, catalog, generated-atlas and unused-asset checks |
+| reshade-shader-harness | tool | ReShade FX compiler, shader-group compile matrix, permutations and validation |
+| reshade-source-audits | tool | EchelonFX source, UI, family and resource-contract audits |
+| reshade-compiler-analysis | tool | Compiler diagnostics, numerical, portability, resource and control-flow analysis |
+| reshade-gpu-validation | tool | Capability-gated software Vulkan execution and backend validation |
+| reshade-performance-analysis | tool | Shader-cost, register-pressure, compiler timing and warning-trend analysis |
+| reshade-visual-regression | tool | EchelonFX compile/regression/stress validation and captured-image comparison |
+| test plugins | test | 56 `kind: "test"` plugins covering harness self-tests, plugin contracts, ReShade integration and EchelonFX family/UI/resource requirements |
 
-Disabled-by-default tools still run their selftests — the mechanisms stay
-verified even when the campaigns are off.
+The managed verify discovers all 38 tool plugins and 56 test plugins.
+Operator campaigns and the seven ReShade-specific tool plugins are disabled in
+the generic run by default; tool self-tests and integration test plugins remain
+in the managed sequence. The dedicated shader and deep-validation workflows
+invoke the ReShade tool plugins explicitly on their supported platforms.
 
 ## Design principles
 
@@ -195,8 +184,10 @@ verified even when the campaigns are off.
 4. **Byte-verified before believed.** Backups re-hash after write; staged
    sandbox files are verified against their sources; reports re-check
    artifacts they depend on. A green without verification is a bug.
-5. **Self-hosting verification.** The harness verifies itself: every verify
-   run exercises all plugins live against the harness's own sources.
+5. **Self-hosting verification.** A full verify exercises the enabled
+   plugin population against the repository's own sources. Disabled tools are
+   reported as skipped; their self-tests and dedicated workflow checks provide
+   coverage without forcing expensive campaigns into every managed run.
 6. **No install-time dependencies.** Node.js 22+ built-ins (or Bun's
    Node-compatibility layer) plus the vendored single-file libraries; no
    package-manager install or `node_modules` lookup. The harness deploys by
@@ -1112,27 +1103,52 @@ inside a work wall — never crash).
   style-consistency-checker; each deviation is documented in its own
   tool section above.
 
-## EchelonFX integration
+## EchelonFX and ReShade integration
 
-The universal QA harness is the repository-level QA orchestrator. Its
-`qa/qa.json` test runner invokes the ReShade integration self-test and the
-EchelonFX contract, compiler-source, resource, family and presentation audit
-self-tests as bounded subprocesses. Their outcomes are included in the
-managed QA report.
+The ReShade integration follows the same plugin architecture as the rest of
+the harness. The 38 managed tools are discovered from `qa/plugins/tools/`;
+the 56 test plugins are discovered from `qa/plugins/tests/`. There is no
+separate `qa/integrations/reshade/` runtime and no EchelonFX suite list wired
+through the generic `test-runner` configuration.
+
+Seven ReShade-specific tools own the specialized work:
+
+- `reshade-shader-harness` owns the compiler, shader-group engine, compile
+  matrix, fixtures, regression data, native tooling and harness documentation.
+- `reshade-asset-pipeline` checks catalogs, textures, generated atlases and
+  unused assets.
+- `reshade-source-audits` runs EchelonFX source, UI, family and resource
+  contract validators.
+- `reshade-compiler-analysis` runs compiler-warning, numerical, portability,
+  resource-graph, include and control-flow analysis.
+- `reshade-gpu-validation` runs capability-gated software Vulkan and backend
+  validation.
+- `reshade-performance-analysis` checks shader cost, register pressure,
+  compile timing and warning trends.
+- `reshade-visual-regression` owns the integrated EchelonFX compile,
+  regression-golden and stress run, plus captured-image comparison.
+
+These seven tool plugins are disabled in the generic managed verify to keep
+that run bounded. The `shader-harness` workflow invokes the asset-pipeline,
+shader-harness, source-audits, compiler-analysis and GPU-validation plugins on
+the Linux/Windows matrix. The `echelonfx-deep-validation` workflow invokes
+visual-regression, compiler-analysis, source-audits and performance-analysis
+on its pinned Ubuntu runner. Both workflows build or stage the native tools
+they require and retain their reports as workflow artifacts.
+
+The managed verify independently runs the ReShade and EchelonFX
+`kind: "test"` plugins. These cover plugin discovery/layout and workflow
+integrity, the command adapter and shader-harness self-tests, and EchelonFX
+source, UI, family, adaptive-sampling, effect-requirement, resource,
+presentation and golden-refresh contracts. They are discovered and sequenced
+by the universal QA runtime; they are not generic `test-runner` command
+entries.
 
 The generic QA file-policy tools deliberately exclude
-`qa/plugins/tools/reshade-shader-harness/**`, `Shaders/**` and `Textures/**`. These trees
-have their own format, encoding, compiler, asset and resource contracts;
-generic text formatting is not a substitute for those checks. The dedicated
-ReShade integration retains its native compiler, compile matrix, native
-catalog/resizer/Vulkan tools, shader-group fixtures, configurations, regression
-goldens, resource/performance baselines and GPU-validation executor.
-
-The canonical implementation now lives in `qa/plugins/tools/reshade-shader-harness/`.
-Repository workflows invoke it directly from that location: the
-`shader-harness` workflow builds and exercises the native tools on Linux and
-Windows, and `echelonfx-deep-validation` runs the deeper shader and GPU
-validation stages. The migrated local runners resolve the shader and texture
-trees at the repository root. The former top-level `Harness/` directory has been removed. The
-`migration-manifest-integrity` suite verifies all 318 destination files by
-Git blob identity and fails if that legacy directory reappears.
+`qa/plugins/tools/reshade-shader-harness/**`, `Shaders/**` and `Textures/**`.
+Those trees have dedicated format, encoding, compiler, asset and resource
+contracts; generic text formatting is not a substitute for those checks.
+The local shader runners focus on shader-group compilation, cross-effect
+texture collision checks, source-hygiene candidates and capability-gated
+software-GPU checks. EchelonFX-specific family and declared-resource audits
+are owned by the corresponding managed ReShade tool plugins.

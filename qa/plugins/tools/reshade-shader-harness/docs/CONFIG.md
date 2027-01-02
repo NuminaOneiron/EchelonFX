@@ -20,13 +20,13 @@ All configuration lives in `qa/plugins/tools/reshade-shader-harness/config/`. Ev
 }
 ```
 
-All paths resolve relative to the ReShade integration root. Loading a config file from a
+All paths resolve relative to the shader-harness root (`qa/plugins/tools/reshade-shader-harness/`). Loading a config file from a
 different location relocates the whole configuration root: satellite configs
 (`targets.json`, `stress-scenarios.json`, `perf-thresholds.json`,
 `warnings-allowlist.json`) load from the config file's own parent directory
 tree, not from the default `qa/plugins/tools/reshade-shader-harness/config/`.
 
-### `paths` (all relative to the ReShade integration root)
+### `paths` (all relative to the shader-harness root (`qa/plugins/tools/reshade-shader-harness/`))
 
 | Field | Default | Meaning |
 |---|---|---|
