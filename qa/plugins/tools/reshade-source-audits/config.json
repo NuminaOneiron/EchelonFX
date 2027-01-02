@@ -19,7 +19,8 @@
         "args": [
           "."
         ],
-        "timeoutMs": 180000
+        "timeoutMs": 180000,
+        "outputFile": "qa/plugins/tools/reshade-shader-harness/reports/latest/echelonfx-validate.txt"
       },
       {
         "name": "audit-echelonfx-ui.py",
