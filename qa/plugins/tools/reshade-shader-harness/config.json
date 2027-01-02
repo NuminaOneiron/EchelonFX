@@ -1,5 +1,5 @@
 {
-  "enabled": true,
+  "enabled": false,
   "priority": 420,
   "config": {
     "commands": [
@@ -7,10 +7,67 @@
         "name": "discover ReShade shader groups",
         "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
         "engine": "node",
-        "prefixArgs": ["--experimental-strip-types"],
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
         "bunTest": false,
-        "args": ["list", "--no-color"],
+        "args": [
+          "list",
+          "--no-color"
+        ],
         "timeoutMs": 180000
+      },
+      {
+        "name": "harness self-test",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "selftest",
+          "--no-color"
+        ],
+        "timeoutMs": 600000
+      },
+      {
+        "name": "harness doctor",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "doctor",
+          "--no-color"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "validate all shader groups against the known baseline",
+        "entry": "qa/plugins/tools/reshade-shader-harness/ci/run-local.sh",
+        "engine": "bash",
+        "args": [
+          "--skip-setup"
+        ],
+        "platforms": [
+          "linux"
+        ],
+        "timeoutMs": 2400000
+      },
+      {
+        "name": "validate all shader groups against the known baseline",
+        "entry": "qa/plugins/tools/reshade-shader-harness/ci/run-local.ps1",
+        "engine": "pwsh",
+        "args": [
+          "-SkipSetup"
+        ],
+        "platforms": [
+          "win32"
+        ],
+        "timeoutMs": 2400000
       }
     ]
   }

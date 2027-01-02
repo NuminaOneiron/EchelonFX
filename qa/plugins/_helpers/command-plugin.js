@@ -14,8 +14,9 @@ var runner = require("../tools/test-runner/lib.js");
 var MAX_COMMANDS = 64;
 var MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 var SUITE_KEYS = [
-  "name", "entry", "engine", "prefixArgs", "args", "timeoutMs", "bunTest"
+  "name", "entry", "engine", "prefixArgs", "args", "timeoutMs", "bunTest", "platforms"
 ];
+var KNOWN_PLATFORMS = ["linux", "win32", "darwin"];
 
 function isPlainObject(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -62,6 +63,22 @@ function validateSuite(suite, label) {
   }
   if (suite.bunTest !== undefined && typeof suite.bunTest !== "boolean") {
     errors.push(where + ".bunTest must be a boolean");
+  }
+  if (suite.platforms !== undefined) {
+    if (!Array.isArray(suite.platforms) || suite.platforms.length === 0) {
+      errors.push(where + ".platforms must be a non-empty array");
+    } else {
+      var seenPlatforms = {};
+      suite.platforms.forEach(function (platform) {
+        if (KNOWN_PLATFORMS.indexOf(platform) === -1) {
+          errors.push(where + ".platforms contains unsupported platform " + JSON.stringify(platform));
+        } else if (seenPlatforms[platform]) {
+          errors.push(where + ".platforms contains duplicate platform " + JSON.stringify(platform));
+        } else {
+          seenPlatforms[platform] = true;
+        }
+      });
+    }
   }
 
   Object.keys(suite).forEach(function (key) {
@@ -113,7 +130,8 @@ function selfTest() {
     prefixArgs: ["--experimental-strip-types"],
     args: ["--json"],
     timeoutMs: 1000,
-    bunTest: false
+    bunTest: false,
+    platforms: ["linux", "win32"]
   };
   var cases = [
     validateSuite(valid, "valid").ok,
@@ -127,7 +145,10 @@ function selfTest() {
     validateConfig({ commands: [valid] }, "tool").ok,
     !validateConfig({ commands: [valid, null] }, "tool").ok,
     !validateConfig({ commands: [] , unexpected: true }, "tool").ok,
-    !validateSuite({ name: "nul-entry", entry: "bad\0path" }, "nul-entry").ok
+    !validateSuite({ name: "nul-entry", entry: "bad\0path" }, "nul-entry").ok,
+    validateSuite({ name: "linux-only", entry: "check.sh", platforms: ["linux"] }, "linux-only").ok,
+    !validateSuite({ name: "bad-platform", entry: "check.sh", platforms: ["win" ] }, "bad-platform").ok,
+    !validateSuite({ name: "empty-platforms", entry: "check.sh", platforms: [] }, "empty-platforms").ok
   ];
   var failures = cases.filter(function (passed) { return !passed; }).length;
   return { checks: cases.length, failures: failures };
@@ -168,12 +189,23 @@ function create(spec) {
 
     run: function (ctx) {
       var config = ctx.config || {};
-      var commands = spec.kind === "test" ? [config.suite] : (config.commands || []);
-      if (!commands.length) {
+      var configuredCommands = spec.kind === "test" ? [config.suite] : (config.commands || []);
+      if (!configuredCommands.length) {
         return {
           status: "skip",
           summary: spec.kind === "test" ? "test command is not configured" : "no commands configured",
-          metrics: { commands: 0, durationMs: 0 }
+          metrics: { commands: 0, skipped: 0, durationMs: 0 }
+        };
+      }
+      var commands = configuredCommands.filter(function (command) {
+        return !command.platforms || command.platforms.indexOf(process.platform) !== -1;
+      });
+      var platformSkipped = configuredCommands.length - commands.length;
+      if (!commands.length) {
+        return {
+          status: "skip",
+          summary: configuredCommands.length + " command(s) not applicable on " + process.platform,
+          metrics: { commands: 0, skipped: platformSkipped, durationMs: 0 }
         };
       }
 
@@ -193,6 +225,7 @@ function create(spec) {
       }).join("; ");
       var summary = result.results.length + " command(s): " + counts.pass +
         " passed, " + failures.length + " failed, " + durationMs + "ms command time" +
+        (platformSkipped ? ", " + platformSkipped + " platform skip(s)" : "") +
         (details ? " — " + details : "");
       if (summary.length > 400) summary = summary.slice(0, 397) + "…";
 
@@ -201,6 +234,7 @@ function create(spec) {
         summary: summary,
         metrics: {
           commands: result.results.length,
+          skipped: platformSkipped,
           passed: counts.pass,
           failed: counts.fail,
           timedOut: counts.timeout,
