@@ -37,20 +37,19 @@
       },
       {
         "name": "Linux catalog native self-test",
-        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog",
-        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/linux-x64/efx_catalog",
         "args": [
           "--self-test"
         ],
         "platforms": [
           "linux"
         ],
-        "timeoutMs": 300000
+        "timeoutMs": 300000,
+        "direct": true
       },
       {
         "name": "Linux catalog source/asset verification",
-        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog",
-        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/linux-x64/efx_catalog",
         "args": [
           "--root",
           ".",
@@ -59,24 +58,24 @@
         "platforms": [
           "linux"
         ],
-        "timeoutMs": 300000
+        "timeoutMs": 300000,
+        "direct": true
       },
       {
         "name": "Linux texture-resizer native self-test",
-        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize",
-        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/linux-x64/efx_texresize",
         "args": [
           "--self-test"
         ],
         "platforms": [
           "linux"
         ],
-        "timeoutMs": 300000
+        "timeoutMs": 300000,
+        "direct": true
       },
       {
         "name": "Linux texture-resizer asset verification",
-        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize",
-        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/linux-x64/efx_texresize",
         "args": [
           "--root",
           ".",
@@ -85,24 +84,24 @@
         "platforms": [
           "linux"
         ],
-        "timeoutMs": 300000
+        "timeoutMs": 300000,
+        "direct": true
       },
       {
         "name": "Windows catalog native self-test",
-        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog.exe",
-        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog.exe",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/win32-x64/efx_catalog.exe",
         "args": [
           "--self-test"
         ],
         "platforms": [
           "win32"
         ],
-        "timeoutMs": 300000
+        "timeoutMs": 300000,
+        "direct": true
       },
       {
         "name": "Windows catalog source/asset verification",
-        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog.exe",
-        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog.exe",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/win32-x64/efx_catalog.exe",
         "args": [
           "--root",
           ".",
@@ -111,24 +110,24 @@
         "platforms": [
           "win32"
         ],
-        "timeoutMs": 300000
+        "timeoutMs": 300000,
+        "direct": true
       },
       {
         "name": "Windows texture-resizer native self-test",
-        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize.exe",
-        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize.exe",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/win32-x64/efx_texresize.exe",
         "args": [
           "--self-test"
         ],
         "platforms": [
           "win32"
         ],
-        "timeoutMs": 300000
+        "timeoutMs": 300000,
+        "direct": true
       },
       {
         "name": "Windows texture-resizer asset verification",
-        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize.exe",
-        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize.exe",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/win32-x64/efx_texresize.exe",
         "args": [
           "--root",
           ".",
@@ -137,7 +136,8 @@
         "platforms": [
           "win32"
         ],
-        "timeoutMs": 300000
+        "timeoutMs": 300000,
+        "direct": true
       }
     ]
   }
