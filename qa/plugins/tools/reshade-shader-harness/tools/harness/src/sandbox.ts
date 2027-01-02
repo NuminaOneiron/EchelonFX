@@ -145,6 +145,15 @@ export async function prepareSandbox(cfg: ResolvedConfig, group: GroupInfo, runI
   const graph = buildDependencyGraph(entryGroup, effectSearchPaths, textureSearchPaths);
   const isFixtureFile = (f: string) => harnessFixtureFiles.includes(f);
 
+  // Includes stored alongside a header-harness effect are copied with the
+  // fixture under _harness, preserving sibling #include paths in the sandbox.
+  const isHeaderHarnessFile = (f: string): boolean => {
+    const rel = path.relative(harnessDir, f);
+    return rel !== '' && rel !== '..'
+      && !rel.startsWith(`..${path.sep}`)
+      && !path.isAbsolute(rel);
+  };
+
   const copyInto = (src: string, base: string, destBase: string) => {
     const rel = path.relative(base, src);
     copyFile(src, path.join(destBase, rel));
@@ -152,14 +161,13 @@ export async function prepareSandbox(cfg: ResolvedConfig, group: GroupInfo, runI
   };
 
   // Effects + includes live under Shaders/ mirroring their source location.
-  // Fixture effects are copied to Shaders/_harness/<fixture-relative-path> so
-  // reports clearly separate instrumentation from production shaders.
+  // Header-harness effects and their local dependencies are copied together
+  // under Shaders/_harness so fixture-only headers never leak into Shaders/.
   const shaderBase = cfg.shadersRoot;
   const copiedShaders: string[] = [];
   const sandboxPathOf = new Map<string, string>(); // source abs path -> sandbox abs path
   for (const f of [...graph.effects, ...graph.includes]) {
-    if (isFixtureFile(f)) {
-      const rel = path.relative(harnessDir, f);
+    if (isHeaderHarnessFile(f)) {
       const dest = copyInto(f, harnessDir, path.join(sandboxShaders, '_harness'));
       sandboxPathOf.set(f, dest);
       copiedShaders.push(f);

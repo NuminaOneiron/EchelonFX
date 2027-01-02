@@ -1,10 +1,10 @@
 // ============================================================================
 // Header-harness fixture: _root / Macros.fxh
 // ----------------------------------------------------------------------------
-// Purpose: compile and static-analysis coverage for the SweetFX/TreyM UI
-// helper macro header, which no in-tree effect includes (in-tree consumers
-// carry their own copies of the same macros). This is harness instrumentation,
-// not a shipping shader; it never runs in a game.
+// Purpose: compile and static-analysis coverage for the legacy SweetFX/TreyM
+// UI helper macro header. It is QA-only: no EchelonFX effect includes it, so
+// the header is stored beside this fixture rather than in the production
+// Shaders tree. This fixture never runs in a game.
 //
 // Environment: Macros.fxh only defines preprocessor macros; the BUFFER_*
 // macros used by the TEXTURE/TEXTURE_FULL macros come from ReShade.fxh, which
