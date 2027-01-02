@@ -249,7 +249,5 @@ function create(spec) {
 
 module.exports = {
   create: create,
-  validateSuite: validateSuite,
-  validateConfig: validateConfig,
   selfTest: selfTest
 };
