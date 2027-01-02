@@ -59,6 +59,27 @@
           "linux"
         ],
         "timeoutMs": 900000
+      },
+      {
+        "name": "Windows NVIDIA/AMD physical-GPU EchelonFX technique chains",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/run-windows-gpu-validation.ps1",
+        "engine": "powershell.exe",
+        "args": [],
+        "platforms": [
+          "win32"
+        ],
+        "timeoutMs": 1200000
+      },
+      {
+        "name": "GPU doctor physical-device capability report",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/gpu-doctor.ts",
+        "engine": "bun",
+        "bunTest": false,
+        "args": [
+          "--json"
+        ],
+        "timeoutMs": 60000,
+        "outputFile": "qa/plugins/tools/reshade-shader-harness/reports/latest/gpu-doctor.json"
       }
     ]
   }

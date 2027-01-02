@@ -16,6 +16,28 @@ RAY_TRACING_SWEEP="${RGPU_CHAIN_RAYTRACING_SWEEP:-0}"
 WIDTH="${RGPU_CHAIN_WIDTH:-320}"
 HEIGHT="${RGPU_CHAIN_HEIGHT:-180}"
 FRAMES="${RGPU_CHAIN_FRAMES:-1}"
+REQUIRE_VENDOR="${RGPU_CHAIN_REQUIRE_VENDOR:-}"
+DEVICE_INDEX="${RGPU_CHAIN_DEVICE_INDEX:-}"
+GPU_ARGS=(--gpu "$GPU_MODE")
+
+# Pin native validation to the physical device selected by the Windows runner.
+if [[ -n "$REQUIRE_VENDOR" ]]; then
+  case "$REQUIRE_VENDOR" in
+    nvidia|amd|nvidia,amd|amd,nvidia) ;;
+    *)
+      echo "error: RGPU_CHAIN_REQUIRE_VENDOR must be nvidia, amd, or nvidia,amd." >&2
+      exit 2
+      ;;
+  esac
+  GPU_ARGS+=(--require-vendor "$REQUIRE_VENDOR")
+fi
+if [[ -n "$DEVICE_INDEX" ]]; then
+  if [[ ! "$DEVICE_INDEX" =~ ^[0-9]+$ ]]; then
+    echo "error: RGPU_CHAIN_DEVICE_INDEX must be a non-negative integer." >&2
+    exit 2
+  fi
+  GPU_ARGS+=(--device "$DEVICE_INDEX")
+fi
 
 if [[ "$IMPLEMENTATION_SWEEP" != "0" && "$IMPLEMENTATION_SWEEP" != "1" ]]; then
   echo "error: RGPU_CHAIN_IMPLEMENTATION_SWEEP must be '0' or '1'." >&2
@@ -149,7 +171,7 @@ run_chain() {
   echo "-- $effect: full technique chain ($expected_passes passes; GPU=$GPU_MODE resolution=${WIDTH}x${HEIGHT} repeat=$REPEAT frames=$FRAMES)"
   if ! bun "$HARNESS_ROOT/scripts/runtime-gpu.ts" \
     --smoke --group EchelonFX --effect "$effect" \
-    --gpu "$GPU_MODE" --chain --timestamps --repeat "$REPEAT" \
+    --gpu "$GPU_MODE" "${GPU_ARGS[@]}" --chain --timestamps --repeat "$REPEAT" \
     --width "$WIDTH" --height "$HEIGHT" --frames "$FRAMES" "${uniform_args[@]}" --json > "$report"; then
     echo "error: Vulkan chained execution failed for $effect" >&2
     return 1

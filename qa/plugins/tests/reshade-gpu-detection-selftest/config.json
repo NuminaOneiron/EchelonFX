@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "priority": 636,
+  "config": {
+    "suite": {
+      "name": "reshade-gpu-detection-selftest",
+      "entry": "qa/plugins/tools/reshade-shader-harness/scripts/gpu-doctor.ts",
+      "engine": "node",
+      "prefixArgs": [
+        "--experimental-strip-types"
+      ],
+      "bunTest": false,
+      "args": [
+        "--self-test"
+      ],
+      "timeoutMs": 60000
+    }
+  }
+}
