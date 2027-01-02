@@ -55,13 +55,14 @@ if (-not $bun) { $bun = Get-Command bun -ErrorAction SilentlyContinue }
 if (-not $bun) { throw "Bun is required for native Vulkan EchelonFX execution." }
 $runtimeScript = Join-Path $harnessRoot "scripts\runtime-gpu.ts"
 Write-Host "Running full EchelonFX effect-group smoke on the selected physical GPU..."
+$deviceArg = [string]$selected.index
 $smokeOutput = & $bun.Source $runtimeScript --smoke --ci --group EchelonFX `
-    --gpu native --require-vendor nvidia,amd --device $selected.index --json
+    --gpu native --require-vendor nvidia,amd --device $deviceArg --json
 $smokeExitCode = $LASTEXITCODE
 [System.IO.File]::WriteAllText(
     $fullSmokeReport,
     ($smokeOutput -join [Environment]::NewLine),
-    (New-Object System.Text.UTF8Encoding($false))
+    [System.Text.UTF8Encoding]::new($false)
 )
 Write-Host ("Full EchelonFX GPU report: " + $fullSmokeReport)
 if ($smokeExitCode -ne 0) {
