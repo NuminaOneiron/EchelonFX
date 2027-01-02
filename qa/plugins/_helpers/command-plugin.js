@@ -211,6 +211,33 @@ function selfTest() {
     );
     captureWorked = captureResult.status === "pass" &&
       captured === '{"schemaVersion":1,"ok":true}';
+
+    fs.writeFileSync(
+      path.join(tempRoot, "emit-error.js"),
+      'process.stderr.write("Error: deliberate diagnostic fixture\\\\n"); process.exitCode = 7;\\n',
+      "utf8"
+    );
+    var diagnosticPlugin = create({
+      name: "command-diagnostic-selftest",
+      kind: "tool",
+      description: "temporary adapter diagnostic self-test"
+    });
+    var diagnosticResult = diagnosticPlugin.run({
+      config: {
+        commands: [{
+          name: "emit deliberate diagnostic",
+          entry: "emit-error.js",
+          engine: process.execPath,
+          args: [],
+          bunTest: false,
+          timeoutMs: 10000
+        }]
+      },
+      paths: { projectRoot: tempRoot }
+    });
+    var diagnosticWorked = diagnosticResult.status === "fail" &&
+      diagnosticResult.summary.indexOf("Error: deliberate diagnostic fixture") !== -1;
+    captureWorked = captureWorked && diagnosticWorked;
   } catch (error) {
     captureWorked = false;
   } finally {
