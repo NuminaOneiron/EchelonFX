@@ -2,19 +2,152 @@
 /*
  * qa/plugins/_helpers/command-plugin.js
  * Shared adapter for command-backed QA plugins.
+ *
+ * The harness owns plugin discovery, dependency ordering, lifecycle, result
+ * validation and reporting. This adapter only maps a bounded list of argv-
+ * based commands onto the existing test-runner subprocess implementation.
+ * Commands never pass through a shell.
+ */
 
-   A command is still a first-class tool or test plugin: the QA harness owns
-   discovery, dependency ordering, lifecycle, result validation and reports.
-   This helper only adapts an existing bounded command suite to that contract.
-*/
 var runner = require("../tools/test-runner/lib.js");
 
+var MAX_COMMANDS = 64;
+var MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+var SUITE_KEYS = [
+  "name", "entry", "engine", "prefixArgs", "args", "timeoutMs", "bunTest"
+];
+
+function isPlainObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function validateStringArray(value, label, errors) {
+  if (value === undefined) return;
+  if (!Array.isArray(value)) {
+    errors.push(label + " must be an array of strings");
+    return;
+  }
+  value.forEach(function (item, index) {
+    if (typeof item !== "string" || item.indexOf("\0") !== -1) {
+      errors.push(label + "[" + index + "] must be a string without NUL bytes");
+    }
+  });
+}
+
+function validateSuite(suite, label) {
+  var errors = [];
+  var where = label || "command";
+  if (!isPlainObject(suite)) {
+    return { ok: false, errors: [where + " must be an object"] };
+  }
+
+  if (typeof suite.name !== "string" || !suite.name.trim()) {
+    errors.push(where + ".name must be a non-empty string");
+  }
+  if (typeof suite.entry !== "string" || !suite.entry.trim()) {
+    errors.push(where + ".entry must be a non-empty path");
+  } else if (suite.entry.indexOf("\0") !== -1) {
+    errors.push(where + ".entry must not contain NUL bytes");
+  }
+  if (suite.engine !== undefined &&
+      (typeof suite.engine !== "string" || !suite.engine.trim() || suite.engine.indexOf("\0") !== -1)) {
+    errors.push(where + ".engine must be a non-empty executable name or path");
+  }
+  validateStringArray(suite.prefixArgs, where + ".prefixArgs", errors);
+  validateStringArray(suite.args, where + ".args", errors);
+
+  if (suite.timeoutMs !== undefined &&
+      (!Number.isSafeInteger(suite.timeoutMs) || suite.timeoutMs < 1 || suite.timeoutMs > MAX_TIMEOUT_MS)) {
+    errors.push(where + ".timeoutMs must be an integer from 1 through " + MAX_TIMEOUT_MS);
+  }
+  if (suite.bunTest !== undefined && typeof suite.bunTest !== "boolean") {
+    errors.push(where + ".bunTest must be a boolean");
+  }
+
+  Object.keys(suite).forEach(function (key) {
+    if (SUITE_KEYS.indexOf(key) === -1) {
+      errors.push(where + " has unsupported key " + JSON.stringify(key));
+    }
+  });
+  return { ok: errors.length === 0, errors: errors };
+}
+
+function validateConfig(config, kind) {
+  var errors = [];
+  if (!isPlainObject(config)) {
+    return { ok: false, errors: ["plugin config must be an object"] };
+  }
+
+  if (kind === "test") {
+    var result = validateSuite(config.suite, "config.suite");
+    if (!result.ok) errors = errors.concat(result.errors);
+    Object.keys(config).forEach(function (key) {
+      if (key !== "suite") errors.push("test plugin config has unsupported key " + JSON.stringify(key));
+    });
+  } else {
+    var commands = config.commands === undefined ? [] : config.commands;
+    if (!Array.isArray(commands)) {
+      errors.push("config.commands must be an array");
+    } else {
+      if (commands.length > MAX_COMMANDS) {
+        errors.push("config.commands may contain at most " + MAX_COMMANDS + " commands");
+      }
+      commands.forEach(function (command, index) {
+        var result = validateSuite(command, "config.commands[" + index + "]");
+        if (!result.ok) errors = errors.concat(result.errors);
+      });
+    }
+    Object.keys(config).forEach(function (key) {
+      if (key !== "commands") errors.push("tool plugin config has unsupported key " + JSON.stringify(key));
+    });
+  }
+
+  return { ok: errors.length === 0, errors: errors };
+}
+
+function selfTest() {
+  var valid = {
+    name: "valid-command",
+    entry: "scripts/check.js",
+    engine: "node",
+    prefixArgs: ["--experimental-strip-types"],
+    args: ["--json"],
+    timeoutMs: 1000,
+    bunTest: false
+  };
+  var cases = [
+    validateSuite(valid, "valid").ok,
+    !validateSuite(null, "null").ok,
+    !validateSuite({ name: "missing-entry" }, "missing-entry").ok,
+    !validateSuite({ name: "bad-args", entry: "check.js", args: "--json" }, "bad-args").ok,
+    !validateSuite({ name: "bad-timeout", entry: "check.js", timeoutMs: 0 }, "bad-timeout").ok,
+    !validateSuite({ name: "fractional-timeout", entry: "check.js", timeoutMs: 1.5 }, "fractional-timeout").ok,
+    validateConfig({ suite: valid }, "test").ok,
+    !validateConfig({}, "test").ok,
+    validateConfig({ commands: [valid] }, "tool").ok,
+    !validateConfig({ commands: [valid, null] }, "tool").ok,
+    !validateConfig({ commands: [] , unexpected: true }, "tool").ok,
+    !validateSuite({ name: "nul-entry", entry: "bad\0path" }, "nul-entry").ok
+  ];
+  var failures = cases.filter(function (passed) { return !passed; }).length;
+  return { checks: cases.length, failures: failures };
+}
+
 function create(spec) {
-  if (!spec || !spec.name || !spec.kind || !spec.description) {
-    throw new Error("command-plugin requires name, kind and description");
+  if (!isPlainObject(spec) || typeof spec.name !== "string" || !spec.name.trim() ||
+      typeof spec.description !== "string" || !spec.description.trim()) {
+    throw new Error("command-plugin requires a non-empty name and description");
   }
   if (spec.kind !== "tool" && spec.kind !== "test") {
     throw new Error("command-plugin kind must be tool or test");
+  }
+  if (spec.requires !== undefined &&
+      (!Array.isArray(spec.requires) || spec.requires.some(function (value) { return typeof value !== "string"; }))) {
+    throw new Error("command-plugin requires must be an array of plugin names");
+  }
+  if (spec.provides !== undefined &&
+      (!Array.isArray(spec.provides) || spec.provides.some(function (value) { return typeof value !== "string"; }))) {
+    throw new Error("command-plugin provides must be an array of service names");
   }
 
   return {
@@ -25,51 +158,64 @@ function create(spec) {
     requires: spec.requires || [],
     provides: spec.provides || (spec.kind === "tool" ? [spec.name] : []),
 
-    init: function () {
+    init: function (ctx) {
+      var result = validateConfig(ctx.config || {}, spec.kind);
+      if (!result.ok) {
+        throw new Error(spec.name + ": invalid command configuration: " + result.errors.join("; "));
+      }
       return {};
     },
 
     run: function (ctx) {
-      var cfg = ctx.config || {};
-      var suites = spec.kind === "test"
-        ? (cfg.suite ? [cfg.suite] : [])
-        : (Array.isArray(cfg.commands) ? cfg.commands : []);
-
-      if (!suites.length) {
+      var config = ctx.config || {};
+      var commands = spec.kind === "test" ? [config.suite] : (config.commands || []);
+      if (!commands.length) {
         return {
           status: "skip",
           summary: spec.kind === "test" ? "test command is not configured" : "no commands configured",
-          metrics: { commands: 0 }
+          metrics: { commands: 0, durationMs: 0 }
         };
       }
 
-      var res = runner.runSuites({
-        suites: suites,
+      var startedAt = Date.now();
+      var result = runner.runSuites({
+        suites: commands,
         projectRoot: ctx.paths.projectRoot,
-        engine: cfg.engine
+        engine: config.engine
       });
-      var counts = res.counts;
-      var failed = counts.fail + counts.timeout + counts.error;
-      var details = res.results.slice(0, 3).map(function (item) {
+      var counts = result.counts;
+      var failures = result.results.filter(function (item) { return item.status !== "pass"; });
+      var durationMs = result.results.reduce(function (total, item) {
+        return total + (Number.isFinite(item.durationMs) ? item.durationMs : 0);
+      }, 0);
+      var details = (failures.length ? failures : result.results).slice(0, 3).map(function (item) {
         return item.name + ": " + item.status + " (" + item.summary + ")";
       }).join("; ");
-      var summary = res.results.length + " command(s): " + counts.pass +
-        " passed, " + failed + " failed" + (details ? " — " + details : "");
+      var summary = result.results.length + " command(s): " + counts.pass +
+        " passed, " + failures.length + " failed, " + durationMs + "ms command time" +
+        (details ? " — " + details : "");
       if (summary.length > 400) summary = summary.slice(0, 397) + "…";
 
       return {
-        status: failed ? "fail" : "pass",
+        status: failures.length ? "fail" : "pass",
         summary: summary,
         metrics: {
-          commands: res.results.length,
+          commands: result.results.length,
           passed: counts.pass,
           failed: counts.fail,
           timedOut: counts.timeout,
-          errored: counts.error
+          errored: counts.error,
+          durationMs: durationMs,
+          elapsedMs: Date.now() - startedAt
         }
       };
     }
   };
 }
 
-module.exports = { create: create };
+module.exports = {
+  create: create,
+  validateSuite: validateSuite,
+  validateConfig: validateConfig,
+  selfTest: selfTest
+};

@@ -18,6 +18,7 @@ var TOOL_PLUGINS = [
 var TEST_PLUGINS = [
   "reshade-plugin-layout-selftest",
   "reshade-plugin-layout-integrity",
+  "reshade-command-adapter-selftest",
   "qa-harness-init-check",
   "reshade-harness-selftest",
   "echelonfx-ui-contract-selftest",
