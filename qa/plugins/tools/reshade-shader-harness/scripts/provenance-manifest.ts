@@ -86,7 +86,7 @@ function listFilesRecursive(root: string, out: string[] = []): string[] {
 }
 
 /** Build the manifest for the production tree: <codebaseRoot>/Shaders and
- *  <codebaseRoot>/Textures only (qa/integrations/reshade/ and run markers change constantly
+ *  <codebaseRoot>/Textures only (qa/plugins/tools/reshade-shader-harness/ and run markers change constantly
  *  by design and are deliberately out of scope). */
 export function buildManifestForCodebase(codebaseRoot: string): ProvenanceManifest {
   const files: Record<string, { sha256: string; bytes: number }> = {};

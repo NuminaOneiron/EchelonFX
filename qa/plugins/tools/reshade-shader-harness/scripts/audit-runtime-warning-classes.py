@@ -105,7 +105,7 @@ def compiler_path(root: str, platform_name: str | None = None) -> str:
     """
     current_platform = platform_name or os.name
     executable = "reshade-fxc.exe" if current_platform == "nt" else "reshade-fxc"
-    bin_dir = os.path.join(root, "qa", "integrations", "reshade", "tools", "bin")
+    bin_dir = os.path.join(root, "qa", "plugins", "tools", "reshade-shader-harness", "tools", "bin")
     override = os.environ.get("HARNESS_FXC")
     if override and os.path.isfile(override):
         return override
@@ -132,7 +132,7 @@ def ensure_compiler() -> "NoReturn | None":
         return None
     if os.name == "nt":
         sys.exit(f"error: the ReShade FX compiler is missing or not runnable at {FXC}. Run qa/plugins/tools/reshade-shader-harness/tools/native/reshade-fxc/build.ps1 first.")
-    build = os.path.join(ROOT, "qa", "integrations", "reshade", "tools", "native", "reshade-fxc", "build.sh")
+    build = os.path.join(ROOT, "qa", "plugins", "tools", "reshade-shader-harness", "tools", "native", "reshade-fxc", "build.sh")
     print(f"note: {FXC} is not executable; building it with {build}")
     built = subprocess.run(["bash", build], capture_output=True, text=True)
     if built.returncode != 0 or not os.access(FXC, os.X_OK):
@@ -143,7 +143,7 @@ def _reshade_version_macro():
     """Derive the --reshade-version macro (e.g. 60800 for 6.8.0) from the
     vendored compiler's version.h, so an update-deps bump cannot silently
     leave this audit compiling against a stale reported version."""
-    header = os.path.join(ROOT, "qa", "integrations", "reshade", "tools", "native", "reshade-fxc", "version.h")
+    header = os.path.join(ROOT, "qa", "plugins", "tools", "reshade-shader-harness", "tools", "native", "reshade-fxc", "version.h")
     try:
         text = open(header, encoding="utf-8").read()
         major = re.search(r"#define\s+VERSION_MAJOR\s+(\d+)", text)
@@ -555,7 +555,7 @@ def main():
         for dp, _, fs in os.walk(SHADERS):
             targets.extend(os.path.join(dp, f) for f in fs if f.lower().endswith(".fx"))
         targets.sort()
-    outdir = os.path.join(ROOT, "qa", "integrations", "reshade", "artifacts", "runtime-warning-audit")
+    outdir = os.path.join(ROOT, "qa", "plugins", "tools", "reshade-shader-harness", "artifacts", "runtime-warning-audit")
     os.makedirs(outdir, exist_ok=True)
     bad = 0
     for fx in targets:
