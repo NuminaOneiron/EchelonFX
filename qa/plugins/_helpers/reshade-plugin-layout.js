@@ -164,14 +164,95 @@ function verify(projectRoot) {
     errors.push("cannot validate ReShade harness path configuration: " + error.message);
   }
 
+  /* Package-relative roots are a migration contract: packageRoot is four
+     parents below the repository root. Catch off-by-one mistakes directly
+     rather than waiting for native tooling or GPU tests to fail. */
+  if (path.resolve(packageRoot, "../../../../") !== root) {
+    errors.push("ReShade package root does not resolve to the repository root at four parent levels");
+  }
+
+  var migrationSources = [
+    "scripts/echelonfx_validate.py",
+    "scripts/runtime-gpu.ts",
+    "scripts/echelonfx-architecture-report.ts",
+    "scripts/audit-cinematic-family.py",
+    "scripts/audit-runtime-warning-classes.py",
+    "scripts/audit-uninit-return.py",
+    "scripts/generate-echelonfx-dust-mote-atlas.py"
+  ];
+  migrationSources.forEach(function (relative) {
+    var sourcePath = path.join(packageRoot, relative);
+    if (!fs.existsSync(sourcePath)) {
+      errors.push("missing migrated source file: " + relative);
+      return;
+    }
+    var source = fs.readFileSync(sourcePath, "utf8");
+    if (source.indexOf("qa/integrations/reshade") !== -1) {
+      errors.push(relative + " still contains a legacy integration path");
+    }
+  });
+
+  try {
+    var gpuSource = fs.readFileSync(path.join(packageRoot, "scripts", "runtime-gpu.ts"), "utf8");
+    if (gpuSource.indexOf("path.resolve(harnessRoot, '../../../..')") === -1) {
+      errors.push("runtime-gpu.ts must resolve the repository root four levels above the tool package");
+    }
+    if (gpuSource.indexOf("path.resolve(harnessRoot, '../../..')") !== -1) {
+      errors.push("runtime-gpu.ts contains the obsolete three-level repository root");
+    }
+
+    var bashCi = fs.readFileSync(path.join(packageRoot, "ci", "run-local.sh"), "utf8");
+    if (bashCi.indexOf('$ROOT/../../../../Shaders') === -1 ||
+        bashCi.indexOf('$ROOT/../../../..') === -1 ||
+        bashCi.indexOf('$ROOT/../../../../../Shaders') !== -1) {
+      errors.push("run-local.sh has an incorrect repository-relative Shaders/codebase root");
+    }
+
+    var windowsCi = fs.readFileSync(path.join(packageRoot, "ci", "run-local.ps1"), "utf8");
+    if (windowsCi.indexOf('..\\..\\..\\..\\Shaders') === -1) {
+      errors.push("run-local.ps1 does not resolve Shaders four levels above the tool package");
+    }
+
+    var nativeBuild = fs.readFileSync(path.join(packageRoot, "tools", "native", "build.ps1"), "utf8");
+    if (nativeBuild.indexOf('..\\..\\..\\..\\Shaders\\EchelonFX\\Tools') === -1) {
+      errors.push("native build.ps1 does not resolve packaged companion tools from the repository root");
+    }
+  } catch (error) {
+    errors.push("cannot verify migrated repository-relative paths: " + error.message);
+  }
+
   try {
     var workflow = fs.readFileSync(path.join(root, ".github", "workflows", "shader-harness.yml"), "utf8");
     var mirror = fs.readFileSync(path.join(packageRoot, "ci", "github-actions-shader-harness.yml"), "utf8");
     if (workflow !== mirror) errors.push("shader-harness workflow mirror is out of sync");
+    [
+      "reshade-asset-pipeline", "reshade-shader-harness", "reshade-source-audits",
+      "reshade-compiler-analysis", "reshade-gpu-validation"
+    ].forEach(function (name) {
+      if (workflow.indexOf("qa/plugins/tools/" + name + "/plugin.js") === -1) {
+        errors.push("shader-harness workflow does not invoke tool plugin " + name);
+      }
+    });
+
+    var deepWorkflow = fs.readFileSync(
+      path.join(root, ".github", "workflows", "echelonfx-deep-validation.yml"), "utf8"
+    );
+    [
+      "reshade-visual-regression", "reshade-source-audits",
+      "reshade-compiler-analysis", "reshade-performance-analysis"
+    ].forEach(function (name) {
+      if (deepWorkflow.indexOf("qa/plugins/tools/" + name + "/plugin.js") === -1) {
+        errors.push("deep-validation workflow does not invoke tool plugin " + name);
+      }
+    });
+    if (deepWorkflow.indexOf("qa/plugins/tests/reshade-harness-selftest/plugin.js") === -1) {
+      errors.push("deep-validation workflow does not invoke the managed ReShade harness test plugin");
+    }
   } catch (error) {
-    errors.push("cannot verify shader-harness workflow mirror: " + error.message);
+    errors.push("cannot verify ReShade workflow/plugin wiring: " + error.message);
   }
-  return { checks: TOOL_PLUGINS.length + TEST_PLUGINS.length + 7, errors: errors };
+
+  return { checks: TOOL_PLUGINS.length + TEST_PLUGINS.length + migrationSources.length + 17, errors: errors };
 }
 
 module.exports = { selfTest: selfTest, verify: verify };
