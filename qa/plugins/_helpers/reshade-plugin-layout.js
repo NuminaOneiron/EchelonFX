@@ -67,7 +67,7 @@ function verifyPluginFolder(qaRoot, kind, name, errors) {
     return;
   }
   var source = fs.readFileSync(pluginPath, "utf8");
-  var namePattern = new RegExp('name\\s*:\\s*["\\x27]' + name.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&") + '["\\x27]');
+  var namePattern = new RegExp('name\\s*:\\s*["\\x27]' + name + '["\\x27]');
   var kindPattern = new RegExp('kind\\s*:\\s*["\\x27]' + kind + '["\\x27]');
   if (!namePattern.test(source)) errors.push(name + ": plugin name does not match its directory");
   if (!kindPattern.test(source)) errors.push(name + ": plugin kind must be " + kind);
