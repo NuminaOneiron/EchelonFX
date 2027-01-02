@@ -61,6 +61,11 @@ workflows.
 | `reshade-performance-analysis` | Shader-cost, register-pressure, compiler-time and warning-trend analysis |
 | `reshade-visual-regression` | Integrated EchelonFX compile/regression/stress tests and captured-image comparison |
 
+The standard and deep workflows invoke these tool plugins directly; the deep
+workflow also runs the explicit `reshade-harness-selftest` test plugin. The
+complete `kind: "test"` plugin population is exercised by the universal
+`qa.yml` workflow.
+
 ## GitHub Actions
 
 ### Standard cross-platform validation
