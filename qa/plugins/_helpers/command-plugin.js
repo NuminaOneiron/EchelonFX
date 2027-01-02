@@ -164,7 +164,7 @@ function selfTest() {
     !validateSuite({ name: "empty-platforms", entry: "check.sh", platforms: [] }, "empty-platforms").ok,
     validateSuite({ name: "json-report", entry: "report.py", outputFile: "qa/reports/report.json" }, "json-report").ok,
     !validateSuite(
-      { name: "absolute-report", entry: "report.py", outputFile: "/tmp/report.json" },
+      { name: "absolute-report", entry: "report.py", outputFile: path.join(os.tmpdir(), "report.json") },
       "absolute-report"
     ).ok,
     !validateSuite({ name: "parent-report", entry: "report.py", outputFile: "../report.json" }, "parent-report").ok,
