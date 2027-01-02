@@ -1,0 +1,17 @@
+{
+  "enabled": true,
+  "priority": 420,
+  "config": {
+    "commands": [
+      {
+        "name": "discover ReShade shader groups",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
+        "engine": "node",
+        "prefixArgs": ["--experimental-strip-types"],
+        "bunTest": false,
+        "args": ["list", "--no-color"],
+        "timeoutMs": 180000
+      }
+    ]
+  }
+}
