@@ -1,5 +1,8 @@
 "use strict";
-/* ReShade shader compiler and validation package, exposed as a managed tool. */
+/*
+ * qa/plugins/tools/reshade-shader-harness/plugin.js
+ * Exposes the ReShade FX compiler and shader-validation engine as a managed QA tool.
+ */
 var commandPlugin = require("../../_helpers/command-plugin.js");
 
 module.exports = commandPlugin.create({

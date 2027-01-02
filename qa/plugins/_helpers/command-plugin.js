@@ -1,5 +1,7 @@
 "use strict";
-/* Shared adapter for command-backed QA plugins.
+/*
+ * qa/plugins/_helpers/command-plugin.js
+ * Shared adapter for command-backed QA plugins.
 
    A command is still a first-class tool or test plugin: the QA harness owns
    discovery, dependency ordering, lifecycle, result validation and reports.

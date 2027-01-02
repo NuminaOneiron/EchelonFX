@@ -1,5 +1,8 @@
 "use strict";
-/* Repository-layout contract for the ReShade tool and test plugin migration. */
+/*
+ * qa/plugins/_helpers/reshade-plugin-layout.js
+ * Repository-layout contract for the ReShade tool and test plugin migration.
+ */
 var fs = require("fs");
 var path = require("path");
 
@@ -138,10 +141,4 @@ function verify(projectRoot) {
   return { checks: TOOL_PLUGINS.length + TEST_PLUGINS.length + 7, errors: errors };
 }
 
-module.exports = {
-  toolPlugins: TOOL_PLUGINS,
-  testPlugins: TEST_PLUGINS,
-  validDescriptor: validDescriptor,
-  selfTest: selfTest,
-  verify: verify
-};
+module.exports = { selfTest: selfTest, verify: verify };

@@ -39,7 +39,7 @@
     ],
     "exclude": [
       "qa/vendor/**",
-      "qa/integrations/reshade/**"
+      "qa/plugins/tools/reshade-shader-harness/**"
     ],
     "rules": {
       "trailingWhitespace": true,
