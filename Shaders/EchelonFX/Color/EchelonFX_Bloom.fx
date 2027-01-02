@@ -942,9 +942,17 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // BlurTex (bloomA) feeds the Multi-Scale/Orton/HDR recombination only:
         // Dual-Filter (the only recombination that never consumes bloomA) skips
         // the fetch. The master-off fast path above returns before this point.
-        float3 bloomA = 0.0.xxx;
-        if (EFX_Bloom_Implementation != 1)
-            bloomA = tex2Dlod(EFX_Bloom_BlurSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+        // Both recombination paths consume the same BlurTex texel at the same
+        // coordinates: Multi-Scale/Orton/HDR use it as bloomA, while Dual-Filter
+        // uses it only for the optional tight spectral fringe. The selectors are
+        // draw-uniform, so this single guarded fetch preserves the original
+        // mutually exclusive sampling behavior without duplicating the expression.
+        const bool needsBlurSample = (EFX_Bloom_Implementation != 1)
+                                  || (EFX_Bloom_SpectralSpread > 0.0);
+        float3 bloomBlur = 0.0.xxx;
+        [branch] if (needsBlurSample)
+            bloomBlur = tex2Dlod(EFX_Bloom_BlurSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+        float3 bloomA = (EFX_Bloom_Implementation != 1) ? bloomBlur : 0.0.xxx;
         bloomB = tex2Dlod(EFX_Bloom_ExtractSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
 
         // [branch]: uniform implementation selector - exactly one arm's
@@ -962,7 +970,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
             [flatten] if (EFX_Bloom_SpectralSpread > 0.0)
             {
                 const float spectralShift = saturate(EFX_Bloom_SpectralSpread) * 0.25;
-                const float3 tightLevel = tex2Dlod(EFX_Bloom_BlurSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+                const float3 tightLevel = bloomBlur;
                 const float3 wideLevel = tex2Dlod(EFX_Bloom_Scale3Sampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
                 bloom = float3(
                     lerp(bloomB.r, tightLevel.r, spectralShift),
