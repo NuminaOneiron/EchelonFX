@@ -1,0 +1,104 @@
+{
+  "enabled": false,
+  "priority": 460,
+  "config": {
+    "commands": [
+      {
+        "name": "echelonfx_validate.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/echelonfx_validate.py",
+        "engine": "python",
+        "args": [
+          "."
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-echelonfx-ui.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-echelonfx-ui.py",
+        "engine": "python",
+        "args": [
+          "--root",
+          "."
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-lighting-family.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-lighting-family.py",
+        "engine": "python",
+        "args": [
+          "--root",
+          "."
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-cinematic-family.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-cinematic-family.py",
+        "engine": "python",
+        "args": [
+          "--root",
+          "."
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-color-family.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-color-family.py",
+        "engine": "python",
+        "args": [
+          "--root",
+          "."
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-detail-family.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-detail-family.py",
+        "engine": "python",
+        "args": [
+          "--root",
+          "."
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-reconstruction-family.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-reconstruction-family.py",
+        "engine": "python",
+        "args": [
+          "--root",
+          "."
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-effects-requirements.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-effects-requirements.py",
+        "engine": "python",
+        "args": [
+          "--root",
+          "."
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-adaptive-sampling-contract.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-adaptive-sampling-contract.py",
+        "engine": "python",
+        "args": [],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "validate_echelonfx_presentation.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/validate_echelonfx_presentation.py",
+        "engine": "python",
+        "args": [
+          "--root",
+          "."
+        ],
+        "timeoutMs": 180000
+      }
+    ]
+  }
+}

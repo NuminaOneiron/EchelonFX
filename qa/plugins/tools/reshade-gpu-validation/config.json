@@ -1,0 +1,46 @@
+{
+  "enabled": false,
+  "priority": 462,
+  "config": {
+    "commands": [
+      {
+        "name": "runtime-gpu.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/runtime-gpu.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--smoke",
+          "--ci",
+          "--group",
+          "EchelonFX"
+        ],
+        "timeoutMs": 600000
+      },
+      {
+        "name": "backend-cross-validate.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/backend-cross-validate.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 300000
+      },
+      {
+        "name": "verify-gpu-chain.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/verify-gpu-chain.py",
+        "engine": "python",
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      }
+    ]
+  }
+}

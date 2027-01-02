@@ -1,0 +1,130 @@
+{
+  "enabled": false,
+  "priority": 461,
+  "config": {
+    "commands": [
+      {
+        "name": "audit-runtime-warning-classes.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-runtime-warning-classes.py",
+        "engine": "python",
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-uninit-return.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-uninit-return.py",
+        "engine": "python",
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-include-hygiene.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-include-hygiene.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-shader-dead-functions.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-shader-dead-functions.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-resource-graph.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-resource-graph.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-ui-annotations.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-ui-annotations.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "array-bounds.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/array-bounds.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "technique-graph.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/technique-graph.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "uniform-defaults.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/uniform-defaults.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-compute-rules.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-compute-rules.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      }
+    ]
+  }
+}
