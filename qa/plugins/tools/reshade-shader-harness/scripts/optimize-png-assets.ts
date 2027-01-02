@@ -40,7 +40,7 @@ function walk(dir: string): string[] {
 
 
 const harnessRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const codebaseRoot = path.resolve(harnessRoot, '..');
+const codebaseRoot = path.resolve(harnessRoot, '../../../..');
 const textureRoot = path.join(codebaseRoot, 'Textures', 'EchelonFX');
 const manifestPath = path.join(harnessRoot, 'config', 'png-optimization-manifest.json');
 const args = new Set(process.argv.slice(2));

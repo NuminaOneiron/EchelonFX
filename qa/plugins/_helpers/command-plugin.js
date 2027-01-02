@@ -316,7 +316,15 @@ function create(spec) {
         return total + (Number.isFinite(item.durationMs) ? item.durationMs : 0);
       }, 0);
       var details = (failures.length ? failures : result.results).slice(0, 3).map(function (item) {
-        return item.name + ": " + item.status + " (" + item.summary + ")";
+        var detail = item.name + ": " + item.status + " (" + item.summary + ")";
+        if (item.status !== "pass") {
+          var diagnostic = [item.stderrTail, item.stdoutTail].filter(Boolean).join("\\n");
+          if (diagnostic) {
+            var diagnosticLines = diagnostic.trim().split("\\n");
+            detail += " — " + diagnosticLines.slice(-3).join(" | ");
+          }
+        }
+        return detail;
       }).join("; ");
       var summary = result.results.length + " command(s): " + counts.pass +
         " passed, " + failures.length + " failed, " + durationMs + "ms command time" +

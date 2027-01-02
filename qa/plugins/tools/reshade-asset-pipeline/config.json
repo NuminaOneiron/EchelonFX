@@ -23,7 +23,7 @@
         ],
         "bunTest": false,
         "args": [
-          "--self-test"
+          "--check"
         ],
         "timeoutMs": 180000
       },
