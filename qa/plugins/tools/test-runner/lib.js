@@ -95,8 +95,8 @@ function runSuite(opts) {
     var stdout = typeof processResult.stdout === "string" ? processResult.stdout : "";
     var stderr = typeof processResult.stderr === "string" ? processResult.stderr : "";
     if (captureOutput) result.capturedStdout = stdout;
-    if (stdout) result.stdoutHead = stdout.split(/\\r?\\n/).slice(0, 8).join("\\n");
-    if (stderr) result.stderrHead = stderr.split(/\\r?\\n/).slice(0, 8).join("\\n");
+    if (stdout) result.stdoutHead = stdout.split(/\r?\n/).slice(0, 8).join("\n");
+    if (stderr) result.stderrHead = stderr.split(/\r?\n/).slice(0, 8).join("\n");
     return result;
   }
   try {

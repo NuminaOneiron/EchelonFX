@@ -320,7 +320,7 @@ function create(spec) {
         if (item.status !== "pass") {
           var diagnostic = [
             item.stderrHead, item.stdoutHead, item.stderrTail, item.stdoutTail
-          ].filter(Boolean).join("\\n");
+          ].filter(Boolean).join("\n");
           if (diagnostic) {
             var diagnosticLines = diagnostic.trim().split("\n");
             var primary = diagnosticLines.filter(function (line) {
