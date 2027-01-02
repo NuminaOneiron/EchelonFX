@@ -68,7 +68,13 @@
         "platforms": [
           "win32"
         ],
-        "timeoutMs": 1800000
+        "timeoutMs": 1800000,
+        "prefixArgs": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File"
+        ]
       },
       {
         "name": "GPU doctor physical-device capability report",
