@@ -34,6 +34,110 @@
           "EchelonFX"
         ],
         "timeoutMs": 180000
+      },
+      {
+        "name": "Linux catalog native self-test",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog",
+        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog",
+        "args": [
+          "--self-test"
+        ],
+        "platforms": [
+          "linux"
+        ],
+        "timeoutMs": 300000
+      },
+      {
+        "name": "Linux catalog source/asset verification",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog",
+        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog",
+        "args": [
+          "--root",
+          ".",
+          "--check"
+        ],
+        "platforms": [
+          "linux"
+        ],
+        "timeoutMs": 300000
+      },
+      {
+        "name": "Linux texture-resizer native self-test",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize",
+        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize",
+        "args": [
+          "--self-test"
+        ],
+        "platforms": [
+          "linux"
+        ],
+        "timeoutMs": 300000
+      },
+      {
+        "name": "Linux texture-resizer asset verification",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize",
+        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize",
+        "args": [
+          "--root",
+          ".",
+          "--verify"
+        ],
+        "platforms": [
+          "linux"
+        ],
+        "timeoutMs": 300000
+      },
+      {
+        "name": "Windows catalog native self-test",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog.exe",
+        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog.exe",
+        "args": [
+          "--self-test"
+        ],
+        "platforms": [
+          "win32"
+        ],
+        "timeoutMs": 300000
+      },
+      {
+        "name": "Windows catalog source/asset verification",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog.exe",
+        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog.exe",
+        "args": [
+          "--root",
+          ".",
+          "--check"
+        ],
+        "platforms": [
+          "win32"
+        ],
+        "timeoutMs": 300000
+      },
+      {
+        "name": "Windows texture-resizer native self-test",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize.exe",
+        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize.exe",
+        "args": [
+          "--self-test"
+        ],
+        "platforms": [
+          "win32"
+        ],
+        "timeoutMs": 300000
+      },
+      {
+        "name": "Windows texture-resizer asset verification",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize.exe",
+        "engine": "qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize.exe",
+        "args": [
+          "--root",
+          ".",
+          "--verify"
+        ],
+        "platforms": [
+          "win32"
+        ],
+        "timeoutMs": 300000
       }
     ]
   }
