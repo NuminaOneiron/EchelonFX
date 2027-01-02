@@ -114,6 +114,17 @@ EchelonFX source/UI/family/requirements/resource/presentation contract tests.
 The specialized ReShade tools remain disabled in this managed pass and are
 covered by the standard and deep workflows above.
 
+## Windows physical-GPU validation
+
+The Windows matrix builds the native Vulkan executor and runs the
+`reshade-gpu-validation` tool plugin. That plugin records a device-discovery
+report and, when an NVIDIA/AMD physical Vulkan device is enumerated, invokes
+the six EchelonFX technique-chain checks on that device. A Windows runner
+without a usable vendor Vulkan device records a capability skip; local
+hardware acceptance can require one with
+`run-windows-gpu-validation.ps1 -RequireHardware`. The Linux matrix continues
+to use lavapipe for deterministic software-Vulkan validation.
+
 ## Timing, GPU and visual-validation boundaries
 
 Compile `durationMs` is wall-clock time for compiler subprocesses, not GPU

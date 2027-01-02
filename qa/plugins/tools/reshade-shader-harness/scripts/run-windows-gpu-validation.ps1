@@ -2,7 +2,8 @@ param([switch]$RequireHardware)
 
 $ErrorActionPreference = "Stop"
 $harnessRoot = [string](Resolve-Path (Join-Path $PSScriptRoot ".."))
-$loader = Join-Path ($env:SystemRoot ?? "C:\Windows") "System32\vulkan-1.dll"
+$systemRoot = if ($env:SystemRoot) { $env:SystemRoot } else { "C:\Windows" }
+$loader = Join-Path $systemRoot "System32\vulkan-1.dll"
 $nativeBuild = Join-Path $harnessRoot "tools\native\build.ps1"
 $vkexec = Join-Path $harnessRoot "tools\bin\win32-x64\vkexec.exe"
 $strict = $RequireHardware -or $env:EFX_REQUIRE_PHYSICAL_GPU -eq "1"
@@ -36,7 +37,9 @@ if ($eligible.Count -eq 0) {
     if ($strict) { exit 1 } else { exit 0 }
 }
 
-$selected = $eligible | Sort-Object @{ Expression = { if ($_.type -eq "discrete") { 0 } else { 1 } } }, index | Select-Object -First 1
+$selected = $eligible | Sort-Object `
+    @{ Expression = { if ($_.type -eq "discrete") { 0 } else { 1 } } }, index | `
+    Select-Object -First 1
 $bash = Get-Command bash.exe -ErrorAction SilentlyContinue
 if (-not $bash) { $bash = Get-Command bash -ErrorAction SilentlyContinue }
 if (-not $bash) { throw "Git Bash is required for the Windows EchelonFX technique-chain runner." }
@@ -47,7 +50,8 @@ $env:RGPU_CHAIN_DEVICE_INDEX = [string]$selected.index
 if (-not $env:RGPU_CHAIN_REPEAT) { $env:RGPU_CHAIN_REPEAT = "1" }
 if (-not $env:RGPU_CHAIN_FRAMES) { $env:RGPU_CHAIN_FRAMES = "2" }
 
-Write-Host ("Using " + $selected.vendor.ToUpperInvariant() + " Vulkan device: " + $selected.name + " (index " + $selected.index + ")")
+Write-Host ("Using " + $selected.vendor.ToUpperInvariant() + " Vulkan device: " +
+    $selected.name + " (index " + $selected.index + ")")
 $chainRunner = Join-Path $harnessRoot "ci\run-echelonfx-gpu-chains.sh"
 & $bash.Source $chainRunner
 if ($LASTEXITCODE -ne 0) { throw "NVIDIA/AMD EchelonFX Vulkan chain suite failed: $LASTEXITCODE" }

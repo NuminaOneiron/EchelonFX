@@ -161,9 +161,9 @@ are not established by this repository.
 | reshade-gpu-validation | tool | Capability-gated software Vulkan execution and backend validation |
 | reshade-performance-analysis | tool | Shader-cost, register-pressure, compiler timing and warning-trend analysis |
 | reshade-visual-regression | tool | EchelonFX compile/regression/stress validation and captured-image comparison |
-| test plugins | test | 56 tests for harness, ReShade integration and EchelonFX contracts |
+| test plugins | test | 57 tests for harness, ReShade and EchelonFX contracts |
 
-The managed verify discovers all 38 tool plugins and 56 test plugins.
+The managed verify discovers all 38 tool plugins and 57 test plugins.
 Operator campaigns and the seven ReShade-specific tool plugins are disabled in
 the generic run by default; tool self-tests and integration test plugins remain
 in the managed sequence. The dedicated shader and deep-validation workflows
@@ -1111,7 +1111,8 @@ conformance run is included in this repository.
 
 The ReShade integration follows the same plugin architecture as the rest of
 the harness. The 38 managed tools are discovered from `qa/plugins/tools/`;
-the 56 test plugins are discovered from `qa/plugins/tests/`. There is no
+the 57 test plugins are discovered from `qa/plugins/tests/`, including the
+`reshade-gpu-detection-selftest` vendor-selection checks. There is no
 separate standalone runtime subtree or EchelonFX suite list wired through the
 generic `test-runner` configuration.
 
@@ -1125,8 +1126,8 @@ Seven ReShade-specific tools own the specialized work:
   contract validators.
 - `reshade-compiler-analysis` runs compiler-warning, numerical, portability,
   resource-graph, include and control-flow analysis.
-- `reshade-gpu-validation` runs capability-gated software Vulkan and backend
-  validation.
+- `reshade-gpu-validation` discovers physical GPUs and runs capability-gated
+  native/software Vulkan and backend validation.
 - `reshade-performance-analysis` checks shader cost, register pressure,
   compile timing and warning trends.
 - `reshade-visual-regression` owns the integrated EchelonFX compile,

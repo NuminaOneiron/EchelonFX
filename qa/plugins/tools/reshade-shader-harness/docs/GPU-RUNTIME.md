@@ -1,11 +1,10 @@
 # GPU runtime execution — capability, contract, and cloud options
 
-The harness compiles and statically validates shaders with the vendored
-ReShade FX compiler, cross-validates the emitted GLSL and SPIR-V with the
-real downstream validators (glslang, spirv-val), and — since round 9 —
-**EXECUTES shaders on a real Vulkan implementation**: Mesa lavapipe
-(llvmpipe), vendored in-tree. This document describes what exists today and
-the remote options for real-hardware coverage.
+The harness has two Vulkan execution paths: deterministic Mesa lavapipe
+(llvmpipe) software execution for Linux CI, and native Vulkan physical-device
+execution on Windows when a supported driver and GPU are present. Both paths
+use the same `vkexec` executor, SPIR-V reflection and pass-verdict machinery.
+Neither path replaces full ReShade-in-game visual and frame-time captures.
 
 ## 1. Software GPU execution (vendored, deterministic, offline)
 
@@ -16,6 +15,47 @@ the remote options for real-hardware coverage.
 | Driver | `scripts/runtime-gpu.ts --smoke` | reflection, planning, execution, verdicts |
 | OpenGL → CPU | Mesa llvmpipe (`libgl1-mesa-dri`) | available for a future GLSL-backend host |
 | D3D9/10/11 → CPU | Wine + WARP / DXVK → lavapipe | not needed (the SPIR-V path covers execution) |
+
+## 2. Windows native Vulkan hardware execution
+
+On Windows, `runtime-gpu.ts --gpu native` uses the system
+`%SystemRoot%\\System32\\vulkan-1.dll` and installed Vulkan ICDs. It never
+loads the Linux lavapipe `.so`. The native `vkexec.exe` is rebuilt from
+`tools/native/vkexec/vkexec.c` with the Windows build script before the
+EchelonFX hardware workflow uses it.
+
+The executor enumerates `VkPhysicalDeviceProperties`. Vendor classification
+uses the Vulkan PCI `vendorID` first (NVIDIA `0x10DE`, AMD `0x1002`,
+Intel `0x8086`), with device-name matching as a legacy fallback. Selection
+prefers a discrete NVIDIA/AMD adapter, then an eligible integrated adapter.
+CPU Vulkan devices are excluded from the required-hardware path. The selected
+device index is passed to every pass execution.
+
+Run the Windows capability report from the repository root:
+
+```powershell
+bun qa/plugins/tools/reshade-shader-harness/scripts/gpu-doctor.ts --json
+```
+
+Run the full EchelonFX hardware technique chains:
+
+```powershell
+pwsh -File .\qa\plugins\tools\reshade-shader-harness\scripts\run-windows-gpu-validation.ps1
+```
+
+The script rebuilds and self-checks `vkexec.exe`, inventories Windows display
+adapters through CIM for diagnostics, then treats Vulkan physical-device
+enumeration as authoritative. If no NVIDIA/AMD Vulkan device is available it
+reports **SKIP** by default; use `-RequireHardware` (or set
+`EFX_REQUIRE_PHYSICAL_GPU=1`) when missing hardware must fail the run. A
+display-controller entry alone is not proof of Vulkan execution capability.
+
+The Windows runner executes AO, GI, Reflections, Volumetric Fog, Volumetric
+Dust and Virtual Lights technique-chain checks on the selected physical device.
+Reports record the selected vendor, adapter and index alongside per-pass
+verdicts and available Vulkan device timestamps. These checks validate
+supported passes and resource transitions; they do not render a complete
+game frame or establish in-game image quality.
 
 ### How execution works (round 9)
 

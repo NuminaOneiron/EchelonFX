@@ -8,16 +8,43 @@ performance gates; it does not replace them.
 
 - The normal compile, permutation and static-cost pipeline does not execute the
   complete effect stack on a GPU.
-- The optional Vulkan runtime can execute supported passes on Mesa lavapipe,
-  but lavapipe is a CPU software renderer. In technique-chain mode the harness
-  binds actual named prior-pass outputs, but uses host readback/re-upload and a
-  fresh executor process between passes. Treat this as pass correctness and
-  diagnostic timing, not a full ReShade frame-time benchmark.
-- Windows per-entry-point profiles measure HLSL/DXBC compiler work. They are
-  useful for shader-load regressions but are not GPU execution timings.
+- Linux CI executes supported passes with Mesa lavapipe, a CPU software
+  renderer. Windows can execute the same supported technique chains on an
+  enumerated physical NVIDIA or AMD Vulkan device. The Windows runner rebuilds
+  `vkexec.exe`, checks Vulkan vendor IDs, selects the device and records the
+  adapter in its GPU report. If no supported physical device is available,
+  default mode reports SKIP; strict mode fails.
+- Technique-chain mode binds named prior-pass outputs but uses host
+  readback/re-upload and a fresh executor process between passes. It validates
+  pass execution and resource transitions, not a single GPU-resident frame.
+  Device timestamps are per-pass diagnostics; they exclude process and
+  readback/re-upload overhead and are not full ReShade frame-time benchmarks.
+- Windows per-entry-point profiles measure HLSL/DXBC compiler work separately
+  from native Vulkan pass execution. They are useful for shader-load
+  regressions but are not GPU execution timings.
 - Visual comparison and external frame-time ingestion require captures supplied
   from outside the harness. Without those inputs, the corresponding gates stay
   skipped; absence of captures is not evidence of visual equivalence.
+
+## Windows hardware execution
+
+Inspect display-adapter inventory and actual Vulkan devices:
+
+```powershell
+bun qa/plugins/tools/reshade-shader-harness/scripts/gpu-doctor.ts --json
+```
+
+Run the six EchelonFX technique-chain checks on NVIDIA/AMD hardware:
+
+```powershell
+pwsh -File .\qa\plugins\tools\reshade-shader-harness\scripts\run-windows-gpu-validation.ps1 -RequireHardware
+```
+
+Use strict mode on a developer workstation when physical-GPU validation is
+required. On generic hosted Windows runners, leave strict mode off so absence
+of a physical GPU is reported as SKIP rather than a false hardware pass or an
+unrelated CI failure. The standard shader workflow runs the capability-gated
+Windows path and uploads the discovery and chain reports.
 
 ## Test conditions to keep fixed
 
