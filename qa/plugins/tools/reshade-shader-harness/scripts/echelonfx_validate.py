@@ -1709,7 +1709,7 @@ def validate(root: Path) -> dict[str, Any]:
         and "--check" in shader_workflow
         and "efx_texresize" in shader_workflow
         and "--verify" in shader_workflow
-        and re.search(r"(?ms)- name: Build native compiler and catalog tools \(Linux\).*?EFX_SKIP_PORTABLE_PACKAGE: \"1\"", shader_workflow) is not None
+        and re.search(r"(?ms)- name: Build and stage all native tools \(Linux\).*?EFX_SKIP_PORTABLE_PACKAGE: \"1\"", shader_workflow) is not None
         and """      - name: Build and stage EchelonFX catalog tools (Windows)
         if: matrix.os == 'windows-2025'
         env:
@@ -1833,27 +1833,34 @@ def validate(root: Path) -> dict[str, Any]:
     catalog_build_sh = (root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_catalog" / "build.sh").read_text(encoding="utf-8")
     catalog_build_cmd = (root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_catalog" / "build.cmd").read_text(encoding="utf-8")
     resizer_build_cmd = (root / "qa" / "plugins" / "tools" / "reshade-shader-harness" / "tools" / "native" / "efx_texresize" / "build.cmd").read_text(encoding="utf-8")
-    check('EFX_TEXRESIZE_TOOL="$ROOT/qa/plugins/tools/reshade-shader-harness/tools/bin/efx_texresize"' in catalog_build_sh
+    check('EFX_TEXRESIZE_TOOL="$HARNESS_BIN/efx_texresize"' in catalog_build_sh
           and 'efx_catalog" --self-test' in catalog_build_sh,
           "Linux catalog build must execute its self-test with the paired resizer")
-    check('chmod +x "$ROOT/qa/plugins/tools/reshade-shader-harness/tools/bin/efx_catalog"' in catalog_build_sh,
+    check('chmod +x "$HARNESS_BIN/efx_catalog"' in catalog_build_sh,
           "Linux catalog build must preserve the executable bit when staging over an existing binary")
-    check('set "EFX_TEXRESIZE_TOOL=%DIR%..\\efx_texresize\\efx_texresize.exe"' in catalog_build_cmd
+    check('set "EFX_TEXRESIZE_TOOL=%HARNESS_BIN%\\efx_texresize.exe"' in catalog_build_cmd
           and '"%OUT%" --self-test' in catalog_build_cmd,
           "Windows catalog build must execute its self-test with the paired resizer")
     check('/MT /Fe:' in catalog_build_cmd and '/MT /Fe:' in resizer_build_cmd,
           "Windows portable tools must use the statically linked MSVC runtime")
-    check('copy /y "%OUT%" "%PACK_DIR%\\efx_catalog.exe"' in catalog_build_cmd
-          and 'copy /y "%OUT%" "%PACK_EXE%"' in resizer_build_cmd,
-          "Windows build must stage both companion executables in Shaders/EchelonFX/Tools")
-    check('set "PACK_DIR=%ROOT%\\Shaders\\EchelonFX\\Tools"' in catalog_build_cmd,
-          "Windows catalog build must construct a separator-safe portable tools directory")
+    check('copy /y "%HARNESS_BIN%\\efx_catalog.exe" "%PACK_DIR%\\efx_catalog.exe"' in catalog_build_cmd
+          and 'copy /y "%HARNESS_BIN%\\efx_texresize.exe" "%PACK_DIR%\\efx_texresize.exe"' in catalog_build_cmd
+          and 'copy /y "%HARNESS_BIN%\\efx_texresize.exe" "%PACK_DIR%\\efx_texresize.exe"' in resizer_build_cmd,
+          "Windows build must stage both matched executables in Shaders/EchelonFX/Tools")
+    check('set "PACK_DIR=%CODEBASE_ROOT%\\Shaders\\EchelonFX\\Tools"' in catalog_build_cmd
+          and 'set "PACK_DIR=%CODEBASE_ROOT%\\Shaders\\EchelonFX\\Tools"' in resizer_build_cmd,
+          "Windows asset builders must construct a separator-safe portable tools directory")
     check('efx_texresize.exe" "$DIR/../efx_texresize/efx_texresize.c"' in catalog_build_sh
           and 'efx_catalog.exe" "$DIR/efx_catalog.c"' in catalog_build_sh,
           "Linux cross-build must produce the portable Windows catalog/resizer pair from current sources")
     check("x86_64-w64-mingw32-gcc" in catalog_build_sh
           and "zig cc -target x86_64-windows-gnu" in catalog_build_sh,
           "Linux cross-build must support both MinGW-w64 and Zig Windows toolchains")
+    native_builder = (root / "qa" / "plugins" / "tools" / "reshade-shader-harness"
+                      / "tools" / "native" / "build.sh").read_text(encoding="utf-8")
+    check('bash ./build.sh "$bin"' in native_builder
+          and native_builder.index("efx_texresize efx_catalog") < native_builder.index("build_one \"$tool\""),
+          "Linux native orchestrator must build and stage the resizer before its catalog consumer")
 
     resizer_tool_version = catalog_tool.get("textureResizerToolVersion")
     check(catalog_tool.get("textureResizerSource") == "qa/plugins/tools/reshade-shader-harness/tools/native/efx_texresize/efx_texresize.c",
