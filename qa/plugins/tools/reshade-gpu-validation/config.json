@@ -68,7 +68,7 @@
         "platforms": [
           "win32"
         ],
-        "timeoutMs": 1200000
+        "timeoutMs": 1800000
       },
       {
         "name": "GPU doctor physical-device capability report",

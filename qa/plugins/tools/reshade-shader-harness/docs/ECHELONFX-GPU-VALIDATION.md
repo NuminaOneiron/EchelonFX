@@ -34,7 +34,8 @@ Inspect display-adapter inventory and actual Vulkan devices:
 bun qa/plugins/tools/reshade-shader-harness/scripts/gpu-doctor.ts --json
 ```
 
-Run the six EchelonFX technique-chain checks on NVIDIA/AMD hardware:
+Run the full EchelonFX effect-group smoke and six technique-chain checks on
+NVIDIA/AMD hardware:
 
 ```powershell
 pwsh -File .\qa\plugins\tools\reshade-shader-harness\scripts\run-windows-gpu-validation.ps1 -RequireHardware

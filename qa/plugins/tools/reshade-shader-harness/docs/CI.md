@@ -118,8 +118,9 @@ covered by the standard and deep workflows above.
 
 The Windows matrix builds the native Vulkan executor and runs the
 `reshade-gpu-validation` tool plugin. That plugin records a device-discovery
-report and, when an NVIDIA/AMD physical Vulkan device is enumerated, invokes
-the six EchelonFX technique-chain checks on that device. A Windows runner
+report and, when an NVIDIA/AMD physical Vulkan device is enumerated, runs
+the full EchelonFX effect-group smoke followed by six technique-chain checks
+on that device. A Windows runner
 without a usable vendor Vulkan device records a capability skip; local
 hardware acceptance can require one with
 `run-windows-gpu-validation.ps1 -RequireHardware`. The Linux matrix continues

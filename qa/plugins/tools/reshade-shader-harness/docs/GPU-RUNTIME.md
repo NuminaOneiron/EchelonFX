@@ -50,12 +50,13 @@ reports **SKIP** by default; use `-RequireHardware` (or set
 `EFX_REQUIRE_PHYSICAL_GPU=1`) when missing hardware must fail the run. A
 display-controller entry alone is not proof of Vulkan execution capability.
 
-The Windows runner executes AO, GI, Reflections, Volumetric Fog, Volumetric
-Dust and Virtual Lights technique-chain checks on the selected physical device.
-Reports record the selected vendor, adapter and index alongside per-pass
-verdicts and available Vulkan device timestamps. These checks validate
-supported passes and resource transitions; they do not render a complete
-game frame or establish in-game image quality.
+The Windows runner first executes the full EchelonFX effect-group smoke
+on the selected physical device, then runs AO, GI, Reflections, Volumetric Fog,
+Volumetric Dust and Virtual Lights technique-chain checks. Reports record the
+selected vendor, adapter and index alongside per-pass verdicts and available
+Vulkan device timestamps. These checks validate supported passes and resource
+transitions; they do not render a complete game frame or establish in-game
+image quality.
 
 ### How execution works (round 9)
 

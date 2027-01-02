@@ -47,6 +47,27 @@ if (-not $bash) { throw "Git Bash is required for the Windows EchelonFX techniqu
 $env:RGPU_CHAIN_GPU = "native"
 $env:RGPU_CHAIN_REQUIRE_VENDOR = "nvidia,amd"
 $env:RGPU_CHAIN_DEVICE_INDEX = [string]$selected.index
+$reportDirectory = Join-Path $harnessRoot "reports\latest"
+$fullSmokeReport = Join-Path $reportDirectory "runtime-gpu-windows-full-smoke.json"
+New-Item -ItemType Directory -Force -Path $reportDirectory | Out-Null
+$bun = Get-Command bun.exe -ErrorAction SilentlyContinue
+if (-not $bun) { $bun = Get-Command bun -ErrorAction SilentlyContinue }
+if (-not $bun) { throw "Bun is required for native Vulkan EchelonFX execution." }
+$runtimeScript = Join-Path $harnessRoot "scripts\runtime-gpu.ts"
+Write-Host "Running full EchelonFX effect-group smoke on the selected physical GPU..."
+$smokeOutput = & $bun.Source $runtimeScript --smoke --ci --group EchelonFX `
+    --gpu native --require-vendor nvidia,amd --device $selected.index --json
+$smokeExitCode = $LASTEXITCODE
+[System.IO.File]::WriteAllText(
+    $fullSmokeReport,
+    ($smokeOutput -join [Environment]::NewLine),
+    (New-Object System.Text.UTF8Encoding($false))
+)
+Write-Host ("Full EchelonFX GPU report: " + $fullSmokeReport)
+if ($smokeExitCode -ne 0) {
+    throw "Full EchelonFX native Vulkan smoke failed with exit code $smokeExitCode"
+}
+
 if (-not $env:RGPU_CHAIN_REPEAT) { $env:RGPU_CHAIN_REPEAT = "1" }
 if (-not $env:RGPU_CHAIN_FRAMES) { $env:RGPU_CHAIN_FRAMES = "2" }
 
