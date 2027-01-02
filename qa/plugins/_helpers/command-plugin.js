@@ -9,12 +9,14 @@
  * Commands never pass through a shell.
  */
 
+var fs = require("fs");
+var path = require("path");
 var runner = require("../tools/test-runner/lib.js");
 
 var MAX_COMMANDS = 64;
 var MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 var SUITE_KEYS = [
-  "name", "entry", "engine", "prefixArgs", "args", "timeoutMs", "bunTest", "platforms"
+  "name", "entry", "engine", "prefixArgs", "args", "timeoutMs", "bunTest", "platforms", "outputFile"
 ];
 var KNOWN_PLATFORMS = ["linux", "win32", "darwin"];
 
@@ -63,6 +65,16 @@ function validateSuite(suite, label) {
   }
   if (suite.bunTest !== undefined && typeof suite.bunTest !== "boolean") {
     errors.push(where + ".bunTest must be a boolean");
+  }
+  if (suite.outputFile !== undefined) {
+    var outputPath = suite.outputFile;
+    var segments = typeof outputPath === "string" ? outputPath.split("/") : [];
+    if (typeof outputPath !== "string" || !outputPath.trim() ||
+        path.isAbsolute(outputPath) || /^[A-Za-z]:/.test(outputPath) ||
+        outputPath.indexOf("\\") !== -1 || outputPath.indexOf("\0") !== -1 ||
+        segments.some(function (part) { return !part || part === "." || part === ".."; })) {
+      errors.push(where + ".outputFile must be a safe project-relative path using forward slashes");
+    }
   }
   if (suite.platforms !== undefined) {
     if (!Array.isArray(suite.platforms) || suite.platforms.length === 0) {
@@ -148,7 +160,11 @@ function selfTest() {
     !validateSuite({ name: "nul-entry", entry: "bad\0path" }, "nul-entry").ok,
     validateSuite({ name: "linux-only", entry: "check.sh", platforms: ["linux"] }, "linux-only").ok,
     !validateSuite({ name: "bad-platform", entry: "check.sh", platforms: ["win" ] }, "bad-platform").ok,
-    !validateSuite({ name: "empty-platforms", entry: "check.sh", platforms: [] }, "empty-platforms").ok
+    !validateSuite({ name: "empty-platforms", entry: "check.sh", platforms: [] }, "empty-platforms").ok,
+    validateSuite({ name: "json-report", entry: "report.py", outputFile: "qa/reports/report.json" }, "json-report").ok,
+    !validateSuite({ name: "absolute-report", entry: "report.py", outputFile: "/tmp/report.json" }, "absolute-report").ok,
+    !validateSuite({ name: "parent-report", entry: "report.py", outputFile: "../report.json" }, "parent-report").ok,
+    !validateSuite({ name: "windows-report", entry: "report.py", outputFile: "qa\\reports\\report.json" }, "windows-report").ok
   ];
   var failures = cases.filter(function (passed) { return !passed; }).length;
   return { checks: cases.length, failures: failures };
@@ -215,6 +231,31 @@ function create(spec) {
         projectRoot: ctx.paths.projectRoot,
         engine: config.engine
       });
+      var outputFiles = [];
+      var outputErrors = [];
+      result.results.forEach(function (item, index) {
+        var outputFile = commands[index].outputFile;
+        if (!outputFile) return;
+        try {
+          var outputPath = path.resolve(ctx.paths.projectRoot, outputFile);
+          var relativePath = path.relative(ctx.paths.projectRoot, outputPath);
+          if (!relativePath || relativePath === ".." ||
+              relativePath.indexOf(".." + path.sep) === 0 || path.isAbsolute(relativePath)) {
+            throw new Error("output path escapes the project root");
+          }
+          if (typeof item.capturedStdout !== "string") {
+            throw new Error("command runner did not return captured standard output");
+          }
+          fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+          fs.writeFileSync(outputPath, item.capturedStdout, "utf8");
+          outputFiles.push(outputFile);
+          delete item.capturedStdout;
+        } catch (error) {
+          item.status = "error";
+          item.summary = "report output failed: " + error.message;
+          outputErrors.push(item.name + ": " + item.summary);
+        }
+      });
       var counts = result.counts;
       var failures = result.results.filter(function (item) { return item.status !== "pass"; });
       var durationMs = result.results.reduce(function (total, item) {
@@ -226,6 +267,7 @@ function create(spec) {
       var summary = result.results.length + " command(s): " + counts.pass +
         " passed, " + failures.length + " failed, " + durationMs + "ms command time" +
         (platformSkipped ? ", " + platformSkipped + " platform skip(s)" : "") +
+        (outputFiles.length ? ", " + outputFiles.length + " report file(s)" : "") +
         (details ? " — " + details : "");
       if (summary.length > 400) summary = summary.slice(0, 397) + "…";
 
@@ -239,6 +281,8 @@ function create(spec) {
           failed: counts.fail,
           timedOut: counts.timeout,
           errored: counts.error,
+          reportFiles: outputFiles.length,
+          reportWriteErrors: outputErrors.length,
           durationMs: durationMs,
           elapsedMs: Date.now() - startedAt
         }

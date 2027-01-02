@@ -90,6 +90,13 @@ function runSuite(opts) {
   var er = resolveEngineSpawn(engine);
   var args = buildCommandArgs(suite, entry, engine);
   var r;
+  var captureOutput = opts.captureOutput === true;
+  function withCapturedStdout(result, processResult) {
+    if (captureOutput) {
+      result.capturedStdout = typeof processResult.stdout === "string" ? processResult.stdout : "";
+    }
+    return result;
+  }
   try {
     if (er.cmdMode) {
       /* Shim spawn (npm.cmd and friends): comspec /d /s /c with the full
@@ -127,39 +134,51 @@ function runSuite(opts) {
   var timedOut = (r.error && r.error.code === "ETIMEDOUT") ||
     r.signal === "SIGTERM" || r.signal === "SIGKILL";
   if (timedOut) {
-    return {
+    return withCapturedStdout({
       name: suite.name, status: "timeout",
       summary: "exceeded " + timeoutMs + "ms",
       durationMs: durationMs,
       stdoutTail: tail(r.stdout, 20), stderrTail: tail(r.stderr, 20)
-    };
+    }, r);
   }
   if (r.error) {
     if (r.error.code === "ENOENT") {
-      return { name: suite.name, status: "error", summary: "engine not found: " + engine, durationMs: durationMs };
+      return withCapturedStdout({
+        name: suite.name, status: "error",
+        summary: "engine not found: " + engine,
+        durationMs: durationMs
+      }, r);
     }
-    return { name: suite.name, status: "error", summary: r.error.message, durationMs: durationMs };
+    return withCapturedStdout({
+      name: suite.name, status: "error",
+      summary: r.error.message, durationMs: durationMs
+    }, r);
   }
   if (r.status === 0) {
-    return {
+    return withCapturedStdout({
       name: suite.name, status: "pass",
       summary: "exit 0 in " + durationMs + "ms",
       durationMs: durationMs,
       stdoutTail: tail(r.stdout, 5), stderrTail: tail(r.stderr, 5)
-    };
+    }, r);
   }
-  return {
+  return withCapturedStdout({
     name: suite.name, status: "fail",
     summary: "exit " + r.status + (r.signal ? " (signal " + r.signal + ")" : "") + " in " + durationMs + "ms",
     durationMs: durationMs,
     stdoutTail: tail(r.stdout, 20), stderrTail: tail(r.stderr, 20)
-  };
+  }, r);
 }
 
 function runSuites(opts) {
   var results = [];
   (opts.suites || []).forEach(function (suite) {
-    results.push(runSuite({ suite: suite, projectRoot: opts.projectRoot, engine: opts.engine }));
+    results.push(runSuite({
+      suite: suite,
+      projectRoot: opts.projectRoot,
+      engine: opts.engine,
+      captureOutput: opts.captureOutput === true || !!suite.outputFile
+    }));
   });
   var counts = { pass: 0, fail: 0, timeout: 0, error: 0 };
   results.forEach(function (r) {
