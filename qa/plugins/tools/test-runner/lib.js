@@ -26,6 +26,7 @@ function tail(text, maxLines) {
 
 function buildCommandArgs(suite, entry, engine) {
   var prefix = Array.isArray(suite.prefixArgs) ? suite.prefixArgs.slice() : [];
+  if (suite.direct === true) return prefix.concat(suite.args || []);
   var engineName = path.basename(String(engine)).toLowerCase().replace(/\.exe$/, "");
   var bunRuntime = engineName === "bun" ||
     (engine === process.execPath && !!(process.versions && process.versions.bun));
@@ -85,7 +86,7 @@ function runSuite(opts) {
   if (!fsx.isFile(entry)) {
     return { name: suite.name, status: "error", summary: "entry missing: " + suite.entry, durationMs: 0 };
   }
-  var engine = suite.engine || opts.engine || process.execPath;
+  var engine = suite.direct === true ? entry : (suite.engine || opts.engine || process.execPath);
   var timeoutMs = suite.timeoutMs || 60000;
   var er = resolveEngineSpawn(engine);
   var args = buildCommandArgs(suite, entry, engine);
