@@ -5,7 +5,7 @@
 # Keep both definitions byte-for-byte identical.
 #
 # The checkout includes the complete repository because the harness validates
-# Shaders/, Textures/ and qa/plugins/tools/reshade-shader-harness/ together.
+# Shaders/, Textures/ and the ReShade/EchelonFX tool plugins together.
 # ============================================================================
 
 name: shader-harness
@@ -14,6 +14,8 @@ on:
   push:
     paths:
       - 'qa/plugins/tools/reshade-shader-harness/**'
+      - 'qa/plugins/tools/reshade-gpu-validation/**'
+      - 'qa/plugins/tests/reshade-gpu-detection-selftest/**'
       - 'Shaders/**'
       - 'Textures/**'
       - '.github/workflows/**'
