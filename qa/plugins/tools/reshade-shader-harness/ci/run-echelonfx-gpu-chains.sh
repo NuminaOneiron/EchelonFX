@@ -18,7 +18,7 @@ HEIGHT="${RGPU_CHAIN_HEIGHT:-180}"
 FRAMES="${RGPU_CHAIN_FRAMES:-1}"
 REQUIRE_VENDOR="${RGPU_CHAIN_REQUIRE_VENDOR:-}"
 DEVICE_INDEX="${RGPU_CHAIN_DEVICE_INDEX:-}"
-GPU_ARGS=(--gpu "$GPU_MODE")
+GPU_ARGS=()
 
 # Pin native validation to the physical device selected by the Windows runner.
 if [[ -n "$REQUIRE_VENDOR" ]]; then
