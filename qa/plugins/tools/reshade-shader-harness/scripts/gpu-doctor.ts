@@ -117,7 +117,7 @@ function selfTest(): number {
     { name: "AMD Radeon fixture", type: "integrated", vendorId: 0x1002 },
     { name: "Intel fixture", type: "integrated", vendorId: 0x8086 },
     { name: "Microsoft basic render driver", type: "cpu", vendorId: 0x1414 },
-    { name: "AMD Radeon legacy-name fixture", type: "discrete" },
+    { name: "AMD Radeon legacy-name fixture", type: "integrated" },
   ];
   const report = parseVulkanDeviceReport(JSON.stringify({ available: true, devices: fixtures }));
   const amd = selectVulkanDevice(report.devices, { preferredVendors: ["amd"], excludeCpu: true });
