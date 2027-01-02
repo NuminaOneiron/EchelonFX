@@ -30,7 +30,14 @@ build_one() {
     echo "--- $name ---"
     # Source archives do not always preserve executable mode bits. Invoke the
     # checked-in Bash build script explicitly rather than silently skipping it.
-    (cd "$dir" && bash ./build.sh)
+    case "$name" in
+      efx_catalog|efx_texresize)
+        (cd "$dir" && bash ./build.sh "$bin")
+        ;;
+      *)
+        (cd "$dir" && bash ./build.sh)
+        ;;
+    esac
   fi
   if [ -x "$bin" ]; then
     cp -f "$bin" "$out/$name"
@@ -49,7 +56,7 @@ build_one() {
 # The compiler and EchelonFX asset tools are core dependencies. vkexec is an
 # optional GPU execution host and can only be built when both the Vulkan loader
 # and the vendored Vulkan headers are available.
-for tool in reshade-fxc efx_catalog efx_texresize; do
+for tool in reshade-fxc efx_texresize efx_catalog; do
   build_one "$tool"
 done
 vk_headers="$root/tools/bin/lavapipe/include/vulkan/vulkan_core.h"
