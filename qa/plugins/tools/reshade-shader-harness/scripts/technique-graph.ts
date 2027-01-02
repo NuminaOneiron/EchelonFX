@@ -593,7 +593,8 @@ const FX_HEAD = '#include "ReShade.fxh"\n';
 function selfTestSuite(): number {
   const assertions: [string, boolean][] = [];
   // Root-header pool from the REAL ReShade.fxh (no mocks): PostProcessVS etc.
-  const rootFxh = parseModule(fs.readFileSync(path.join('..', 'Shaders', 'ReShade.fxh'), 'utf8'), 'ReShade.fxh');
+  const rootFxhPath = path.join(loadConfigs(undefined).shadersRoot, 'ReShade.fxh');
+  const rootFxh = parseModule(fs.readFileSync(rootFxhPath, 'utf8'), 'ReShade.fxh');
   const extraDefined = new Set(rootFxh.functions.map((f) => f.name));
   assertions.push(['real ReShade.fxh provides PostProcessVS', extraDefined.has('PostProcessVS')]);
   const run = (sources: Record<string, string>): GraphFinding[] => {
