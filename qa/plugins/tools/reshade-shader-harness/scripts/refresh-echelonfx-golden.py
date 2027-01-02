@@ -307,7 +307,7 @@ def self_test() -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[4])
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[5])
     parser.add_argument("--mode", choices=("metadata", "structural"))
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -317,13 +317,13 @@ def main() -> int:
         parser.error("--mode is required unless --self-test is used")
 
     root = args.root.resolve()
-    report = json.loads((root / "qa/integrations/reshade/reports/latest/EchelonFX.json").read_text(encoding="utf-8"))
-    old = json.loads((root / "qa/integrations/reshade/tests/regression/goldens/EchelonFX.json").read_text(encoding="utf-8"))
-    new = json.loads((root / "qa/integrations/reshade/tests/regression/goldens/EchelonFX.last-run.json").read_text(encoding="utf-8"))
-    baseline = json.loads((root / "qa/integrations/reshade/reports/baselines/EchelonFX.json").read_text(encoding="utf-8"))
+    report = json.loads((root / "qa/plugins/tools/reshade-shader-harness/reports/latest/EchelonFX.json").read_text(encoding="utf-8"))
+    old = json.loads((root / "qa/plugins/tools/reshade-shader-harness/tests/regression/goldens/EchelonFX.json").read_text(encoding="utf-8"))
+    new = json.loads((root / "qa/plugins/tools/reshade-shader-harness/tests/regression/goldens/EchelonFX.last-run.json").read_text(encoding="utf-8"))
+    baseline = json.loads((root / "qa/plugins/tools/reshade-shader-harness/reports/baselines/EchelonFX.json").read_text(encoding="utf-8"))
 
     message = validate_refresh(args.mode, old, new, report, baseline)
-    (root / "qa/integrations/reshade/tests/regression/goldens/EchelonFX.json").write_text(
+    (root / "qa/plugins/tools/reshade-shader-harness/tests/regression/goldens/EchelonFX.json").write_text(
         json.dumps(new, indent=2) + "\n", encoding="utf-8"
     )
     print(message)

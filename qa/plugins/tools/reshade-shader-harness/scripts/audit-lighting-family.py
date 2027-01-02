@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[5]
 QUALITY_ITEMS = ["Performance", "Balanced", "Quality", "Ultra", "Global"]
 
 EFFECTS = {
