@@ -33,20 +33,25 @@ Linux and Windows and avoids shell-dependent path handling. Run verification
 on each operating system you intend to support; the portability checker
 enforces the project's configured cross-platform rules.
 
-## ReShade validation integration
+## ReShade tool plugins
 
-The ReShade compiler and shader-specific validation system is integrated at
-`qa/integrations/reshade/`. It contains the migrated compiler, native tools,
-fixtures, configuration, quality gates, regression goldens, resource and
-performance baselines, and GPU-validation runtime. The integration is invoked
-by the repository workflows and retains its established internal CLI and
-build contracts; its codebase root is the repository root containing
-`Shaders/` and `Textures/`.
+ReShade validation is implemented as first-class plugins discovered by the
+universal QA harness. The main `qa/plugins/tools/reshade-shader-harness/`
+tool owns the compiler, shader validation engine, fixtures, native tools,
+configuration, regression data and supporting documentation. Focused tools
+under `qa/plugins/tools/` expose source audits, compiler analysis, GPU
+validation, performance analysis, visual regression and asset processing.
 
-The universal QA runtime remains project-neutral. Its test-runner configuration
-launches the migrated integration's self-tests, while the ReShade CI workflows
-run the native compiler matrix, shader validation, resource checks and
-capability-gated GPU validation from the new location.
+ReShade self-tests and EchelonFX contract tests are individual
+`kind: "test"` plugins under `qa/plugins/tests/`. They participate in the
+same discovery, dependency sequencing, lifecycle, configuration, reporting
+and standalone invocation model as the harness's existing tests. They are not
+delegated to the generic project test-runner suite list.
+
+The shader tool's configuration resolves the adopting repository's
+`Shaders/` and `Textures/` trees relative to its own plugin root. The
+universal QA runtime remains responsible for orchestration; ReShade-specific
+code is implementation owned by the corresponding plugins.
 
 ## Cross-platform support (Linux and Windows)
 
@@ -1116,14 +1121,14 @@ self-tests as bounded subprocesses. Their outcomes are included in the
 managed QA report.
 
 The generic QA file-policy tools deliberately exclude
-`qa/integrations/reshade/**`, `Shaders/**` and `Textures/**`. These trees
+`qa/plugins/tools/reshade-shader-harness/**`, `Shaders/**` and `Textures/**`. These trees
 have their own format, encoding, compiler, asset and resource contracts;
 generic text formatting is not a substitute for those checks. The dedicated
 ReShade integration retains its native compiler, compile matrix, native
 catalog/resizer/Vulkan tools, shader-group fixtures, configurations, regression
 goldens, resource/performance baselines and GPU-validation executor.
 
-The canonical implementation now lives in `qa/integrations/reshade/`.
+The canonical implementation now lives in `qa/plugins/tools/reshade-shader-harness/`.
 Repository workflows invoke it directly from that location: the
 `shader-harness` workflow builds and exercises the native tools on Linux and
 Windows, and `echelonfx-deep-validation` runs the deeper shader and GPU

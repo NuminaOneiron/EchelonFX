@@ -12,11 +12,16 @@
       "**/.git/**",
       "**/fixtures/negative/**",
       "qa/spec/parity-corpus/**",
-      "qa/integrations/reshade/**",
       "Shaders/**",
       "Textures/**",
       "README.md",
-      ".github/workflows/echelonfx-deep-validation.yml"
+      ".github/workflows/echelonfx-deep-validation.yml",
+      "qa/plugins/tools/reshade-shader-harness/tools/bin/**",
+      "qa/plugins/tools/reshade-shader-harness/tools/native/reshade-fxc/vendor/**",
+      "qa/plugins/tools/reshade-shader-harness/fixtures/**",
+      "qa/plugins/tools/reshade-shader-harness/reports/**",
+      "qa/plugins/tools/reshade-shader-harness/sandbox/**",
+      "qa/plugins/tools/reshade-shader-harness/artifacts/**"
     ]
   },
   "locations": {
@@ -102,158 +107,7 @@
       }
     },
     "test-runner": {
-      "config": {
-        "suites": [
-          {
-            "name": "migration-manifest-selftest",
-            "entry": "qa/integrations/reshade/scripts/verify-migration-manifest.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 60000
-          },
-          {
-            "name": "migration-manifest-integrity",
-            "entry": "qa/integrations/reshade/scripts/verify-migration-manifest.py",
-            "engine": "python",
-            "args": [
-              "--require-legacy-absent"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "harness-init-check",
-            "entry": "qa/bin/init.js",
-            "args": [
-              "--check"
-            ],
-            "timeoutMs": 60000
-          },
-          {
-            "name": "reshade-integration-selftest",
-            "entry": "qa/integrations/reshade/tools/harness/bin/harness.ts",
-            "engine": "node",
-            "prefixArgs": [
-              "--experimental-strip-types"
-            ],
-            "bunTest": false,
-            "args": [
-              "selftest",
-              "--no-color"
-            ],
-            "timeoutMs": 300000
-          },
-          {
-            "name": "echelonfx-ui-contract-selftest",
-            "entry": "qa/integrations/reshade/scripts/audit-echelonfx-ui.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "echelonfx-source-validator-selftest",
-            "entry": "qa/integrations/reshade/scripts/echelonfx_validate.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "echelonfx-lighting-family-selftest",
-            "entry": "qa/integrations/reshade/scripts/audit-lighting-family.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "echelonfx-cinematic-family-selftest",
-            "entry": "qa/integrations/reshade/scripts/audit-cinematic-family.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "echelonfx-color-family-selftest",
-            "entry": "qa/integrations/reshade/scripts/audit-color-family.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "echelonfx-detail-family-selftest",
-            "entry": "qa/integrations/reshade/scripts/audit-detail-family.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "echelonfx-reconstruction-family-selftest",
-            "entry": "qa/integrations/reshade/scripts/audit-reconstruction-family.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "echelonfx-effects-requirements-selftest",
-            "entry": "qa/integrations/reshade/scripts/audit-effects-requirements.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "echelonfx-adaptive-sampling-selftest",
-            "entry": "qa/integrations/reshade/scripts/audit-adaptive-sampling-contract.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "echelonfx-resource-audit-selftest",
-            "entry": "qa/integrations/reshade/scripts/echelonfx_resource_audit.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "echelonfx-presentation-validator-selftest",
-            "entry": "qa/integrations/reshade/scripts/validate_echelonfx_presentation.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          },
-          {
-            "name": "echelonfx-golden-refresh-selftest",
-            "entry": "qa/integrations/reshade/scripts/refresh-echelonfx-golden.py",
-            "engine": "python",
-            "args": [
-              "--self-test"
-            ],
-            "timeoutMs": 180000
-          }
-        ]
-      }
+      "config": {}
     }
   },
   "tests": {}
