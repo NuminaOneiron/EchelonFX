@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "priority": 629,
+  "config": {
+    "suite": {
+      "name": "echelonfx-detail-family-selftest",
+      "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-detail-family.py",
+      "engine": "python",
+      "args": [
+        "--self-test"
+      ],
+      "timeoutMs": 180000
+    }
+  }
+}

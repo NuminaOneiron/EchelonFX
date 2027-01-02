@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "priority": 630,
+  "config": {
+    "suite": {
+      "name": "echelonfx-reconstruction-family-selftest",
+      "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-reconstruction-family.py",
+      "engine": "python",
+      "args": [
+        "--self-test"
+      ],
+      "timeoutMs": 180000
+    }
+  }
+}

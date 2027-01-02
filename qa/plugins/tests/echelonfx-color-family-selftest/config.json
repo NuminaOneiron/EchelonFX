@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "priority": 628,
+  "config": {
+    "suite": {
+      "name": "echelonfx-color-family-selftest",
+      "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-color-family.py",
+      "engine": "python",
+      "args": [
+        "--self-test"
+      ],
+      "timeoutMs": 180000
+    }
+  }
+}
