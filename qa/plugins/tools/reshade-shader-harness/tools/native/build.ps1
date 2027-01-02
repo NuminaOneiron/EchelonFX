@@ -130,7 +130,7 @@ $probes = @(
     # reshade-fxc without arguments is intentionally a usage-banner probe;
     # its documented usage exit code is not required to be zero.
     @{ tool = "reshade-fxc";   args = "";            marker = "usage:";       expectedExit = $null; only = "reshade-fxc" },
-    @{ tool = "vkexec";        args = "self-check";  marker = "devices";      expectedExit = $null; only = "vkexec" },
+    @{ tool = "vkexec";        args = "self-check";  marker = "available";   expectedExit = $null; only = "vkexec" },
     @{ tool = "efx_catalog";   args = "--self-test"; marker = "self-test";    expectedExit = 0;    only = "efx_catalog" },
     @{ tool = "efx_texresize"; args = "";            marker = "efx_texresize"; expectedExit = 0;   only = "efx_texresize" },
     @{ tool = "harness-process-profiler"; args = "--self-test"; marker = "peakRssBytes"; expectedExit = 0; only = "process-profiler" }
