@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "priority": 635,
+  "config": {
+    "suite": {
+      "name": "echelonfx-golden-refresh-selftest",
+      "entry": "qa/plugins/tools/reshade-shader-harness/scripts/refresh-echelonfx-golden.py",
+      "engine": "python",
+      "args": [
+        "--self-test"
+      ],
+      "timeoutMs": 180000
+    }
+  }
+}
