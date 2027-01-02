@@ -13,7 +13,7 @@ also applies a cap of four workers. See the upstream
 The pinned ReShade FX-to-HLSL emitter also matters: a source `[loop]` annotation
 is emitted as `[fastopt]` for shader model 4.0 and newer, and as `[loop]` for
 older shader models. The emitter is in
-`qa/integrations/reshade/tools/native/reshade-fxc/vendor/source/effect_codegen_hlsl.cpp`.
+`qa/plugins/tools/reshade-shader-harness/tools/native/reshade-fxc/vendor/source/effect_codegen_hlsl.cpp`.
 Microsoft documents that `[fastopt]` prevents unrolling and reduces compile
 time at the cost of less aggressive optimization; it is therefore the intended
 SM4+ compile-time guard for EchelonFX's sampling-heavy loops. See the
@@ -59,7 +59,7 @@ The standard Windows `shader-harness` CI job sets this variable for its validati
 Reports are written beneath:
 
 ```text
-qa/integrations/reshade/artifacts/compiler-output/<run-id>/entry-point-profiles/
+qa/plugins/tools/reshade-shader-harness/artifacts/compiler-output/<run-id>/entry-point-profiles/
 ```
 
 Each effect report contains one record per compiled vertex, pixel, or compute entry point.

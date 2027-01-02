@@ -1,6 +1,6 @@
 # Configuration Reference
 
-All configuration lives in `qa/integrations/reshade/config/`. Every file carries a `_doc` pointer back to this document. Values shown are the shipped defaults.
+All configuration lives in `qa/plugins/tools/reshade-shader-harness/config/`. Every file carries a `_doc` pointer back to this document. Values shown are the shipped defaults.
 
 ## `harness.config.json` — main configuration
 
@@ -24,7 +24,7 @@ All paths resolve relative to the ReShade integration root. Loading a config fil
 different location relocates the whole configuration root: satellite configs
 (`targets.json`, `stress-scenarios.json`, `perf-thresholds.json`,
 `warnings-allowlist.json`) load from the config file's own parent directory
-tree, not from the default `qa/integrations/reshade/config/`.
+tree, not from the default `qa/plugins/tools/reshade-shader-harness/config/`.
 
 ### `paths` (all relative to the ReShade integration root)
 
