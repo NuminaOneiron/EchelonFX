@@ -3,7 +3,7 @@
 from __future__ import annotations
 import argparse, json, re, sys
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[4]
+ROOT=Path(__file__).resolve().parents[5]
 QUALITY=["Performance","Balanced","Quality","Ultra","Global"]
 S={
 "Bloom":("Bloom","EFX_Bloom_CompositePS","EFX_Bloom_Quality","EFX_Bloom_Implementation","EFX_Bloom_Implementation_Stable",["Dual-Filter Bloom","Multi-Scale Bloom","Orton Glow","HDR Highlight Bloom"],{0:1,1:0,2:2,3:3},["Extract","BloomA1","BloomA2","BloomB1","BloomB2","BloomScale3","Composite"],"EFX_Bloom_MasterActive","bloomPresence","EFX_Kernel_DepthState"),
@@ -309,7 +309,7 @@ def audit(root):
      and "EFX_Catalog_LUTSample(color, profile, quality, nearestSample)" in fetch,
      "ColorTone: nearest sampling must reach both catalog storage backends")
   catalog_path=root/"Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh"
-  generator_path=root/"qa/integrations/reshade/tools/native/efx_catalog/efx_catalog.c"
+  generator_path=root/"qa/plugins/tools/reshade-shader-harness/tools/native/efx_catalog/efx_catalog.c"
   if catalog_path.is_file() and generator_path.is_file():
    catalog=catalog_path.read_text(encoding="utf-8")
    generator=generator_path.read_text(encoding="utf-8")

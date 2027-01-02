@@ -1184,7 +1184,7 @@ int FX_Implementation_Stable()
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, help="repository root (directory containing Shaders/ and qa/integrations/reshade/)")
+    parser.add_argument("--root", type=Path, help="repository root (directory containing Shaders/ and qa/plugins/tools/reshade-shader-harness/)")
     parser.add_argument("--self-test", action="store_true", help="run parser/helper self-tests")
     args = parser.parse_args()
     if args.self_test:
@@ -1196,7 +1196,7 @@ def main() -> int:
         print("Self-test passed (13 assertions).")
         return 0
 
-    root = (args.root or Path(__file__).resolve().parents[4]).resolve()
+    root = (args.root or Path(__file__).resolve().parents[5]).resolve()
     errors: list[str] = []
     tooltip_count = 0
     closure_paths: set[Path] = set()

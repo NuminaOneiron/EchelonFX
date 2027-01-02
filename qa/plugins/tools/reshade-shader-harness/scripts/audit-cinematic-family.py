@@ -2,8 +2,8 @@
 """Deterministic source-contract audit for the EchelonFX Cinematic family.
 
 Run from the repository root or any working directory:
-    python qa/integrations/reshade/scripts/audit-cinematic-family.py [--root CODEBASE_ROOT]
-    python qa/integrations/reshade/scripts/audit-cinematic-family.py --self-test
+    python qa/plugins/tools/reshade-shader-harness/scripts/audit-cinematic-family.py [--root CODEBASE_ROOT]
+    python qa/plugins/tools/reshade-shader-harness/scripts/audit-cinematic-family.py --self-test
 
 This source audit complements the existing compiler, permutation, resource and
 rendered-image harness. It does not claim shader compilation or visual parity.
@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[5]
 QUALITY = ["Performance", "Balanced", "Quality", "Ultra", "Global"]
 RT_IMPLEMENTATIONS = [
     "Screen-Space Path March",
@@ -3534,7 +3534,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("legacy_root", nargs="?", type=Path, default=None,
                         help=argparse.SUPPRESS)
     parser.add_argument("--root", type=Path, default=None,
-                        help="codebase root containing Shaders/ and qa/integrations/reshade/")
+                        help="codebase root containing Shaders/ and qa/plugins/tools/reshade-shader-harness/")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.root is not None and args.legacy_root is not None:

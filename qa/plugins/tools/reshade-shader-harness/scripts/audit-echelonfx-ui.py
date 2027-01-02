@@ -8,8 +8,8 @@ ordering, and basic uniform annotation integrity. Semantic shader behavior
 remains covered by the family and integrated harness audits.
 
 Run:
-    python qa/integrations/reshade/scripts/audit-echelondfx-ui.py --root .
-    python qa/integrations/reshade/scripts/audit-echelondfx-ui.py --self-test
+    python qa/plugins/tools/reshade-shader-harness/scripts/audit-echelondfx-ui.py --root .
+    python qa/plugins/tools/reshade-shader-harness/scripts/audit-echelondfx-ui.py --self-test
 """
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[4]
-MANIFEST_REL = Path("qa/integrations/reshade/config/echelonfx-ui-contracts.json")
+ROOT = Path(__file__).resolve().parents[5]
+MANIFEST_REL = Path("qa/plugins/tools/reshade-shader-harness/config/echelonfx-ui-contracts.json")
 SHADER_ROOT_REL = Path("Shaders/EchelonFX")
 
 
@@ -670,7 +670,7 @@ def run_audit(root: Path, manifest_path: Path | None = None) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT,
-                        help="repository root containing Shaders/ and qa/integrations/reshade/")
+                        help="repository root containing Shaders/ and qa/plugins/tools/reshade-shader-harness/")
     parser.add_argument("--manifest", type=Path, default=None,
                         help="optional path to the UI contract JSON")
     parser.add_argument("--self-test", action="store_true",
