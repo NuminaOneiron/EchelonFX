@@ -47,12 +47,12 @@ ingests a CSV after discarding 10 valid warm-up samples and retaining at least 6
 
 Place externally captured images under:
 
-`qa/integrations/reshade/sandbox/input/EchelonFX/`
+`qa/plugins/tools/reshade-shader-harness/sandbox/input/EchelonFX/`
 
 Auto-discovery pairs files sharing a stem:
 
 ```text
-qa/integrations/reshade/sandbox/input/EchelonFX/
+qa/plugins/tools/reshade-shader-harness/sandbox/input/EchelonFX/
   Scene01.base.png
   Scene01.candidate.png
   Scene01-frame0001.base.png
@@ -79,9 +79,9 @@ Alternatively, provide `pairs.json` in that directory:
 ```
 
 The harness compares supplied pairs in scene-linear light using the selected
-color-space pipeline and thresholds in `qa/integrations/reshade/config/harness.config.json`.
+color-space pipeline and thresholds in `qa/plugins/tools/reshade-shader-harness/config/harness.config.json`.
 It records image metrics and writes heat-map difference images beneath
-`qa/integrations/reshade/artifacts/diffs/<runId>/`. Do not change tolerances just to make a
+`qa/plugins/tools/reshade-shader-harness/artifacts/diffs/<runId>/`. Do not change tolerances just to make a
 candidate pass; investigate the heat map and the affected effect before
 considering a reviewed tolerance change.
 
@@ -179,7 +179,7 @@ sweep is intentionally excluded from default CI.
 Place a per-frame CSV at:
 
 ```text
-qa/integrations/reshade/sandbox/input/EchelonFX/frametime.csv
+qa/plugins/tools/reshade-shader-harness/sandbox/input/EchelonFX/frametime.csv
 ```
 
 Use one frame time in milliseconds per line. A header and comment lines are

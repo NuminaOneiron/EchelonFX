@@ -22,7 +22,7 @@ were never statically analyzed.
   effect stored outside the production tree, at
 
   ```
-  qa/integrations/reshade/fixtures/header-harnesses/<Group>/<Name>_Harness.fx
+  qa/plugins/tools/reshade-shader-harness/fixtures/header-harnesses/<Group>/<Name>_Harness.fx
   ```
 
   `harness prepare` copies the group's fixtures into the sandbox under
