@@ -1,0 +1,49 @@
+{
+  "enabled": false,
+  "priority": 464,
+  "config": {
+    "commands": [
+      {
+        "name": "visual-diff.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/visual-diff.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "equivalence-check.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/equivalence-check.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "ReShade harness test",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "test",
+          "EchelonFX",
+          "--no-color"
+        ],
+        "timeoutMs": 900000
+      }
+    ]
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "enabled": false,
+  "priority": 463,
+  "config": {
+    "commands": [
+      {
+        "name": "register-pressure.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/register-pressure.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "warning-trend.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/warning-trend.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "freshness-gate.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/freshness-gate.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "provenance-manifest.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/provenance-manifest.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "ReShade harness benchmark",
+        "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "benchmark",
+          "EchelonFX",
+          "--no-color"
+        ],
+        "timeoutMs": 900000
+      }
+    ]
+  }
+}

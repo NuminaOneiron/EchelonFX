@@ -1,0 +1,46 @@
+{
+  "enabled": false,
+  "priority": 465,
+  "config": {
+    "commands": [
+      {
+        "name": "generate-echelonfx-dust-mote-atlas.py",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/generate-echelonfx-dust-mote-atlas.py",
+        "engine": "python",
+        "args": [
+          "--check",
+          "--root",
+          "."
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "optimize-png-assets.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/optimize-png-assets.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--self-test"
+        ],
+        "timeoutMs": 180000
+      },
+      {
+        "name": "audit-unused-assets.ts",
+        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-unused-assets.ts",
+        "engine": "node",
+        "prefixArgs": [
+          "--experimental-strip-types"
+        ],
+        "bunTest": false,
+        "args": [
+          "--group",
+          "EchelonFX"
+        ],
+        "timeoutMs": 180000
+      }
+    ]
+  }
+}
