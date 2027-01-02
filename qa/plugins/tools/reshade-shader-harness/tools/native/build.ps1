@@ -80,30 +80,25 @@ if ($buildCatalog) {
             $failures.Add("efx_catalog (no output at $exe)")
         } else {
             Copy-Item $exe (Join-Path $outDir "efx_catalog.exe") -Force
-            foreach ($companion in @("efx_texresize.exe")) {
-                $companionPath = Join-Path $root ("..\..\..\..\Shaders\EchelonFX\Tools\" + $companion)
-                if (-not (Test-Path $companionPath)) { $failures.Add("efx_catalog companion missing: $companionPath") }
-                else { Copy-Item $companionPath (Join-Path $outDir $companion) -Force }
-            }
-            Write-Host "OK: efx_catalog + efx_texresize -> $outDir"
+            Write-Host "OK: efx_catalog -> $outDir\efx_catalog.exe"
         }
     }
 }
 
-if ($buildTexresize) {
+# efx_catalog/build.cmd builds and stages its paired efx_texresize dependency.
+# A standalone resizer build is needed only for the -Only efx_texresize mode.
+if ($buildTexresize -and -not $buildCatalog) {
     Write-Host ""
     Write-Host "--- efx_texresize ---"
     & cmd.exe /d /c (Join-Path $PSScriptRoot "efx_texresize\build.cmd")
     if ($LASTEXITCODE -ne 0) {
         $failures.Add("efx_texresize (exit $LASTEXITCODE)")
-    } else {
-        $exe = Join-Path $PSScriptRoot "efx_texresize\efx_texresize.exe"
-        if (-not (Test-Path $exe)) {
-            $failures.Add("efx_texresize (no output at $exe)")
-        } else {
-            Copy-Item $exe (Join-Path $outDir "efx_texresize.exe") -Force
-            Write-Host "OK: efx_texresize -> $outDir\efx_texresize.exe"
-        }
+    }
+}
+if ($buildTexresize -or $buildCatalog) {
+    $companionPath = Join-Path $outDir "efx_texresize.exe"
+    if (-not (Test-Path $companionPath)) {
+        $failures.Add("efx_texresize (missing staged output $companionPath)")
     }
 }
 

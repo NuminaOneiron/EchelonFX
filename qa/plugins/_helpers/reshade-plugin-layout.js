@@ -178,7 +178,13 @@ function verify(projectRoot) {
     "scripts/audit-cinematic-family.py",
     "scripts/audit-runtime-warning-classes.py",
     "scripts/audit-uninit-return.py",
-    "scripts/generate-echelonfx-dust-mote-atlas.py"
+    "scripts/generate-echelonfx-dust-mote-atlas.py",
+    "tools/native/build.sh",
+    "tools/native/build.ps1",
+    "tools/native/efx_catalog/build.sh",
+    "tools/native/efx_catalog/build.cmd",
+    "tools/native/efx_texresize/build.sh",
+    "tools/native/efx_texresize/build.cmd"
   ];
   migrationSources.forEach(function (relative) {
     var sourcePath = path.join(packageRoot, relative);
@@ -225,6 +231,9 @@ function verify(projectRoot) {
     var workflow = fs.readFileSync(path.join(root, ".github", "workflows", "shader-harness.yml"), "utf8");
     var mirror = fs.readFileSync(path.join(packageRoot, "ci", "github-actions-shader-harness.yml"), "utf8");
     if (workflow !== mirror) errors.push("shader-harness workflow mirror is out of sync");
+    if (workflow.indexOf("bash qa/plugins/tools/reshade-shader-harness/tools/native/build.sh") === -1) {
+      errors.push("shader-harness workflow does not invoke the migrated native build orchestrator");
+    }
     [
       "reshade-asset-pipeline", "reshade-shader-harness", "reshade-source-audits",
       "reshade-compiler-analysis", "reshade-gpu-validation"

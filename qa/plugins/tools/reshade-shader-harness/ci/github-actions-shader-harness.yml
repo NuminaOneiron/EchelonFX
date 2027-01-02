@@ -76,16 +76,15 @@ jobs:
           echo "HARNESS_VULKAN_ICD=$LVP_ICD" >> "$GITHUB_ENV"
           echo "Using Mesa software Vulkan ICD: $LVP_ICD"
 
-      - name: Build native compiler and catalog tools (Linux)
+      - name: Build and stage all native tools (Linux)
         if: matrix.os == 'ubuntu-24.04'
         env:
           EFX_SKIP_PORTABLE_PACKAGE: "1"
+          FORCE_NATIVE_REBUILD: "1"
         shell: bash
         run: |
           set -euo pipefail
-          bash qa/plugins/tools/reshade-shader-harness/tools/native/reshade-fxc/build.sh
-          bash qa/plugins/tools/reshade-shader-harness/tools/native/efx_catalog/build.sh
-          bash qa/plugins/tools/reshade-shader-harness/tools/native/vkexec/build.sh
+          bash qa/plugins/tools/reshade-shader-harness/tools/native/build.sh
 
       - name: Build native compiler (Windows)
         if: matrix.os == 'windows-2025'
