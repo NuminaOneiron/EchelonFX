@@ -1,0 +1,20 @@
+{
+  "enabled": true,
+  "priority": 623,
+  "config": {
+    "suite": {
+      "name": "reshade-harness-selftest",
+      "entry": "qa/plugins/tools/reshade-shader-harness/tools/harness/bin/harness.ts",
+      "engine": "node",
+      "prefixArgs": [
+        "--experimental-strip-types"
+      ],
+      "bunTest": false,
+      "args": [
+        "selftest",
+        "--no-color"
+      ],
+      "timeoutMs": 300000
+    }
+  }
+}

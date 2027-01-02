@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "priority": 624,
+  "config": {
+    "suite": {
+      "name": "echelonfx-ui-contract-selftest",
+      "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-echelonfx-ui.py",
+      "engine": "python",
+      "args": [
+        "--self-test"
+      ],
+      "timeoutMs": 180000
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "priority": 622,
+  "config": {
+    "suite": {
+      "name": "harness-init-check",
+      "entry": "qa/bin/init.js",
+      "args": [
+        "--check"
+      ],
+      "engine": "node",
+      "timeoutMs": 60000
+    }
+  }
+}
