@@ -3,7 +3,7 @@
 ReShade's runtime D3D compiler emits (X3556 signed integer divide/modulus,
 X3557 literal 1-trip loops without [unroll], X4008 literal-zero division,
 isnan() candidates) directly in the CURRENT tree, by generating the HLSL that
-the vendored ReShade FX compiler (qa/integrations/reshade/tools/bin/reshade-fxc) produces for
+the vendored ReShade FX compiler (qa/plugins/tools/reshade-shader-harness/tools/bin/reshade-fxc) produces for
 every effect and scanning it.
 
 This is the deterministic, offline counterpart of the runtime compile log the
@@ -28,8 +28,8 @@ literal bound; the fix convention is explicit LOD-0 sampling (tex2Dlod on a
 single-mip resource is bit-identical to tex2D), which keeps loops dynamic.
 
 Usage (from anywhere):
-    qa/integrations/reshade/scripts/audit-runtime-warning-classes.py            # whole tree
-    qa/integrations/reshade/scripts/audit-runtime-warning-classes.py <file.fx>  # one effect
+    qa/plugins/tools/reshade-shader-harness/scripts/audit-runtime-warning-classes.py            # whole tree
+    qa/plugins/tools/reshade-shader-harness/scripts/audit-runtime-warning-classes.py <file.fx>  # one effect
 
 Exit code 0 = no findings; 1 = findings (printed as CLASS gen-line: code);
 2 = usage error (see the full USAGE text below); a compiler timeout is
@@ -131,7 +131,7 @@ def ensure_compiler() -> "NoReturn | None":
     if os.access(FXC, os.X_OK):
         return None
     if os.name == "nt":
-        sys.exit(f"error: the ReShade FX compiler is missing or not runnable at {FXC}. Run qa/integrations/reshade/tools/native/reshade-fxc/build.ps1 first.")
+        sys.exit(f"error: the ReShade FX compiler is missing or not runnable at {FXC}. Run qa/plugins/tools/reshade-shader-harness/tools/native/reshade-fxc/build.ps1 first.")
     build = os.path.join(ROOT, "qa", "integrations", "reshade", "tools", "native", "reshade-fxc", "build.sh")
     print(f"note: {FXC} is not executable; building it with {build}")
     built = subprocess.run(["bash", build], capture_output=True, text=True)

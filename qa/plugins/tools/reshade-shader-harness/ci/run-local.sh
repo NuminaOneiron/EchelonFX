@@ -38,7 +38,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 HARNESS="$ROOT/tools/harness/bin/harness"
-SHADERS_ROOT="$ROOT/../../../Shaders"
+SHADERS_ROOT="$ROOT/../../../../../Shaders"
 BASELINE_FILE="$HERE/known-baseline.json"
 CI_LOG_DIR="$ROOT/artifacts/ci"
 
@@ -111,7 +111,7 @@ _harness_platform_id() {
   printf '%s-%s' "$os_name" "$arch"
 }
 PLATFORM_BIN_DIR="$ROOT/tools/bin/$(_harness_platform_id)"
-EXPECTED_CATALOG_VERSION="$("$PYTHON_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))["catalogTool"]["toolVersion"])' "$ROOT/../../../Shaders/EchelonFX/effect-catalog.json")"
+EXPECTED_CATALOG_VERSION="$("$PYTHON_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))["catalogTool"]["toolVersion"])' "$ROOT/../../../../../Shaders/EchelonFX/effect-catalog.json")"
 # A binary older than its source is stale even when it reports the expected
 # version: a same-version source edit keeps the version but changes the output
 # (stale binaries re-encoding tracked textures is how tracked assets churn).
@@ -137,18 +137,18 @@ if [ -z "$CATALOG_TOOL" ]; then
     exit 1
   fi
 fi
-"$CATALOG_TOOL" --root "$ROOT/../../.." --self-test
+"$CATALOG_TOOL" --root "$ROOT/../../../.." --self-test
 # --root takes the CODEBASE root (the directory holding Shaders/ and
 # Textures/), i.e. the parent of the Harness tree - the former "$ROOT" pointed
 # the check at the Harness dir itself, where ./Textures/EchelonFX/LensDirt
 # does not exist, so local CI died silently (set -e) right after the
 # self-test. The tool's own exe-derived default root resolves the same
 # codebase root and needs no explicit override at all.
-"$CATALOG_TOOL" --root "$ROOT/../../.." --check
+"$CATALOG_TOOL" --root "$ROOT/../../../.." --check
 
 echo "== EchelonFX source-contract and resource-budget validation =="
 "$PYTHON_BIN" "$ROOT/scripts/audit-echelonfx-ui.py" --self-test
-"$PYTHON_BIN" "$ROOT/scripts/audit-echelonfx-ui.py" --root "$ROOT/../../.."
+"$PYTHON_BIN" "$ROOT/scripts/audit-echelonfx-ui.py" --root "$ROOT/../../../.."
 # Full source-contract mode FIRST (the full check set pinning Shaders/EchelonFX
 # against effect-catalog.json - the mode that catches source/catalog drift;
 # the per-run check counts are printed by each invocation), then the
@@ -157,7 +157,7 @@ echo "== EchelonFX source-contract and resource-budget validation =="
 # when no explicit root is passed (the same convention as the catalog tool's
 # exe-derived root), so these invocations are cwd-independent; the explicit
 # root is passed anyway for parity and self-documentation.
-CODEBASE_ROOT="$ROOT/../../.."
+CODEBASE_ROOT="$ROOT/../../../.."
 echo "== Lighting family controls, implementation and resource audit =="
 "$PYTHON_BIN" "$ROOT/scripts/audit-lighting-family.py" --self-test
 "$PYTHON_BIN" "$ROOT/scripts/audit-lighting-family.py" --root "$CODEBASE_ROOT"
