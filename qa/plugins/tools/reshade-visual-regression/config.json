@@ -40,9 +40,13 @@
         "args": [
           "test",
           "EchelonFX",
+          "--with-stress",
+          "--concurrency",
+          "2",
+          "--json",
           "--no-color"
         ],
-        "timeoutMs": 900000
+        "timeoutMs": 14400000
       }
     ]
   }
