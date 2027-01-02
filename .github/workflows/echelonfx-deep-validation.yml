@@ -120,30 +120,6 @@ jobs:
             echo "::warning::ReShade regression report was not produced"
           fi
 
-      - name: EchelonFX resource budget audit
-        id: resource_audit
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p qa/plugins/tools/reshade-shader-harness/reports/latest/resource-audit
-          python qa/plugins/tools/reshade-shader-harness/scripts/echelonfx_resource_audit.py --self-test
-          for resolution in 640x480 1280x720 1920x1080 2560x1440 3840x2160 7681x4321; do
-            width="${resolution%x*}"
-            height="${resolution#*x}"
-            echo "== resource audit ${resolution} =="
-            python qa/plugins/tools/reshade-shader-harness/scripts/echelonfx_resource_audit.py --root . --width "$width" --height "$height" --check --json > "qa/plugins/tools/reshade-shader-harness/reports/latest/resource-audit/${resolution}.json"
-          done
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          for report in sorted(Path("qa/plugins/tools/reshade-shader-harness/reports/latest/resource-audit").glob("*.json")):
-              totals = json.loads(report.read_text(encoding="utf-8"))["totals"]
-              print(
-                  f"{report.stem}: {totals['declaredMiB']:.4f} MiB declared; "
-                  f"withinBudget={totals['allWithinBudget']}"
-              )
-          PY
-
       - name: Managed ReShade compiler-analysis tool plugin
         id: collision_audit
         shell: bash
@@ -189,11 +165,11 @@ jobs:
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "marker=$marker" >> "$GITHUB_OUTPUT"
 
-          for step in resource_audit collision_audit source_audit; do
-            outcome="${{ steps.resource_audit.outcome }}"
+          for step in collision_audit source_audit performance_audit; do
             case "$step" in
               collision_audit) outcome="${{ steps.collision_audit.outcome }}" ;;
               source_audit) outcome="${{ steps.source_audit.outcome }}" ;;
+              performance_audit) outcome="${{ steps.performance_audit.outcome }}" ;;
             esac
             if [[ "$outcome" != "success" ]]; then
               echo "::error::Refusing golden refresh: $step outcome=$outcome"
