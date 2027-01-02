@@ -161,7 +161,7 @@ are not established by this repository.
 | reshade-gpu-validation | tool | Capability-gated software Vulkan execution and backend validation |
 | reshade-performance-analysis | tool | Shader-cost, register-pressure, compiler timing and warning-trend analysis |
 | reshade-visual-regression | tool | EchelonFX compile/regression/stress validation and captured-image comparison |
-| test plugins | test | 56 `kind: "test"` plugins covering harness self-tests, plugin contracts, ReShade integration and EchelonFX family/UI/resource requirements |
+| test plugins | test | 56 tests for harness, ReShade integration and EchelonFX contracts |
 
 The managed verify discovers all 38 tool plugins and 56 test plugins.
 Operator campaigns and the seven ReShade-specific tool plugins are disabled in
