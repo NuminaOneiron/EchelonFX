@@ -29,8 +29,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: shader-harness-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Version the group so a previously wedged pre-migration runner cannot block
+  # the plugin-native workflow; superseded runs on this branch are disposable.
+  group: shader-harness-plugin-v2-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   harness:
