@@ -72,18 +72,45 @@ if ($includeArgs.Count -eq 0) {
 & cl.exe /nologo /std:c11 /O2 /W3 /D_CRT_SECURE_NO_WARNINGS @includeArgs $source "/Fe:$exe" "/Fo:$objFile" /link $vulkanLib
 if ($LASTEXITCODE -ne 0) { throw "cl.exe failed building vkexec.exe" }
 
-# Verify by executing self-check, exactly as the Harness will.
+# Verify that the executable runs. Exit 4 is the documented capability
+# result for a host with no Vulkan physical device; it is not a compile/link
+# failure. Accept it only when the emitted JSON explicitly reports unavailable.
 $check = & $exe self-check 2>&1
-if ($LASTEXITCODE -ne 0) {
-    throw "vkexec.exe self-check failed:`n$($check -join "`n")"
+$checkExitCode = $LASTEXITCODE
+$checkText = $check -join "`n"
+try {
+    $checkReport = $checkText | ConvertFrom-Json
+} catch {
+    throw "vkexec.exe self-check returned invalid JSON (exit $checkExitCode):`n$checkText"
 }
-Write-Host "Built $exe"
+if ($null -eq $checkReport.available) {
+    throw "vkexec.exe self-check omitted the available field (exit $checkExitCode):`n$checkText"
+}
+if ($checkExitCode -eq 0 -and $checkReport.available -ne $true) {
+    throw "vkexec.exe self-check returned exit 0 but available=false:`n$checkText"
+}
+if ($checkExitCode -eq 4 -and $checkReport.available -ne $false) {
+    throw "vkexec.exe self-check returned exit 4 without available=false:`n$checkText"
+}
+if ($checkExitCode -ne 0 -and $checkExitCode -ne 4) {
+    throw "vkexec.exe self-check failed (exit $checkExitCode):`n$checkText"
+}
+$gpuAvailable = ($checkExitCode -eq 0 -and $checkReport.available -eq $true)
+if ($gpuAvailable) {
+    Write-Host "Built $exe; Vulkan physical-device execution is available."
+} else {
+    Write-Warning "Built $exe successfully; Vulkan physical-device execution is unavailable on this host."
+}
 $check | Select-Object -First 20 | ForEach-Object { Write-Host "  $_" }
+# The no-device return code belongs to the child probe, not this build script.
+$global:LASTEXITCODE = 0
 
 @{
     built_at = (Get-Date).ToUniversalTime().ToString("o")
     source = "vkexec.c"
     loader = $loader
     import_library = $vulkanLib
-    self_check = ($check -join "`n")
+    gpu_available = $gpuAvailable
+    self_check_exit = $checkExitCode
+    self_check = $checkText
 } | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $OutDir "vkexec.build.json")
