@@ -49,6 +49,11 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -158,69 +163,30 @@ jobs:
             throw "Native process profiler build/self-test failed: $LASTEXITCODE"
           }
 
-      - name: Harness self-test
+      - name: Run managed ReShade asset-pipeline tool plugin
         shell: bash
-        working-directory: qa/plugins/tools/reshade-shader-harness
-        run: bun tools/harness/bin/harness.ts selftest --no-color
+        run: node qa/plugins/tools/reshade-asset-pipeline/plugin.js
 
-      - name: Harness doctor
+      - name: Run managed ReShade shader-harness tool plugin
+        id: shader-harness-plugin
         shell: bash
-        working-directory: qa/plugins/tools/reshade-shader-harness
-        run: bun tools/harness/bin/harness.ts doctor --no-color
+        run: node qa/plugins/tools/reshade-shader-harness/plugin.js
 
-      # Run the target effect chains before the broad source-family audit gate.
-      # This preserves AO/GI/Reflections/Dust reports even when an unrelated
-      # family audit later fails in run-local.sh.
-      - name: EchelonFX AO/GI/Reflections/Dust Vulkan chained execution (Linux)
-        id: efx-gpu-chain
-        if: always() && matrix.os == 'ubuntu-24.04'
-        continue-on-error: true
+      - name: Run managed ReShade source-audits tool plugin
+        shell: bash
+        run: node qa/plugins/tools/reshade-source-audits/plugin.js
+
+      - name: Run managed ReShade compiler-analysis tool plugin
+        shell: bash
+        run: node qa/plugins/tools/reshade-compiler-analysis/plugin.js
+
+      - name: Run managed ReShade GPU-validation tool plugin
+        id: efx-gpu-plugin
         env:
           RGPU_CHAIN_REPEAT: "3"
           RGPU_CHAIN_FRAMES: "2"
         shell: bash
-        run: bash qa/plugins/tools/reshade-shader-harness/ci/run-echelonfx-gpu-chains.sh
-
-      - name: GPU runtime and chain verifier self-tests (Windows)
-        id: efx-gpu-chain-verifier
-        if: always() && matrix.os == 'windows-2025'
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          bun qa/plugins/tools/reshade-shader-harness/scripts/runtime-gpu.ts --self-test
-          if ($LASTEXITCODE -ne 0) { throw "GPU runtime self-test failed: $LASTEXITCODE" }
-          python qa/plugins/tools/reshade-shader-harness/scripts/verify-gpu-chain.py --self-test
-          if ($LASTEXITCODE -ne 0) { throw "GPU chain report verifier self-test failed: $LASTEXITCODE" }
-
-      - name: Validate all shader groups vs baseline (Linux)
-        if: matrix.os == 'ubuntu-24.04'
-        shell: bash
-        run: bash qa/plugins/tools/reshade-shader-harness/ci/run-local.sh --skip-setup
-
-      - name: Validate all shader groups vs baseline (Windows)
-        if: matrix.os == 'windows-2025'
-        shell: pwsh
-        run: >-
-          pwsh -NoProfile -ExecutionPolicy Bypass -File
-          qa/plugins/tools/reshade-shader-harness/ci/run-local.ps1 -SkipSetup
-
-      - name: Enforce EchelonFX Vulkan chain result (Linux)
-        if: always() && matrix.os == 'ubuntu-24.04'
-        shell: bash
-        run: |
-          if [[ "${{ steps.efx-gpu-chain.outcome }}" != "success" ]]; then
-            echo "error: AO/GI/Reflections/Dust Vulkan chain validation failed." >&2
-            exit 1
-          fi
-
-      - name: Enforce GPU chain verifier self-test (Windows)
-        if: always() && matrix.os == 'windows-2025'
-        shell: pwsh
-        run: |
-          if ("${{ steps.efx-gpu-chain-verifier.outcome }}" -ne "success") {
-            Write-Error "GPU chain report verifier self-test failed."
-            exit 1
-          }
+        run: node qa/plugins/tools/reshade-gpu-validation/plugin.js
 
       - name: Upload reports, compile timings and diagnostics
         if: always()
