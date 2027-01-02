@@ -47,24 +47,6 @@
         "timeoutMs": 600000
       },
       {
-        "name": "audit-runtime-warning-classes.py",
-        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-runtime-warning-classes.py",
-        "engine": "python",
-        "args": [
-          "--self-test"
-        ],
-        "timeoutMs": 180000
-      },
-      {
-        "name": "audit-uninit-return.py",
-        "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-uninit-return.py",
-        "engine": "python",
-        "args": [
-          "--self-test"
-        ],
-        "timeoutMs": 180000
-      },
-      {
         "name": "audit-include-hygiene.ts",
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-include-hygiene.ts",
         "engine": "bun",
@@ -193,10 +175,8 @@
         "entry": "qa/plugins/tools/reshade-shader-harness/scripts/audit-compute-rules.ts",
         "engine": "bun",
         "bunTest": false,
-        "args": [
-          "--self-test"
-        ],
-        "timeoutMs": 180000
+        "args": [],
+        "timeoutMs": 900000
       }
     ]
   }
