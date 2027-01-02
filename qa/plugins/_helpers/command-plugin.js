@@ -11,6 +11,7 @@
 
 var fs = require("fs");
 var path = require("path");
+var os = require("os");
 var runner = require("../tools/test-runner/lib.js");
 
 var MAX_COMMANDS = 64;
@@ -166,6 +167,50 @@ function selfTest() {
     !validateSuite({ name: "parent-report", entry: "report.py", outputFile: "../report.json" }, "parent-report").ok,
     !validateSuite({ name: "windows-report", entry: "report.py", outputFile: "qa\\reports\\report.json" }, "windows-report").ok
   ];
+
+  /* Exercise the actual subprocess -> captured stdout -> safe report file path.
+     A real child process is used instead of a mocked runner so this test also
+     covers the platform-specific spawn/argument handling in test-runner. */
+  var captureWorked = false;
+  var tempRoot = null;
+  try {
+    tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "qa-command-plugin-"));
+    fs.writeFileSync(
+      path.join(tempRoot, "emit-report.js"),
+      'process.stdout.write("{\\"schemaVersion\\":1,\\"ok\\":true}");\n',
+      "utf8"
+    );
+    var capturePlugin = create({
+      name: "command-output-capture-selftest",
+      kind: "tool",
+      description: "temporary adapter self-test"
+    });
+    var captureResult = capturePlugin.run({
+      config: {
+        commands: [{
+          name: "emit deterministic JSON report",
+          entry: "emit-report.js",
+          engine: process.execPath,
+          args: [],
+          bunTest: false,
+          timeoutMs: 10000,
+          outputFile: "reports/capture-selftest.json"
+        }]
+      },
+      paths: { projectRoot: tempRoot }
+    });
+    var captured = fs.readFileSync(
+      path.join(tempRoot, "reports", "capture-selftest.json"),
+      "utf8"
+    );
+    captureWorked = captureResult.status === "pass" &&
+      captured === '{"schemaVersion":1,"ok":true}';
+  } catch (error) {
+    captureWorked = false;
+  } finally {
+    if (tempRoot) fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+  cases.push(captureWorked);
   var failures = cases.filter(function (passed) { return !passed; }).length;
   return { checks: cases.length, failures: failures };
 }
@@ -256,7 +301,10 @@ function create(spec) {
           outputErrors.push(item.name + ": " + item.summary);
         }
       });
-      var counts = result.counts;
+      var counts = { pass: 0, fail: 0, timeout: 0, error: 0 };
+      result.results.forEach(function (item) {
+        if (counts[item.status] !== undefined) counts[item.status]++;
+      });
       var failures = result.results.filter(function (item) { return item.status !== "pass"; });
       var durationMs = result.results.reduce(function (total, item) {
         return total + (Number.isFinite(item.durationMs) ? item.durationMs : 0);
